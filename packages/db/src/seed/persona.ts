@@ -1,6 +1,7 @@
 // Demo persona: a Budapest university student. All of this is mock data.
 // Pure and deterministic: the same `now` always gives the same result.
-// Field names follow issue #1; align types once the shared schemas land.
+// Shapes follow packages/shared (transaction, goal, context location types).
+import { createHash } from "node:crypto";
 
 export type Category =
 	| "groceries"
@@ -9,18 +10,17 @@ export type Category =
 	| "restaurant"
 	| "fast_food"
 	| "delivery"
-	| "bar"
+	| "bars"
 	| "transport"
 	| "shopping"
 	| "entertainment"
 	| "subscription";
 
-export type LocationType = "home" | "campus" | "transit" | "nightlife" | "city";
+export type LocationType = "campus" | "home" | "gym" | "other";
 
 export type SeedTransaction = {
 	id: string;
-	amount: number;
-	currency: "HUF";
+	money: { amount: string; currency: "HUF" };
 	merchantRaw: string;
 	merchantName: string;
 	category: Category;
@@ -48,8 +48,8 @@ export type SeedWorkout = {
 export const SEED_GOAL = {
 	type: "limit",
 	originalWords: "spend less on delivery",
-	category: "delivery",
-	amount: 10000,
+	subject: "delivery",
+	cap: { amount: "10000", currency: "HUF" },
 	period: "week",
 } as const;
 
@@ -82,7 +82,7 @@ const MERCHANTS: Record<Category, Merchant[]> = {
 		["WOLT HELSINKI FI", "Wolt", 4200, 7800],
 		["FOODORA HU BUDAPEST", "Foodora", 4000, 7200],
 	],
-	bar: [
+	bars: [
 		["SZIMPLA KERT BP", "Szimpla Kert", 2800, 7500],
 		["INSTANT-FOGAS BP", "Instant-Fogas", 2500, 8000],
 	],
@@ -127,6 +127,12 @@ function mulberry32(seed: number) {
 		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
 		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 	};
+}
+
+/** Stable GUID for a seeded row. Scope per user when inserting. */
+function seedId(key: string) {
+	const h = createHash("sha256").update(`moosa-seed:${key}`).digest("hex");
+	return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 /** Calendar date (YYYY-MM-DD) of an instant in Budapest. */
@@ -195,8 +201,10 @@ export function buildPersona(now: Date = new Date()) {
 			const [merchantRaw, merchantName, min, max] = merchant;
 			dayTx.push({
 				id: "",
-				amount: Math.round(int(min, max) / 10) * 10,
-				currency: "HUF",
+				money: {
+					amount: String(Math.round(int(min, max) / 10) * 10),
+					currency: "HUF",
+				},
 				merchantRaw,
 				merchantName,
 				category,
@@ -210,7 +218,7 @@ export function buildPersona(now: Date = new Date()) {
 
 		for (const [n, [start, end, title]] of (TIMETABLE[day] ?? []).entries()) {
 			calendarEvents.push({
-				id: `seed-class-${date}-${n}`,
+				id: seedId(`class-${date}-${n}`),
 				kind: "class",
 				title,
 				startsAt: at(date, start),
@@ -220,7 +228,7 @@ export function buildPersona(now: Date = new Date()) {
 		}
 		if (deadline) {
 			calendarEvents.push({
-				id: `seed-deadline-${date}`,
+				id: seedId(`deadline-${date}`),
 				kind: "deadline",
 				title: "Moodle: assignment due",
 				startsAt: at(date, "23:59"),
@@ -230,7 +238,7 @@ export function buildPersona(now: Date = new Date()) {
 		}
 		if (GYM_DAYS.has(day)) {
 			workouts.push({
-				id: `seed-gym-${date}`,
+				id: seedId(`gym-${date}`),
 				startedAt: at(date, "17:30"),
 				endedAt: at(date, "18:45"),
 				source: "seed",
@@ -240,31 +248,31 @@ export function buildPersona(now: Date = new Date()) {
 		if (day === 2) {
 			// Pattern 1: long day, nothing to eat since morning, fast food on the way home.
 			longDays += 1;
-			buy("coffee", around(7), "transit");
+			buy("coffee", around(7), "other");
 			if (longDays === longDayTotal - 1) buy("groceries", around(18), "home");
-			else buy("fast_food", `17:2${int(0, 9)}`, "transit");
+			else buy("fast_food", `17:2${int(0, 9)}`, "other");
 		} else if (weekend) {
 			if (chance(0.6)) buy("groceries", around(11), "home");
-			if (chance(0.5)) buy("restaurant", around(13), "city");
+			if (chance(0.5)) buy("restaurant", around(13), "other");
 			// Pattern 3: weekend nights out (joy spending, marked fine).
 			if (day === 6 || chance(0.3)) {
-				buy("bar", around(22), "nightlife");
-				if (chance(0.5)) buy("bar", around(23), "nightlife");
+				buy("bars", around(22), "other");
+				if (chance(0.5)) buy("bars", around(23), "other");
 				if (chance(0.5))
-					buy("transport", "23:58", "nightlife", MERCHANTS.transport[1]);
+					buy("transport", "23:58", "other", MERCHANTS.transport[1]);
 			}
 		} else {
 			if (chance(0.6)) buy("coffee", around(9), "campus");
 			buy("canteen", around(13), "campus");
 			if (chance(0.5)) buy("groceries", around(19), "home");
-			if (chance(0.35)) buy("transport", around(8), "transit");
+			if (chance(0.35)) buy("transport", around(8), "other");
 		}
 
 		// Pattern 2: deadline night, late delivery.
 		if (deadline) buy("delivery", around(22), "home");
 
-		if (chance(0.12)) buy("shopping", around(16), "city");
-		if (chance(0.05)) buy("entertainment", around(20), "city");
+		if (chance(0.12)) buy("shopping", around(16), "other");
+		if (chance(0.05)) buy("entertainment", around(20), "other");
 		if (date.endsWith("-05"))
 			buy("subscription", "06:00", "home", MERCHANTS.subscription[0]);
 		if (date.endsWith("-12"))
@@ -284,7 +292,7 @@ export function buildPersona(now: Date = new Date()) {
 
 		dayTx.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
 		transactions.push(
-			...dayTx.map((t, n) => ({ ...t, id: `seed-tx-${date}-${n}` })),
+			...dayTx.map((t, n) => ({ ...t, id: seedId(`tx-${date}-${n}`) })),
 		);
 	}
 
