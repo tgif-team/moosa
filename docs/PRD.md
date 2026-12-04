@@ -32,10 +32,10 @@ Official criteria (each judge scores 1–5 per criterion; weighted and averaged)
 
 | Criterion                        | How Moosa scores                                                                                                                                                                |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Demonstrated value (20%)**     | Judges watch a purchase become a contextualized transaction, see the score explain the day, and see MoosPause stop an impulse purchase at checkout.                               |
+| **Demonstrated value (20%)**     | Judges watch a purchase become a contextualized transaction, see the score explain the day, and see Pause stop an impulse purchase at checkout.                               |
 | **User experience (20%)**        | WHOOP-style: one daily score, tap to see what drove it, few screens, strong visual hierarchy. Calm, not naggy. Clear from first screen to payoff, works live.                   |
 | **AI-native execution (20%)**    | Goals are set in natural language; the daily review and the checkout question are written from the user's own goals and context; the profile evolves over time.                 |
-| **Scope: real vs fake (15%)**    | The core loop (goals, scoring, MoosPause) is real. Seeded transactions and context are mocks and are disclosed as such.                                                           |
+| **Scope: real vs fake (15%)**    | The core loop (goals, scoring, Pause) is real. Seeded transactions and context are mocks and are disclosed as such.                                                           |
 | **Judgement & trade-offs (15%)** | Deterministic rules where predictability matters, AI for language. Seeded demo data over fragile notification reading. See §9.1, §12, §13.                                      |
 | **Originality (10%)**            | The context layer. No finance app correlates spending with calendar, LMS, workouts and location to explain the _why_, or asks for a conscious reason before the purchase.       |
 
@@ -155,9 +155,9 @@ When an **unreviewed** pattern reaches enough support (i.e. it isn't covered by 
 
 Score trend for the week, each goal's outcome (held / slipped / no data), newly discovered patterns, and for each goal: keep / adjust / drop.
 
-### 7.7 MoosPause (conscious checkout pause)
+### 7.7 Pause (conscious checkout pause)
 
-Impulse purchases online give a quick rush that isn't the thing you actually wanted. MoosPause (short for Moosa Pause) puts a short, conscious pause in front of them.
+Impulse purchases online give a quick rush that isn't the thing you actually wanted. Pause puts a short, conscious moment in front of them. The Chrome extension that delivers it is called MoosPause.
 
 - **Where:** a browser extension (Chrome first). When you click through to basket or payment on a shop, an overlay appears before the page continues.
 - **The pause:** "Take a breath." One deep breath (a few seconds, cannot be skipped instantly).
