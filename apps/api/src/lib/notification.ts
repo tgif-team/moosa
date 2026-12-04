@@ -1,11 +1,14 @@
-// ASSUMED formats: not yet checked against real Revolut or OTP notifications.
-//   Revolut: "Paid 3 490 Ft at Burger King"
-//   OTP:     "Vásárlás: 3.490 Ft; BK 0423 BUDAPEST"
+// Revolut format is ASSUMED: "Paid 3 490 Ft at Burger King".
+// OTP formats are real (4 Dec 2026): "-1 140 Ft értékben sikeresen vásároltál a N&T SZUPER DISZKONT kereskedőnél."
+//   online: "-102,30 EUR értékben sikeresen vásároltál a(z) ANTHROPIC* CLAUDE SUB webshopjában."
 
-const AMOUNT = String.raw`(\d{1,3}(?:[ \u00a0.]\d{3})+|\d+)(?:,(\d{1,2}))?\s*(Ft|HUF)`;
+const AMOUNT = String.raw`(\d{1,3}(?:[ \u00a0.]\d{3}){1,3}|\d{1,12})(?:,(\d{1,2}))?\s*(Ft|[A-Z]{3})`;
 const FORMATS = [
 	new RegExp(String.raw`Paid\s+${AMOUNT}\s+at\s+(.+?)\s*$`, "i"),
-	new RegExp(String.raw`Vásárlás:\s*${AMOUNT}\s*;\s*([^;]+?)\s*(?:;|$)`, "i"),
+	new RegExp(
+		String.raw`-\s*${AMOUNT}\s+értékben\s+sikeresen\s+vásároltál\s+a(?:z|\(z\))?\s+(.+?)\s+(?:kereskedőnél|webshopjában)`,
+		"i",
+	),
 ];
 
 const MERCHANTS: [RegExp, string, string][] = [
@@ -20,7 +23,7 @@ const MERCHANTS: [RegExp, string, string][] = [
 	[/COSTA/i, "Costa Coffee", "coffee"],
 	[/SZIMPLA/i, "Szimpla Kert", "bars"],
 	[/\bBKK\b/i, "BKK", "transport"],
-	[/BOLT/i, "Bolt", "transport"],
+	[/^BOLT\b|BOLT\.EU/i, "Bolt", "transport"],
 ];
 
 export function cleanMerchant(raw: string) {
@@ -36,11 +39,11 @@ export function parseNotification(text: string) {
 	for (const format of FORMATS) {
 		const match = format.exec(text.trim());
 		if (!match) continue;
-		const [, whole = "", fraction, , merchantRaw = ""] = match;
+		const [, whole = "", fraction, unit = "", merchantRaw = ""] = match;
 		const digits = whole.replace(/\D/g, "");
 		return {
 			amount: fraction ? `${digits}.${fraction}` : digits,
-			currency: "HUF",
+			currency: unit.toLowerCase() === "ft" ? "HUF" : unit.toUpperCase(),
 			merchantRaw,
 			...cleanMerchant(merchantRaw),
 		};
