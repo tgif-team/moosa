@@ -9,7 +9,7 @@ import {
 import { Hono } from "hono";
 import { auth } from "../auth";
 import { buildContext } from "../lib/context";
-import { parseNotification } from "../lib/notification";
+import { categorize, parseNotification } from "../lib/notification";
 
 type Row = typeof table.$inferSelect;
 
@@ -72,6 +72,7 @@ export const transactions = new Hono()
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		const parsed = parseNotification(c.req.valid("json").text);
 		if (!parsed) return c.json({ error: "Unknown notification format" }, 400);
+		parsed.category ??= await categorize(parsed.merchantRaw);
 		const [row] = await db
 			.insert(table)
 			.values({

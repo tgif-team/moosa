@@ -1,3 +1,6 @@
+import { CATEGORY_PRESETS } from "@moosa/shared";
+import { decide } from "./decide";
+
 // Revolut format is ASSUMED: "Paid 3 490 Ft at Burger King".
 // OTP formats are real (4 Dec 2026): "-1 140 Ft értékben sikeresen vásároltál a N&T SZUPER DISZKONT kereskedőnél."
 //   online: "-102,30 EUR értékben sikeresen vásároltál a(z) ANTHROPIC* CLAUDE SUB webshopjában."
@@ -32,6 +35,29 @@ export function cleanMerchant(raw: string) {
 		merchantName: match?.[1] ?? null,
 		category: match?.[2] ?? null,
 	};
+}
+
+export async function categorize(merchantRaw: string) {
+	const { category } = await decide({
+		state: { merchant: merchantRaw },
+		questions: {
+			category: {
+				type: "choice",
+				instructions:
+					"Which spending category does this card merchant from a Hungarian bank notification belong to?",
+				criteria: Object.fromEntries(CATEGORY_PRESETS.map((c) => [c, null])),
+			},
+		},
+		fallback: {
+			category: {
+				type: "choice",
+				choice: "other",
+				confidence: 0,
+				probabilities: {},
+			},
+		},
+	});
+	return category.confidence >= 0.3 ? category.choice : "other";
 }
 
 /** Returns null for anything that is not a recognised purchase notification. */

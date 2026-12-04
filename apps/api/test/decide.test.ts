@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { decide } from "../src/lib/decide";
+import { categorize } from "../src/lib/notification";
 
 const realFetch = globalThis.fetch;
 
@@ -177,5 +178,41 @@ describe("decide", () => {
 			await decide({ state: "x", questions, fallback }),
 			fallback,
 		);
+	});
+});
+
+describe("categorize", () => {
+	const pick = (choice: string, confidence: number) =>
+		ok({
+			category: {
+				type: "choice",
+				choice,
+				confidence,
+				probabilities: { [choice]: confidence },
+			},
+		});
+
+	it("returns a confident choice and sends only the merchant", async () => {
+		queue.push(pick("groceries", 0.92));
+		assert.equal(await categorize("N&T SZUPER DISZKONT"), "groceries");
+		const body = JSON.parse(String(calls[0]?.init.body));
+		assert.deepEqual(body.state, { merchant: "N&T SZUPER DISZKONT" });
+		assert.ok("other" in body.questions.category.criteria);
+	});
+
+	it("keeps a choice at 0.3", async () => {
+		queue.push(pick("groceries", 0.3));
+		assert.equal(await categorize("PENNY MARKET"), "groceries");
+	});
+
+	it("turns a choice under 0.3 into other", async () => {
+		queue.push(pick("restaurant", 0.18));
+		assert.equal(await categorize("MOL TOLTOALLOMAS"), "other");
+	});
+
+	it("no key falls back to other", async () => {
+		delete process.env.DECISION_API_KEY;
+		assert.equal(await categorize("XY KFT"), "other");
+		assert.equal(calls.length, 0);
 	});
 });
