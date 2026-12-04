@@ -45,7 +45,7 @@ So: make "Leave it" easy and prominent, and do not claim that our question or th
 
 Read from the code on 4 Dec, including unmerged branches.
 
-**Can say:** the demo data is invented; the import does not store the uploaded file; MoosPause reads the page only after a checkout click; AI calls are not connected yet.
+**Can say:** the demo data is invented; the import does not store the uploaded file; MoosPause reads the page only after a checkout click; without a Mistral key nothing is sent to an AI. With a key, goal drafting sends the user's goal text to Mistral.
 
 **Do not say:**
 

@@ -55,7 +55,7 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 | Part | In the demo | State now |
 | --- | --- | --- |
 | Goal save and edit | Real | Branch `kertai` |
-| Goal text to goal cards | Real, Mistral | AI client on `main` (#7); drafting endpoint **not built** (#8) |
+| Goal text to goal cards | Real, Mistral | Branch `kertai` (#8); keyword rules without a key. **Not yet run against Mistral** |
 | Daily score, four contributors, learning period | Real, deterministic rules | Branches `feat/9`, `feat/10` |
 | Deciding which purchase counts toward a goal | Keyword rules; AI is the plan | Branch `feat/9` |
 | Spotting planned exceptions in the calendar | Keyword rules; AI is the plan | Branch `feat/10` |
