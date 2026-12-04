@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dateTimeSchema, idSchema, moneySchema } from "./common";
+import { dateSchema, dateTimeSchema, idSchema, moneySchema } from "./common";
 
 export const CATEGORY_PRESETS = [
 	"fast_food",
@@ -46,3 +46,9 @@ export type Transaction = z.infer<typeof transactionSchema>;
 export const createTransactionSchema = transactionSchema.omit({ id: true });
 
 export type CreateTransaction = z.infer<typeof createTransactionSchema>;
+
+export const transactionQuerySchema = z.object({ date: dateSchema.optional() });
+
+export const injectNotificationSchema = z.object({
+	text: z.string().min(1).max(500),
+});
