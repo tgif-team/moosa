@@ -13,6 +13,12 @@ Several people (each with their own Claude) push to this repo at the same time. 
 - Don't commit code that fails to build or type-check when a quick check exists; say so if you skipped it.
 - Hard skip coauthoring and keep commit messages in one line.
 
+## Issues
+
+- When creating a GitHub issue, end the title with a recommended person: `<title> [rec: <first name>]`. Pick from the Team table in `README.md` by matching the task to what each person is good at. Two people only when the task really needs both: `[rec: Márk + Péter]`.
+- It is a recommendation, not an assignment: don't set the assignee unless the user asks. People claim issues by assigning themselves.
+- If one person would be recommended for most open issues, say so to the user instead of piling everything on them.
+
 ## Working style
 
 - Ship the smallest thing that works for the demo; skip polish nobody asked for.
