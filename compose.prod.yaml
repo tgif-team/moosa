@@ -29,6 +29,7 @@ services:
       DOTWIRE_KEY_ID: app1
       DOTWIRE_PRIVATE_KEY_PEM: ${DOTWIRE_PRIVATE_KEY_PEM:?set DOTWIRE_PRIVATE_KEY_PEM}
       DOTWIRE_WEBHOOK_SECRET: ${DOTWIRE_WEBHOOK_SECRET:?set DOTWIRE_WEBHOOK_SECRET}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
