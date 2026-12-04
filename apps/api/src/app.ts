@@ -5,6 +5,7 @@ import { chat } from "./routes/chat";
 import { demo } from "./routes/demo";
 import { posts } from "./routes/posts";
 import { purchaseCheck, reflections } from "./routes/purchase-check";
+import { review } from "./routes/review";
 import { transactions } from "./routes/transactions";
 import { users } from "./routes/users";
 
@@ -19,6 +20,7 @@ export const app = new Hono()
 	.route("/posts", posts)
 	.route("/purchase-check", purchaseCheck)
 	.route("/reflections", reflections)
+	.route("/review", review)
 	.route("/users", users);
 
 export type AppType = typeof app;
