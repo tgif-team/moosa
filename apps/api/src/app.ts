@@ -3,6 +3,7 @@ import { auth } from "./auth";
 import { dotwire } from "./dotwire";
 import { chat } from "./routes/chat";
 import { posts } from "./routes/posts";
+import { purchaseCheck, reflections } from "./routes/purchase-check";
 import { users } from "./routes/users";
 
 export const app = new Hono()
@@ -12,6 +13,8 @@ export const app = new Hono()
 	.post("/dotwire/postsend", (c) => dotwire.handlePostSendWebhook(c.req.raw))
 	.route("/chat", chat)
 	.route("/posts", posts)
+	.route("/purchase-check", purchaseCheck)
+	.route("/reflections", reflections)
 	.route("/users", users);
 
 export type AppType = typeof app;
