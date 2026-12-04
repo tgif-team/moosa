@@ -1,4 +1,5 @@
 import type { PauseAlignment } from "@moosa/shared";
+import { numbersIn } from "../review/insight";
 import {
 	generatePauseQuestion,
 	type PauseLlmInput,
@@ -19,13 +20,25 @@ export type PauseQuestion = {
 const ALIGNMENTS = new Set(["aligned", "neutral", "off_goal"]);
 // Belt and braces on LLM copy: anything shaming or about bodies falls back.
 const BANNED =
-	/\b(calorie|calories|diet|weight|fat|kilo|kg|lazy|ashamed|shame|guilty|stupid|waste of money)\b/i;
+	/\b(calorie|calories|diet|weight|fat|kilo|kg|lazy|ashamed|shame|guilty|stupid|waste of money|healthy|unhealthy|junk|body)\b/i;
+const MAX_SENTENCES = 2;
 
-const usable = (q: unknown): q is string =>
-	typeof q === "string" &&
-	q.trim().length >= 10 &&
-	q.trim().length <= 280 &&
-	!BANNED.test(q);
+/**
+ * LLM copy is used only if it is a short, plain-English question with no
+ * banned word and no number the model was not given.
+ */
+const usable = (q: unknown, input: PauseLlmInput): q is string => {
+	if (typeof q !== "string") return false;
+	const text = q.replace(/\s+/g, " ").trim();
+	if (text.length < 10 || text.length > 280 || BANNED.test(text)) return false;
+	if (!text.includes("?")) return false;
+	if (/[^\x20-\x7E‘’“”–—]/.test(text) || /[*#_`<>{}[\]]/.test(text))
+		return false;
+	if (text.split(/(?<=[.!?])\s+/).filter(Boolean).length > MAX_SENTENCES)
+		return false;
+	const allowed = new Set(numbersIn(JSON.stringify(input)));
+	return numbersIn(text).every((n) => allowed.has(n));
+};
 
 /**
  * Rules first, then the LLM gets one short try to phrase it better.
@@ -71,14 +84,18 @@ export async function buildPauseQuestion(
 				}, opts.timeoutMs ?? LLM_TIMEOUT_MS);
 			}),
 		]);
-		if (!out || !usable(out.question) || !ALIGNMENTS.has(out.alignment))
+		if (
+			!out ||
+			!usable(out.question, llmInput) ||
+			!ALIGNMENTS.has(out.alignment)
+		)
 			return fallback;
 		const alignment =
 			rules.alignment === "neutral" ? out.alignment : rules.alignment;
 		return {
 			...fallback,
 			alignment,
-			question: out.question.trim(),
+			question: out.question.replace(/\s+/g, " ").trim(),
 			source: "llm",
 		};
 	} catch {

@@ -3,6 +3,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Goal } from "@moosa/shared";
+import type { StructuredClient } from "../src/lib/llm-seam";
+import {
+	makePauseQuestionGenerator,
+	PAUSE_TASK,
+	pauseQuestionSchema,
+} from "../src/lib/pause/llm";
 import { buildPauseQuestion } from "../src/lib/pause/question";
 import {
 	inferCategory,
@@ -228,10 +234,24 @@ const input = {
 	total: { amount: "12990", currency: "HUF" },
 };
 
-test("buildPauseQuestion: default stub LLM falls back to rules", async () => {
-	const q = await buildPauseQuestion(input);
-	assert.equal(q.source, "rules");
-	assert.equal(q.alignment, "aligned");
+test("buildPauseQuestion: default generator without a key uses rules, no network", async () => {
+	const key = process.env.MISTRAL_API_KEY;
+	delete process.env.MISTRAL_API_KEY;
+	const realFetch = globalThis.fetch;
+	let fetched = 0;
+	globalThis.fetch = (async () => {
+		fetched++;
+		throw new Error("no network in tests");
+	}) as typeof fetch;
+	try {
+		const q = await buildPauseQuestion(input);
+		assert.equal(q.source, "rules");
+		assert.equal(q.alignment, "aligned");
+		assert.equal(fetched, 0);
+	} finally {
+		globalThis.fetch = realFetch;
+		if (key !== undefined) process.env.MISTRAL_API_KEY = key;
+	}
 });
 
 test("buildPauseQuestion: slow LLM times out to rules quickly", async () => {
@@ -287,4 +307,137 @@ test("buildPauseQuestion: LLM rewords, but a rules goal match keeps its alignmen
 		"site",
 		"total",
 	]);
+});
+
+// --- Real client wiring (#7), with an injected fake client ---
+
+type FakeCall = Parameters<StructuredClient>[0];
+
+/** A fake of the shared client: answers with `reply`, or the caller's fallback. */
+function fakeClient(reply: unknown | "fallback" | Error) {
+	const calls: FakeCall[] = [];
+	const client = (async (opts: FakeCall) => {
+		calls.push(opts);
+		if (reply instanceof Error) throw reply;
+		if (reply === "fallback") return opts.fallback;
+		return reply;
+	}) as StructuredClient;
+	return { client, calls };
+}
+
+const live = () => true;
+
+const wolt = {
+	site: "wolt.com",
+	itemNames: ["McDonald's Big Mac Menu"],
+	goals: [delivery],
+	history: [],
+	total: { amount: "4290", currency: "HUF" },
+};
+
+test("wired generator: valid LLM text is used, source llm, minimal input sent", async () => {
+	const text =
+		"You said “Spend less on food delivery”. Is this something you want right now?";
+	const { client, calls } = fakeClient({
+		alignment: "off_goal",
+		question: text,
+	});
+	const q = await buildPauseQuestion(wolt, {
+		llm: makePauseQuestionGenerator({ client, isLive: live }),
+	});
+	assert.equal(q.source, "llm");
+	assert.equal(q.question, text);
+	assert.equal(q.alignment, "off_goal");
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0].task, PAUSE_TASK);
+	assert.equal(calls[0].schema, pauseQuestionSchema);
+	assert.deepEqual(calls[0].input, {
+		site: "wolt.com",
+		category: q.category,
+		itemNames: ["McDonald's Big Mac Menu"],
+		total: { amount: "4290", currency: "HUF" },
+		goals: [{ type: "limit", words: "Spend less on food delivery." }],
+		rules: { alignment: "off_goal", goalWords: "Spend less on food delivery." },
+		similarPauses: { count: 0, left: 0, continued: 0 },
+	});
+});
+
+test("wired generator: a rules goal match keeps its alignment", async () => {
+	const { client } = fakeClient({
+		alignment: "aligned",
+		question: "Is this delivery something you want right now?",
+	});
+	const q = await buildPauseQuestion(wolt, {
+		llm: makePauseQuestionGenerator({ client, isLive: live }),
+	});
+	assert.equal(q.source, "llm");
+	assert.equal(q.alignment, "off_goal");
+});
+
+test("wired generator: neutral rules let the LLM classify", async () => {
+	const { client } = fakeClient({
+		alignment: "aligned",
+		question: "Nice find. Does it fit your budget this month?",
+	});
+	const q = await buildPauseQuestion(
+		{ ...wolt, site: "unknown.shop", itemNames: ["Thing"], goals: [] },
+		{ llm: makePauseQuestionGenerator({ client, isLive: live }) },
+	);
+	assert.equal(q.source, "llm");
+	assert.equal(q.alignment, "aligned");
+});
+
+test("wired generator: client fallback, throw and timeout all give rules", async () => {
+	const rules = await buildPauseQuestion(wolt, { llm: async () => null });
+	for (const reply of ["fallback", new Error("down")] as const) {
+		const { client } = fakeClient(reply);
+		const q = await buildPauseQuestion(wolt, {
+			llm: makePauseQuestionGenerator({ client, isLive: live }),
+		});
+		assert.deepEqual(q, rules);
+	}
+	const never = (() => new Promise(() => {})) as unknown as StructuredClient;
+	const t0 = Date.now();
+	const q = await buildPauseQuestion(wolt, {
+		timeoutMs: 50,
+		llm: makePauseQuestionGenerator({ client: never, isLive: live }),
+	});
+	assert.deepEqual(q, rules);
+	assert.ok(Date.now() - t0 < 400);
+});
+
+test("wired generator: mock mode skips the client and uses rules", async () => {
+	const { client, calls } = fakeClient({
+		alignment: "off_goal",
+		question: "Is this something you want right now?",
+	});
+	const q = await buildPauseQuestion(wolt, {
+		llm: makePauseQuestionGenerator({ client, isLive: () => false }),
+	});
+	assert.equal(calls.length, 0);
+	assert.equal(q.source, "rules");
+});
+
+test("wired generator: guard rejects invented numbers, long, non-questions, banned words", async () => {
+	for (const question of [
+		"That is 9,999 Ft on delivery. Is this something you want right now?",
+		"Quick pause. You set a goal. Is this something you want right now?",
+		"This is something you want right now.",
+		"Junk food again. Is this something you want right now?",
+		"Szia! Ez tényleg kell most?",
+	]) {
+		const { client } = fakeClient({ alignment: "off_goal", question });
+		const q = await buildPauseQuestion(wolt, {
+			llm: makePauseQuestionGenerator({ client, isLive: live }),
+		});
+		assert.equal(q.source, "rules", question);
+	}
+	const { client } = fakeClient({
+		alignment: "off_goal",
+		question: "This order is 4,290 Ft. Is it something you want right now?",
+	});
+	const ok = await buildPauseQuestion(wolt, {
+		llm: makePauseQuestionGenerator({ client, isLive: live }),
+	});
+	assert.equal(ok.source, "llm", "the given total may be quoted");
 });
