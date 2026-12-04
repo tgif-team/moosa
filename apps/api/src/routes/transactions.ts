@@ -1,0 +1,85 @@
+import { zValidator } from "@hono/zod-validator";
+import { db, localDate, transactions as table } from "@moosa/db";
+import {
+	idSchema,
+	injectNotificationSchema,
+	type Transaction,
+	transactionQuerySchema,
+} from "@moosa/shared";
+import { Hono } from "hono";
+import { auth } from "../auth";
+import { buildContext } from "../lib/context";
+import { parseNotification } from "../lib/notification";
+
+type Row = typeof table.$inferSelect;
+
+const toWire = (row: Row): Transaction => ({
+	id: row.id,
+	money: { amount: row.amount, currency: row.currency },
+	merchantRaw: row.merchantRaw,
+	merchantName: row.merchantName,
+	category: row.category,
+	occurredAt: row.occurredAt.toISOString(),
+	source: row.source,
+});
+
+const userId = async (headers: Headers) =>
+	(await auth.api.getSession({ headers }))?.user.id;
+
+const allFor = (id: string) =>
+	db.query.transactions.findMany({
+		where: (t, { eq }) => eq(t.userId, id),
+		orderBy: (t, { asc }) => asc(t.occurredAt),
+	});
+
+export const transactions = new Hono()
+	.get("/", zValidator("query", transactionQuerySchema), async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const { date } = c.req.valid("query");
+		const rows = await allFor(me);
+		return c.json(
+			rows.filter((r) => !date || localDate(r.occurredAt) === date).map(toWire),
+		);
+	})
+	.get("/:id", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const rows = await allFor(me);
+		const id = idSchema.safeParse(c.req.param("id")).data;
+		const row = rows.find((r) => r.id === id);
+		if (!row) return c.json({ error: "Transaction not found" }, 404);
+		const [events, workouts] = await Promise.all([
+			db.query.calendarEvents.findMany({
+				where: (e, { eq }) => eq(e.userId, me),
+			}),
+			db.query.workouts.findMany({
+				where: (w, { eq }) => eq(w.userId, me),
+			}),
+		]);
+		return c.json({
+			...toWire(row),
+			context: buildContext({
+				transaction: row,
+				events,
+				workouts,
+				transactions: rows,
+			}),
+		});
+	})
+	.post("/inject", zValidator("json", injectNotificationSchema), async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const parsed = parseNotification(c.req.valid("json").text);
+		if (!parsed) return c.json({ error: "Unknown notification format" }, 400);
+		const [row] = await db
+			.insert(table)
+			.values({
+				...parsed,
+				userId: me,
+				occurredAt: new Date(),
+				source: "injected",
+			})
+			.returning();
+		return c.json(toWire(row as Row), 201);
+	});

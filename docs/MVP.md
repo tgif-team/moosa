@@ -11,7 +11,7 @@ The MVP is the smallest loop that works end to end on seeded data. Everything el
 1. **Set a goal in your own words.** The AI turns it into 1–3 editable goal cards.
 2. **See your day.** Transactions from a seeded persona (plus a fake bank-notification injector), each with context: how long the day was, whether you trained, time since the last food purchase.
 3. **Get a daily score with reasons.** A 0–100 money-smartness score with signed line items and a short, friendly insight. Rules compute the score; the AI words it.
-4. **MoosPause.** A Chrome extension pauses you at checkout, asks a goal-aware question, and asks for one sentence on why you want this purchase. Your reason and decision are saved to your profile.
+4. **Pause.** Our Chrome extension, MoosPause, pauses you at checkout, asks a goal-aware question, and asks for one sentence on why you want this purchase. Your reason and decision are saved to your profile.
 
 **MVP is done when** a fresh user can go through 1–4 in the iOS simulator and Chrome without anyone touching the database by hand.
 
@@ -24,11 +24,16 @@ Pattern detection, proactive nudges, nearby alternatives, real bank-notification
 | # | Decision |
 |---|---|
 | 1 | Stack is Expo React Native + Hono API + Postgres (the repo as it is). Not native Swift. |
-| 2 | MoosPause (Chrome extension) is in the MVP. |
+| 2 | Pause (delivered by the MoosPause Chrome extension) is in the MVP. |
 | 3 | MVP transactions come from a seeded persona and a fake-notification injector. Real notification reading is a 2-hour spike in parallel. |
 | 4 | LLM provider is Mistral. Key setup happens when the first AI task starts. Every AI call has a mock fallback so other lanes are never blocked. |
 | 5 | Tasks are GitHub issues under the `MVP` milestone. One feature branch per issue. Nobody pushes to `main`. |
 | 6 | Mocks are disclosed in the demo (it is a judging criterion). |
+| 7 | Naming: the brand is Moosa, the feature is Pause, the Chrome extension is MoosPause. |
+| 8 | The daily score is personal and evolving: no fixed starting number, a learning period of a few days before the first score, then scored against the user's own baseline. Amount spent counts. Design follows research on how wearables do it (in progress). |
+| 9 | Score tiers: 67–100 green, 40–66 yellow, 0–39 red. |
+| 10 | The daily review also shows progress on weekly/monthly goals and how yesterday contributed. |
+| 11 | App and AI wording are in English. |
 
 ## Judging criteria and how the MVP answers them
 
@@ -37,7 +42,7 @@ Pattern detection, proactive nudges, nearby alternatives, real bank-notification
 | Demonstrated value | 20% | A person sees why yesterday went the way it did, and gets stopped before an impulse purchase. |
 | User experience | 20% | Onboarding to first score in under a minute; one dominant number; works live. |
 | AI-native execution | 20% | AI structures goals, words the daily review, and asks the right question at checkout from the user's goals. |
-| Scope: real vs fake | 15% | Core loop is real (goals, scoring, MoosPause). Seeded transactions and context are disclosed as mocks. |
+| Scope: real vs fake | 15% | Core loop is real (goals, scoring, Pause). Seeded transactions and context are disclosed as mocks. |
 | Judgement & trade-offs | 15% | Rules for scoring (predictable), AI for language. Seeded data over fragile notification reading. |
 | Originality | 10% | Context behind spending plus a conscious pause at checkout. |
 
@@ -51,7 +56,7 @@ Each lane owns different files, so merges stay small.
 | A. Data | `lane:data` | `packages/db`, `apps/api/src/routes/{transactions,context,demo}.ts` |
 | B. AI brain | `lane:ai` | `apps/api/src/lib/llm.ts`, `apps/api/src/routes/{goals,score}.ts` |
 | C. Mobile | `lane:mobile` | `apps/mobile` |
-| D. MoosPause | `lane:moospause` | `apps/extension`, `apps/api/src/routes/purchase-check.ts` |
+| D. Pause | `lane:pause` | `apps/extension`, `apps/api/src/routes/purchase-check.ts` |
 | E. Demo | `lane:demo` | debug menu, demo script |
 
 Lane 0 goes first and everyone reviews it. After that, lanes build against the shared shapes and mock whatever is not ready yet.
