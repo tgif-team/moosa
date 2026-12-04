@@ -61,7 +61,7 @@ test("late night before a deadline", () => {
 	assert.equal(c.lastEventEnd, null);
 });
 
-test("parses both assumed notification formats", () => {
+test("parses notification formats", () => {
 	assert.deepEqual(parseNotification("Paid 3 490 Ft at Burger King"), {
 		amount: "3490",
 		currency: "HUF",
@@ -69,9 +69,42 @@ test("parses both assumed notification formats", () => {
 		merchantName: "Burger King",
 		category: "fast_food",
 	});
-	assert.equal(
-		parseNotification("Vásárlás: 7.280 Ft; WOLT HELSINKI FI; 22:17")?.amount,
-		"7280",
+	assert.deepEqual(
+		parseNotification(
+			"Sikeres vásárlás!\n-1 140 Ft értékben sikeresen vásároltál a N&T SZUPER DISZKONT kereskedőnél.",
+		),
+		{
+			amount: "1140",
+			currency: "HUF",
+			merchantRaw: "N&T SZUPER DISZKONT",
+			merchantName: null,
+			category: null,
+		},
 	);
+	const online = parseNotification(
+		"-102,30 EUR értékben sikeresen vásároltál a(z) ANTHROPIC* CLAUDE SUB webshopjában.",
+	);
+	assert.equal(online?.amount, "102.30");
+	assert.equal(online?.currency, "EUR");
+	assert.equal(online?.merchantRaw, "ANTHROPIC* CLAUDE SUB");
+	assert.equal(
+		parseNotification(
+			"-500 Ft értékben sikeresen vásároltál az ALDI kereskedőnél.",
+		)?.merchantName,
+		"Aldi",
+	);
+	assert.equal(
+		parseNotification(
+			"-900 Ft értékben sikeresen vásároltál a NEMZETI DOHANYBOLT kereskedőnél.",
+		)?.category,
+		null,
+	);
+	assert.equal(
+		parseNotification(
+			"-9999999999999999 Ft értékben sikeresen vásároltál a X kereskedőnél.",
+		),
+		null,
+	);
+	assert.equal(parseNotification("🎉 +120 000 Ft, PÁSZTOR CSABA"), null);
 	assert.equal(parseNotification("Your code is 123456"), null);
 });
