@@ -2,6 +2,17 @@
 
 Several people (each with their own Claude) push to this repo at the same time. Speed matters, but nobody's work gets lost.
 
+## Start of every request: know the current state first
+
+Before acting on anything the user asks, catch up, so work starts from what is true now:
+
+1. `git fetch --all --prune`, then look at `origin/main` and every remote branch: what is new, what is ahead of main, what would conflict with the user's branches.
+2. GitHub: open pull requests, and the issue list (who has claimed what, what is closed, what is unassigned).
+3. The living documents: `docs/MVP.md` (scope, decisions), `docs/FEATURES_LATER.md` (ideas and where each one went), `docs/SCORE.md` (score design), `docs/DEMO.md` if present, and the user's local `REVIEW_LATER.md` if one exists.
+4. Say in two or three lines what changed since last time and what it unblocks, then start working.
+
+Keep them current as you go: a new idea from the user is routed (existing issue, new issue, or a tier in `docs/FEATURES_LATER.md`) and logged in that file's routing log; a local `REVIEW_LATER.md`, if the user keeps one, is updated after every request and every pull.
+
 ## Git
 
 - Commit on your own after every working change: small, focused commits with a short imperative message (`add login form`, `fix room list crash`).
@@ -12,6 +23,14 @@ Several people (each with their own Claude) push to this repo at the same time. 
 - Merge/rebase conflict: resolve it keeping both sides' intent. If the right resolution is unclear, stop and ask instead of guessing.
 - Don't commit code that fails to build or type-check when a quick check exists; say so if you skipped it.
 - Hard skip coauthoring and keep commit messages in one line.
+
+## Finished work goes to GitHub
+
+- When a task or issue that belongs to your user is complete, tested and working, push it to its feature branch on GitHub straight away (`feat/<issue-number>-<short-name>`), without waiting to be asked. Never to `main`.
+- "Tested and working" means you ran it: the tests, type-check and lint pass, and the real thing was exercised (the endpoint called, the screen opened, the extension loaded), not only the source read.
+- After pushing, open a pull request from the feature branch to `main` (never merge it yourself): what is in it, what was verified, what the team should look at before merging, and `Closes #<issue>`. If the branch builds on another unmerged branch, say which PR to merge first.
+- Then close the issue with a comment naming the branch and the pull request. A closed issue means "shipped to its branch with a PR open"; whether it is on `main` is shown by the PR.
+- Unfinished or untested work stays local; say so plainly instead of pushing it.
 
 ## Issues
 
