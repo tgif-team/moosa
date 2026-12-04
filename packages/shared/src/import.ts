@@ -17,7 +17,8 @@ export const importUploadSchema = z
 	.object({
 		filename: z.string().trim().min(1).max(200),
 		contentBase64: z.string().max(3_000_000).optional(),
-		content: z.string().max(IMPORT_LIMITS.maxBytes).optional(),
+		// Generous here so an oversized file gets the friendly "too large" message.
+		content: z.string().max(3_000_000).optional(),
 	})
 	.refine(
 		(b) => (b.contentBase64 === undefined) !== (b.content === undefined),

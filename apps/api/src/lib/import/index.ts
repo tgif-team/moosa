@@ -67,8 +67,11 @@ export async function analyseCsv(
 	const delimiter = detectDelimiter(text);
 	if (!delimiter) return fail("not_csv", MESSAGES.not_csv);
 	const records = parseCsv(text, delimiter);
-	if (records.length < 2 && !records[0]?.some((c) => /\d/.test(c)))
-		return fail("empty", MESSAGES.empty);
+	if (records.length < 2)
+		// A lone header row is an empty export; a lone line of prose is not a CSV.
+		return records[0] && detectLayout(records)
+			? fail("empty", MESSAGES.empty)
+			: fail("not_csv", MESSAGES.not_csv);
 	if (records.length > IMPORT_LIMITS.maxRows + 10)
 		return fail("too_many_rows", MESSAGES.too_many_rows);
 

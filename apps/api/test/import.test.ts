@@ -331,6 +331,14 @@ describe("generic layouts", () => {
 		assert.equal(r.candidates[1]?.currency, "HUF");
 	});
 
+	test("without signs, obvious income is still not a purchase", async () => {
+		const r = await analyse(
+			"date,description,amount\n2026-11-01,Spar,1200\n2026-11-02,Salary November,250000\n2026-11-03,Kártyás fizetés Lidl,900\n",
+		);
+		assert.equal(r.candidates.length, 2);
+		assert.equal(r.skipped.income, 1);
+	});
+
 	test("direction column (Debit/Credit) overrides the sign", async () => {
 		const r = await analyse(
 			"Date;Description;Amount;Type\n2026-11-01;Spar;1200;Debit\n2026-11-02;Refund shop;500;Credit\n",
@@ -658,6 +666,8 @@ describe("malformed files", () => {
 		assert.equal(await code("%PDF-1.7 binary"), "not_csv");
 		assert.equal(await code("PK\u0003\u0004 xlsx"), "not_csv");
 		assert.equal(await code("hello there\nthis is a letter"), "not_csv");
+		assert.equal(await code("Dear bank, please send my statement."), "not_csv");
+		assert.equal(await code("Date,Description,Amount\n"), "empty");
 		assert.equal(await code("foo,bar,baz\n1,2,3\n"), "unknown_layout");
 		assert.equal(
 			await code(

@@ -55,6 +55,9 @@ const TRANSFER_TYPE = /^(transfer|exchange|topup|atm)$/i;
 const TRANSFER_TEXT =
 	/exchanged? to|exchange|top.?up|feltoltes|pocket|vault|savings|megtakaritas|sajat szamla|atvezetes|own account|between accounts|\batm\b|keszpenz|cash withdrawal|penzfelvetel|atutalas|\butalas|transfer to|transfer from|payment from|befizetes/i;
 
+const INCOME_TEXT =
+	/salary|wage|payroll|munkaber|\bber\b|osztondij|scholarship|jovairas|refund|visszaterites|cashback|interest|kamat/;
+
 const OWN_MOVEMENT =
 	/exchanged? to|exchange|top.?up|feltoltes|pocket|vault|savings|megtakaritas|sajat szamla|atvezetes|own account|between accounts/i;
 
@@ -229,6 +232,7 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 		// Amount and direction.
 		let cents: number | null = null;
 		let outgoing: boolean | null = null;
+		let assumedOutgoing = false;
 		let cellCurrency: string | null = null;
 		if (mapping.amount !== undefined) {
 			const a = parseAmount(cell(row, mapping.amount), amountMark);
@@ -236,6 +240,7 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 				cents = Math.abs(a.cents);
 				cellCurrency = a.currency;
 				outgoing = anyNegative ? a.cents < 0 : true;
+				assumedOutgoing = !anyNegative;
 			}
 		}
 		if (cents === null || cents === 0) {
@@ -255,6 +260,14 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 		const typeKey = fold(type).replace(/[\s_-]+/g, "");
 		if (DEBIT.test(typeKey)) outgoing = true;
 		else if (CREDIT.test(typeKey)) outgoing = false;
+		else if (
+			assumedOutgoing &&
+			INCOME_TEXT.test(
+				fold(mapping.description.map((i) => cell(row, i)).join(" ")),
+			)
+		)
+			// No signs and no direction column: obvious income still is not a purchase.
+			outgoing = false;
 		if (cents === null || cents === 0 || outgoing === null) {
 			skipped.unparsable++;
 			continue;
