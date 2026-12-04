@@ -1,4 +1,4 @@
-// MoosPause API client: the only file that talks to the Moosa server.
+// Pause API client: the only file that talks to the Moosa server.
 // Runs in the background service worker (not in shop pages), so requests are
 // not subject to the shop's CORS or mixed-content rules.
 
@@ -8,7 +8,7 @@ import type {
 	Alignment,
 	PurchaseCheckRequest,
 	PurchaseCheckResponse,
-	ReflectionRequest,
+	Reflection,
 } from "./types";
 
 /**
@@ -28,7 +28,7 @@ export async function createPurchaseCheck(
 	const data = (await res.json()) as PurchaseCheckResponse;
 	if (
 		!data ||
-		typeof data.id !== "string" ||
+		typeof data.checkId !== "string" ||
 		typeof data.question !== "string"
 	) {
 		throw new Error("Unexpected purchase-check response");
@@ -38,16 +38,15 @@ export async function createPurchaseCheck(
 
 export async function sendReflection(
 	settings: Settings,
-	id: string,
-	body: ReflectionRequest,
+	body: Reflection,
 ): Promise<void> {
-	if (settings.mockMode || id.startsWith("mock-")) {
-		console.debug("[MoosPause] mock reflection saved", id, body);
+	if (settings.mockMode) {
+		console.debug("[MoosPause] demo mode, reflection not sent", body);
 		return;
 	}
 	await post(
 		settings,
-		`/api/purchase-check/${encodeURIComponent(id)}/reflection`,
+		`/api/purchase-check/${encodeURIComponent(body.checkId)}/reflection`,
 		body,
 	);
 }
@@ -67,7 +66,7 @@ async function post(
 		body: JSON.stringify(body),
 		signal: AbortSignal.timeout(API_TIMEOUT_MS),
 	});
-	if (!res.ok) throw new Error(`MoosPause API ${res.status} on ${path}`);
+	if (!res.ok) throw new Error(`Moosa API ${res.status} on ${path}`);
 	return res;
 }
 
@@ -142,13 +141,18 @@ async function mockPurchaseCheck(
 	const rule = MOCK_RULES.find((r) =>
 		r.words.some((w) => haystack.includes(w)),
 	);
-	const id = `mock-${Math.random().toString(36).slice(2, 10)}`;
+	const checkId = crypto.randomUUID();
 	if (!rule)
-		return { id, alignment: "neutral", question: MOCK_NEUTRAL_QUESTION };
+		return {
+			checkId,
+			alignment: "neutral",
+			question: MOCK_NEUTRAL_QUESTION,
+			goalWords: null,
+		};
 	return {
-		id,
+		checkId,
 		alignment: rule.alignment,
 		question: rule.question,
-		...(rule.goalWords ? { goalWords: rule.goalWords } : {}),
+		goalWords: rule.goalWords ?? null,
 	};
 }

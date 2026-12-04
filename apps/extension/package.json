@@ -13,5 +13,8 @@
 		"@types/chrome": "^0.3.9",
 		"esbuild": "^0.28.2",
 		"playwright": "^1.65.2"
+	},
+	"dependencies": {
+		"@moosa/shared": "workspace:*"
 	}
 }

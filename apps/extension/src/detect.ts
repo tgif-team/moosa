@@ -35,7 +35,18 @@ const NEGATIVE: RegExp[] = [
 	/\bszallitas (es|&) fizetes\b/,
 	/\bfizetesi (modok|lehetosegek|informaciok)\b/,
 	/\bcheck out (our|the|this|these|my|more)\b/,
+	/\bcontinue shopping\b/,
+	/\bback to\b/,
+	/\bvasarlas folytatasa\b/,
+	/\bvasarolok\b/,
+	/\bvissza\b/,
 ];
+
+// On a cart page, a plain "Continue" / "Tovább" button is the step to checkout.
+const CART_PAGE =
+	/\/(cart|basket|bag|kosar|kosaram|bevasarlokosar)(?=[/.?#!_]|$)/;
+const GENERIC_NEXT =
+	/^(tovabb|continue|next|next step|proceed|folytatas|kovetkezo|kovetkezo lepes)\W*$/;
 
 // Checked in this order; the first matching stage wins.
 const LABEL_PATTERNS: [Stage, RegExp[]][] = [
@@ -75,7 +86,6 @@ const LABEL_PATTERNS: [Stage, RegExp[]][] = [
 			/^checkout\b/,
 			/\bpenztar/, // pénztár, tovább a pénztárhoz, pénztárhoz
 			/\btovabb a fizeteshez\b/,
-			/^fizetes$/,
 			/^tovabb a (meg)?rendeleshez\b/,
 		],
 	],
@@ -93,8 +103,8 @@ const LABEL_PATTERNS: [Stage, RegExp[]][] = [
 
 // Link targets that reveal intent even when the label is just an icon.
 const URL_PATTERNS: [Stage, RegExp][] = [
-	["checkout", /\/(checkout|penztar|fizetes|payment)(\/|\.|$|\?|#)/],
-	["view_cart", /\/(cart|basket|bag|kosar)(\/|\.|$|\?|#)/],
+	["checkout", /\/(checkout|penztar|payment)(?=[/.?#!_]|$)/],
+	["view_cart", CART_PAGE],
 ];
 
 const CLICKABLE =
@@ -129,6 +139,14 @@ export function classify(el: HTMLElement): Stage | null {
 		for (const [stage, patterns] of LABEL_PATTERNS) {
 			if (patterns.some((re) => re.test(label))) return stage;
 		}
+		if (
+			GENERIC_NEXT.test(label) &&
+			CART_PAGE.test(normalize(location.pathname))
+		)
+			return "checkout";
+		// A bare "Fizetés" (payment) is a pay button, but as a link it's usually an info page.
+		if (label === "fizetes" && !(el instanceof HTMLAnchorElement))
+			return "place_order";
 	}
 	const href = el instanceof HTMLAnchorElement ? el.href : "";
 	if (href && !label.length) {

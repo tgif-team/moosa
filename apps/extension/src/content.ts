@@ -2,8 +2,17 @@
 // with the MoosPause overlay, then replays the click if the user continues.
 // Until such a click happens it reads nothing from the page.
 
-import type { PurchaseCheckRequest, PurchaseCheckResponse } from "./api/types";
-import { API_TIMEOUT_MS, COOLDOWN_MS, TRIGGER_STAGES } from "./config";
+import type {
+	Money,
+	PurchaseCheckRequest,
+	PurchaseCheckResponse,
+} from "./api/types";
+import {
+	API_TIMEOUT_MS,
+	COOLDOWN_MS,
+	MAX_REASON_LENGTH,
+	TRIGGER_STAGES,
+} from "./config";
 import { findIntent, type Intent, isShopPage } from "./detect";
 import { extractContext } from "./extract";
 import { type CooldownReply, type PurchaseCheckReply, send } from "./messages";
@@ -68,11 +77,14 @@ async function pause(intent: Intent): Promise<void> {
 	const result = await openOverlay({ question, summary: summarize(context) });
 
 	question.then((res) => {
-		if (!res?.id) return; // fallback question: nothing to attach the reflection to
+		// Fallback question: there is no check to attach the reflection to.
+		if (!res?.checkId) return;
+		// The contract needs a non-empty reason; "Leave it" can be chosen without one.
+		const reason = result.reason.slice(0, MAX_REASON_LENGTH);
+		if (!reason) return;
 		send({
 			type: "reflection",
-			id: res.id,
-			body: { reason: result.reason, decision: result.decision },
+			body: { checkId: res.checkId, reason, decision: result.decision },
 		}).catch(() => {});
 	});
 
@@ -141,26 +153,24 @@ function replay(el: HTMLElement): void {
 }
 
 function summarize(ctx: PurchaseCheckRequest): string {
-	const money = (value: number | undefined) => {
-		if (value === undefined) return "";
+	const money = (m: Money) => {
+		const value = Number(m.amount);
 		try {
-			return ctx.currency
-				? value.toLocaleString(ctx.currency === "HUF" ? "hu-HU" : "en", {
-						style: "currency",
-						currency: ctx.currency,
-						maximumFractionDigits: ctx.currency === "HUF" ? 0 : 2,
-					})
-				: String(value);
+			return value.toLocaleString(m.currency === "HUF" ? "hu-HU" : "en", {
+				style: "currency",
+				currency: m.currency,
+				maximumFractionDigits: m.currency === "HUF" ? 0 : 2,
+			});
 		} catch {
-			return `${value} ${ctx.currency ?? ""}`.trim();
+			return `${m.amount} ${m.currency}`;
 		}
 	};
 	const first = ctx.items[0];
-	if (!first) return ctx.total !== undefined ? `Total ${money(ctx.total)}` : "";
+	if (!first) return ctx.total ? `Total ${money(ctx.total)}` : "";
 	const what =
 		ctx.items.length > 1
 			? `${first.name} + ${ctx.items.length - 1} more`
 			: first.name;
-	const price = ctx.total ?? (ctx.items.length === 1 ? first.price : undefined);
-	return price !== undefined ? `${what} · ${money(price)}` : what;
+	const price = ctx.total ?? (ctx.items.length === 1 ? first.price : null);
+	return price ? `${what} · ${money(price)}` : what;
 }

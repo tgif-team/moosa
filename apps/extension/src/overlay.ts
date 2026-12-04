@@ -51,7 +51,7 @@ const TEMPLATE = `
 				<p class="item"></p>
 				<div class="field">
 					<label for="mp-reason">Why do you want this? One sentence is enough.</label>
-					<textarea id="mp-reason" rows="2" maxlength="280" placeholder="Because…" autocomplete="off" spellcheck="true"></textarea>
+					<textarea id="mp-reason" rows="2" maxlength="500" placeholder="Because…" autocomplete="off" spellcheck="true"></textarea>
 					<p class="hint" id="mp-hint" aria-live="polite"></p>
 				</div>
 			</div>

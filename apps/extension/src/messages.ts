@@ -3,12 +3,12 @@
 import type {
 	PurchaseCheckRequest,
 	PurchaseCheckResponse,
-	ReflectionRequest,
+	Reflection,
 } from "./api/types";
 
 export type Message =
 	| { type: "purchase-check"; body: PurchaseCheckRequest }
-	| { type: "reflection"; id: string; body: ReflectionRequest }
+	| { type: "reflection"; body: Reflection }
 	| { type: "cooldown-get" }
 	| { type: "cooldown-start" };
 

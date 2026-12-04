@@ -30,7 +30,7 @@ async function handle(message: Message, tabId: number | undefined) {
 		}
 		case "reflection": {
 			const settings = await getSettings();
-			await sendReflection(settings, message.id, message.body);
+			await sendReflection(settings, message.body);
 			return { ok: true };
 		}
 		case "cooldown-get": {

@@ -2,44 +2,66 @@
 // title, visible product/cart item names and prices, and the order total.
 // Never reads form values, keystrokes, cookies or storage.
 
-import type { PurchaseCheckRequest, PurchaseItem } from "./api/types";
+import type { Money, PurchaseCheckRequest } from "./api/types";
 import { visibleText } from "./detect";
 
 const MAX_ITEMS = 20;
 const MAX_NAME = 120;
 
+/** Internal, before mapping to the API contract. */
+type RawItem = { name: string; price?: number; currency?: string };
+
 export function extractContext(): PurchaseCheckRequest {
 	const jsonLd = fromJsonLd();
-	const items = dedupe([
+	const raw = dedupe([
 		...jsonLd.items,
 		...fromMicrodata(),
 		...fromCartMarkup(),
 	]).slice(0, MAX_ITEMS);
 
-	if (items.length === 0) {
-		const og = metaContent('meta[property="og:title"]');
-		if (og) items.push({ name: clip(og) });
-	}
-
 	const total = findTotal();
-	const currency =
+	const pageCurrency =
 		total?.currency ??
 		metaContent(
 			'meta[property="product:price:currency"], meta[property="og:price:currency"]',
-		) ??
+		)?.toUpperCase() ??
 		jsonLd.currency;
+
+	const pageTitle = clip(document.title || location.hostname, 200);
+	const items = raw.map((item) => ({
+		name: item.name,
+		price: toMoney(item.price, item.currency ?? pageCurrency),
+	}));
+	// The contract needs at least one item: fall back to og:title, then the page title.
+	if (items.length === 0) {
+		const og = metaContent('meta[property="og:title"]');
+		items.push({
+			name: clip(og || pageTitle || location.hostname),
+			price: null,
+		});
+	}
 
 	return {
 		site: location.hostname,
-		pageTitle: clip(document.title || location.hostname, 200),
+		pageTitle,
 		items,
-		...(total ? { total: total.value } : {}),
-		...(currency ? { currency } : {}),
+		total: toMoney(total?.value, total?.currency ?? pageCurrency),
 	};
 }
 
-function fromJsonLd(): { items: PurchaseItem[]; currency?: string } {
-	const out: PurchaseItem[] = [];
+/** 24.9 + "EUR" -> { amount: "24.90", currency: "EUR" }; null when unknown. */
+export function toMoney(
+	value: number | undefined,
+	currency: string | undefined,
+): Money | null {
+	if (value === undefined || !Number.isFinite(value) || value < 0) return null;
+	if (!currency || !/^[A-Z]{3}$/.test(currency)) return null;
+	const amount = Number.isInteger(value) ? String(value) : value.toFixed(2);
+	return { amount, currency };
+}
+
+function fromJsonLd(): { items: RawItem[]; currency?: string } {
+	const out: RawItem[] = [];
 	let currency: string | undefined;
 	for (const script of document.querySelectorAll<HTMLScriptElement>(
 		'script[type="application/ld+json"]',
@@ -67,11 +89,15 @@ function fromJsonLd(): { items: PurchaseItem[]; currency?: string } {
 				| Record<string, unknown>
 				| undefined;
 			const price = toNumber(offer?.price ?? offer?.lowPrice);
-			if (typeof offer?.priceCurrency === "string")
-				currency ??= offer.priceCurrency;
+			const itemCurrency =
+				typeof offer?.priceCurrency === "string"
+					? offer.priceCurrency.toUpperCase()
+					: undefined;
+			currency ??= itemCurrency;
 			out.push({
 				name: clip(obj.name),
 				...(price !== undefined ? { price } : {}),
+				...(itemCurrency ? { currency: itemCurrency } : {}),
 			});
 			return;
 		}
@@ -81,8 +107,8 @@ function fromJsonLd(): { items: PurchaseItem[]; currency?: string } {
 	}
 }
 
-function fromMicrodata(): PurchaseItem[] {
-	const out: PurchaseItem[] = [];
+function fromMicrodata(): RawItem[] {
+	const out: RawItem[] = [];
 	for (const el of document.querySelectorAll<HTMLElement>(
 		'[itemtype*="schema.org/Product" i]',
 	)) {
@@ -92,9 +118,14 @@ function fromMicrodata(): PurchaseItem[] {
 		const price = toNumber(
 			priceEl?.getAttribute("content") ?? priceEl?.textContent,
 		);
+		const currency = el
+			.querySelector('[itemprop="priceCurrency"]')
+			?.getAttribute("content")
+			?.toUpperCase();
 		out.push({
 			name: clip(visibleText(name)),
 			...(price !== undefined ? { price } : {}),
+			...(currency ? { currency } : {}),
 		});
 	}
 	return out;
@@ -114,35 +145,44 @@ const CART_ROW_SELECTOR = [
 	'[class*="order-item" i]',
 ].join(",");
 
-function fromCartMarkup(): PurchaseItem[] {
-	const out: PurchaseItem[] = [];
+// A row is an element with a singular row class like "cart-item" or
+// "kosar-tetel", not a list wrapper ("cart-items") or a BEM part ("cart-item__name").
+const ROW_CLASS =
+	/^(cart|basket|bag|kosar|order|line)[-_]?(item|lineitem|line-item|tetel|row)$/i;
+
+function isCartRow(el: Element): boolean {
+	return (
+		el.hasAttribute("data-cart-item") ||
+		[...el.classList].some((c) => ROW_CLASS.test(c))
+	);
+}
+
+function fromCartMarkup(): RawItem[] {
+	const out: RawItem[] = [];
 	const rows = [...document.querySelectorAll<HTMLElement>(CART_ROW_SELECTOR)]
-		// keep only the outermost matching rows
-		.filter((row) => !row.parentElement?.closest(CART_ROW_SELECTOR))
+		.filter(isCartRow)
+		// keep only the outermost rows
+		.filter((row) => {
+			for (let p = row.parentElement; p; p = p.parentElement)
+				if (isCartRow(p)) return false;
+			return true;
+		})
 		.filter(isVisible)
 		.slice(0, MAX_ITEMS);
 	for (const row of rows) {
-		const nameEl = row.querySelector<HTMLElement>(
-			'[class*="name" i], [class*="title" i], [class*="nev" i], h2, h3, h4, a',
-		);
-		const name = visibleText(nameEl).trim();
+		const name = firstText(row, [
+			'[class*="name" i]',
+			'[class*="title" i]',
+			'[class*="nev" i]',
+			"h2, h3, h4",
+			"a",
+		]);
 		if (!name) continue;
 		const priceEl = row.querySelector<HTMLElement>('[class*="price" i]');
-		const price = parsePrice(visibleText(priceEl))?.value;
-		const qtyAttr =
-			row.getAttribute("data-quantity") ??
-			visibleText(
-				row.querySelector<HTMLElement>(
-					'[class*="qty" i], [class*="quantity" i], [class*="mennyiseg" i]',
-				),
-			);
-		const quantity = toNumber(qtyAttr);
+		const parsed = parsePrice(visibleText(priceEl));
 		out.push({
 			name: clip(name),
-			...(price !== undefined ? { price } : {}),
-			...(quantity !== undefined && Number.isInteger(quantity) && quantity > 0
-				? { quantity }
-				: {}),
+			...(parsed ? { price: parsed.value, currency: parsed.currency } : {}),
 		});
 	}
 	return out;
@@ -192,6 +232,17 @@ export function parsePrice(
 	return Number.isFinite(value) ? { value, currency } : undefined;
 }
 
+/** Text of the first element with visible text, trying selectors in priority order. */
+function firstText(root: HTMLElement, selectors: string[]): string {
+	for (const selector of selectors) {
+		for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+			const text = visibleText(el).trim();
+			if (text) return text.split("\n")[0]?.trim() ?? "";
+		}
+	}
+	return "";
+}
+
 function toNumber(value: unknown): number | undefined {
 	if (typeof value === "number")
 		return Number.isFinite(value) ? value : undefined;
@@ -216,7 +267,7 @@ function clip(text: string, max = MAX_NAME): string {
 	return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
-function dedupe(items: PurchaseItem[]): PurchaseItem[] {
+function dedupe(items: RawItem[]): RawItem[] {
 	const seen = new Set<string>();
 	return items.filter((item) => {
 		const key = item.name.toLowerCase();

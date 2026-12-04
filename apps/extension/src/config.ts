@@ -33,6 +33,9 @@ export const BREATH_MS = 4000;
 /** Minimum length of the "why" sentence before Continue unlocks. */
 export const MIN_REASON_LENGTH = 8;
 
+/** Maximum reason length accepted by the API (shared reflection schema). */
+export const MAX_REASON_LENGTH = 500;
+
 /** API requests slower than this fall back to the built-in question. */
 export const API_TIMEOUT_MS = 3000;
 
