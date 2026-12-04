@@ -1,14 +1,16 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, db, eq, goals as table } from "@moosa/db";
+import { and, db, eq, localDate, goals as table } from "@moosa/db";
 import {
 	type CreateGoal,
 	createGoalSchema,
 	type Goal,
+	goalInputSchema,
 	goalSchema,
 	idSchema,
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
+import { draftGoals } from "../lib/goal-draft";
 
 type Row = typeof table.$inferSelect;
 
@@ -50,6 +52,13 @@ export const goals = new Hono()
 				return goal.success ? [goal.data] : [];
 			}),
 		);
+	})
+	// Drafts only; nothing is saved until the user confirms with POST "/".
+	.post("/draft", zValidator("json", goalInputSchema), async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const { text } = c.req.valid("json");
+		return c.json(await draftGoals(text, localDate(new Date())));
 	})
 	.post("/", zValidator("json", createGoalSchema), async (c) => {
 		const me = await userId(c.req.raw.headers);
