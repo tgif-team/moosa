@@ -167,6 +167,7 @@ export const BANNED_WORDS = [
 	"body",
 	"bmi",
 	"carbs",
+	"healthy",
 	"unhealthy",
 	"binge",
 ];
