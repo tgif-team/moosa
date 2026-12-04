@@ -175,14 +175,14 @@ export function buildPersona(now: Date = new Date()) {
 	// The latest long day is always a fast-food one; the second latest is the exception.
 	const longDayTotal = dates.filter((d) => weekday(d) === 2).length;
 
-	for (const [index, date] of dates.entries()) {
+	for (const date of dates) {
 		rand = mulberry32(Number(date.replaceAll("-", "")));
 		const day = weekday(date);
 		const weekend = day === 0 || day === 6;
 		const isYesterday = date === yesterday;
-		// A deadline every other Thursday (counted from the window start), plus one yesterday for the demo.
+		// A deadline every other Thursday, plus one yesterday for the demo.
 		const deadline =
-			isYesterday || (day === 4 && Math.floor(index / 7) % 2 === 0);
+			isYesterday || (day === 4 && Math.floor(Date.parse(date) / (7 * 86_400_000)) % 2 === 0);
 		const dayTx: SeedTransaction[] = [];
 
 		const buy = (
