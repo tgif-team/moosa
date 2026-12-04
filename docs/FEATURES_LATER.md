@@ -4,6 +4,25 @@ Everything we want that is not in the [MVP](MVP.md). Work starts here after the 
 
 When you pick one up: open an issue, label it `later`, branch from `main`.
 
+## How ideas get routed
+
+This file is a running list. Any new idea goes through the same three questions:
+
+1. **Does an open issue already cover it?** Add it to that issue (description or comment) and note it in the log below.
+2. **Is it needed for the MVP loop and nobody covers it?** New issue in the `MVP` milestone, with a recommended person in the title.
+3. **Otherwise** it goes into a tier below, and becomes an issue when someone picks it up.
+
+### Routing log
+
+| Date | Idea | Where it went |
+|---|---|---|
+| 5 Dec | Every Pause reason and decision is saved to the profile and reused | Issue #15 |
+| 5 Dec | Score is personal and evolving, with a learning period | `docs/SCORE.md`, issues #9, #12, #13 |
+| 5 Dec | Weekly or monthly goal check-in, and how yesterday contributed | `docs/SCORE.md` (daily review), issues #10, #13 |
+| 5 Dec | Onboarding asks about everyday life and spending; income later, in ranges | Issue #12 |
+| 5 Dec | Import spending history (CSV), calendar and activities to skip the learning period | New issue #24, UI in issue #12 |
+| 5 Dec | How the extension signs in and records events | New issue #21 |
+
 ## Tier 1: makes the demo much stronger
 
 | # | Feature | What it is | Notes |
