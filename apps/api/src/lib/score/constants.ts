@@ -1,0 +1,93 @@
+/**
+ * Every tunable number of the daily score (docs/SCORE.md) lives here.
+ * SCORE.md fixes the weights, the dead zone, the calibration target, the
+ * stage thresholds and the tiers (tiers: SCORE_TIERS in @moosa/shared).
+ * The rest are our own choices; change them here only.
+ */
+
+export const SCORE_TIME_ZONE = "Europe/Budapest";
+export const DEFAULT_CURRENCY = "HUF";
+
+/** Contributor values are 0–100; 60 means "your usual". */
+export const NEUTRAL = 60;
+/** The calibrated score of a typical day, and of a day with no data at all. */
+export const TYPICAL_SCORE = 60;
+
+export const WEIGHTS = {
+	goals: 0.4,
+	spending_rhythm: 0.25,
+	conscious_choices: 0.2,
+	day_fit: 0.15,
+} as const;
+
+// Stages
+export const LEARNING_DAYS_NEEDED = 7;
+export const LEARNING_PURCHASES_NEEDED = 10;
+export const FULL_STAGE_DAYS = 28;
+
+// Baseline
+export const BASELINE_MAX_DAYS = 90;
+export const WEEKDAY_MIN_SAMPLES = 3;
+/** Usual spend never counts as lower than this share of the mean day. */
+export const USUAL_FLOOR_SHARE_OF_MEAN = 0.25;
+
+// Spending rhythm
+export const DEAD_ZONE_LOW = 0.8;
+export const DEAD_ZONE_HIGH = 1.2;
+/** Points lost per unit of ln(ratio / 1.2) above the dead zone. 2× usual ≈ 34, 3× ≈ 14. */
+export const RHYTHM_OVER_SLOPE = 50;
+/** "A little better than usual": the most spending less can add. */
+export const RHYTHM_UNDER_CAP = 6;
+/** Ratio at which the under-usual bonus is full (linear from 0.8 down to this). */
+export const RHYTHM_UNDER_FULL_AT = 0.4;
+/** A planned exception day expects this multiple of the usual (unless the event gives an amount). */
+export const EXCEPTION_MULTIPLIER = 2.5;
+
+// Goals
+export const LIMIT_HELD_UNDER_PACE = 70;
+export const LIMIT_HELD_OVER_PACE = NEUTRAL;
+/** Within pace after a matching purchase: 60 at the pace line, up to +6 below it. */
+export const LIMIT_WITHIN_PACE_BONUS = 6;
+/** Points lost per unit of ln(position) above the pace line. 1.5× pace ≈ 42, 2× ≈ 29. */
+export const LIMIT_OVER_PACE_SLOPE = 45;
+/** Ceiling once the whole period cap is used up. */
+export const LIMIT_OVER_CAP_MAX = 25;
+/** Allowance runs one day ahead, so the first purchase of a week is not over pace. */
+export const PACE_GRACE_DAYS = 1;
+/** Check-in "on pace" band around the even pace. */
+export const ON_PACE_BAND = 0.1;
+export const SWAP_AVOID_VALUE = 30;
+export const SWAP_PREFER_VALUE = 85;
+/** Continuing after a Pause with a reason (or a planned purchase) halves an off-goal cost. */
+export const CONSCIOUS_COST_FACTOR = 0.5;
+
+// Conscious choices (points added to NEUTRAL, then clamped 0–100)
+export const PAUSE_LEFT_POINTS = 25;
+export const PAUSE_CONTINUED_FITTING_POINTS = 6;
+export const OFF_GOAL_IMPULSE_POINTS = -16;
+export const PLANNED_PURCHASE_POINTS = 6;
+export const LATE_NIGHT_IMPULSE_POINTS = -12;
+/** Local hours counted as late night: from LATE_NIGHT_START to LATE_NIGHT_END (exclusive). */
+export const LATE_NIGHT_START = 22;
+export const LATE_NIGHT_END = 4;
+/** Categories that can be a late-night impulse (a taxi home or a bar on a night out is not). */
+export const IMPULSE_CATEGORIES = [
+	"fast_food",
+	"delivery",
+	"shopping",
+	"entertainment",
+	"other",
+];
+/** A Pause reflection links to a purchase on the same day when the totals are this close. */
+export const REFLECTION_AMOUNT_TOLERANCE = 0.15;
+
+// Day fit
+export const LONG_DAY_HOURS = 7;
+export const DAY_FIT_MIN_SIMILAR_DAYS = 3;
+/** Holding up on a hard day may add more than the rhythm bonus. */
+export const DAY_FIT_UNDER_CAP = 12;
+
+// Calibration
+export const CALIBRATION_WINDOW_DAYS = 28;
+export const CALIBRATION_MIN_DAYS = 5;
+export const CALIBRATION_MAX_SHIFT = 15;

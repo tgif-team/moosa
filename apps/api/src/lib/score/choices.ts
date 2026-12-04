@@ -1,0 +1,112 @@
+import {
+	CONSCIOUS_COST_FACTOR,
+	IMPULSE_CATEGORIES,
+	LATE_NIGHT_IMPULSE_POINTS,
+	NEUTRAL,
+	OFF_GOAL_IMPULSE_POINTS,
+	PAUSE_CONTINUED_FITTING_POINTS,
+	PAUSE_LEFT_POINTS,
+	PLANNED_PURCHASE_POINTS,
+} from "./constants";
+import type { DayData, Prepared } from "./days";
+import type { ContributorResult } from "./types-internal";
+import { clamp, fmtMoney, sum } from "./util";
+
+type Event = { points: number; reason: string; ids: string[] };
+
+const pretty = (c: string | null) => (c ? c.replace(/_/g, " ") : "a purchase");
+
+/**
+ * Conscious choices (20%): how the day's decisions were made.
+ * Leaving after a Pause is a clear plus; continuing with a written reason
+ * costs half of an off-goal impulse; purchases marked as planned count as
+ * conscious; unplanned late-night impulse buys cost points. Left out when
+ * none of these happened.
+ */
+export function consciousChoices(
+	p: Prepared,
+	day: DayData,
+	offGoalIds: Set<string>,
+): ContributorResult {
+	const events: Event[] = [];
+	const linked = new Map(
+		day.purchases.filter((x) => x.reflection).map((x) => [x.reflection, x]),
+	);
+
+	for (const r of day.reflections) {
+		const total = r.total
+			? ` (${fmtMoney(Number(r.total.amount), p.currency)})`
+			: "";
+		if (r.decision === "left") {
+			events.push({
+				points: PAUSE_LEFT_POINTS,
+				reason: `Left ${pretty(r.category)}${total} after a Pause`,
+				ids: [],
+			});
+			continue;
+		}
+		const purchase = linked.get(r);
+		const ids = purchase ? [purchase.t.id] : [];
+		const offGoal =
+			r.alignment === "off_goal" || (purchase && offGoalIds.has(purchase.t.id));
+		events.push(
+			offGoal
+				? {
+						points: OFF_GOAL_IMPULSE_POINTS * CONSCIOUS_COST_FACTOR,
+						reason: `Paused and gave a reason before ${pretty(r.category)}${total}`,
+						ids,
+					}
+				: {
+						points: PAUSE_CONTINUED_FITTING_POINTS,
+						reason: `Paused and went ahead with ${pretty(r.category)}${total}`,
+						ids,
+					},
+		);
+	}
+
+	for (const x of day.purchases) {
+		if (x.reflection) continue;
+		const amount = fmtMoney(x.amount, p.currency);
+		const what = `${pretty(x.category)} (${amount})`;
+		if (x.planned) {
+			events.push({
+				points: PLANNED_PURCHASE_POINTS,
+				reason: `Planned ${what}`,
+				ids: [x.t.id],
+			});
+			continue;
+		}
+		if (offGoalIds.has(x.t.id))
+			events.push({
+				points: OFF_GOAL_IMPULSE_POINTS,
+				reason: `Unplanned ${what} against a goal`,
+				ids: [x.t.id],
+			});
+		const impulse =
+			x.category === null || IMPULSE_CATEGORIES.includes(x.category);
+		if (x.night && impulse && !day.exception)
+			events.push({
+				points: LATE_NIGHT_IMPULSE_POINTS,
+				reason: `Late-night ${what}`,
+				ids: [x.t.id],
+			});
+	}
+
+	if (events.length === 0)
+		return {
+			key: "conscious_choices",
+			value: null,
+			reason: "No Pauses, planned or impulse buys",
+			transactionIds: [],
+		};
+	const lead = [...events].sort(
+		(a, b) => Math.abs(b.points) - Math.abs(a.points),
+	)[0];
+	const more = events.length > 1 ? ` (+${events.length - 1} more)` : "";
+	return {
+		key: "conscious_choices",
+		value: clamp(NEUTRAL + sum(events.map((e) => e.points)), 0, 100),
+		reason: `${lead.reason}${more}`,
+		transactionIds: [...new Set(events.flatMap((e) => e.ids))],
+	};
+}
