@@ -29,6 +29,7 @@ export const transactionSourceSchema = z.enum([
 	"injected",
 	"notification",
 	"manual",
+	"import",
 ]);
 
 export const transactionSchema = z.object({
