@@ -1,0 +1,512 @@
+/* MoosPause overlay. Lives inside a shadow root, so shop CSS can't reach it. */
+:host {
+	all: initial;
+	--scrim: rgba(7, 9, 11, 0.74);
+	--card: #121519;
+	--card-edge: rgba(255, 255, 255, 0.07);
+	--text: #eef1f3;
+	--muted: #8f99a4;
+	--faint: #5d6670;
+	--field: #0c0e11;
+	--field-edge: rgba(255, 255, 255, 0.1);
+	--accent: #7de0c4;
+	--accent-ink: #08201a;
+	--accent-soft: rgba(125, 224, 196, 0.12);
+	--sand: #e9cd96;
+	--sand-soft: rgba(233, 205, 150, 0.12);
+	--focus: 0 0 0 3px rgba(125, 224, 196, 0.45);
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+/* Typography lives here, not on :host: the host's inline `all: initial` wins over :host rules. */
+.scrim {
+	font-family:
+		-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+		Arial, sans-serif;
+	font-size: 16px;
+	line-height: 1.5;
+	color: var(--text);
+	text-align: left;
+	letter-spacing: normal;
+	-webkit-font-smoothing: antialiased;
+	position: fixed;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding: 16px;
+	background: var(--scrim);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	animation: fade-in 220ms ease-out;
+	overflow-y: auto;
+}
+
+.scrim.closing {
+	animation: fade-out 180ms ease-in forwards;
+}
+
+.card {
+	position: relative;
+	width: 100%;
+	max-width: 440px;
+	padding: 36px 32px 28px;
+	border-radius: 24px;
+	background: var(--card);
+	border: 1px solid var(--card-edge);
+	box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+	animation: rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	outline: none;
+}
+
+.brand {
+	margin: 0 0 28px;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--faint);
+	text-align: center;
+}
+
+/* ---- Breathing ---- */
+
+.breath {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	transition:
+		opacity 300ms ease,
+		transform 300ms ease;
+}
+
+.orb-wrap {
+	position: relative;
+	width: 168px;
+	height: 168px;
+	display: grid;
+	place-items: center;
+	margin-bottom: 28px;
+}
+
+.ring {
+	position: absolute;
+	inset: 0;
+	transform: rotate(-90deg);
+}
+
+.ring circle {
+	fill: none;
+	stroke-width: 2;
+}
+
+.ring .track {
+	stroke: rgba(255, 255, 255, 0.06);
+}
+
+.ring .progress {
+	stroke: var(--accent);
+	stroke-linecap: round;
+	stroke-dasharray: 502.65;
+	stroke-dashoffset: 502.65;
+	animation: progress var(--breath) linear forwards;
+}
+
+.orb {
+	width: 132px;
+	height: 132px;
+	border-radius: 50%;
+	background: radial-gradient(
+		circle at 50% 45%,
+		rgba(125, 224, 196, 0.55),
+		rgba(125, 224, 196, 0.16) 55%,
+		rgba(125, 224, 196, 0.04) 75%
+	);
+	box-shadow: 0 0 60px rgba(125, 224, 196, 0.18);
+	transform: scale(0.5);
+	animation: breathe var(--breath) ease-in-out forwards;
+}
+
+.title {
+	margin: 0;
+	font-size: 26px;
+	line-height: 1.25;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.cue {
+	margin: 10px 0 0;
+	min-height: 22px;
+	font-size: 15px;
+	color: var(--muted);
+	transition: opacity 400ms ease;
+}
+
+/* ---- Question ---- */
+
+.ask {
+	display: none;
+	animation: fade-up 360ms ease-out;
+}
+
+.card.asking .breath {
+	display: none;
+}
+
+.card.asking .ask {
+	display: block;
+}
+
+.dot {
+	width: 10px;
+	height: 10px;
+	margin: 0 auto 22px;
+	border-radius: 50%;
+	background: var(--accent);
+	box-shadow: 0 0 18px rgba(125, 224, 196, 0.6);
+}
+
+.pill {
+	display: table;
+	margin: 0 auto 14px;
+	padding: 5px 12px;
+	border-radius: 999px;
+	font-size: 12.5px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+}
+
+.pill[hidden] {
+	display: none;
+}
+
+.pill.aligned {
+	color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.pill.off_goal {
+	color: var(--sand);
+	background: var(--sand-soft);
+}
+
+.question {
+	margin: 0;
+	font-size: 21px;
+	line-height: 1.4;
+	font-weight: 600;
+	text-align: center;
+	letter-spacing: -0.005em;
+}
+
+.item {
+	margin: 10px 0 0;
+	font-size: 13.5px;
+	color: var(--muted);
+	text-align: center;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.item:empty {
+	display: none;
+}
+
+.loading {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+}
+
+.loading[hidden],
+.answer[hidden] {
+	display: none;
+}
+
+.shimmer {
+	height: 14px;
+	border-radius: 7px;
+	background: linear-gradient(
+		90deg,
+		rgba(255, 255, 255, 0.05) 0%,
+		rgba(255, 255, 255, 0.11) 50%,
+		rgba(255, 255, 255, 0.05) 100%
+	);
+	background-size: 200% 100%;
+	animation: shimmer 1.3s ease-in-out infinite;
+}
+
+.loading p {
+	margin: 6px 0 0;
+	font-size: 14px;
+	color: var(--muted);
+}
+
+.field {
+	margin-top: 26px;
+}
+
+.field label {
+	display: block;
+	margin-bottom: 8px;
+	font-size: 14px;
+	color: var(--muted);
+}
+
+textarea {
+	display: block;
+	width: 100%;
+	min-height: 76px;
+	resize: none;
+	padding: 12px 14px;
+	border-radius: 14px;
+	border: 1px solid var(--field-edge);
+	background: var(--field);
+	color: var(--text);
+	font: inherit;
+	font-size: 15.5px;
+	line-height: 1.45;
+	transition:
+		border-color 150ms ease,
+		box-shadow 150ms ease;
+}
+
+textarea::placeholder {
+	color: var(--faint);
+}
+
+textarea:focus {
+	outline: none;
+	border-color: rgba(125, 224, 196, 0.6);
+	box-shadow: var(--focus);
+}
+
+.hint {
+	margin: 8px 2px 0;
+	min-height: 18px;
+	font-size: 13px;
+	color: var(--faint);
+}
+
+/* ---- Buttons ---- */
+
+.actions {
+	display: flex;
+	gap: 12px;
+	margin-top: 22px;
+}
+
+button {
+	flex: 1;
+	min-height: 48px;
+	padding: 0 18px;
+	border-radius: 14px;
+	border: 1px solid transparent;
+	font: inherit;
+	font-size: 15.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition:
+		background 150ms ease,
+		color 150ms ease,
+		opacity 150ms ease,
+		transform 100ms ease;
+}
+
+button:focus-visible {
+	outline: none;
+	box-shadow: var(--focus);
+}
+
+button:active:not(:disabled) {
+	transform: scale(0.98);
+}
+
+.leave {
+	background: transparent;
+	color: var(--text);
+	border-color: rgba(255, 255, 255, 0.14);
+}
+
+.leave:hover {
+	background: rgba(255, 255, 255, 0.05);
+}
+
+.continue {
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+
+.continue:hover:not(:disabled) {
+	background: #93e8d0;
+}
+
+.continue:disabled {
+	cursor: not-allowed;
+	background: rgba(255, 255, 255, 0.07);
+	color: var(--faint);
+}
+
+/* ---- Leave confirmation ---- */
+
+.done {
+	display: none;
+	text-align: center;
+	animation: fade-up 360ms ease-out;
+}
+
+.card.left .breath,
+.card.left .ask,
+.card.left .actions {
+	display: none;
+}
+
+.card.left .done {
+	display: block;
+}
+
+.check {
+	width: 56px;
+	height: 56px;
+	margin: 4px auto 20px;
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.done p {
+	margin: 10px 0 6px;
+	font-size: 15px;
+	line-height: 1.5;
+	color: var(--muted);
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* ---- Small screens ---- */
+
+@media (max-width: 420px) {
+	.card {
+		padding: 28px 20px 20px;
+		border-radius: 20px;
+	}
+	.orb-wrap {
+		width: 140px;
+		height: 140px;
+		margin-bottom: 22px;
+	}
+	.orb {
+		width: 110px;
+		height: 110px;
+	}
+	.title {
+		font-size: 23px;
+	}
+	.question {
+		font-size: 19px;
+	}
+}
+
+@media (max-width: 320px) {
+	.actions {
+		flex-direction: column-reverse;
+	}
+}
+
+/* ---- Motion ---- */
+
+@keyframes breathe {
+	0% {
+		transform: scale(0.5);
+	}
+	50% {
+		transform: scale(1);
+	}
+	100% {
+		transform: scale(0.5);
+	}
+}
+
+@keyframes progress {
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+@keyframes shimmer {
+	from {
+		background-position: 100% 0;
+	}
+	to {
+		background-position: -100% 0;
+	}
+}
+
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(12px) scale(0.98);
+	}
+}
+
+@keyframes fade-up {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.scrim,
+	.card,
+	.ask,
+	.done {
+		animation: none;
+	}
+	.orb {
+		animation: glow var(--breath) ease-in-out forwards;
+		transform: scale(0.8);
+	}
+	.shimmer {
+		animation: none;
+	}
+	button,
+	textarea,
+	.cue {
+		transition: none;
+	}
+	@keyframes glow {
+		50% {
+			opacity: 0.55;
+		}
+	}
+}
