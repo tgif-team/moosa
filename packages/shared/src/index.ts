@@ -5,5 +5,6 @@ export * from "./goal";
 export * from "./import";
 export * from "./post";
 export * from "./purchase-check";
+export * from "./review";
 export * from "./score";
 export * from "./transaction";

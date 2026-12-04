@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { DailyReview } from "@moosa/shared";
+import {
+	composeInsight,
+	guardInsight,
+	insightInput,
+	numbersIn,
+} from "../../src/lib/review/insight";
+
+const GOAL = "00000000-0000-4000-9000-000000000001";
+const TX = "00000000-0000-4000-8000-000000000001";
+
+const review: DailyReview = {
+	date: "2026-12-03",
+	stage: "full",
+	learning: {
+		daysCounted: 42,
+		daysNeeded: 7,
+		purchasesCounted: 120,
+		purchasesNeeded: 10,
+	},
+	score: 41,
+	tier: { key: "yellow", label: "Steady" },
+	contributors: [
+		{
+			key: "goals",
+			value: 29,
+			weight: 0.4,
+			reason: "Delivery pushed weekly limit past pace (12,400 Ft of 10,000 Ft)",
+			transactionIds: [TX],
+		},
+		{
+			key: "spending_rhythm",
+			value: 45,
+			weight: 0.25,
+			reason: "Spent 14,900 Ft, 1.6× your usual Thursday",
+			transactionIds: [TX],
+		},
+	],
+	insight:
+		"Delivery pushed weekly limit past pace. Try tomorrow: Check today's room before your first purchase.",
+	goalCheckIns: [
+		{
+			type: "limit",
+			goalId: GOAL,
+			label: "spend less on delivery",
+			subject: "delivery",
+			period: "week",
+			periodStart: "2026-11-30",
+			periodEnd: "2026-12-06",
+			cap: { amount: "10000", currency: "HUF" },
+			spentSoFar: { amount: "12400", currency: "HUF" },
+			evenPaceToDate: { amount: "5714.29", currency: "HUF" },
+			yesterday: { amount: "6200", currency: "HUF" },
+			yesterdayShareOfCap: 0.62,
+			status: "over_cap",
+			todayRoom: { amount: "0", currency: "HUF" },
+			daysLeft: 3,
+			transactionIds: [TX],
+		},
+	],
+	todaysRoom: {
+		goalId: GOAL,
+		label: "delivery",
+		amount: { amount: "0", currency: "HUF" },
+		daysLeft: 3,
+	},
+};
+
+const input = insightInput(review);
+assert.ok(input);
+
+const GOOD =
+	"A deadline night ended with delivery, which used 62% of this week's room. Try tomorrow: plan dinner before the evening rush.";
+
+test("LLM input holds the breakdown only", () => {
+	assert.deepEqual(Object.keys(input).sort(), [
+		"contributors",
+		"draft",
+		"goalCheckIns",
+		"score",
+		"stage",
+		"tier",
+		"todaysRoom",
+	]);
+	const json = JSON.stringify(input);
+	assert.ok(!json.includes(TX), "no transaction ids");
+	assert.ok(!json.includes("transactionIds"));
+	assert.equal(
+		insightInput({ ...review, stage: "learning", score: null, tier: null }),
+		null,
+	);
+});
+
+test("numbersIn normalises thousands separators and decimals", () => {
+	assert.deepEqual(numbersIn("12,400 Ft and 1.6× and 62% and 3.0"), [
+		"12400",
+		"1.6",
+		"62",
+		"3",
+	]);
+});
+
+test("guard accepts a friendly insight using breakdown numbers", () => {
+	assert.deepEqual(guardInsight(GOOD, input), { ok: true, text: GOOD });
+	const withAmount =
+		"Delivery went to 12,400 Ft against a 10,000 Ft week. Try tomorrow: cook something simple.";
+	assert.equal(guardInsight(withAmount, input).ok, true);
+});
+
+test("guard rejects numbers that are not in the breakdown", () => {
+	const r = guardInsight(
+		"You spent 15,000 Ft on delivery. Try tomorrow: cook at home.",
+		input,
+	);
+	assert.deepEqual(r, { ok: false, why: "number not in the breakdown: 15000" });
+	assert.equal(
+		guardInsight("Three of 7 days were over. Try tomorrow: rest.", input).ok,
+		false,
+	);
+});
+
+test("guard rejects shaming, diet and body words", () => {
+	for (const text of [
+		"A bad day for delivery. Try tomorrow: cook.",
+		"Delivery is full of calories. Try tomorrow: cook.",
+		"Watch your weight and skip delivery. Try tomorrow: cook.",
+		"You should feel guilty. Try tomorrow: cook.",
+	])
+		assert.equal(guardInsight(text, input).ok, false, text);
+});
+
+test("guard needs a try tomorrow, English, short, plain text", () => {
+	assert.equal(guardInsight("Delivery pushed the week over.", input).ok, false);
+	assert.equal(
+		guardInsight("Ma a kiszállítás sok volt. Try tomorrow: főzz.", input).ok,
+		false,
+	);
+	assert.equal(
+		guardInsight("One. Two. Three. Four. Try tomorrow: rest.", input).ok,
+		false,
+	);
+	assert.equal(
+		guardInsight("**Delivery** ran high. Try tomorrow: rest.", input).ok,
+		false,
+	);
+	assert.equal(
+		guardInsight(`${"word ".repeat(90)}. Try tomorrow: rest.`, input).ok,
+		false,
+	);
+	assert.equal(guardInsight("", input).ok, false);
+	assert.equal(guardInsight(null, input).ok, false);
+});
+
+test("composeInsight uses a guarded LLM answer", async () => {
+	const r = await composeInsight(review, async () => GOOD);
+	assert.deepEqual(r, { text: GOOD, source: "llm" });
+});
+
+test("composeInsight falls back silently on error, timeout and guard failure", async () => {
+	const fallback = { text: review.insight, source: "rules" };
+	assert.deepEqual(
+		await composeInsight(review, async () => {
+			throw new Error("boom");
+		}),
+		fallback,
+	);
+	let aborted = false;
+	const slow = (_: unknown, signal: AbortSignal) =>
+		new Promise<string>((resolve) => {
+			signal.addEventListener("abort", () => {
+				aborted = true;
+			});
+			setTimeout(() => resolve(GOOD), 500);
+		});
+	const t0 = Date.now();
+	assert.deepEqual(await composeInsight(review, slow, 50), fallback);
+	assert.ok(Date.now() - t0 < 400, "did not wait for the slow LLM");
+	assert.ok(aborted, "the slow call was aborted");
+	assert.deepEqual(
+		await composeInsight(
+			review,
+			async () => "You spent 99,999 Ft. Try tomorrow: rest.",
+		),
+		fallback,
+	);
+	assert.deepEqual(await composeInsight(review, async () => null), fallback);
+});
+
+test("composeInsight never calls the LLM while learning", async () => {
+	let called = false;
+	const learning: DailyReview = {
+		...review,
+		stage: "learning",
+		score: null,
+		tier: null,
+		contributors: [],
+		insight: "Learning you, day 3 of 7.",
+	};
+	const r = await composeInsight(learning, async () => {
+		called = true;
+		return GOOD;
+	});
+	assert.equal(called, false);
+	assert.deepEqual(r, { text: "Learning you, day 3 of 7.", source: "rules" });
+});

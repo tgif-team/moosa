@@ -1,0 +1,230 @@
+import { CATEGORY_PRESETS, type Goal, type Transaction } from "@moosa/shared";
+import type { GoalMatch } from "./types";
+import { hasWords, normalise } from "./util";
+
+/**
+ * Deterministic goal matching: a goal phrase ("junk food", "Wolt") is turned
+ * into category presets via simple synonyms plus its own keywords, which
+ * are then compared with the purchase's category and merchant. The API can
+ * replace this per transaction with AI-made matches (ScoreInput.goalMatches).
+ */
+
+const SYNONYMS: Record<string, string[]> = {
+	fast_food: [
+		"fast food",
+		"junk food",
+		"junk",
+		"burger",
+		"burgers",
+		"mcdonalds",
+		"mcdonald s",
+		"kfc",
+		"burger king",
+		"subway",
+		"pizza",
+		"kebab",
+		"gyros",
+	],
+	delivery: [
+		"delivery",
+		"deliveries",
+		"takeaway",
+		"take away",
+		"takeout",
+		"ordering in",
+		"order in",
+		"ordering food",
+		"food delivery",
+		"wolt",
+		"foodora",
+		"bolt food",
+	],
+	restaurant: [
+		"restaurant",
+		"restaurants",
+		"eating out",
+		"dining out",
+		"bistro",
+		"etterem",
+		"a proper meal",
+		"proper meal",
+	],
+	groceries: [
+		"groceries",
+		"grocery",
+		"supermarket",
+		"cooking",
+		"cook at home",
+		"home cooked",
+		"healthy food",
+		"healthier food",
+		"healthy meal",
+		"spar",
+		"tesco",
+		"lidl",
+		"aldi",
+		"penny",
+		"auchan",
+		"cba",
+	],
+	coffee: ["coffee", "coffees", "cafe", "starbucks", "costa", "kave"],
+	bars: [
+		"bar",
+		"bars",
+		"drinks",
+		"drinking",
+		"alcohol",
+		"beer",
+		"pub",
+		"pubs",
+		"going out",
+		"night out",
+		"nights out",
+		"party",
+		"partying",
+	],
+	transport: ["transport", "taxi", "taxis", "uber", "bkv", "bus", "metro"],
+	shopping: [
+		"shopping",
+		"clothes",
+		"things i don t need",
+		"stuff i don t need",
+		"online shopping",
+		"amazon",
+		"shein",
+		"temu",
+		"zara",
+	],
+	entertainment: [
+		"entertainment",
+		"cinema",
+		"movies",
+		"games",
+		"gaming",
+		"concert",
+		"concerts",
+		"streaming",
+	],
+	fitness: ["fitness", "gym", "protein", "supplements", "sport", "sports"],
+};
+
+/** Merchant names that identify a category even when the purchase has none. */
+const BRANDS: Record<string, string[]> = {
+	fast_food: [
+		"mcdonalds",
+		"mcdonald s",
+		"kfc",
+		"burger king",
+		"subway",
+		"pizza hut",
+		"dominos",
+	],
+	delivery: ["wolt", "foodora", "bolt food"],
+	groceries: ["spar", "tesco", "lidl", "aldi", "penny", "auchan", "cba"],
+	coffee: ["starbucks", "costa"],
+	transport: ["bkv", "uber"],
+	shopping: ["amazon", "shein", "temu", "zara"],
+};
+
+const STOPWORDS = new Set(
+	"and or the a an on in at of for to my i me less more than food money spend spending buy buying stuff things day days week weeks month after before".split(
+		" ",
+	),
+);
+
+export type GoalPhrase = { categories: Set<string>; keywords: string[] };
+
+export function parsePhrase(phrase: string): GoalPhrase {
+	const text = normalise(phrase);
+	const categories = new Set<string>();
+	for (const preset of CATEGORY_PRESETS) {
+		const names = [normalise(preset), ...(SYNONYMS[preset] ?? [])];
+		if (names.some((n) => hasWords(text, n))) categories.add(preset);
+	}
+	const keywords = text
+		.split(" ")
+		.filter((w) => w.length >= 4 && !STOPWORDS.has(w));
+	return { categories, keywords };
+}
+
+export function phraseMatches(p: GoalPhrase, t: Transaction): boolean {
+	const cat = t.category ? normalise(t.category).replace(/ /g, "_") : null;
+	if (cat && p.categories.has(cat)) return true;
+	const merchant = normalise(`${t.merchantName ?? ""} ${t.merchantRaw}`);
+	for (const c of p.categories) {
+		if ((BRANDS[c] ?? []).some((b) => hasWords(merchant, b))) return true;
+	}
+	return p.keywords.some((k) => hasWords(merchant, k));
+}
+
+export type MatchSide = "subject" | "avoid" | "prefer";
+
+/** For one transaction: goalId → the side it falls on (limit subject, swap avoid or prefer). */
+export function matchGoals(
+	t: Transaction,
+	goals: Goal[],
+	phrases: Map<string, GoalPhrase>,
+	override?: GoalMatch[],
+): Map<string, MatchSide> {
+	const out = new Map<string, MatchSide>();
+	if (override) {
+		for (const m of override) {
+			const goalId = typeof m === "string" ? m : m.goalId;
+			const goal = goals.find((g) => g.id === goalId);
+			if (!goal || goal.type === "save_toward") continue;
+			const side: MatchSide =
+				goal.type === "limit"
+					? "subject"
+					: typeof m === "string"
+						? "avoid"
+						: m.side;
+			out.set(goalId, side);
+		}
+		return out;
+	}
+	for (const g of goals) {
+		if (g.type === "limit") {
+			const p = phrases.get(`${g.id}:subject`);
+			if (p && phraseMatches(p, t)) out.set(g.id, "subject");
+		} else if (g.type === "swap") {
+			const avoid = phrases.get(`${g.id}:avoid`);
+			const prefer = phrases.get(`${g.id}:prefer`);
+			if (avoid && phraseMatches(avoid, t)) out.set(g.id, "avoid");
+			else if (prefer && phraseMatches(prefer, t)) out.set(g.id, "prefer");
+		}
+	}
+	return out;
+}
+
+export function goalPhrases(goals: Goal[]): Map<string, GoalPhrase> {
+	const m = new Map<string, GoalPhrase>();
+	for (const g of goals) {
+		if (g.type === "limit") m.set(`${g.id}:subject`, parsePhrase(g.subject));
+		if (g.type === "swap") {
+			m.set(`${g.id}:avoid`, parsePhrase(g.avoid));
+			m.set(`${g.id}:prefer`, parsePhrase(g.prefer));
+		}
+	}
+	return m;
+}
+
+export type SwapSituation = {
+	workout: boolean;
+	longDay: boolean;
+	deadline: boolean;
+	night: boolean;
+	weekend: boolean;
+};
+
+/** Which day features a swap's situation names. None named means "any day". */
+export function parseSituation(situation: string): SwapSituation {
+	const s = normalise(situation);
+	const any = (...ws: string[]) => ws.some((w) => hasWords(s, w));
+	return {
+		workout: any("gym", "workout", "workouts", "training", "train", "sport"),
+		longDay: any("long day", "long days", "busy day", "busy days", "classes"),
+		deadline: any("deadline", "deadlines", "exam", "exams", "studying"),
+		night: any("night", "late", "nights", "evening", "evenings"),
+		weekend: any("weekend", "weekends", "saturday", "sunday"),
+	};
+}

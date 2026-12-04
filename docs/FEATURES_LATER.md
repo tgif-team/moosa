@@ -40,7 +40,9 @@ When you pick one up: open an issue, label it `later`, branch from `main`.
 | L20 | Reflection journal | All your Pause reasons in one place, with what you decided. |
 | L21 | Privacy controls [§9.2] | Per-source off switch, one-tap delete my profile. |
 | L22 | Chat with the companion | Ask about your spending. |
-| L23 | CSV import [D8], pattern decay [P5] | |
+| L23 | Pattern decay [P5] | |
+
+Moved into the MVP on 5 Dec: CSV import of spending history [D8], as the onboarding head start.
 
 ## Accepted risks
 
