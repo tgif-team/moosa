@@ -24,6 +24,13 @@ Keep them current as you go: a new idea from the user is routed (existing issue,
 - Don't commit code that fails to build or type-check when a quick check exists; say so if you skipped it.
 - Hard skip coauthoring and keep commit messages in one line.
 
+## Finished work goes to GitHub
+
+- When a task or issue that belongs to your user is complete, tested and working, push it to its feature branch on GitHub straight away (`feat/<issue-number>-<short-name>`), without waiting to be asked. Never to `main`.
+- "Tested and working" means you ran it: the tests, type-check and lint pass, and the real thing was exercised (the endpoint called, the screen opened, the extension loaded), not only the source read.
+- After pushing, comment on the issue: the branch name, what was verified, and what is still stubbed or unverified. Leave the issue open until the work is on `main`.
+- Unfinished or untested work stays local; say so plainly instead of pushing it.
+
 ## Issues
 
 - When creating a GitHub issue, end the title with a recommended person: `<title> [rec: <first name>]`. Pick from the Team table in `README.md` by matching the task to what each person is good at. Two people only when the task really needs both: `[rec: Márk + Péter]`.
