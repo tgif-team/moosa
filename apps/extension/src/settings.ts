@@ -7,7 +7,8 @@ export type Settings = {
 	mockMode: boolean;
 };
 
-export const DEFAULT_API_BASE_URL = "http://localhost:3001";
+/** The team's deployed server; change it in the options page to use a local API. */
+export const DEFAULT_API_BASE_URL = "https://aibuilders.pasztormark.dev";
 
 /** Mock mode stays on by default until the purchase-check server route exists. */
 export const DEFAULT_MOCK_MODE = true;
