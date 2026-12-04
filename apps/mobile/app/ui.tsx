@@ -1,0 +1,241 @@
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import {
+	BigNumber,
+	Button,
+	Card,
+	Empty,
+	ErrorState,
+	Hero,
+	ListRow,
+	Loading,
+	Logo,
+	PillTabs,
+	ScoreBar,
+	Screen,
+	TabBar,
+	Tag,
+	Text,
+	TextField,
+} from "@/components/ui";
+import {
+	learningFraction,
+	scoreFraction,
+	scoreTier,
+	tierLabel,
+} from "@/lib/display";
+import { space } from "@/lib/theme";
+
+// Design system preview (#19). Every component plus the edge cases from the
+// plan's Review Focus. Lives outside (app) so it opens without signing in or running the API.
+// Open with moosa:///ui (or exp://<mac-ip>:8081/--/ui in Expo Go).
+
+const RANGES = ["Today", "Week", "Month"] as const;
+const BOUNDARY_SCORES = [0, 39, 40, 66, 67, 100];
+
+const fakeTabs = {
+	state: {
+		index: 0,
+		routes: [
+			{ key: "today", name: "Today" },
+			{ key: "goals", name: "Goals" },
+			{ key: "me", name: "Me" },
+		],
+	},
+	descriptors: {},
+	navigation: { navigate: () => {} },
+};
+
+export default function UiPreview() {
+	const [range, setRange] = useState<(typeof RANGES)[number]>("Today");
+	const [busy, setBusy] = useState(false);
+
+	const hero = (
+		<Hero>
+			<View style={styles.heroTop}>
+				<PillTabs options={RANGES} value={range} onChange={setRange} onDark />
+				<Logo onDark size={28} />
+			</View>
+			<Text variant="title" tone="onDark" style={styles.greeting}>
+				Calm day, Máté.
+			</Text>
+			<Text variant="body" tone="onDarkMuted">
+				You picked a proper meal after the gym.
+			</Text>
+			<View style={styles.scoreRow}>
+				<BigNumber value="72" unit="/100" onDark />
+			</View>
+			<ScoreBar
+				value={scoreFraction(72)}
+				tone={scoreTier(72)}
+				onDark
+				accessibilityLabel="Score"
+			/>
+			<View style={styles.stats}>
+				<View>
+					<Text variant="label" tone="onDarkMuted">
+						Spent today
+					</Text>
+					<BigNumber size="stat" value={"7 450"} unit="Ft" onDark />
+				</View>
+				<View>
+					<Text variant="label" tone="onDarkMuted">
+						Left this week
+					</Text>
+					<BigNumber size="stat" value={"18 200"} unit="Ft" onDark />
+				</View>
+				<View>
+					<Text variant="label" tone="onDarkMuted">
+						Streak
+					</Text>
+					<BigNumber size="stat" value="4" unit="days" onDark />
+				</View>
+			</View>
+		</Hero>
+	);
+
+	return (
+		<View style={styles.fill}>
+			<Screen hero={hero}>
+				<ListRow
+					title="Bistro Fresh"
+					subtitle="after gym"
+					money={{ amount: "2800", currency: "HUF" }}
+					trailing={<Tag tone="good" label="good choice" />}
+				/>
+				<ListRow
+					title="BKV"
+					subtitle="commute"
+					money={{ amount: "450", currency: "HUF" }}
+					onPress={() => {}}
+				/>
+				<ListRow
+					title="Wolt"
+					subtitle="23:40, deadline night"
+					money={{ amount: "4200", currency: "HUF" }}
+					trailing={<Tag tone="okay" label="mindful" />}
+				/>
+
+				<Text variant="caption" tone="muted" style={styles.section}>
+					Edge cases
+				</Text>
+				<ListRow
+					title="Szent István Körúti Gyorsétterem és Bisztró"
+					subtitle="late lunch between two seminars"
+					money={{ amount: "12480.50", currency: "HUF" }}
+					trailing={<Tag variant="soft" label="new place" />}
+				/>
+				<Card>
+					<BigNumber value={"1 250 000"} unit="Ft" />
+				</Card>
+				{BOUNDARY_SCORES.map((s) => {
+					const t = scoreTier(s);
+					return (
+						<Card key={s} style={styles.stack}>
+							<View style={styles.between}>
+								<Text variant="amount">{s}</Text>
+								<Tag tone={t} label={tierLabel(t)} />
+							</View>
+							<ScoreBar value={scoreFraction(s)} tone={t} />
+						</Card>
+					);
+				})}
+				<Card style={styles.stack}>
+					<View style={styles.between}>
+						<Text variant="title">Learning you</Text>
+						<Text variant="label">day 2 of 7</Text>
+					</View>
+					<ScoreBar value={learningFraction(2)} />
+				</Card>
+				<Card>
+					<BigNumber value="72" unit="/100" loading />
+				</Card>
+
+				<Text variant="caption" tone="muted" style={styles.section}>
+					Cards
+				</Text>
+				<Card variant="highlight">
+					<Text variant="label" tone="default">
+						Trip to Lisbon
+					</Text>
+					<BigNumber size="stat" value="62" unit="%" />
+				</Card>
+				<Card variant="alt">
+					<Text variant="body">A wider, quieter card.</Text>
+				</Card>
+
+				<Text variant="caption" tone="muted" style={styles.section}>
+					Buttons and fields
+				</Text>
+				<Button
+					label="Get started"
+					loading={busy}
+					onPress={() => {
+						setBusy(true);
+						setTimeout(() => setBusy(false), 1500);
+					}}
+				/>
+				<Button
+					variant="secondary"
+					label="I already have an account"
+					onPress={() => {}}
+				/>
+				<Button variant="ghost" label="Skip for now" onPress={() => {}} />
+				<Button label="Disabled" disabled onPress={() => {}} />
+				<TextField label="Email" placeholder="you@example.com" />
+				<TextField
+					label="Monthly goal"
+					defaultValue="abc"
+					error="Use a number, like 40 000."
+				/>
+
+				<Text variant="caption" tone="muted" style={styles.section}>
+					States
+				</Text>
+				<Card>
+					<Loading />
+				</Card>
+				<Card>
+					<Empty
+						title="No spending yet today."
+						action={{ label: "Add one", onPress: () => {} }}
+					/>
+				</Card>
+				<Card>
+					<ErrorState onRetry={() => {}} />
+				</Card>
+				<Card style={styles.logos}>
+					<Logo variant="wordmark" />
+					<Logo />
+				</Card>
+			</Screen>
+			<TabBar {...fakeTabs} />
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	fill: { flex: 1 },
+	heroTop: {
+		flexDirection: "row",
+		justifyContent: "space-between",
+		alignItems: "center",
+	},
+	greeting: { marginTop: space.xxl },
+	scoreRow: {
+		flexDirection: "row",
+		justifyContent: "space-between",
+		alignItems: "flex-end",
+		marginTop: space.lg,
+		marginBottom: space.sm,
+	},
+	stats: { flexDirection: "row", gap: space.lg, marginTop: space.md },
+	section: { marginTop: space.xl, marginBottom: space.xs },
+	between: {
+		flexDirection: "row",
+		justifyContent: "space-between",
+		alignItems: "center",
+	},
+	stack: { gap: space.md },
+	logos: { flexDirection: "row", gap: space.xl, alignItems: "center" },
+});

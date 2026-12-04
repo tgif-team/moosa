@@ -1,0 +1,70 @@
+import { Pressable, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { base, colors, space, TAB_BAR_HEIGHT } from "@/lib/theme";
+import { Text } from "./Text";
+
+// Typed structurally so it fits expo-router's <Tabs tabBar={...}> without
+// importing @react-navigation directly.
+export type TabBarProps = {
+	state: { index: number; routes: { key: string; name: string }[] };
+	descriptors: Record<string, { options: { title?: string } }>;
+	navigation: { navigate: (name: string) => void };
+};
+
+export function TabBar({ state, descriptors, navigation }: TabBarProps) {
+	const insets = useSafeAreaInsets();
+	return (
+		<View
+			pointerEvents="box-none"
+			style={[styles.wrap, { bottom: insets.bottom + space.sm }]}
+		>
+			<View accessibilityRole="tablist" style={[base.pill, styles.bar]}>
+				{state.routes.map((route, i) => {
+					const active = i === state.index;
+					const title = descriptors[route.key]?.options.title ?? route.name;
+					return (
+						<Pressable
+							key={route.key}
+							accessibilityRole="tab"
+							accessibilityState={{ selected: active }}
+							onPress={() => navigation.navigate(route.name)}
+							style={[base.pill, styles.item, active && styles.activeItem]}
+						>
+							<Text
+								variant="label"
+								tone={active ? "default" : "onDark"}
+								numberOfLines={1}
+								style={!active && styles.inactive}
+							>
+								{title}
+							</Text>
+						</Pressable>
+					);
+				})}
+			</View>
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	wrap: { position: "absolute", left: 0, right: 0, alignItems: "center" },
+	bar: {
+		height: TAB_BAR_HEIGHT,
+		flexDirection: "row",
+		alignItems: "center",
+		paddingHorizontal: space.md,
+		backgroundColor: colors.text,
+		shadowColor: colors.ink,
+		shadowOpacity: 0.25,
+		shadowRadius: 16,
+		shadowOffset: { width: 0, height: 6 },
+		elevation: 8,
+	},
+	item: {
+		paddingHorizontal: space.lg,
+		paddingVertical: space.sm,
+		justifyContent: "center",
+	},
+	activeItem: { backgroundColor: colors.onDark },
+	inactive: { opacity: 0.6 },
+});

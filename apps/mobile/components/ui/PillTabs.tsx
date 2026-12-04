@@ -1,0 +1,62 @@
+import { Pressable, StyleSheet, View } from "react-native";
+import { base, colors, space } from "@/lib/theme";
+import { Text } from "./Text";
+
+export type PillTabsProps<T extends string> = {
+	options: readonly T[];
+	value: T;
+	onChange: (v: T) => void;
+	onDark?: boolean;
+};
+
+export function PillTabs<T extends string>({
+	options,
+	value,
+	onChange,
+	onDark = false,
+}: PillTabsProps<T>) {
+	return (
+		<View
+			accessibilityRole="tablist"
+			style={[
+				base.pill,
+				styles.track,
+				{ backgroundColor: onDark ? colors.onDarkTrack : colors.onLightTrack },
+			]}
+		>
+			{options.map((o) => {
+				const selected = o === value;
+				const bg = selected ? (onDark ? colors.onDark : colors.text) : null;
+				const fg = selected
+					? onDark
+						? colors.text
+						: colors.onDark
+					: onDark
+						? colors.onDarkMuted
+						: colors.textMuted;
+				return (
+					<Pressable
+						key={o}
+						accessibilityRole="tab"
+						accessibilityState={{ selected }}
+						onPress={() => onChange(o)}
+						style={[
+							base.pill,
+							styles.item,
+							bg ? { backgroundColor: bg } : null,
+						]}
+					>
+						<Text variant="label" style={{ color: fg }}>
+							{o}
+						</Text>
+					</Pressable>
+				);
+			})}
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	track: { flexDirection: "row", alignSelf: "flex-start", padding: 3 },
+	item: { paddingHorizontal: space.md, paddingVertical: 6 },
+});
