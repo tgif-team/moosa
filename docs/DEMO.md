@@ -48,7 +48,7 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 
 ## Real vs mocked
 
-**State on Fri 4 Dec, 23:30.** To be re-checked at the Saturday 12:00 integration. "Branch" means built but not merged into `main`; the full loop has not been run together.
+**State on Fri 4 Dec, 23:30.** To be re-checked at the Saturday 12:00 integration. "Branch" means built but not merged into `main`; the full loop has not been run together. Open pull requests: #25 (`feat/9`, `feat/10`, `feat/15`), #26 (import, after #25), #27 (MoosPause).
 
 | Part | In the demo | State now |
 | --- | --- | --- |
@@ -69,6 +69,7 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 
 ## Open points
 
+- [ ] Seed: Péter measured the persona's last 14 days as all yellow (48–63), and a deadline-night delivery barely moves the score. Decide on the three seed changes on #18 before rehearsing the 1:25–1:55 part
 - [ ] Sample CSV: the one in the tests ends on 29 Nov. The demo file must run up to the day before the demo, or the first score has an empty "yesterday"
 - [ ] "Show the saved reflection" (2:35) needs a screen; confirm which issue builds it
 - [ ] The seed does not create the persona's goal: save it by hand during setup
