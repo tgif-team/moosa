@@ -1,0 +1,295 @@
+// Demo persona: a Budapest university student. All of this is mock data.
+// Pure and deterministic: the same `now` always gives the same result.
+// Field names follow issue #1; align types once the shared schemas land.
+
+export type Category =
+	| "groceries"
+	| "coffee"
+	| "canteen"
+	| "restaurant"
+	| "fast_food"
+	| "delivery"
+	| "bar"
+	| "transport"
+	| "shopping"
+	| "entertainment"
+	| "subscription";
+
+export type LocationType = "home" | "campus" | "transit" | "nightlife" | "city";
+
+export type SeedTransaction = {
+	id: string;
+	amount: number;
+	currency: "HUF";
+	merchantRaw: string;
+	merchantName: string;
+	category: Category;
+	occurredAt: string;
+	locationType: LocationType;
+	source: "seed";
+};
+
+export type SeedCalendarEvent = {
+	id: string;
+	kind: "class" | "deadline";
+	title: string;
+	startsAt: string;
+	endsAt: string;
+	source: "seed";
+};
+
+export type SeedWorkout = {
+	id: string;
+	startedAt: string;
+	endedAt: string;
+	source: "seed";
+};
+
+export const SEED_GOAL = {
+	type: "limit",
+	originalWords: "spend less on delivery",
+	category: "delivery",
+	amount: 10000,
+	period: "week",
+} as const;
+
+const DAYS = 42;
+const TIME_ZONE = "Europe/Budapest";
+
+type Merchant = [raw: string, name: string, min: number, max: number];
+
+const MERCHANTS: Record<Category, Merchant[]> = {
+	groceries: [
+		["SPAR 0214 BUDAPEST", "Spar", 1500, 7500],
+		["LIDL 0087 BUDAPEST IX", "Lidl", 2500, 9500],
+		["ALDI 112 BUDAPEST", "Aldi", 2000, 8000],
+	],
+	coffee: [
+		["ESPRESSO EMBASSY BP", "Espresso Embassy", 900, 1900],
+		["COSTA COFFEE FOVAM TER", "Costa Coffee", 990, 2100],
+	],
+	canteen: [["CORVINUS MENZA", "University canteen", 1600, 2600]],
+	restaurant: [
+		["PADTHAI WOKBAR 03", "Padthai Wokbar", 2900, 4800],
+		["KARAVAN STREETFOOD", "Karaván", 3200, 5500],
+	],
+	fast_food: [
+		["BK 0423 BUDAPEST", "Burger King", 2400, 4200],
+		["MCDONALDS 118 KALVIN", "McDonald's", 2100, 3900],
+		["KFC CORVIN PLAZA", "KFC", 2500, 4300],
+	],
+	delivery: [
+		["WOLT HELSINKI FI", "Wolt", 4200, 7800],
+		["FOODORA HU BUDAPEST", "Foodora", 4000, 7200],
+	],
+	bar: [
+		["SZIMPLA KERT BP", "Szimpla Kert", 2800, 7500],
+		["INSTANT-FOGAS BP", "Instant-Fogas", 2500, 8000],
+	],
+	transport: [
+		["BKK FUTAR APP", "BKK", 450, 900],
+		["BOLT.EU/O/2611", "Bolt", 1800, 4200],
+	],
+	shopping: [
+		["DM 3041 BUDAPEST", "dm", 1500, 6500],
+		["DECATHLON CORVIN", "Decathlon", 3000, 14000],
+		["LIBRI CORVIN PLAZA", "Libri", 3500, 8500],
+	],
+	entertainment: [["CINEMA CITY ARENA", "Cinema City", 2400, 4600]],
+	subscription: [
+		["SPOTIFY STOCKHOLM", "Spotify", 1990, 1990],
+		["NETFLIX.COM", "Netflix", 3490, 3490],
+	],
+};
+
+// Weekday (0 = Sunday) -> classes as [start, end, title]. Tuesday is the long day.
+const TIMETABLE: Record<number, [string, string, string][]> = {
+	1: [["10:00", "13:00", "Statistics"]],
+	2: [
+		["08:00", "11:10", "Accounting"],
+		["11:40", "14:50", "Finance"],
+		["15:20", "17:00", "Business Informatics"],
+	],
+	3: [["11:40", "14:50", "Probability"]],
+	4: [
+		["09:50", "13:00", "Finance seminar"],
+		["13:40", "15:10", "English"],
+	],
+	5: [["09:00", "11:00", "Economics"]],
+};
+const GYM_DAYS = new Set([1, 3, 5]);
+
+function mulberry32(seed: number) {
+	let a = seed;
+	return () => {
+		a = (a + 0x6d2b79f5) | 0;
+		let t = Math.imul(a ^ (a >>> 15), 1 | a);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/** Calendar date (YYYY-MM-DD) of an instant in Budapest. */
+export function localDate(instant: Date) {
+	return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(
+		instant,
+	);
+}
+
+const addDays = (date: string, days: number) =>
+	new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000)
+		.toISOString()
+		.slice(0, 10);
+
+/** Budapest wall-clock time -> ISO instant, DST-safe for daytime and evening. */
+function at(date: string, time: string) {
+	const guess = new Date(`${date}T${time}:00Z`);
+	const offset = new Intl.DateTimeFormat("en-US", {
+		timeZone: TIME_ZONE,
+		timeZoneName: "longOffset",
+	})
+		.formatToParts(guess)
+		.find((p) => p.type === "timeZoneName")
+		?.value.replace("GMT", "");
+	return new Date(`${date}T${time}:00${offset || "+00:00"}`).toISOString();
+}
+
+export function buildPersona(now: Date = new Date()) {
+	const today = localDate(now);
+	// Reseeded per date, so a past day keeps its data when "today" moves on.
+	let rand = mulberry32(0);
+	const int = (min: number, max: number) =>
+		min + Math.floor(rand() * (max - min + 1));
+	const pick = <T>(list: T[]) => list[int(0, list.length - 1)] as T;
+	const chance = (p: number) => rand() < p;
+
+	const transactions: SeedTransaction[] = [];
+	const calendarEvents: SeedCalendarEvent[] = [];
+	const workouts: SeedWorkout[] = [];
+	const yesterday = addDays(today, -1);
+	let longDays = 0;
+
+	const dates = Array.from({ length: DAYS }, (_, i) =>
+		addDays(today, i - DAYS),
+	);
+	// The latest long day is always a fast-food one; the second latest is the exception.
+	const longDayTotal = dates.filter((d) => weekday(d) === 2).length;
+
+	for (const [index, date] of dates.entries()) {
+		rand = mulberry32(Number(date.replaceAll("-", "")));
+		const day = weekday(date);
+		const weekend = day === 0 || day === 6;
+		const isYesterday = date === yesterday;
+		// A deadline every other Thursday (counted from the window start), plus one yesterday for the demo.
+		const deadline =
+			isYesterday || (day === 4 && Math.floor(index / 7) % 2 === 0);
+		const dayTx: SeedTransaction[] = [];
+
+		const buy = (
+			category: Category,
+			time: string,
+			locationType: LocationType,
+			merchant = pick(MERCHANTS[category]),
+		) => {
+			const [merchantRaw, merchantName, min, max] = merchant;
+			dayTx.push({
+				id: "",
+				amount: Math.round(int(min, max) / 10) * 10,
+				currency: "HUF",
+				merchantRaw,
+				merchantName,
+				category,
+				occurredAt: at(date, time),
+				locationType,
+				source: "seed",
+			});
+		};
+		const around = (hour: number) =>
+			`${String(hour).padStart(2, "0")}:${String(int(0, 59)).padStart(2, "0")}`;
+
+		for (const [n, [start, end, title]] of (TIMETABLE[day] ?? []).entries()) {
+			calendarEvents.push({
+				id: `seed-class-${date}-${n}`,
+				kind: "class",
+				title,
+				startsAt: at(date, start),
+				endsAt: at(date, end),
+				source: "seed",
+			});
+		}
+		if (deadline) {
+			calendarEvents.push({
+				id: `seed-deadline-${date}`,
+				kind: "deadline",
+				title: "Moodle: assignment due",
+				startsAt: at(date, "23:59"),
+				endsAt: at(date, "23:59"),
+				source: "seed",
+			});
+		}
+		if (GYM_DAYS.has(day)) {
+			workouts.push({
+				id: `seed-gym-${date}`,
+				startedAt: at(date, "17:30"),
+				endedAt: at(date, "18:45"),
+				source: "seed",
+			});
+		}
+
+		if (day === 2) {
+			// Pattern 1: long day, nothing to eat since morning, fast food on the way home.
+			longDays += 1;
+			buy("coffee", around(7), "transit");
+			if (longDays === longDayTotal - 1) buy("groceries", around(18), "home");
+			else buy("fast_food", `17:2${int(0, 9)}`, "transit");
+		} else if (weekend) {
+			if (chance(0.6)) buy("groceries", around(11), "home");
+			if (chance(0.5)) buy("restaurant", around(13), "city");
+			// Pattern 3: weekend nights out (joy spending, marked fine).
+			if (day === 6 || chance(0.3)) {
+				buy("bar", around(22), "nightlife");
+				if (chance(0.5)) buy("bar", around(23), "nightlife");
+				if (chance(0.5))
+					buy("transport", "23:58", "nightlife", MERCHANTS.transport[1]);
+			}
+		} else {
+			if (chance(0.6)) buy("coffee", around(9), "campus");
+			buy("canteen", around(13), "campus");
+			if (chance(0.5)) buy("groceries", around(19), "home");
+			if (chance(0.35)) buy("transport", around(8), "transit");
+		}
+
+		// Pattern 2: deadline night, late delivery.
+		if (deadline) buy("delivery", around(22), "home");
+
+		if (chance(0.12)) buy("shopping", around(16), "city");
+		if (chance(0.05)) buy("entertainment", around(20), "city");
+		if (date.endsWith("-05"))
+			buy("subscription", "06:00", "home", MERCHANTS.subscription[0]);
+		if (date.endsWith("-12"))
+			buy("subscription", "06:00", "home", MERCHANTS.subscription[1]);
+
+		if (isYesterday) {
+			// Always 3-5 transactions, one of them the off-goal delivery.
+			if (dayTx.length < 3) buy("coffee", around(9), "campus");
+			if (dayTx.length < 3) buy("canteen", around(13), "campus");
+			while (dayTx.length > 5) {
+				dayTx.splice(
+					dayTx.findIndex((t) => t.category !== "delivery"),
+					1,
+				);
+			}
+		}
+
+		dayTx.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+		transactions.push(
+			...dayTx.map((t, n) => ({ ...t, id: `seed-tx-${date}-${n}` })),
+		);
+	}
+
+	return { goal: SEED_GOAL, transactions, calendarEvents, workouts };
+}
+
+function weekday(date: string) {
+	return new Date(`${date}T12:00:00Z`).getUTCDay();
+}
