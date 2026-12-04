@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DailyReview } from "@moosa/shared";
+import type { StructuredClient } from "../../src/lib/llm-seam";
 import {
 	composeInsight,
 	guardInsight,
+	INSIGHT_TASK,
 	insightInput,
+	insightLlm,
+	insightSchema,
+	makeInsightLlm,
 	numbersIn,
 } from "../../src/lib/review/insight";
 
@@ -204,4 +209,109 @@ test("composeInsight never calls the LLM while learning", async () => {
 	});
 	assert.equal(called, false);
 	assert.deepEqual(r, { text: "Learning you, day 3 of 7.", source: "rules" });
+});
+
+// --- Real client wiring (#7), with an injected fake client ---
+
+type FakeCall = Parameters<StructuredClient>[0];
+
+function fakeClient(reply: unknown | "fallback" | Error | "never") {
+	const calls: FakeCall[] = [];
+	const client = (async (opts: FakeCall) => {
+		calls.push(opts);
+		if (reply instanceof Error) throw reply;
+		if (reply === "never") return new Promise(() => {});
+		if (reply === "fallback") return opts.fallback;
+		return reply;
+	}) as StructuredClient;
+	return { client, calls };
+}
+
+const live = () => true;
+const rulesInsight = { text: review.insight, source: "rules" };
+
+test("wired insight: valid text is used and only the breakdown is sent", async () => {
+	const { client, calls } = fakeClient({ insight: GOOD });
+	const r = await composeInsight(
+		review,
+		makeInsightLlm({ client, isLive: live }),
+	);
+	assert.deepEqual(r, { text: GOOD, source: "llm" });
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0].task, INSIGHT_TASK);
+	assert.equal(calls[0].schema, insightSchema);
+	assert.deepEqual(calls[0].input, input);
+});
+
+test("wired insight: guard failures fall back to the engine's insight", async () => {
+	for (const text of [
+		"You spent 15,000 Ft on delivery. Try tomorrow: cook at home.",
+		"A bad day for delivery. Try tomorrow: cook.",
+		`${"Delivery ran high again today. ".repeat(14)}Try tomorrow: rest.`,
+		"Delivery pushed the week past its limit.",
+	]) {
+		const { client } = fakeClient({ insight: text });
+		assert.deepEqual(
+			await composeInsight(review, makeInsightLlm({ client, isLive: live })),
+			rulesInsight,
+			text,
+		);
+	}
+});
+
+test("wired insight: client fallback, throw and timeout fall back", async () => {
+	for (const reply of ["fallback", new Error("down")] as const) {
+		const { client } = fakeClient(reply);
+		assert.deepEqual(
+			await composeInsight(review, makeInsightLlm({ client, isLive: live })),
+			rulesInsight,
+		);
+	}
+	const { client } = fakeClient("never");
+	const t0 = Date.now();
+	assert.deepEqual(
+		await composeInsight(review, makeInsightLlm({ client, isLive: live }), 50),
+		rulesInsight,
+	);
+	assert.ok(Date.now() - t0 < 400);
+});
+
+test("wired insight: mock mode makes no call; isLive follows the key", async () => {
+	const { client, calls } = fakeClient({ insight: GOOD });
+	assert.deepEqual(
+		await composeInsight(
+			review,
+			makeInsightLlm({ client, isLive: () => false }),
+		),
+		rulesInsight,
+	);
+	assert.equal(calls.length, 0);
+	const key = process.env.MISTRAL_API_KEY;
+	try {
+		delete process.env.MISTRAL_API_KEY;
+		assert.equal(insightLlm.isLive, false);
+		process.env.MISTRAL_API_KEY = "x";
+		assert.equal(insightLlm.isLive, true);
+	} finally {
+		if (key === undefined) delete process.env.MISTRAL_API_KEY;
+		else process.env.MISTRAL_API_KEY = key;
+	}
+});
+
+test("wired insight: learning stage makes no call", async () => {
+	const { client, calls } = fakeClient({ insight: GOOD });
+	const learning: DailyReview = {
+		...review,
+		stage: "learning",
+		score: null,
+		tier: null,
+		contributors: [],
+		insight: "Learning you, day 3 of 7.",
+	};
+	const r = await composeInsight(
+		learning,
+		makeInsightLlm({ client, isLive: live }),
+	);
+	assert.equal(calls.length, 0);
+	assert.equal(r.source, "rules");
 });

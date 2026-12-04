@@ -1,4 +1,6 @@
 import type { DailyReview } from "@moosa/shared";
+import { z } from "zod";
+import { askOrNull, llmIsLive, type SeamDeps } from "../llm-seam";
 
 /**
  * The review's insight: one or two sentences on what shaped the day plus
@@ -29,19 +31,37 @@ export type InsightLlm = (
 	signal: AbortSignal,
 ) => Promise<string | null>;
 
+export const insightSchema = z.object({ insight: z.string() });
+
+export const INSIGHT_TASK = [
+	"Write the short insight under the user's daily money score.",
+	"Input: the computed breakdown of the day only (score, tier, contributors with their reasons, goal check-ins, today's room) and draft, the engine's own wording.",
+	'insight: English, plain text. One or two sentences on what shaped the day, then "Try tomorrow: <one small, concrete step>". At most 3 sentences and 300 characters in total.',
+	"Friendly and calm, never shaming; the choice is the user's. Do not comment on food quality, health, calories, weight or bodies.",
+	"Use only numbers that appear in the input, written the same way (a thousands separator is fine). If unsure, use no numbers.",
+].join("\n");
+
+/** The real writer, on the shared client. Null keeps the engine's text. */
+export function makeInsightLlm(deps: SeamDeps = {}): InsightLlm {
+	return async (input, signal) =>
+		(
+			await askOrNull(
+				{ task: INSIGHT_TASK, input, schema: insightSchema },
+				deps,
+				signal,
+			)
+		)?.insight ?? null;
+}
+
 /**
- * NO-OP STUB. The team's Mistral client (issue #7) is not on main yet.
- * Returning null keeps the engine's deterministic insight.
- * TODO(#7): call the shared LLM client with `input` only. Prompt rules:
- * English; one or two sentences on what shaped the day, then
- * "Try tomorrow: <one small step>"; friendly, never shaming, the choice is
- * the user's; no diet, calorie or body talk; no number that is not in the
- * input. `isLive` must become true when a real client is wired.
+ * `isLive` mirrors the client's mock mode (no MISTRAL_API_KEY): while it is
+ * false, `write` makes no call and the engine's insight is kept.
  */
-export const noopInsightLlm: InsightLlm = async () => null;
-export const insightLlm: { write: InsightLlm; isLive: boolean } = {
-	write: noopInsightLlm,
-	isLive: false,
+export const insightLlm: { write: InsightLlm; readonly isLive: boolean } = {
+	write: makeInsightLlm(),
+	get isLive() {
+		return llmIsLive();
+	},
 };
 
 export const INSIGHT_TIMEOUT_MS = 3000;
@@ -199,7 +219,7 @@ export type WrittenInsight = { text: string; source: "rules" | "llm" };
  */
 export async function composeInsight(
 	review: DailyReview,
-	llm: InsightLlm = insightLlm.write,
+	llm: InsightLlm = (i, s) => insightLlm.write(i, s),
 	timeoutMs = INSIGHT_TIMEOUT_MS,
 ): Promise<WrittenInsight> {
 	const fallback: WrittenInsight = { text: review.insight, source: "rules" };

@@ -20,7 +20,7 @@ import {
  * that changes reviews for the same data: every cached review is then
  * recomputed on its next read.
  */
-export const REVIEW_CACHE_VERSION = "review-v1";
+export const REVIEW_CACHE_VERSION = "review-v2";
 
 /**
  * A hash of everything the review is computed from. Context snapshots
