@@ -4,6 +4,26 @@ Everything we want that is not in the [MVP](MVP.md). Work starts here after the 
 
 When you pick one up: open an issue, label it `later`, branch from `main`.
 
+## How ideas get routed
+
+This file is a running list. Any new idea goes through the same three questions:
+
+1. **Does an open issue already cover it?** Add it to that issue (description or comment) and note it in the log below.
+2. **Is it needed for the MVP loop and nobody covers it?** New issue in the `MVP` milestone, with a recommended person in the title.
+3. **Otherwise** it goes into a tier below, and becomes an issue when someone picks it up.
+
+### Routing log
+
+| Date | Idea | Where it went |
+|---|---|---|
+| 5 Dec | Every Pause reason and decision is saved to the profile and reused | Issue #15 |
+| 5 Dec | Score is personal and evolving, with a learning period | `docs/SCORE.md`, issues #9, #12, #13 |
+| 5 Dec | Weekly or monthly goal check-in, and how yesterday contributed | `docs/SCORE.md` (daily review), issues #10, #13 |
+| 5 Dec | Onboarding asks about everyday life and spending; income later, in ranges | Issue #12 |
+| 5 Dec | Import spending history (CSV), calendar and activities to skip the learning period | New issue #24, UI in issue #12 |
+| 5 Dec | How the extension signs in and records events | New issue #21 |
+| 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
+
 ## Tier 1: makes the demo much stronger
 
 | # | Feature | What it is | Notes |
@@ -12,21 +32,21 @@ When you pick one up: open an issue, label it `later`, branch from `main`.
 | L2 | Daily check-in input | Tell the AI how your day was (text or voice). It becomes context for the score and the insights. | New context source next to transactions and calendar. |
 | L3 | Pattern detection [P1–P4] | Rules find situations that repeat before a kind of spending ("4 of your last 5 long Tuesdays"). Patterns screen with evidence and Yes / Tweak / Fine. | Deterministic rules; AI only words the explanation. |
 | L4 | Pre-decision nudges [N1, N4, N5] | When a problem pattern is about to repeat, a notification arrives before the decision. Max 2 a day. | Needs L3. |
-| L5 | Companion persona | One consistent, friendly voice across onboarding, review, MoosPause and nudges, with tone rules (no shame, no diet talk). | Shared prompt file used by every AI call. |
+| L5 | Companion persona | One consistent, friendly voice across onboarding, review, Pause and nudges, with tone rules (no shame, no diet talk). | Shared prompt file used by every AI call. |
 | L6 | Richer onboarding | A few prompted questions about your life and routine, not just one goal box. Goals stay editable later. | |
-| L7 | MoosPause: smarter context | The pause uses today's score, budget left, and recent reflections, and shows past reasons for similar purchases. | Builds on the MVP extension. |
+| L7 | Pause: smarter context | The pause uses today's score, budget left, and recent reflections, and shows past reasons for similar purchases. | Builds on the MVP extension. |
 | L8 | Demo controls [D9] | Hidden menu: time travel, set location, reset to seed. | MVP has inject and reset only. |
 
 ## Tier 2: real data instead of seeded
 
 | # | Feature | What it is | Notes |
 |---|---|---|---|
-| L9 | Real bank notifications [D1] | Read and parse purchase notifications from 2 banks. | Depends on the MVP spike result. |
+| L9 | Real bank notifications [D1] | Read and parse purchase notifications from 2 banks. | Depends on the MVP spike result. Likely route: iOS Shortcuts, see [DATA_SOURCES.md](DATA_SOURCES.md). |
 | L10 | Real calendar [D4] | Device calendar and Moodle iCal URL. | |
 | L11 | Workouts [D5] | Health workouts, or a gym geofence. | |
 | L12 | Location and place matching [D3] | Where the purchase happened, shown on a map. | |
 | L13 | Alternatives nearby [N2, N3] | A concrete nearby option that fits the goal. Curated list of ~20 places for the demo. | Needs L12. |
-| L14 | MoosPause on Safari and mobile | Safari extension, or an in-app/Shortcuts version for phone checkouts. | |
+| L14 | Pause on Safari and mobile | Safari extension, or an in-app/Shortcuts version for phone checkouts. | |
 
 ## Tier 3: nice to have
 
@@ -37,10 +57,12 @@ When you pick one up: open an issue, label it `later`, branch from `main`.
 | L17 | Analytics [S3] | Spend by category, income vs spend, monthly trend. |
 | L18 | Manual entry and recategorising [D7] | |
 | L19 | Income detection [D2] | |
-| L20 | Reflection journal | All your MoosPause reasons in one place, with what you decided. |
+| L20 | Reflection journal | All your Pause reasons in one place, with what you decided. |
 | L21 | Privacy controls [§9.2] | Per-source off switch, one-tap delete my profile. |
 | L22 | Chat with the companion | Ask about your spending. |
-| L23 | CSV import [D8], pattern decay [P5] | |
+| L23 | Pattern decay [P5] | |
+
+Moved into the MVP on 5 Dec: CSV import of spending history [D8], as the onboarding head start.
 
 ## Accepted risks
 

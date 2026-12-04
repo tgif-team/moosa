@@ -2,7 +2,14 @@ import { Hono } from "hono";
 import { auth } from "./auth";
 import { dotwire } from "./dotwire";
 import { chat } from "./routes/chat";
+import { demo } from "./routes/demo";
+import { goals } from "./routes/goals";
+import { importer } from "./routes/import";
 import { posts } from "./routes/posts";
+import { profile } from "./routes/profile";
+import { purchaseCheck, reflections } from "./routes/purchase-check";
+import { review } from "./routes/review";
+import { transactions } from "./routes/transactions";
 import { users } from "./routes/users";
 
 export const app = new Hono()
@@ -11,7 +18,15 @@ export const app = new Hono()
 	.post("/dotwire/presend", (c) => dotwire.handlePresendWebhook(c.req.raw))
 	.post("/dotwire/postsend", (c) => dotwire.handlePostSendWebhook(c.req.raw))
 	.route("/chat", chat)
+	.route("/demo", demo)
+	.route("/goals", goals)
+	.route("/import", importer)
+	.route("/profile", profile)
+	.route("/transactions", transactions)
 	.route("/posts", posts)
+	.route("/purchase-check", purchaseCheck)
+	.route("/reflections", reflections)
+	.route("/review", review)
 	.route("/users", users);
 
 export type AppType = typeof app;

@@ -4,6 +4,7 @@
 	"description": "",
 	"main": "index.js",
 	"scripts": {
+		"db:seed": "pnpm --filter @moosa/api seed",
 		"dev": "pnpm -r --parallel --filter @moosa/mobile --filter @moosa/api dev",
 		"typecheck": "pnpm -r exec tsc --noEmit",
 		"lint": "biome check",
