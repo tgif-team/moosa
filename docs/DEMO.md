@@ -15,7 +15,7 @@ Owner: Márton (#18). Scope follows [MVP.md](MVP.md). Patterns and nudges from P
 | 1:25 | Score breakdown    | Tap the ring, point at the late delivery line                    | "Every point has a reason. Rules calculate the score, AI only words it."                                                                   |
 | 1:45 | Transaction detail | Open the delivery, show the context chips                        | "Here is the why: deadline night."                                                                                               |
 | 2:05 | Chrome             | Go to checkout                                                   | "Now the moment before the next purchase."                                                                                                 |
-| 2:15 | MoosPause            | Read the question, type one sentence, choose to leave            | "It asks about your own goal. It never blocks you."                                                                                        |
+| 2:15 | Pause                | Read the question, type one sentence, choose to leave            | "It asks about your own goal. It never blocks you."                                                                                        |
 | 2:35 | App                | Show the saved reflection                                        | "Your reason is kept, so you can look back."                                                                                               |
 | 2:45 | Close              |                                                                  | "The core loop is real. Bank, calendar and workout data are seeded, and we say so."                                                        |
 
@@ -38,7 +38,7 @@ To be confirmed at the Saturday 12:00 integration. This is the **plan**, not a r
 | Goal text to goal cards               | Real   | Mistral                                     |
 | Daily score                           | Real   | Deterministic rules                         |
 | Score insight wording                 | Real   | Mistral                                     |
-| MoosPause checkout pause and reflection | Real   | Chrome extension and API                    |
+| Checkout Pause and reflection           | Real   | Chrome extension and API                    |
 | Transactions                          | Mocked | Seeded persona, about 120 over six weeks    |
 | Bank notifications                    | Mocked | Injector; real reading is only a spike (#6) |
 | Calendar, Moodle, workouts, location  | Mocked | Seeded                                      |
