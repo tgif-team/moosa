@@ -59,6 +59,8 @@ Rules that keep it fair:
 
 Missing days do not count toward the learning days. The demo persona has six weeks of history, so it is in the Full stage.
 
+**Head start.** A user who imports their spending history (bank CSV) during onboarding does not wait: imported days count as learning days, and four weeks or more of history starts them in the Full stage. Connecting a calendar and listing regular activities gives the day context from the start.
+
 ## Daily review (issue #10)
 
 One response for the Today screen:
