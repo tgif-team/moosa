@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="hu">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Szürke kanapé, 3 személyes | Sarokbolt</title>
+		<link rel="stylesheet" href="../style.css" />
+		<script type="application/ld+json">
+			{
+				"@context": "https://schema.org",
+				"@type": "Product",
+				"name": "Szürke kanapé, 3 személyes",
+				"offers": { "@type": "Offer", "price": 189990, "priceCurrency": "HUF" }
+			}
+		</script>
+	</head>
+	<body>
+		<header>
+			<a class="logo" href="termek.html">Sarokbolt</a>
+			<nav>
+				<a href="info.html">Szállítás és fizetés</a>
+				<a href="info.html">Megrendeléseim</a>
+				<a href="kosar.html">Kosár (<span id="db">0</span>)</a>
+			</nav>
+		</header>
+		<main>
+			<div class="product">
+				<div class="photo"></div>
+				<div>
+					<h1>Szürke kanapé, 3 személyes</h1>
+					<p class="price">189 990 Ft</p>
+					<p>Puha szövetkárpit, kivehető párnák.</p>
+					<button type="button" class="btn" id="add">Kosárba</button>
+					<a class="btn primary" href="kosar.html">Kosárhoz</a>
+				</div>
+			</div>
+		</main>
+		<script>
+			let db = 0;
+			document.getElementById("add").addEventListener("click", () => {
+				db++;
+				document.getElementById("db").textContent = String(db);
+			});
+		</script>
+	</body>
+</html>

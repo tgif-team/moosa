@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Whey Protein 1 kg, Vanilla | Corner Shop</title>
+		<meta property="og:type" content="product" />
+		<meta property="og:title" content="Whey Protein 1 kg, Vanilla" />
+		<link rel="stylesheet" href="../style.css" />
+		<script type="application/ld+json">
+			{
+				"@context": "https://schema.org",
+				"@type": "Product",
+				"name": "Whey Protein 1 kg, Vanilla",
+				"offers": { "@type": "Offer", "price": "24.90", "priceCurrency": "EUR" }
+			}
+		</script>
+	</head>
+	<body>
+		<header>
+			<a class="logo" href="product.html">Corner Shop</a>
+			<nav>
+				<a href="orders.html">My orders</a>
+				<a href="cart.html" aria-label="Cart"><span aria-hidden="true">&#128722;</span> <span id="badge">0</span></a>
+			</nav>
+		</header>
+		<main>
+			<div class="product">
+				<div class="photo"></div>
+				<div>
+					<h1>Whey Protein 1 kg, Vanilla</h1>
+					<p class="price">€24.90</p>
+					<p>30 servings. Mixes easily with milk or water.</p>
+					<button type="button" class="btn" id="add">Add to cart</button>
+					<form action="checkout.html" method="get" style="display: inline">
+						<input type="hidden" name="buy" value="whey-1kg" />
+						<button class="btn primary" type="submit">Buy now</button>
+					</form>
+					<p id="added" hidden>Added to your cart. <a href="cart.html">View cart</a></p>
+				</div>
+			</div>
+		</main>
+		<script>
+			let count = 0;
+			document.getElementById("add").addEventListener("click", () => {
+				count++;
+				document.getElementById("badge").textContent = String(count);
+				document.getElementById("added").hidden = false;
+			});
+		</script>
+	</body>
+</html>

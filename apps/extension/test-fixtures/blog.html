@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Five slow breakfasts | A food blog</title>
+	</head>
+	<body>
+		<!-- Not a shop: MoosPause must stay silent here, even on "Buy now". -->
+		<main style="max-width: 640px; margin: 40px auto; font-family: sans-serif">
+			<h1>Five slow breakfasts</h1>
+			<p>Mornings are better when they're not rushed.</p>
+			<p><a href="#guide">Check out our guide</a></p>
+			<button id="buy" type="button">Buy now</button>
+			<p id="clicked" hidden>Clicked through.</p>
+		</main>
+		<script>
+			document.getElementById("buy").addEventListener("click", () => {
+				document.getElementById("clicked").hidden = false;
+			});
+		</script>
+	</body>
+</html>
