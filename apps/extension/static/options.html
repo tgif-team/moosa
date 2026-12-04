@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>MoosPause settings</title>
+		<link rel="stylesheet" href="options.css" />
+	</head>
+	<body>
+		<main>
+			<header>
+				<span class="dot" aria-hidden="true"></span>
+				<div>
+					<h1>MoosPause</h1>
+					<p class="lede">A short, kind pause before you check out.</p>
+				</div>
+			</header>
+
+			<section class="group">
+				<label class="row">
+					<span>
+						<strong>Pause at checkout</strong>
+						<small>Shows a breath and one question before you pay.</small>
+					</span>
+					<input type="checkbox" id="enabled" />
+				</label>
+				<label class="row">
+					<span>
+						<strong>Demo mode</strong>
+						<small>Uses built-in questions, no server needed.</small>
+					</span>
+					<input type="checkbox" id="mockMode" />
+				</label>
+				<form class="row column" id="api-form">
+					<label for="apiBaseUrl"><strong>Moosa server</strong></label>
+					<div class="inline">
+						<input type="url" id="apiBaseUrl" placeholder="http://localhost:3001" required spellcheck="false" />
+						<button type="submit">Save</button>
+					</div>
+					<small id="api-status" aria-live="polite"></small>
+				</form>
+			</section>
+
+			<section class="about">
+				<h2>What MoosPause reads</h2>
+				<p>Only on shop pages, and only when you click through to checkout: the site name, the page title, and the items and total shown in your cart.</p>
+				<h2>What it never reads</h2>
+				<p>What you type on websites, form fields, passwords, payment details, cookies or your browsing history.</p>
+				<h2>What it saves</h2>
+				<p>Your one-sentence reason and your choice, to your Moosa profile. The decision is always yours.</p>
+			</section>
+		</main>
+		<script src="options.js"></script>
+	</body>
+</html>

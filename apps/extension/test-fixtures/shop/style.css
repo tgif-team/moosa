@@ -1,0 +1,98 @@
+/* Deliberately "shop-like" light styling, including aggressive global rules, to
+   prove the MoosPause overlay is isolated from page CSS. */
+* {
+	box-sizing: border-box;
+}
+body {
+	margin: 0;
+	font-family: Georgia, "Times New Roman", serif;
+	background: #faf7f2;
+	color: #222;
+}
+button,
+div,
+p,
+h2 {
+	/* biome-ignore lint/complexity/noImportantStyles: deliberately hostile shop CSS */
+	font-size: 18px !important;
+	color: #c0392b;
+}
+header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 16px 24px;
+	background: #fff;
+	border-bottom: 1px solid #e5dfd5;
+}
+header a {
+	color: #222;
+	margin-left: 16px;
+}
+.logo {
+	font-weight: bold;
+	font-size: 20px;
+	text-decoration: none;
+}
+main {
+	max-width: 880px;
+	margin: 32px auto;
+	padding: 0 24px;
+}
+.product {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 32px;
+}
+.photo {
+	aspect-ratio: 1;
+	background: linear-gradient(135deg, #e8e1d4, #d6cbb8);
+	border-radius: 12px;
+}
+.price {
+	font-size: 28px;
+	font-weight: bold;
+	color: #222;
+}
+.btn {
+	display: inline-block;
+	padding: 14px 22px;
+	margin: 8px 8px 0 0;
+	border: 0;
+	border-radius: 8px;
+	background: #f0a500;
+	color: #222;
+	font-weight: bold;
+	text-decoration: none;
+	cursor: pointer;
+}
+.btn.primary {
+	background: #2d6a4f;
+	color: #fff;
+}
+.cart-item,
+.kosar-tetel {
+	display: flex;
+	justify-content: space-between;
+	padding: 16px 0;
+	border-bottom: 1px solid #e5dfd5;
+}
+.order-total {
+	text-align: right;
+	font-size: 22px;
+	font-weight: bold;
+	margin: 16px 0;
+}
+form label {
+	display: block;
+	margin: 12px 0 4px;
+}
+form input {
+	width: 100%;
+	padding: 10px;
+}
+@media (max-width: 640px) {
+	.product {
+		grid-template-columns: 1fr;
+	}
+}
