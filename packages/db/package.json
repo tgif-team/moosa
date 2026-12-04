@@ -1,0 +1,20 @@
+{
+	"name": "@moosa/db",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"main": "src/index.ts",
+	"types": "src/index.ts",
+	"scripts": {
+		"push": "set -a && . ../../.env && set +a && drizzle-kit push",
+		"studio": "set -a && . ../../.env && set +a && drizzle-kit studio"
+	},
+	"dependencies": {
+		"drizzle-orm": "^0.45.4",
+		"pg": "^8.23.1"
+	},
+	"devDependencies": {
+		"@types/pg": "^8.23.1",
+		"drizzle-kit": "^0.31.11"
+	}
+}

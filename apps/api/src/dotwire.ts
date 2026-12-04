@@ -1,0 +1,51 @@
+import { createHash } from "node:crypto";
+import { DotwireHostClient, PresendResult } from "@dotwire/host";
+import { db } from "@moosa/db";
+
+const BANNED_WORDS = /\b(fuck|shit|bitch|asshole|cunt)\b/gi;
+
+export const inboxRoomId = (userId: string) => {
+	const h = createHash("sha256").update(`inbox:${userId}`).digest("hex");
+	return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
+
+export const dotwire: DotwireHostClient = new DotwireHostClient({
+	baseUrl: process.env.DOTWIRE_URL as string,
+	issuer: process.env.DOTWIRE_ISSUER as string,
+	audience: process.env.DOTWIRE_AUDIENCE as string,
+	keyId: process.env.DOTWIRE_KEY_ID as string,
+	privateKeyPem: process.env.DOTWIRE_PRIVATE_KEY_PEM as string,
+	webhookSecret: process.env.DOTWIRE_WEBHOOK_SECRET,
+	presend: ({ content }) =>
+		PresendResult.accept(
+			content.replace(BANNED_WORDS, (w) => "*".repeat(w.length)),
+		),
+	postSend: async ({ roomId, seq, senderUserId }) => {
+		const dm = await db.query.dms.findFirst({
+			where: (d, { eq }) => eq(d.id, roomId),
+		});
+		if (!dm) return;
+		const recipient = dm.userA === senderUserId ? dm.userB : dm.userA;
+		await dotwire.sendSystemMessage(
+			inboxRoomId(recipient),
+			JSON.stringify({ roomId, senderId: senderUserId, seq }),
+		);
+	},
+});
+
+const TOKEN_TTL_MS = 15 * 60_000;
+const tokens = new Map<string, { token: string; expiresAt: number }>();
+
+export async function memberToken(userId: string) {
+	const now = Date.now();
+	const cached = tokens.get(userId);
+	if (cached && cached.expiresAt - now > 60_000) return cached.token;
+	const token = await dotwire.mintToken(userId, { role: "member", ttl: "15m" });
+	for (const [id, entry] of tokens) {
+		if (entry.expiresAt > now) break;
+		tokens.delete(id);
+	}
+	tokens.delete(userId);
+	tokens.set(userId, { token, expiresAt: now + TOKEN_TTL_MS });
+	return token;
+}

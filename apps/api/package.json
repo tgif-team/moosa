@@ -1,0 +1,25 @@
+{
+	"name": "@moosa/api",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"main": "src/app.ts",
+	"types": "src/app.ts",
+	"scripts": {
+		"dev": "tsx watch --env-file=../../.env src/server.ts",
+		"start": "tsx --env-file=../../.env src/server.ts"
+	},
+	"dependencies": {
+		"@moosa/db": "workspace:*",
+		"@moosa/shared": "workspace:*",
+		"@better-auth/expo": "^1.7.29",
+		"@dotwire/host": "^0.7.1",
+		"@hono/node-server": "^2.1.9",
+		"@hono/zod-validator": "^0.9.1",
+		"better-auth": "^1.7.29",
+		"hono": "^4.13.19"
+	},
+	"devDependencies": {
+		"tsx": "^4.23.15"
+	}
+}

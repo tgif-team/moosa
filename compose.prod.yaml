@@ -1,0 +1,225 @@
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: moosa
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d moosa"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/moosa
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      BETTER_AUTH_URL: https://${DOMAIN:?set DOMAIN}
+      DOTWIRE_URL: http://dotwire:8080
+      DOTWIRE_ISSUER: ${DOTWIRE_ISSUER:?set DOTWIRE_ISSUER}
+      DOTWIRE_AUDIENCE: ${DOTWIRE_AUDIENCE:?set DOTWIRE_AUDIENCE}
+      DOTWIRE_KEY_ID: app1
+      DOTWIRE_PRIVATE_KEY_PEM: ${DOTWIRE_PRIVATE_KEY_PEM:?set DOTWIRE_PRIVATE_KEY_PEM}
+      DOTWIRE_WEBHOOK_SECRET: ${DOTWIRE_WEBHOOK_SECRET:?set DOTWIRE_WEBHOOK_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      dotwire:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - certs:/certs:ro
+    depends_on:
+      - api
+      - dotwire
+
+  certs:
+    image: alpine:3.24
+    entrypoint:
+      [
+        "sh",
+        "-c",
+        'apk add --no-cache -q openssl && sh /tls/certs.sh "$$@"',
+        "certs",
+      ]
+    command:
+      [
+        "dotwire:1654:DNS:dotwire",
+        "dotwire-postgres:70:DNS:dotwire-postgres",
+        "nats:1000:DNS:nats",
+      ]
+    volumes:
+      - certs:/certs
+      - ./tls:/tls:ro
+
+  dotwire:
+    image: ghcr.io/pasztor-mark/dotwire:${DOTWIRE_VERSION:-0.7.1}
+    restart: unless-stopped
+    user: "1654:1654"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - certs:/certs:ro
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: "http://127.0.0.1:8080;https://+:8443"
+      Kestrel__Endpoints__Http__Url: "http://127.0.0.1:8080"
+      Kestrel__Endpoints__Https__Url: "https://+:8443"
+      Kestrel__Endpoints__Https__Certificate__Path: /certs/dotwire.pem
+      Kestrel__Endpoints__Https__Certificate__KeyPath: /certs/dotwire.key
+      DOTNET_gcServer: "1"
+      DOTNET_GCDynamicAdaptationMode: "1"
+      ConnectionStrings__PostgresMigrator: "Host=dotwire-postgres;Port=5432;Database=dotwire;Username=dotwire;Password=${DOTWIRE_POSTGRES_PASSWORD:?set DOTWIRE_POSTGRES_PASSWORD};SslMode=VerifyFull;Root Certificate=/certs/ca.pem"
+      ConnectionStrings__PostgresWrite: "Host=dotwire-postgres;Port=5432;Database=dotwire;Username=dotwire_app;Password=${DOTWIRE_POSTGRES_APP_PASSWORD:?set DOTWIRE_POSTGRES_APP_PASSWORD};SslMode=VerifyFull;Root Certificate=/certs/ca.pem"
+      ConnectionStrings__PostgresRead: "Host=dotwire-postgres;Port=5432;Database=dotwire;Username=dotwire_app;Password=${DOTWIRE_POSTGRES_APP_PASSWORD:?set DOTWIRE_POSTGRES_APP_PASSWORD};Pooling=true;Minimum Pool Size=20;Maximum Pool Size=100;SslMode=VerifyFull;Root Certificate=/certs/ca.pem"
+      Postgres__AppRolePassword: ${DOTWIRE_POSTGRES_APP_PASSWORD:?set DOTWIRE_POSTGRES_APP_PASSWORD}
+      Dotwire__Encryption__ActiveKeyId: k1
+      Dotwire__Encryption__Keys__k1: ${DOTWIRE_ENCRYPTION_KEY:?set DOTWIRE_ENCRYPTION_KEY}
+      Nats__Url: tls://nats:4222
+      Nats__TlsCaFile: /certs/ca.pem
+      Auth__Issuer: ${DOTWIRE_ISSUER:?set DOTWIRE_ISSUER}
+      Auth__Audience: ${DOTWIRE_AUDIENCE:?set DOTWIRE_AUDIENCE}
+      Auth__Keys__app1: ${DOTWIRE_PUBLIC_KEY_PEM:?set DOTWIRE_PUBLIC_KEY_PEM}
+      Dotwire__Webhooks__Secret: ${DOTWIRE_WEBHOOK_SECRET:?set DOTWIRE_WEBHOOK_SECRET}
+      Dotwire__Webhooks__Presend__Url: https://${DOMAIN:?set DOMAIN}/api/dotwire/presend
+      Dotwire__Webhooks__PostSend__Url: https://${DOMAIN:?set DOMAIN}/api/dotwire/postsend
+      Cors__AllowedOrigins__0: https://${DOMAIN:?set DOMAIN}
+      Cors__AllowedOrigins__1: https://chat.${DOMAIN:?set DOMAIN}
+      AllowedHosts: chat.${DOMAIN:?set DOMAIN}
+      Auth__MaxTokenLifetimeMinutes: "15"
+      Dotwire__DisableDebugLogging: "true"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD", "/app/dotwire", "--healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+      dotwire-postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
+  dotwire-postgres:
+    image: timescale/timescaledb:2.32.0-pg18
+    restart: unless-stopped
+    command:
+      [
+        "postgres",
+        "-c",
+        "shared_buffers=256MB",
+        "-c",
+        "work_mem=16MB",
+        "-c",
+        "max_connections=200",
+        "-c",
+        "ssl=on",
+        "-c",
+        "ssl_cert_file=/certs/dotwire-postgres.pem",
+        "-c",
+        "ssl_key_file=/certs/dotwire-postgres.key",
+        "-c",
+        "ssl_min_protocol_version=TLSv1.3",
+        "-c",
+        "ssl_groups=X25519MLKEM768",
+      ]
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+      - FOWNER
+    environment:
+      POSTGRES_DB: dotwire
+      POSTGRES_USER: dotwire
+      POSTGRES_PASSWORD: ${DOTWIRE_POSTGRES_PASSWORD:?set DOTWIRE_POSTGRES_PASSWORD}
+    volumes:
+      - dotwire_pg18:/var/lib/postgresql
+      - certs:/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dotwire -d dotwire"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  nats-init:
+    image: nats:2.15.3-alpine
+    entrypoint: ["chown", "1000:1000", "/data"]
+    user: "0:0"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    volumes:
+      - natsdata:/data
+
+  nats:
+    image: nats:2.15.3-alpine
+    restart: unless-stopped
+    command: ["-c", "/tls/nats.conf"]
+    user: "1000:1000"
+    depends_on:
+      nats-init:
+        condition: service_completed_successfully
+      certs:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - natsdata:/data
+      - certs:/certs:ro
+      - ./tls:/tls:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+  dotwire_pg18:
+  natsdata:
+  certs:

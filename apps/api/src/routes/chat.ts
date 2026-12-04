@@ -1,0 +1,61 @@
+import { zValidator } from "@hono/zod-validator";
+import { db, dms } from "@moosa/db";
+import { createDmSchema, LOBBY_ROOM_ID } from "@moosa/shared";
+import { Hono } from "hono";
+import { auth } from "../auth";
+import { dotwire, inboxRoomId, memberToken } from "../dotwire";
+
+export const chat = new Hono()
+	.get("/token", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const userId = session.user.id;
+		await dotwire.setUserRole(userId, "member");
+		await dotwire.addRoomMembers(LOBBY_ROOM_ID, [userId]);
+		await dotwire.addRoomMembers(inboxRoomId(userId), [userId]);
+		return c.json({ token: await memberToken(userId) });
+	})
+	.get("/rooms", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const me = session.user.id;
+		const rows = await db.query.dms.findMany({
+			where: (d, { eq, or }) => or(eq(d.userA, me), eq(d.userB, me)),
+			orderBy: (d, { desc }) => desc(d.createdAt),
+		});
+		const peerIds = rows.map((r) => (r.userA === me ? r.userB : r.userA));
+		const peers = peerIds.length
+			? await db.query.user.findMany({
+					columns: { id: true, name: true, image: true },
+					where: (u, { inArray }) => inArray(u.id, peerIds),
+				})
+			: [];
+		return c.json({
+			lobby: LOBBY_ROOM_ID,
+			inbox: inboxRoomId(me),
+			dms: rows.map((r, i) => ({
+				id: r.id,
+				peer: peers.find((p) => p.id === peerIds[i]) ?? null,
+			})),
+		});
+	})
+	.post("/dms", zValidator("json", createDmSchema), async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const me = session.user.id;
+		const { userId } = c.req.valid("json");
+		if (userId === me) return c.json({ error: "Cannot DM yourself" }, 400);
+		const peer = await db.query.user.findFirst({
+			columns: { id: true },
+			where: (u, { eq }) => eq(u.id, userId),
+		});
+		if (!peer) return c.json({ error: "User not found" }, 404);
+		const [userA, userB] = [me, userId].sort();
+		const [dm] = await db
+			.insert(dms)
+			.values({ userA, userB })
+			.onConflictDoUpdate({ target: [dms.userA, dms.userB], set: { userA } })
+			.returning();
+		await dotwire.addRoomMembers(dm.id, [userA, userB]);
+		return c.json({ id: dm.id }, 201);
+	});

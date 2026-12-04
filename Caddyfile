@@ -1,0 +1,13 @@
+{$DOMAIN:localhost} {
+	handle /api/* {
+		reverse_proxy api:3001
+	}
+}
+
+chat.{$DOMAIN:localhost} {
+	reverse_proxy https://dotwire:8443 {
+		transport http {
+			tls_trust_pool file /certs/ca.pem
+		}
+	}
+}
