@@ -9,7 +9,7 @@ Plan: [docs/MVP.md](docs/MVP.md) · Later: [docs/FEATURES_LATER.md](docs/FEATURE
 | Who | GitHub | Good at | Not for |
 | --- | --- | --- | --- |
 | **Márk Pásztor** | @pasztor-mark | Hard engineering and coding, infrastructure, React, API and connection logic; mobile, API and real-time | Hard product decisions |
-| **Máté Auer** | @auermatew | Frontend, UX and product design | |
+| **Máté Auer** | @auermatew | Frontend, UI, UX and product design | |
 | **Márton Kertai** | @kertaimarton | Business development, legal, and anything AI can do without software domain knowledge | |
 | **Péter Péntek** | @peterpentek | UX/UI, product decisions, business cases, viability, product-market fit | |
 

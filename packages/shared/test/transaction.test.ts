@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { z } from "zod";
+import {
+	CATEGORY_PRESETS,
+	categorySchema,
+	createTransactionSchema,
+	transactionSchema,
+} from "../src/index";
+
+const tx = {
+	id: "00000000-0000-0000-0000-000000000001",
+	money: { amount: "3490", currency: "HUF" },
+	merchantRaw: "BK 0423 BUDAPEST",
+	merchantName: "Burger King",
+	category: "fast_food",
+	occurredAt: "2026-12-01T16:40:00Z",
+	source: "seed",
+};
+
+test("transactionSchema parses a full transaction", () => {
+	assert.deepEqual(transactionSchema.parse(tx), tx);
+});
+
+test("transactionSchema accepts null merchantName and category", () => {
+	assert.equal(
+		transactionSchema.safeParse({ ...tx, merchantName: null, category: null })
+			.success,
+		true,
+	);
+});
+
+test("transactionSchema rejects unknown source", () => {
+	assert.equal(
+		transactionSchema.safeParse({ ...tx, source: "bank" }).success,
+		false,
+	);
+});
+
+test("categorySchema normalizes free text", () => {
+	assert.equal(categorySchema.parse("  Fast Food "), "fast_food");
+	assert.equal(categorySchema.parse("Bubble Tea"), "bubble_tea");
+	assert.equal(categorySchema.safeParse("   ").success, false);
+});
+
+test("CATEGORY_PRESETS lists the presets", () => {
+	assert.equal(CATEGORY_PRESETS.includes("fast_food"), true);
+	assert.equal(CATEGORY_PRESETS.length, 11);
+});
+
+test("createTransactionSchema drops id", () => {
+	const result = createTransactionSchema.safeParse({ ...tx, id: undefined });
+	assert.equal(result.success, true);
+	assert.equal("id" in (result.data ?? {}), false);
+});
+
+test("categorySchema is representable as JSON schema", () => {
+	assert.doesNotThrow(() => z.toJSONSchema(categorySchema));
+});
