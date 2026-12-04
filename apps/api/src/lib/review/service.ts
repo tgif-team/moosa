@@ -1,0 +1,167 @@
+import { createHash } from "node:crypto";
+import { and, db, eq, reviewCache, sql } from "@moosa/db";
+import type {
+	DailyReview,
+	ReviewRangeItem,
+	TodayResponse,
+} from "@moosa/shared";
+import { computeDailyReview, type ScoreInput } from "../score/index";
+import { addDays } from "../score/util";
+import { composeInsight, insightLlm } from "./insight";
+import {
+	loadReviewWindow,
+	type ReviewWindow,
+	scoreInputFor,
+	timelineFor,
+} from "./load";
+
+/**
+ * Bump when the engine, the loader or the insight rules change in a way
+ * that changes reviews for the same data: every cached review is then
+ * recomputed on its next read.
+ */
+export const REVIEW_CACHE_VERSION = "review-v2";
+
+/**
+ * A hash of everything the review is computed from. Context snapshots
+ * leave out `hoursSinceLastFoodPurchase`: the engine does not read it and
+ * it depends on how far back the window was loaded, so a single-day and a
+ * range request give the same fingerprint for the same day.
+ */
+export function fingerprint(input: ScoreInput): string {
+	const canonical = {
+		v: REVIEW_CACHE_VERSION,
+		...input,
+		contexts: input.contexts.map(
+			({ hoursSinceLastFoodPurchase: _, ...rest }) => rest,
+		),
+	};
+	return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
+
+type CacheRow = typeof reviewCache.$inferSelect;
+
+async function cachedRows(userId: string, from: string, to: string) {
+	const rows = await db
+		.select()
+		.from(reviewCache)
+		.where(
+			and(
+				eq(reviewCache.userId, userId),
+				sql`${reviewCache.date} >= ${from}::date`,
+				sql`${reviewCache.date} <= ${to}::date`,
+			),
+		);
+	return new Map(rows.map((r) => [r.date, r]));
+}
+
+async function store(
+	userId: string,
+	date: string,
+	fp: string,
+	review: DailyReview,
+	insightSource: "rules" | "llm",
+) {
+	const values = {
+		userId,
+		date,
+		fingerprint: fp,
+		review: review as unknown as Record<string, unknown>,
+		insightSource,
+		computedAt: new Date(),
+	};
+	await db
+		.insert(reviewCache)
+		.values(values)
+		.onConflictDoUpdate({
+			target: [reviewCache.userId, reviewCache.date],
+			set: {
+				fingerprint: values.fingerprint,
+				review: values.review,
+				insightSource: values.insightSource,
+				computedAt: values.computedAt,
+			},
+		});
+}
+
+export type ReviewOutcome = {
+	body: TodayResponse;
+	cache: "hit" | "miss";
+};
+
+/** Fresh if the inputs did not change; recomputed (and stored) otherwise. */
+async function reviewFor(
+	userId: string,
+	w: ReviewWindow,
+	date: string,
+	cached: CacheRow | undefined,
+	withLlm: boolean,
+): Promise<{ review: DailyReview; input: ScoreInput; hit: boolean }> {
+	const input = scoreInputFor(w, date);
+	const fp = fingerprint(input);
+	if (cached && cached.fingerprint === fp) {
+		const review = cached.review as unknown as DailyReview;
+		// A range request stores the rules insight; upgrade it once an LLM is wired.
+		if (!withLlm || cached.insightSource === "llm" || !insightLlm.isLive)
+			return { review, input, hit: true };
+		const insight = await composeInsight(review);
+		const upgraded = { ...review, insight: insight.text };
+		if (insight.source === "llm")
+			await store(userId, date, fp, upgraded, "llm");
+		return { review: upgraded, input, hit: true };
+	}
+	const computed = computeDailyReview(input);
+	const insight = withLlm
+		? await composeInsight(computed)
+		: { text: computed.insight, source: "rules" as const };
+	const review = { ...computed, insight: insight.text };
+	await store(userId, date, fp, review, insight.source);
+	return { review, input, hit: false };
+}
+
+/** GET /api/review: the reviewed day's review plus its timeline. */
+export async function getDailyReview(
+	userId: string,
+	date: string,
+): Promise<ReviewOutcome> {
+	const [w, cached] = await Promise.all([
+		loadReviewWindow(userId, date, date),
+		cachedRows(userId, date, date),
+	]);
+	const { review, input, hit } = await reviewFor(
+		userId,
+		w,
+		date,
+		cached.get(date),
+		true,
+	);
+	return {
+		body: { ...review, timeline: timelineFor(w, input) },
+		cache: hit ? "hit" : "miss",
+	};
+}
+
+/** GET /api/review/range: score, tier and stage per day, oldest first. */
+export async function getReviewRange(
+	userId: string,
+	from: string,
+	to: string,
+): Promise<{ days: ReviewRangeItem[]; hits: number; misses: number }> {
+	const [w, cached] = await Promise.all([
+		loadReviewWindow(userId, from, to),
+		cachedRows(userId, from, to),
+	]);
+	const days: ReviewRangeItem[] = [];
+	let hits = 0;
+	for (let d = from; d <= to; d = addDays(d, 1)) {
+		const { review, hit } = await reviewFor(userId, w, d, cached.get(d), false);
+		if (hit) hits++;
+		days.push({
+			date: d,
+			stage: review.stage,
+			score: review.score,
+			tier: review.tier,
+		});
+	}
+	return { days, hits, misses: days.length - hits };
+}
