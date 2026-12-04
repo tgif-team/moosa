@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildPersona } from "@moosa/db";
 import { type Goal, todayResponseSchema } from "@moosa/shared";
+import { buildContext } from "../../src/lib/context";
 import type { DayReflection } from "../../src/lib/pause/store";
 import {
 	buildWindow,
@@ -217,6 +218,33 @@ test("seeded persona maps to a full-stage review with a timeline", () => {
 		"2026-12-03",
 	);
 	const input = scoreInputFor(w, "2026-12-03");
+	// Contexts match the context builder run over every event and workout.
+	const rows = persona.transactions.map((t) => ({
+		...t,
+		occurredAt: new Date(t.occurredAt),
+	}));
+	const allEvents = persona.calendarEvents.map((e) => ({
+		...e,
+		startsAt: new Date(e.startsAt),
+		endsAt: new Date(e.endsAt),
+	}));
+	const allWorkouts = persona.workouts.map((x) => ({
+		startedAt: new Date(x.startedAt),
+	}));
+	assert.equal(input.contexts.length, input.transactions.length);
+	for (const ctx of input.contexts) {
+		const row = rows.find((r) => r.id === ctx.transactionId);
+		assert.ok(row);
+		assert.deepEqual(
+			ctx,
+			buildContext({
+				transaction: row,
+				events: allEvents,
+				workouts: allWorkouts,
+				transactions: rows,
+			}),
+		);
+	}
 	assert.ok(
 		input.fixedCosts?.transactionIds?.length,
 		"subscriptions are fixed",

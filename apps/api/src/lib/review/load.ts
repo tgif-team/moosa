@@ -99,6 +99,28 @@ export const noPlannedPurchases = (): string[] => [];
 const localDay = (d: Date) =>
 	localParts(d.toISOString(), REVIEW_TIME_ZONE).date;
 
+const HOUR_MS = 3_600_000;
+
+/**
+ * Only the events and workouts that can shape a purchase's context: same
+ * local day (a day is at most 25 h, so ±26 h covers it) or a deadline up
+ * to 48 h ahead. `buildContext` formats a date per event it looks at, so
+ * handing it the whole window made a review take ~150 ms; the result is
+ * the same.
+ */
+function nearby(raw: RawWindow, at: number) {
+	return {
+		events: raw.events.filter(
+			(e) =>
+				e.startsAt.getTime() >= at - 26 * HOUR_MS &&
+				e.startsAt.getTime() <= at + 49 * HOUR_MS,
+		),
+		workouts: raw.workouts.filter(
+			(w) => Math.abs(w.startedAt.getTime() - at) <= 26 * HOUR_MS,
+		),
+	};
+}
+
 /** Pure: keeps spending only (amount > 0) inside the window and adds context snapshots. */
 export function buildWindow(
 	raw: RawWindow,
@@ -129,8 +151,7 @@ export function buildWindow(
 		date,
 		context: buildContext({
 			transaction: row,
-			events: raw.events,
-			workouts: raw.workouts,
+			...nearby(raw, row.occurredAt.getTime()),
 			transactions: rows,
 		}),
 	}));
