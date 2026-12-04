@@ -204,3 +204,43 @@ export async function getReflectionsForDay(
 		reflectedAt: r.createdAt.toISOString(),
 	}));
 }
+
+/**
+ * Every reflection the user made from local day `from` through `to`
+ * (inclusive), oldest first. Same shape as `getReflectionsForDay`; used by
+ * the daily review (issue #10), which needs the whole score window.
+ */
+export async function getReflectionsInRange(
+	userId: string,
+	from: string,
+	to: string,
+	tz = PAUSE_TIME_ZONE,
+): Promise<DayReflection[]> {
+	const day = sql`(${purchaseReflections.createdAt} at time zone ${tz})::date`;
+	const rows = await db
+		.select({ check: purchaseChecks, reflection: purchaseReflections })
+		.from(purchaseReflections)
+		.innerJoin(
+			purchaseChecks,
+			eq(purchaseChecks.id, purchaseReflections.checkId),
+		)
+		.where(
+			and(
+				eq(purchaseReflections.userId, userId),
+				sql`${day} >= ${from}::date`,
+				sql`${day} <= ${to}::date`,
+			),
+		)
+		.orderBy(purchaseReflections.createdAt, purchaseReflections.id);
+	return rows.map(({ check: c, reflection: r }) => ({
+		checkId: c.id,
+		site: c.site,
+		category: c.category,
+		alignment: c.alignment,
+		total: c.total ?? null,
+		goalWords: c.goalWords,
+		reason: r.reason,
+		decision: r.decision,
+		reflectedAt: r.createdAt.toISOString(),
+	}));
+}
