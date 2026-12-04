@@ -4,10 +4,12 @@
 
 |              |                                                      |
 | ------------ | ---------------------------------------------------- |
-| Status       | Draft v1, for hackathon build                        |
+| Status       | Draft v1.1, for hackathon build                      |
 | Date         | 2026-12-04                                           |
-| Platform     | iOS 27.1+, native                                    |
+| Platform     | iOS via Expo React Native; Chrome extension (One sec) |
 | Demo persona | University student (use case, not the target market) |
+
+> **Build scope lives elsewhere.** What we build first is in [MVP.md](MVP.md); everything after it is in [FEATURES_LATER.md](FEATURES_LATER.md). Where this PRD and MVP.md disagree, MVP.md wins.
 
 ---
 
@@ -26,12 +28,16 @@ Moosa reads your bank's transaction notifications, places each purchase using lo
 
 ## 3. Why this wins (hackathon framing)
 
-| Criterion              | How Moosa scores                                                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Originality**        | The context layer. No finance app correlates spending with calendar, LMS, workouts and location to explain the _why_. Proactive pre-decision nudges, not after-the-fact charts. |
-| **Demonstrated value** | Judges watch a live notification turn into a contextualized transaction, see the pattern it belongs to, and see the nudge that would have prevented it.                         |
-| **UX**                 | WHOOP-style: one daily score, tap to see what drove it, few screens, strong visual hierarchy. Calm, not naggy.                                                                  |
-| **AI-native**          | Goals are set in natural language; patterns are explained in plain words; the profile evolves over time.                                                                        |
+Official criteria (each judge scores 1–5 per criterion; weighted and averaged):
+
+| Criterion                        | How Moosa scores                                                                                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Demonstrated value (20%)**     | Judges watch a purchase become a contextualized transaction, see the score explain the day, and see One sec stop an impulse purchase at checkout.                               |
+| **User experience (20%)**        | WHOOP-style: one daily score, tap to see what drove it, few screens, strong visual hierarchy. Calm, not naggy. Clear from first screen to payoff, works live.                   |
+| **AI-native execution (20%)**    | Goals are set in natural language; the daily review and the checkout question are written from the user's own goals and context; the profile evolves over time.                 |
+| **Scope: real vs fake (15%)**    | The core loop (goals, scoring, One sec) is real. Seeded transactions and context are mocks and are disclosed as such.                                                           |
+| **Judgement & trade-offs (15%)** | Deterministic rules where predictability matters, AI for language. Seeded demo data over fragile notification reading. See §9.1, §12, §13.                                      |
+| **Originality (10%)**            | The context layer. No finance app correlates spending with calendar, LMS, workouts and location to explain the _why_, or asks for a conscious reason before the purchase.       |
 
 ## 4. Users
 
@@ -149,7 +155,24 @@ When an **unreviewed** pattern reaches enough support (i.e. it isn't covered by 
 
 Score trend for the week, each goal's outcome (held / slipped / no data), newly discovered patterns, and for each goal: keep / adjust / drop.
 
-### 7.7 Visual direction
+### 7.7 One sec (conscious checkout pause)
+
+Impulse purchases online give a quick rush that isn't the thing you actually wanted. One sec puts a short, conscious pause in front of them.
+
+- **Where:** a browser extension (Chrome first). When you click through to basket or payment on a shop, an overlay appears before the page continues.
+- **The pause:** "One sec." One deep breath (a few seconds, cannot be skipped instantly).
+- **The question:** the AI sees what you are buying and your goals, and asks the relevant thing.
+  - Aligned with a goal (a fitness goal, buying protein): "Nice, this fits your goal. Is it within budget, and will you stick to the habit?"
+  - Not aligned (fast food delivery, a new couch): "Is this something you want? Are you sure about this decision?"
+- **The reason:** you write one sentence on why you want or need this. Then you choose: continue, or leave it.
+- **What is stored:** the item, the question, your reason and your decision. They feed the daily review and score.
+- **Tone:** same rules as everywhere (§5 anti-goals). It never blocks a purchase and never shames; the decision is always yours.
+
+### 7.8 Daily review
+
+Each morning you review **yesterday**: a money-smartness score, what you spent, what your day looked like, your own inputs, and what you could try differently. Conscious and guilt-free, the way WHOOP reviews your sleep.
+
+### 7.9 Visual direction
 
 WHOOP as reference _for feel only_: dark UI, one dominant metric, high-contrast rings, generous spacing, very little text per screen. Our own visual identity; no copying of WHOOP's assets or layouts.
 
@@ -232,7 +255,7 @@ Priorities: **P0** = must work in the demo. **P1** = should, if time. **P2** = p
 
 - **iOS 27.1 allows a third-party app to read other apps' notifications** (confirmed by the team). The whole ingestion pipeline depends on this; the first build task should be a working spike reading a real bank notification.
 - Bank notifications contain at least amount + merchant string.
-- Hackathon format (not yet confirmed): ~24–48h, 2–4 builders, live phone demo + pitch. If it's shorter, cut P1s first, then fake N2 (alternatives) entirely from the curated list.
+- Hackathon format: 40 hours (Fri 4 Dec 20:00 to about Sun 6 Dec 12:00), 4 builders, working demo with seeded or own data. Cut order if time runs short: P1s first, then fake N2 (alternatives) entirely from the curated list.
 
 ### 9.4 Graceful degradation
 
@@ -288,7 +311,7 @@ Priorities: **P0** = must work in the demo. **P1** = should, if time. **P2** = p
 | 2. Broad dashboard: every feature shallow.                                                                                         | Looks complete, but the context layer gets thin and it reads like every other finance app.                 | Rejected.                                                                 |
 | 3. Chat-first: ask an AI about your spending.                                                                                      | Fast and flashy, but reactive: misses "step in before the decision".                                       | Rejected. A chat could be a P2 addition on top of the profile.            |
 
-**Tech approach (team call, open to change):** native Swift/SwiftUI, because notification access, location, EventKit, HealthKit and MapKit are all first-party on iOS. LLM via API for the language tasks in §9.1. Local persistence on-device.
+**Tech approach (team decision, 4 Dec):** Expo React Native app, Hono API, Postgres (Drizzle), better-auth. LLM is Mistral via API for the language tasks in §9.1. One sec is a Chrome extension talking to the same API. Native Swift was considered for first-party access to notifications, EventKit and HealthKit; we chose Expo for team speed and use seeded context for the MVP.
 
 ## 13. Risks
 
@@ -309,5 +332,5 @@ Priorities: **P0** = must work in the demo. **P1** = should, if time. **P2** = p
 - Which two banks to support first.
 - LLM provider/model and prompt design (must respect §9.2 data minimization).
 - Data model and persistence technology.
-- Visual design within §7.7.
+- Visual design within §7.9.
 - How the Moodle iCal URL is entered (paste vs. QR, etc.).
