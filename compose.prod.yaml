@@ -109,7 +109,7 @@ services:
       Dotwire__Webhooks__PostSend__Url: https://${DOMAIN:?set DOMAIN}/api/dotwire/postsend
       Cors__AllowedOrigins__0: https://${DOMAIN:?set DOMAIN}
       Cors__AllowedOrigins__1: https://chat.${DOMAIN:?set DOMAIN}
-      AllowedHosts: chat.${DOMAIN:?set DOMAIN}
+      AllowedHosts: "chat.${DOMAIN:?set DOMAIN};localhost;127.0.0.1"
       Auth__MaxTokenLifetimeMinutes: "15"
       Dotwire__DisableDebugLogging: "true"
     ulimits:
