@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema, moneySchema } from "./common";
+import { dateSchema, dateTimeSchema, idSchema, moneySchema } from "./common";
 
 export const purchaseCheckRequestSchema = z.object({
 	site: z.string().min(1),
@@ -33,3 +33,46 @@ export const reflectionSchema = z.object({
 });
 
 export type Reflection = z.infer<typeof reflectionSchema>;
+
+// Additive (issue #15): stored reflections, read back via GET /api/reflections.
+
+export const purchaseCheckParamsSchema = z.object({ id: idSchema });
+
+export const pauseAlignmentSchema = purchaseCheckResponseSchema.shape.alignment;
+
+export type PauseAlignment = z.infer<typeof pauseAlignmentSchema>;
+
+export const storedReflectionSchema = z.object({
+	reason: reflectionSchema.shape.reason,
+	decision: reflectionSchema.shape.decision,
+	createdAt: dateTimeSchema,
+});
+
+export type StoredReflection = z.infer<typeof storedReflectionSchema>;
+
+export const pauseHistoryItemSchema = z.object({
+	checkId: idSchema,
+	site: z.string().min(1),
+	pageTitle: z.string(),
+	items: purchaseCheckRequestSchema.shape.items,
+	total: moneySchema.nullable(),
+	category: z.string().min(1),
+	alignment: pauseAlignmentSchema,
+	question: z.string().min(1),
+	goalWords: z.string().min(1).nullable(),
+	createdAt: dateTimeSchema,
+	reflection: storedReflectionSchema.nullable(),
+});
+
+export type PauseHistoryItem = z.infer<typeof pauseHistoryItemSchema>;
+
+export const reflectionsQuerySchema = z.object({
+	date: dateSchema.optional(),
+	from: dateSchema.optional(),
+	to: dateSchema.optional(),
+	site: z.string().trim().min(1).max(255).optional(),
+	category: z.string().trim().min(1).max(64).optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export type ReflectionsQuery = z.infer<typeof reflectionsQuerySchema>;
