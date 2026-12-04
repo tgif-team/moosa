@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Moosa icon</title>
+  <defs><linearGradient id="g" x1="0.3" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="#8C7BFF"/><stop offset="0.45" stop-color="#4A3BD0"/><stop offset="1" stop-color="#120F33"/></linearGradient></defs>
+  <rect width="1024" height="1024" fill="url(#g)"/>
+  <g transform="translate(195 195) scale(6.34)"><polyline points="14,82 30,18 50,62 66,26 86,82" fill="none" stroke-width="10" stroke-linejoin="miter" stroke-linecap="square" stroke="#FFFFFF"/></g>
+</svg>

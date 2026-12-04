@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -4 300 84" width="300" height="84">
+  <title>Moosa wordmark-ink</title>
+  <g fill="none" stroke="#0B0A1A" stroke-width="9">
+    <polyline points="8,70 22,12 40,52 54,18 72,70" stroke-linejoin="miter" stroke-linecap="square"/>
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="110" cy="44" r="23"/>
+      <circle cx="166" cy="44" r="23"/>
+      <path d="M232,28 C227,18 202,18 202,32 C202,45 234,41 234,57 C234,72 206,73 199,62"/>
+      <polyline points="250,70 271,18 292,70"/>
+      <line x1="258" y1="52" x2="284" y2="52"/>
+    </g>
+  </g>
+</svg>
