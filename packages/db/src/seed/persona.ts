@@ -182,7 +182,8 @@ export function buildPersona(now: Date = new Date()) {
 		const isYesterday = date === yesterday;
 		// A deadline every other Thursday, plus one yesterday for the demo.
 		const deadline =
-			isYesterday || (day === 4 && Math.floor(Date.parse(date) / (7 * 86_400_000)) % 2 === 0);
+			isYesterday ||
+			(day === 4 && Math.floor(Date.parse(date) / (7 * 86_400_000)) % 2 === 0);
 		const dayTx: SeedTransaction[] = [];
 
 		const buy = (
