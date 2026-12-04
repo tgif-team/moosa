@@ -28,7 +28,7 @@ pnpm --filter @moosa/extension watch          # rebuild on save
 
 In Chrome: `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick `apps/extension/dist`. After a rebuild, press the reload icon on the extension card.
 
-**Demo mode** is on by default: questions come from built-in keyword rules, so the whole flow works without the server. Turn it off in the settings (toolbar icon → MoosPause) once `POST /api/purchase-check` is live, and set the server address (default `http://localhost:3001`).
+**Demo mode** is on by default: questions come from built-in keyword rules, so the whole flow works without the server. Turn it off in the settings (toolbar icon → MoosPause) once `POST /api/purchase-check` is live, and set the server address (default: the team's deployed server, `https://aibuilders.pasztormark.dev`; use `http://localhost:3001` for a local API).
 
 ### Demo shop
 
@@ -82,7 +82,7 @@ API calls go through the background service worker (`src/api/client.ts`, the onl
 | Permission | Why |
 | --- | --- |
 | `storage` | Settings (on/off, demo mode, server address) in `chrome.storage.sync`; the per-tab cooldown in `chrome.storage.session` (cleared when the browser closes). |
-| `host_permissions`: `http://localhost/*`, `http://127.0.0.1/*` | Lets the background worker call the local Moosa API without CORS problems. |
+| `host_permissions`: `https://aibuilders.pasztormark.dev/*`, `http://localhost/*`, `http://127.0.0.1/*` | Lets the background worker call the team's deployed Moosa API, or a local one, without CORS problems. |
 | `optional_host_permissions`: `http://*/*`, `https://*/*` | Never granted up front. Only when you save a non-local server address does Chrome ask for access to **that one origin**. |
 | Content script on `http://*/*`, `https://*/*` | The Pause has to work on any shop, and shops aren't known in advance. The script only listens for clicks; it reads nothing until a checkout click on a shop page. |
 

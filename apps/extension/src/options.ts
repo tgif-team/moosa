@@ -42,7 +42,7 @@ form.addEventListener("submit", async (event) => {
 		if (!/^https?:$/.test(url.protocol)) throw new Error("protocol");
 	} catch {
 		showStatus(
-			"That doesn't look like a web address. Try http://localhost:3001",
+			"That doesn't look like a web address. Try https://aibuilders.pasztormark.dev",
 		);
 		return;
 	}
