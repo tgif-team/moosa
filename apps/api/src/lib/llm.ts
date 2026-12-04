@@ -33,14 +33,14 @@ export async function generateStructured<T>(opts: {
 		console.warn("[llm] fallback:", reason);
 		return opts.fallback;
 	};
-	const signal = AbortSignal.timeout(BUDGET_MS);
-	const messages: { role: string; content: string }[] = [
-		{ role: "system", content: `${TONE_RULES}\n\n${opts.task}` },
-		{ role: "user", content: JSON.stringify(opts.input) },
-	];
-
 	let reason = "";
 	try {
+		const signal = AbortSignal.timeout(BUDGET_MS);
+		const schema = z.toJSONSchema(opts.schema);
+		const messages: { role: string; content: string }[] = [
+			{ role: "system", content: `${TONE_RULES}\n\n${opts.task}` },
+			{ role: "user", content: JSON.stringify(opts.input) },
+		];
 		for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
 			let res: Response;
 			let text: string;
@@ -59,7 +59,7 @@ export async function generateStructured<T>(opts: {
 							json_schema: {
 								name: "output",
 								strict: true,
-								schema: z.toJSONSchema(opts.schema),
+								schema,
 							},
 						},
 						messages,
@@ -93,13 +93,11 @@ export async function generateStructured<T>(opts: {
 				}
 			}
 			reason = "invalid output";
-			messages.push(
-				{ role: "assistant", content: raw ?? "" },
-				{
-					role: "user",
-					content: `That reply was invalid: ${detail}. Reply again with JSON that matches the schema.`,
-				},
-			);
+			if (raw !== undefined) messages.push({ role: "assistant", content: raw });
+			messages.push({
+				role: "user",
+				content: `That reply was invalid: ${detail}. Reply again with JSON that matches the schema.`,
+			});
 		}
 		return give(reason);
 	} catch (error) {

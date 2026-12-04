@@ -201,6 +201,13 @@ describe("generateStructured retry and fallback", () => {
 		const result = await request();
 		assert.deepEqual(result, fallback);
 		assert.equal(calls.length, 2);
+		const second = JSON.parse(String(calls[1].init.body));
+		assert.equal(second.messages.length, 3);
+		assert.equal(second.messages[2].role, "user");
+		assert.ok(
+			second.messages[2].content.startsWith("That reply was invalid: "),
+		);
+		assert.ok(second.messages[2].content.includes("no content"));
 	});
 
 	it("500 then valid retries", async () => {
@@ -245,6 +252,47 @@ describe("generateStructured retry and fallback", () => {
 		assert.deepEqual(result, fallback);
 		assert.equal(calls.length, 2);
 		assert.deepEqual(warnCalls()[0].arguments, ["[llm] fallback:", "timeout"]);
+	});
+
+	it("unserializable input resolves to fallback without fetch", async () => {
+		const result = await generateStructured({
+			task: "Say hi",
+			input: { n: 1n },
+			schema: answerSchema,
+			fallback,
+		});
+		assert.deepEqual(result, fallback);
+		assert.equal(calls.length, 0);
+		assert.equal(warnCalls().length, 1);
+		assert.ok(String(warnCalls()[0].arguments[1]).startsWith("error "));
+	});
+
+	it("circular input resolves to fallback without fetch", async () => {
+		const input: Record<string, unknown> = {};
+		input.self = input;
+		const result = await generateStructured({
+			task: "Say hi",
+			input,
+			schema: answerSchema,
+			fallback,
+		});
+		assert.deepEqual(result, fallback);
+		assert.equal(calls.length, 0);
+		assert.equal(warnCalls().length, 1);
+		assert.ok(String(warnCalls()[0].arguments[1]).startsWith("error "));
+	});
+
+	it("schema conversion failure falls back without fetch or retry", async () => {
+		const result = await generateStructured({
+			task: "Say hi",
+			input: { a: 1 },
+			schema: z.bigint() as never,
+			fallback: 0,
+		});
+		assert.equal(result, 0);
+		assert.equal(calls.length, 0);
+		assert.equal(warnCalls().length, 1);
+		assert.ok(String(warnCalls()[0].arguments[1]).startsWith("error "));
 	});
 
 	it("never throws", async () => {
