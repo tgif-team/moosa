@@ -17,7 +17,7 @@ import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
 import { analyseCsv, decodeUpload, MESSAGES } from "../lib/import";
 import { dedupe } from "../lib/import/dedupe";
-import { noopHeaderMapper } from "../lib/import/llm";
+import { llmHeaderMapper } from "../lib/import/llm";
 import { FIXED_CATEGORIES } from "../lib/import/normalise";
 import { buildSummary } from "../lib/import/summary";
 
@@ -29,8 +29,8 @@ const bad = (code: ImportError["code"], error: string): ImportError => ({
 	error,
 });
 
-// Swap for the team's LLM client (issue #7) once it is merged.
-const headerMapper = noopHeaderMapper;
+// Unknown layouts ask the shared LLM client (#7); in mock mode it returns null.
+const headerMapper = llmHeaderMapper;
 
 /** The user's stored purchases with their flags, oldest first. */
 async function history(me: string) {

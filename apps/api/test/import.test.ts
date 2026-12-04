@@ -8,8 +8,12 @@ import { dedupe, type Existing } from "../src/lib/import/dedupe";
 import { detectLayout, mapGenericHeaders } from "../src/lib/import/layout";
 import {
 	anonymiseSample,
+	HEADER_TASK,
 	type HeaderMapper,
+	headerMappingSchema,
 	MAX_LLM_SAMPLE_ROWS,
+	makeLlmHeaderMapper,
+	mapWithLlm,
 } from "../src/lib/import/llm";
 import {
 	type Candidate,
@@ -27,6 +31,7 @@ import {
 	parseCurrency,
 	parseDate,
 } from "../src/lib/import/values";
+import type { StructuredClient } from "../src/lib/llm-seam";
 
 const fixture = (name: string) =>
 	readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
@@ -703,5 +708,101 @@ describe("malformed files", () => {
 			importUploadSchema.safeParse({ filename: "a.csv", content: "x" }).success,
 			true,
 		);
+	});
+});
+
+describe("LLM header mapping through the shared client (#7)", () => {
+	type FakeCall = Parameters<StructuredClient>[0];
+	const fake = (reply: unknown) => {
+		const calls: FakeCall[] = [];
+		const client = (async (opts: FakeCall) => {
+			calls.push(opts);
+			if (reply instanceof Error) throw reply;
+			if (reply === "fallback") return opts.fallback;
+			if (reply === "never") return new Promise(() => {});
+			return reply;
+		}) as StructuredClient;
+		return { client, calls };
+	};
+	const live = () => true;
+	const csv =
+		"Booking day;Partner;Sum;Cur\n2026-11-01;Test Person Shop;-1200;HUF\n2026-11-02;Spar Budapest;-800;HUF\n2026-11-03;Lidl;-500;HUF\n2026-11-04;Aldi;-100;HUF\n";
+	const names = {
+		date: "Booking day",
+		time: null,
+		amount: "Sum",
+		debit: null,
+		credit: null,
+		currency: "Cur",
+		description: ["Partner"],
+		type: null,
+		status: null,
+	};
+
+	test("a valid mapping imports the file; only headers and 3 anonymised rows are sent", async () => {
+		const { client, calls } = fake(names);
+		const r = await analyse(csv, makeLlmHeaderMapper({ client, isLive: live }));
+		assert.equal(r.layout, "llm");
+		assert.equal(r.candidates.length, 4);
+		assert.equal(calls.length, 1);
+		assert.equal(calls[0].task, HEADER_TASK);
+		assert.equal(calls[0].schema, headerMappingSchema);
+		const input = calls[0].input as {
+			headers: string[];
+			sampleRows: string[][];
+		};
+		assert.deepEqual(Object.keys(input).sort(), ["headers", "sampleRows"]);
+		assert.deepEqual(input.headers, ["Booking day", "Partner", "Sum", "Cur"]);
+		assert.equal(input.sampleRows.length, MAX_LLM_SAMPLE_ROWS);
+		const sent = JSON.stringify(input);
+		for (const secret of ["Person", "Spar", "Budapest", "Lidl", "1200"])
+			assert.ok(!sent.includes(secret), secret);
+	});
+
+	test("invalid mappings are rejected with unknown_layout", async () => {
+		for (const bad of [
+			{ ...names, date: "Datum" }, // not a header
+			{ ...names, amount: null }, // no money column
+			{ ...names, description: [] }, // no description
+			{ ...names, currency: "Sum" }, // one column for two fields
+			{ ...names, date: "Partner", description: ["Booking day"] }, // dates are not dates
+			{ ...names, amount: "Partner", description: ["Sum"] }, // amounts are not amounts
+		]) {
+			const { client } = fake(bad);
+			const r = await analyseCsv(csv, {
+				mapper: makeLlmHeaderMapper({ client, isLive: live }),
+			});
+			assert.equal(r.ok ? "ok" : r.code, "unknown_layout", JSON.stringify(bad));
+		}
+	});
+
+	test("client fallback, error and mock mode give unknown_layout; mock mode makes no call", async () => {
+		for (const reply of ["fallback", new Error("down")]) {
+			const { client } = fake(reply);
+			const r = await analyseCsv(csv, {
+				mapper: makeLlmHeaderMapper({ client, isLive: live }),
+			});
+			assert.equal(r.ok ? "ok" : r.code, "unknown_layout");
+		}
+		const { client, calls } = fake(names);
+		const r = await analyseCsv(csv, {
+			mapper: makeLlmHeaderMapper({ client, isLive: () => false }),
+		});
+		assert.equal(r.ok ? "ok" : r.code, "unknown_layout");
+		assert.equal(calls.length, 0);
+	});
+
+	test("a mapper that never answers times out to unknown_layout", async () => {
+		const { client } = fake("never");
+		const t0 = Date.now();
+		const m = await mapWithLlm(
+			makeLlmHeaderMapper({ client, isLive: live }),
+			["Booking day", "Partner", "Sum", "Cur"],
+			[["2026-11-01", "Spar", "-1", "HUF"]],
+			0,
+			50,
+		);
+		assert.equal(m, null);
+		assert.ok(Date.now() - t0 < 400);
 	});
 });
