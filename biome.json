@@ -15,7 +15,8 @@
 			"!**/android",
 			"!**/.superpowers",
 			"!**/node_modules",
-			"!**/public"
+			"!**/public",
+			"!**/*.md"
 		]
 	},
 	"css": {
