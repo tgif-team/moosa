@@ -13,6 +13,7 @@ import {
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
 import { analyseCsv, decodeUpload, MESSAGES } from "../lib/import";
 import { dedupe } from "../lib/import/dedupe";
@@ -70,15 +71,26 @@ async function coveredPeriods(me: string) {
 const CHUNK = 1000;
 
 export const importer = new Hono()
-	.onError((_err, c) =>
-		c.json(
-			bad(
-				"bad_request",
-				"Something went wrong while reading this file. Please try again, or try a different export.",
-			),
-			400,
-		),
-	)
+	.onError((err, c) => {
+		// A broken request body (e.g. invalid JSON) is the client's: friendly 400.
+		if (err instanceof HTTPException && err.status < 500)
+			return c.json(
+				bad(
+					"bad_request",
+					"Please choose a CSV file exported from your bank and try again.",
+				),
+				400,
+			);
+		// Anything else is ours: log it, never send a stack trace.
+		console.error("import failed", err);
+		return c.json(
+			{
+				error:
+					"Something went wrong on our side. Please try again in a minute.",
+			},
+			500,
+		);
+	})
 	.post(
 		"/transactions",
 		bodyLimit({
