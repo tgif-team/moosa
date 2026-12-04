@@ -28,7 +28,8 @@ Keep them current as you go: a new idea from the user is routed (existing issue,
 
 - When a task or issue that belongs to your user is complete, tested and working, push it to its feature branch on GitHub straight away (`feat/<issue-number>-<short-name>`), without waiting to be asked. Never to `main`.
 - "Tested and working" means you ran it: the tests, type-check and lint pass, and the real thing was exercised (the endpoint called, the screen opened, the extension loaded), not only the source read.
-- After pushing, comment on the issue: the branch name, what was verified, and what is still stubbed or unverified. Leave the issue open until the work is on `main`.
+- After pushing, open a pull request from the feature branch to `main` (never merge it yourself): what is in it, what was verified, what the team should look at before merging, and `Closes #<issue>`. If the branch builds on another unmerged branch, say which PR to merge first.
+- Then close the issue with a comment naming the branch and the pull request. A closed issue means "shipped to its branch with a PR open"; whether it is on `main` is shown by the PR.
 - Unfinished or untested work stays local; say so plainly instead of pushing it.
 
 ## Issues
