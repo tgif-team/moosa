@@ -4,6 +4,18 @@ import { TONE_RULES } from "./tone";
 const MODEL = "mistral-small-latest";
 const URL = "https://api.mistral.ai/v1/chat/completions";
 const BUDGET_MS = 10_000;
+const MAX_ATTEMPTS = 2;
+
+function readContent(text: string): string | undefined {
+	try {
+		const content = (
+			JSON.parse(text) as { choices?: { message?: { content?: unknown } }[] }
+		).choices?.[0]?.message?.content;
+		return typeof content === "string" ? content : undefined;
+	} catch {
+		return undefined;
+	}
+}
 
 export async function generateStructured<T>(opts: {
 	task: string;
@@ -17,44 +29,80 @@ export async function generateStructured<T>(opts: {
 		return opts.fallback;
 	}
 
-	const res = await fetch(URL, {
-		method: "POST",
-		headers: {
-			Authorization: `Bearer ${key}`,
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify({
-			model: MODEL,
-			temperature: 0,
-			response_format: {
-				type: "json_schema",
-				json_schema: {
-					name: "output",
-					strict: true,
-					schema: z.toJSONSchema(opts.schema),
-				},
-			},
-			messages: [
-				{ role: "system", content: `${TONE_RULES}\n\n${opts.task}` },
-				{ role: "user", content: JSON.stringify(opts.input) },
-			],
-		}),
-		signal: AbortSignal.timeout(BUDGET_MS),
-	});
-
-	if (!res.ok) {
-		console.warn("[llm] fallback:", `status ${res.status}`);
+	const give = (reason: string): T => {
+		console.warn("[llm] fallback:", reason);
 		return opts.fallback;
-	}
-
-	const body = (await res.json()) as {
-		choices: { message: { content: string } }[];
 	};
-	const parsed = opts.schema.safeParse(
-		JSON.parse(body.choices[0].message.content),
-	);
-	if (parsed.success) return parsed.data;
+	const signal = AbortSignal.timeout(BUDGET_MS);
+	const messages: { role: string; content: string }[] = [
+		{ role: "system", content: `${TONE_RULES}\n\n${opts.task}` },
+		{ role: "user", content: JSON.stringify(opts.input) },
+	];
 
-	console.warn("[llm] fallback:", "invalid output");
-	return opts.fallback;
+	let reason = "";
+	try {
+		for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+			let res: Response;
+			let text: string;
+			try {
+				res = await fetch(URL, {
+					method: "POST",
+					headers: {
+						Authorization: `Bearer ${key}`,
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify({
+						model: MODEL,
+						temperature: 0,
+						response_format: {
+							type: "json_schema",
+							json_schema: {
+								name: "output",
+								strict: true,
+								schema: z.toJSONSchema(opts.schema),
+							},
+						},
+						messages,
+					}),
+					signal,
+				});
+				text = await res.text();
+			} catch (error) {
+				const name = (error as { name?: unknown } | null)?.name;
+				if (name === "TimeoutError" || name === "AbortError")
+					return give("timeout");
+				reason = `network ${(error as Error).message}`;
+				continue;
+			}
+
+			if (!res.ok) {
+				reason = `http ${res.status} ${text.slice(0, 200)}`;
+				if (res.status < 500) return give(reason);
+				continue;
+			}
+
+			const raw = readContent(text);
+			let detail = "no content";
+			if (raw !== undefined) {
+				try {
+					const parsed = opts.schema.safeParse(JSON.parse(raw));
+					if (parsed.success) return parsed.data;
+					detail = z.prettifyError(parsed.error);
+				} catch {
+					detail = "not valid JSON";
+				}
+			}
+			reason = "invalid output";
+			messages.push(
+				{ role: "assistant", content: raw ?? "" },
+				{
+					role: "user",
+					content: `That reply was invalid: ${detail}. Reply again with JSON that matches the schema.`,
+				},
+			);
+		}
+		return give(reason);
+	} catch (error) {
+		return give(`error ${(error as Error).message}`);
+	}
 }

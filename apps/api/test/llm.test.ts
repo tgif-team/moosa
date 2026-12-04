@@ -10,7 +10,7 @@ const realFetch = globalThis.fetch;
 type Call = { url: string; init: RequestInit };
 
 let calls: Call[];
-let queue: Response[];
+let queue: (Response | Error)[];
 
 const ok = (content: string) =>
 	new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
@@ -31,7 +31,8 @@ beforeEach(() => {
 		calls.push({ url: String(url), init: init ?? {} });
 		const next = queue.shift();
 		if (!next) throw new Error("unexpected fetch");
-		return next;
+		if (next instanceof Response) return next;
+		throw next;
 	}) as typeof fetch;
 	mock.method(console, "warn", () => {});
 });
@@ -135,6 +136,125 @@ describe("generateStructured", () => {
 			fallback: { goals: [] } as never,
 		});
 		assert.deepEqual(result, drafts);
+	});
+});
+
+const timeoutError = () =>
+	new DOMException("The operation was aborted due to timeout", "TimeoutError");
+
+const request = () =>
+	generateStructured({
+		task: "Say hi",
+		input: { a: 1 },
+		schema: answerSchema,
+		fallback,
+	});
+
+const warnCalls = () =>
+	(console.warn as unknown as ReturnType<typeof mock.fn>).mock.calls;
+
+describe("generateStructured retry and fallback", () => {
+	it("invalid then valid retries with error note", async () => {
+		queue.push(ok('{"answer":5}'), ok('{"answer":"ok"}'));
+		const result = await request();
+		assert.deepEqual(result, { answer: "ok" });
+		assert.equal(calls.length, 2);
+
+		const second = JSON.parse(String(calls[1].init.body));
+		assert.equal(second.messages.length, 4);
+		assert.deepEqual(second.messages[2], {
+			role: "assistant",
+			content: '{"answer":5}',
+		});
+		assert.equal(second.messages[3].role, "user");
+		assert.ok(
+			second.messages[3].content.startsWith("That reply was invalid: "),
+		);
+		assert.equal(calls[0].init.signal, calls[1].init.signal);
+	});
+
+	it("invalid twice returns fallback", async () => {
+		queue.push(ok('{"answer":5}'), ok('{"answer":6}'));
+		const result = await request();
+		assert.deepEqual(result, fallback);
+		assert.equal(calls.length, 2);
+		assert.deepEqual(warnCalls()[0].arguments, [
+			"[llm] fallback:",
+			"invalid output",
+		]);
+	});
+
+	it("non-JSON content counts as invalid", async () => {
+		queue.push(ok("not json"), ok('{"answer":"ok"}'));
+		const result = await request();
+		assert.deepEqual(result, { answer: "ok" });
+		assert.equal(calls.length, 2);
+		const second = JSON.parse(String(calls[1].init.body));
+		assert.ok(second.messages[3].content.includes("not valid JSON"));
+	});
+
+	it("missing choices counts as invalid", async () => {
+		queue.push(
+			new Response("{}", { status: 200 }),
+			new Response("{}", { status: 200 }),
+		);
+		const result = await request();
+		assert.deepEqual(result, fallback);
+		assert.equal(calls.length, 2);
+	});
+
+	it("500 then valid retries", async () => {
+		queue.push(new Response("boom", { status: 500 }), ok('{"answer":"ok"}'));
+		const result = await request();
+		assert.deepEqual(result, { answer: "ok" });
+		assert.equal(calls.length, 2);
+		assert.equal(JSON.parse(String(calls[1].init.body)).messages.length, 2);
+	});
+
+	it("network error then valid retries", async () => {
+		queue.push(new TypeError("fetch failed"), ok('{"answer":"ok"}'));
+		const result = await request();
+		assert.deepEqual(result, { answer: "ok" });
+		assert.equal(calls.length, 2);
+	});
+
+	for (const status of [400, 401, 402, 429]) {
+		it(`${status} falls back without retry`, async () => {
+			queue.push(new Response(`${"x".repeat(500)}test-key`, { status }));
+			const result = await request();
+			assert.deepEqual(result, fallback);
+			assert.equal(calls.length, 1);
+			const reason = String(warnCalls()[0].arguments[1]);
+			assert.ok(reason.startsWith(`http ${status} `));
+			assert.ok(reason.length <= 5 + 3 + 1 + 200);
+			assert.ok(!reason.includes("test-key"));
+		});
+	}
+
+	it("timeout falls back without retry", async () => {
+		queue.push(timeoutError());
+		const result = await request();
+		assert.deepEqual(result, fallback);
+		assert.equal(calls.length, 1);
+		assert.deepEqual(warnCalls()[0].arguments, ["[llm] fallback:", "timeout"]);
+	});
+
+	it("timeout during retry falls back", async () => {
+		queue.push(ok('{"answer":5}'), timeoutError());
+		const result = await request();
+		assert.deepEqual(result, fallback);
+		assert.equal(calls.length, 2);
+		assert.deepEqual(warnCalls()[0].arguments, ["[llm] fallback:", "timeout"]);
+	});
+
+	it("never throws", async () => {
+		globalThis.fetch = (() => {
+			throw new Error("kaboom");
+		}) as typeof fetch;
+		const result = await request();
+		assert.deepEqual(result, fallback);
+		const reason = String(warnCalls()[0].arguments[1]);
+		assert.ok(reason.startsWith("network ") || reason.startsWith("error "));
 	});
 });
 
