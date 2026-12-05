@@ -65,6 +65,21 @@ export type EbTransaction = {
 	merchant_category_code?: string | null;
 };
 
+/** The person asking right now. Sent only for requests they started. */
+export type Psu = {
+	ip: string;
+	userAgent: string;
+	accept?: string;
+	language?: string;
+};
+
+const psuHeaders = (psu: Psu): Record<string, string> => ({
+	"Psu-Ip-Address": psu.ip,
+	"Psu-User-Agent": psu.userAgent,
+	...(psu.accept ? { "Psu-Accept": psu.accept } : {}),
+	...(psu.language ? { "Psu-Accept-Language": psu.language } : {}),
+});
+
 export type EbSession = {
 	session_id: string;
 	access: { valid_until: string };
@@ -90,7 +105,12 @@ export function signToken(config: BankConfig, now = new Date()) {
 }
 
 export function bankClient(config: BankConfig, fetcher: typeof fetch = fetch) {
-	async function call<T>(method: string, path: string, body?: object) {
+	async function call<T>(
+		method: string,
+		path: string,
+		body?: object,
+		extra: Record<string, string> = {},
+	) {
 		let res: Response;
 		try {
 			res = await fetcher(`${API}${path}`, {
@@ -98,6 +118,7 @@ export function bankClient(config: BankConfig, fetcher: typeof fetch = fetch) {
 				headers: {
 					Authorization: `Bearer ${signToken(config)}`,
 					...(body ? { "Content-Type": "application/json" } : {}),
+					...extra,
 				},
 				body: body ? JSON.stringify(body) : undefined,
 				signal: AbortSignal.timeout(30_000),
@@ -156,7 +177,11 @@ export function bankClient(config: BankConfig, fetcher: typeof fetch = fetch) {
 		deleteSession(sessionId: string) {
 			return call("DELETE", `/sessions/${encodeURIComponent(sessionId)}`);
 		},
-		async transactions(accountUid: string, dateFrom: string) {
+		async transactions(
+			accountUid: string,
+			dateFrom: string,
+			psu: Psu | null = null,
+		) {
 			const all: EbTransaction[] = [];
 			let next: string | undefined;
 			for (let page = 0; page < MAX_PAGES; page++) {
@@ -168,6 +193,8 @@ export function bankClient(config: BankConfig, fetcher: typeof fetch = fetch) {
 				}>(
 					"GET",
 					`/accounts/${encodeURIComponent(accountUid)}/transactions?${query}`,
+					undefined,
+					psu ? psuHeaders(psu) : {},
 				);
 				all.push(...out.transactions);
 				next = out.continuation_key ?? undefined;

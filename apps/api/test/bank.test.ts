@@ -69,10 +69,10 @@ test("all pages are read and failures get a safe code", async () => {
 	await assert.rejects(limited.banks("HU"), { code: "rate_limited" });
 });
 
-test("only booked spending becomes purchases, with the date only", () => {
+test("only spending becomes purchases, with the date only", () => {
 	const purchases = toPurchases([
 		entry(),
-		entry({ status: "PDNG" }),
+		entry({ status: "RJCT" }),
 		entry({
 			credit_debit_indicator: "CRDT",
 			creditor: null,
@@ -108,4 +108,34 @@ test("equal entries without a bank reference stay apart", () => {
 	const [a, b] = refHashes([entry(), entry()]);
 	assert.notEqual(a, b);
 	assert.deepEqual(refHashes([entry(), entry()]), [a, b]);
+});
+
+test("pending payments count and are marked; cancelled ones do not", () => {
+	const purchases = toPurchases([
+		entry({ status: "PDNG" }),
+		entry({ status: "HOLD", creditor: { name: "Wolt" } }),
+		entry({ status: "CNCL" }),
+		entry({ status: "SCHD" }),
+	]);
+	assert.deepEqual(
+		purchases.map((p) => [p.merchantName, p.pending]),
+		[
+			["Lidl", true],
+			["Wolt", true],
+		],
+	);
+});
+
+test("only a request with the user's address counts as present", async () => {
+	const seen: (string | null)[] = [];
+	const client = bankClient(config, (async (_url, init) => {
+		seen.push(new Headers(init?.headers).get("Psu-Ip-Address"));
+		return Response.json({ transactions: [] });
+	}) as typeof fetch);
+	await client.transactions("a", "2026-09-01");
+	await client.transactions("a", "2026-09-01", {
+		ip: "203.0.113.7",
+		userAgent: "test",
+	});
+	assert.deepEqual(seen, [null, "203.0.113.7"]);
 });

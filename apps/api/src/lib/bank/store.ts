@@ -14,12 +14,24 @@ import type { BankConnection } from "@moosa/shared";
 import { merchantKey, tidyMerchant } from "../import/normalise";
 import { localDay } from "../import/values";
 import { cleanMerchant } from "../notification";
-import { type BankClient, BankFailure, type EbSession } from "./client";
+import {
+	type BankClient,
+	BankFailure,
+	type EbSession,
+	type Psu,
+} from "./client";
 import { type BankPurchase, hash, toPurchases } from "./map";
 
 const HISTORY_DAYS = 89;
-/** Banks may limit unattended access to a few times a day. */
-const STALE_AFTER_MS = 6 * 3_600_000;
+/** A refresh while the app is open only needs the last few days. */
+const RECENT_DAYS = 7;
+/** How far a booked entry's date may move from its pending one. */
+const SETTLE_DAYS = 5;
+/**
+ * A purchase dated today that was not there this recently was made about now,
+ * which is the only time of day a bank entry can give us.
+ */
+const JUST_NOW_MS = 30 * 60_000;
 const CHUNK = 500;
 
 type ConnectionRow = typeof bankConnections.$inferSelect;
@@ -118,6 +130,9 @@ export async function saveSession(
 	});
 }
 
+const daysApart = (a: string, b: string) =>
+	Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+
 const dayKey = (
 	cents: number,
 	currency: string,
@@ -125,12 +140,21 @@ const dayKey = (
 	day: string,
 ) => `${cents}|${currency}|${merchant}|${day}`;
 
-/** Inserts what is new for one account. Returns how many purchases were added. */
+type Window = {
+	/** First day the bank was asked about. */
+	from: string;
+	/** The previous successful sync, if any. */
+	since: Date | null;
+	now: Date;
+};
+
+/** Brings one account up to date. Returns how many purchases were added. */
 async function store(
 	userId: string,
 	connectionId: string,
 	accountId: string,
 	purchases: BankPurchase[],
+	{ from, since, now }: Window,
 ): Promise<number> {
 	return db.transaction(async (tx) => {
 		// Two syncs of one connection must not both add the same entry.
@@ -140,10 +164,67 @@ async function store(
 			.where(eq(bankConnections.id, connectionId))
 			.for("update");
 		const known = await tx
-			.select({ refHash: bankEntries.refHash })
+			.select({
+				refHash: bankEntries.refHash,
+				pending: bankEntries.pending,
+				owned: bankEntries.owned,
+				row: transactions,
+			})
 			.from(bankEntries)
+			.innerJoin(transactions, eq(transactions.id, bankEntries.transactionId))
 			.where(eq(bankEntries.accountId, accountId));
-		const done = new Set(known.map((k) => k.refHash));
+		const byRef = new Map(known.map((k) => [k.refHash, k]));
+		const entry = (refHash: string) =>
+			and(
+				eq(bankEntries.accountId, accountId),
+				eq(bankEntries.refHash, refHash),
+			);
+		const seen = new Set<string>();
+		const unmatched: BankPurchase[] = [];
+		for (const p of purchases) {
+			const k = byRef.get(p.refHash);
+			if (!k) {
+				unmatched.push(p);
+				continue;
+			}
+			seen.add(k.refHash);
+			if (k.pending !== p.pending)
+				await tx
+					.update(bankEntries)
+					.set({ pending: p.pending })
+					.where(entry(p.refHash));
+		}
+		// A pending entry usually comes back booked under another reference.
+		// Keep the same transaction, with the time we first saw it.
+		const added: BankPurchase[] = [];
+		for (const p of unmatched) {
+			const was = known.find(
+				(k) =>
+					k.pending &&
+					!seen.has(k.refHash) &&
+					k.row.currency === p.currency &&
+					Math.round(Number(k.row.amount) * 100) === p.cents &&
+					merchantKey(k.row) === merchantKey(p) &&
+					daysApart(localDay(k.row.occurredAt), p.day) <= SETTLE_DAYS,
+			);
+			if (!was) {
+				added.push(p);
+				continue;
+			}
+			seen.add(was.refHash);
+			await tx
+				.update(bankEntries)
+				.set({ refHash: p.refHash, pending: p.pending })
+				.where(entry(was.refHash));
+		}
+		// A pending entry the bank no longer reports was cancelled or released.
+		for (const k of known) {
+			if (!k.pending || seen.has(k.refHash)) continue;
+			if (localDay(k.row.occurredAt) < from) continue;
+			if (k.owned)
+				await tx.delete(transactions).where(eq(transactions.id, k.row.id));
+			else await tx.delete(bankEntries).where(entry(k.refHash));
+		}
 
 		// Purchases from a statement or a notification that the bank now also
 		// reports: link them instead of adding a second copy.
@@ -174,8 +255,7 @@ async function store(
 
 		const links: (typeof bankEntries.$inferInsert)[] = [];
 		const fresh: BankPurchase[] = [];
-		for (const p of purchases) {
-			if (done.has(p.refHash)) continue;
+		for (const p of added) {
 			const match = spare
 				.get(dayKey(p.cents, p.currency, merchantKey(p), p.day))
 				?.shift();
@@ -185,8 +265,12 @@ async function store(
 					refHash: p.refHash,
 					transactionId: match,
 					owned: false,
+					pending: p.pending,
 				});
-			else fresh.push(p);
+			else if (since && now.getTime() - since.getTime() <= JUST_NOW_MS) {
+				const justNow = p.day === localDay(now);
+				fresh.push(justNow ? { ...p, occurredAt: now, dateOnly: false } : p);
+			} else fresh.push(p);
 		}
 
 		for (let i = 0; i < fresh.length; i += CHUNK) {
@@ -219,6 +303,7 @@ async function store(
 					refHash: batch[j]?.refHash as string,
 					transactionId: row.id,
 					owned: true,
+					pending: batch[j]?.pending ?? false,
 				})),
 			);
 		}
@@ -233,7 +318,7 @@ const inFlight = new Map<string, Promise<number>>();
 export function syncConnection(
 	client: BankClient,
 	row: ConnectionRow,
-	now = new Date(),
+	{ psu = null, now = new Date() }: { psu?: Psu | null; now?: Date } = {},
 ): Promise<number> {
 	const running = inFlight.get(row.id);
 	if (running) return running;
@@ -254,23 +339,33 @@ export function syncConnection(
 			.update(bankConnections)
 			.set({ lastAttemptAt: now })
 			.where(eq(bankConnections.id, row.id));
-		const from = new Date(now.getTime() - HISTORY_DAYS * 86_400_000)
+		// With the user waiting, only look at recent days once history is in.
+		const days = psu && row.lastSyncedAt ? RECENT_DAYS : HISTORY_DAYS;
+		const from = new Date(now.getTime() - days * 86_400_000)
 			.toISOString()
 			.slice(0, 10);
 		let added = 0;
 		try {
 			for (const account of await accountsOf(row.id)) {
-				const entries = await client.transactions(account.uid, from);
+				const entries = await client.transactions(account.uid, from, psu);
 				added += await store(
 					row.userId,
 					row.id,
 					account.id,
 					toPurchases(entries),
+					{ from, since: row.lastSyncedAt, now },
 				);
 			}
 		} catch (e) {
 			if (e instanceof BankFailure && e.code === "session_expired")
 				await markExpired();
+			if (e instanceof BankFailure && e.code === "rate_limited")
+				await db
+					.update(bankConnections)
+					.set({
+						backoffUntil: new Date(now.getTime() + (psu ? 15 : 360) * 60_000),
+					})
+					.where(eq(bankConnections.id, row.id));
 			throw e;
 		}
 		await db
@@ -301,24 +396,30 @@ export async function deleteConnection(client: BankClient, row: ConnectionRow) {
 }
 
 /**
- * Syncs the user's stale connections before a review, waiting at most
+ * Syncs the user's connections not asked for `everyMs`, waiting at most
  * `budgetMs`. Never throws; a slow bank finishes in the background.
  */
 export async function refreshStaleBanks(
 	userId: string,
 	client: BankClient,
-	{ budgetMs = 3000, now = new Date() } = {},
+	{
+		psu,
+		everyMs,
+		budgetMs,
+		now = new Date(),
+	}: { psu: Psu | null; everyMs: number; budgetMs: number; now?: Date },
 ): Promise<void> {
 	try {
 		const stale = (await connectionRows(userId)).filter((row) => {
 			if (isExpired(row, now)) return false;
+			if (row.backoffUntil && row.backoffUntil > now) return false;
 			const last = row.lastAttemptAt ?? row.lastSyncedAt;
-			return !last || now.getTime() - last.getTime() >= STALE_AFTER_MS;
+			return !last || now.getTime() - last.getTime() >= everyMs;
 		});
 		if (!stale.length) return;
 		const work = Promise.allSettled(
 			stale.map((row) =>
-				syncConnection(client, row, now).catch((e) =>
+				syncConnection(client, row, { psu, now }).catch((e) =>
 					console.warn(
 						`bank refresh failed for ${row.id}: ${e instanceof BankFailure ? e.code : "error"}`,
 					),

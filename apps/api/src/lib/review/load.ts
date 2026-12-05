@@ -1,7 +1,5 @@
 import { db } from "@moosa/db";
 import type { ContextSnapshot, Goal, Transaction } from "@moosa/shared";
-import { bankClient, mayConnect, readConfig } from "../bank/client";
-import { refreshStaleBanks } from "../bank/store";
 import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
@@ -262,14 +260,7 @@ export async function loadReviewWindow(
 	to: string,
 ): Promise<ReviewWindow> {
 	// Calendar links older than 6 h are re-fetched first (≤ 3 s, never fails).
-	// Bank connections are synced the same way, when the server has bank settings.
-	const bank = readConfig();
-	await Promise.all([
-		refreshStaleCalendars(userId, { fetcher: fetchCalendar }),
-		bank && mayConnect(bank, userId)
-			? refreshStaleBanks(userId, bankClient(bank))
-			: null,
-	]);
+	await refreshStaleCalendars(userId, { fetcher: fetchCalendar });
 	return buildWindow(await loadRawWindow(userId, from, to), from, to);
 }
 

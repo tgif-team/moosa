@@ -30,6 +30,8 @@ export const bankConnections = pgTable(
 		expired: boolean("expired").notNull().default(false),
 		lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
 		lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+		/** Set after a rate limit: no automatic fetch before this. */
+		backoffUntil: timestamp("backoff_until", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
@@ -69,6 +71,8 @@ export const bankEntries = pgTable(
 			.references(() => transactions.id, { onDelete: "cascade" }),
 		/** False when it matched a purchase we already had: disconnect keeps that. */
 		owned: boolean("owned").notNull(),
+		/** Not booked yet: the bank may still change or drop it. */
+		pending: boolean("pending").notNull().default(false),
 	},
 	(t) => [
 		uniqueIndex("bank_entries_ref_idx").on(t.accountId, t.refHash),

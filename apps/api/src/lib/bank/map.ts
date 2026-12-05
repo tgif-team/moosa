@@ -82,7 +82,12 @@ export function refHashes(entries: EbTransaction[]): string[] {
 	});
 }
 
-export type BankPurchase = Candidate & { refHash: string };
+export type BankPurchase = Candidate & { refHash: string; pending: boolean };
+
+// A card payment shows as pending (or a hold) first, booked later. Cancelled,
+// rejected and scheduled entries are not purchases.
+const PENDING = new Set(["PDNG", "HOLD"]);
+const SPENT = (status: string) => status === "BOOK" || PENDING.has(status);
 
 export function toPurchases(entries: EbTransaction[]): BankPurchase[] {
 	const refs = refHashes(entries);
@@ -98,7 +103,7 @@ export function toPurchases(entries: EbTransaction[]): BankPurchase[] {
 			t.transaction_amount.currency,
 			// Unknown direction stays empty and counts as unreadable.
 			t.credit_debit_indicator ?? "",
-			t.status === "PDNG" ? "pending" : "booked",
+			SPENT(t.status ?? "BOOK") ? "booked" : "cancelled",
 		];
 	});
 	return normalise([HEADER, ...rows], MAPPING).candidates.map((c) => {
@@ -108,6 +113,7 @@ export function toPurchases(entries: EbTransaction[]): BankPurchase[] {
 			...c,
 			category: c.category ?? MCC[mcc] ?? null,
 			refHash: refs[i] as string,
+			pending: PENDING.has(entries[i]?.status ?? ""),
 		};
 	});
 }

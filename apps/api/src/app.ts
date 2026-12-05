@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { auth } from "./auth";
 import { dotwire } from "./dotwire";
+import { refreshBankOnOpen } from "./lib/bank/refresh";
 import { bank } from "./routes/bank";
 import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
@@ -30,6 +31,7 @@ export const app = new Hono()
 	.route("/posts", posts)
 	.route("/purchase-check", purchaseCheck)
 	.route("/reflections", reflections)
+	.use("/review/*", refreshBankOnOpen)
 	.route("/review", review)
 	.route("/users", users);
 

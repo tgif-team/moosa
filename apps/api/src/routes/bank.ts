@@ -17,6 +17,7 @@ import {
 	mayConnect,
 	readConfig,
 } from "../lib/bank/client";
+import { psuFrom } from "../lib/bank/refresh";
 import {
 	connectionWire,
 	deleteConnection,
@@ -218,7 +219,7 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 					let imported = 0;
 					let warning: string | null = null;
 					try {
-						imported = await syncConnection(eb, row);
+						imported = await syncConnection(eb, row, { psu: psuFrom(c) });
 					} catch (e) {
 						// Connected; the first download can be retried.
 						if (!(e instanceof BankFailure)) throw e;
@@ -239,7 +240,9 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 				const id = idSchema.safeParse(c.req.param("id")).data;
 				const row = id ? await getConnection(me, id) : undefined;
 				if (!row) return c.json({ error: MSG.notFound }, 404);
-				const imported = await syncConnection(client(c.get("config")), row);
+				const imported = await syncConnection(client(c.get("config")), row, {
+					psu: psuFrom(c),
+				});
 				return c.json(
 					{ connection: await connectionWire(me, row.id), imported },
 					200,
