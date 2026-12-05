@@ -8,6 +8,8 @@ import {
 	ASK_FALLBACK,
 	ASK_LIMIT,
 	ASK_NO_ADVICE,
+	ASK_NO_DATA,
+	ASK_NOT_IN_DATA,
 	ASK_REDIRECT,
 	ASK_TOO_LONG,
 	ASK_WINDOW_MS,
@@ -19,6 +21,7 @@ import {
 	HISTORY_MAX_TURNS,
 	recentHistory,
 	recentQuestions,
+	todayPending,
 } from "../../src/lib/moosa/ask";
 import type { NowContext } from "../../src/lib/moosa/now";
 
@@ -113,6 +116,9 @@ function fakes(over: Partial<AskDeps> = {}) {
 
 const sentBody = (calls: { sent: string[] }) =>
 	moosaAnswerSchema.parse(JSON.parse(calls.sent[0])).body;
+
+const sent = (calls: { sent: string[] }) =>
+	moosaAnswerSchema.parse(JSON.parse(calls.sent[0]));
 
 const at = new Date("2026-12-05T17:00:00.000Z");
 const ago = (ms: number) => new Date(at.getTime() - ms).toISOString();
@@ -308,11 +314,11 @@ test("a number that is not in the pack drops the answer", async () => {
 	});
 	assert.equal(await askMoosa("u1", "How much?", deps), ASK_FALLBACK);
 	assert.equal(sentBody(calls), ASK_FALLBACK);
-	assert.ok(guardAnswer("3000 Ft fits.", "Can I spend 3000 Ft?", pack));
-	assert.ok(!guardAnswer("3000 Ft fits.", "Can I spend it?", pack));
-	assert.ok(!guardAnswer("That was a bad day.", "q", pack));
-	assert.ok(!guardAnswer("x".repeat(501), "q", pack));
-	assert.ok(!guardAnswer("A deadline in 48 hours.", "q", pack));
+	assert.ok(!guardAnswer("3000 Ft fits.", pack));
+	assert.ok(guardAnswer("You have 2 300 Ft left.", pack));
+	assert.ok(!guardAnswer("That was a bad day.", pack));
+	assert.ok(!guardAnswer("x".repeat(501), pack));
+	assert.ok(!guardAnswer("A deadline in 48 hours.", pack));
 });
 
 test("no data is said in the model's words, off topic gets the redirect", async () => {
@@ -413,4 +419,96 @@ test("the rate limit counts the user's own recent messages", async () => {
 	});
 	assert.equal(await askMoosa("u1", "Why?", busy.deps, at), ASK_BUSY);
 	assert.equal(busy.calls.asked.length, 0);
+});
+
+test("every outcome carries its reason", async () => {
+	const reasonOf = async (over: Partial<AskDeps>, q = "Why?") => {
+		const f = fakes(over);
+		await askMoosa("u1", q, f.deps, at);
+		return sent(f.calls).reason;
+	};
+	assert.equal(await reasonOf({}), "answered");
+	assert.equal(await reasonOf({ aiOn: async () => false }), "ai_off");
+	assert.equal(await reasonOf({}, "a".repeat(301)), "too_long");
+	assert.equal(await reasonOf({ decide: topic("advice") }), "advice");
+	assert.equal(await reasonOf({ decide: topic("other") }), "off_topic");
+	assert.equal(await reasonOf({ ask: async () => null }), "unavailable");
+	assert.equal(
+		await reasonOf({
+			ask: async () => ({ kind: "answer", body: "You spent 9 999 Ft." }),
+		}),
+		"blocked",
+	);
+	assert.equal(
+		await reasonOf({
+			loadPack: async () => {
+				throw new Error("db down");
+			},
+		}),
+		"unavailable",
+	);
+});
+
+test("a made-up claim is told what the data shows, not that it is off topic", async () => {
+	const f = fakes({
+		ask: async () => ({ kind: "unsupported_claim", body: "x" }),
+	});
+	assert.equal(
+		await askMoosa("u1", "i spent 1000000 on sides today", f.deps, at),
+		ASK_NOT_IN_DATA,
+	);
+	assert.equal(sent(f.calls).reason, "not_in_data");
+	const echo = fakes({
+		ask: async () => ({ kind: "answer", body: "You spent 1000000 on sides." }),
+	});
+	assert.equal(
+		await askMoosa("u1", "i spent 1000000 on sides today", echo.deps, at),
+		ASK_FALLBACK,
+	);
+	const earlier = fakes({
+		thread: async () => [
+			mine(1, 60_000, "i spent 1000000 on sides today"),
+			mine(2, 0, "so?"),
+		],
+		ask: async () => ({ kind: "answer", body: "That 1000000 was a lot." }),
+	});
+	assert.equal(await askMoosa("u1", "so?", earlier.deps, at, 2), ASK_FALLBACK);
+});
+
+test("today gets a set reply with what was spent so far", async () => {
+	const f = fakes({ ask: async () => ({ kind: "today_pending", body: "x" }) });
+	const body = await askMoosa("u1", "why was i in the red today", f.deps, at);
+	assert.equal(
+		body,
+		"Today isn't scored yet; that happens once the day is over. So far you've spent 2 300 Ft today.",
+	);
+	assert.equal(sent(f.calls).reason, "today_pending");
+	assert.equal(
+		todayPending({
+			...pack,
+			now: { ...pack.now, spentToday: { amount: "0.00", currency: "HUF" } },
+		} as never),
+		"Today isn't scored yet; that happens once the day is over.",
+	);
+});
+
+test("no data never asks the user to hand something over", async () => {
+	const asks = fakes({
+		ask: async () => ({
+			kind: "no_data",
+			body: "Could you share yesterday's review?",
+		}),
+	});
+	assert.equal(await askMoosa("u1", "Why?", asks.deps, at), ASK_NO_DATA);
+	assert.equal(sent(asks.calls).reason, "no_data");
+	const plain = fakes({
+		ask: async () => ({
+			kind: "no_data",
+			body: "I can't see your rent, only everyday purchases.",
+		}),
+	});
+	assert.match(
+		(await askMoosa("u1", "Rent?", plain.deps, at)) ?? "",
+		/can't see your rent/,
+	);
 });
