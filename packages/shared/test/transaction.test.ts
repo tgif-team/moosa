@@ -32,7 +32,7 @@ test("transactionSchema accepts null merchantName and category", () => {
 
 test("transactionSchema rejects unknown source", () => {
 	assert.equal(
-		transactionSchema.safeParse({ ...tx, source: "bank" }).success,
+		transactionSchema.safeParse({ ...tx, source: "carrier_pigeon" }).success,
 		false,
 	);
 });
