@@ -1,17 +1,11 @@
-import { Link } from "expo-router";
+import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-	KeyboardAvoidingView,
-	Platform,
-	Pressable,
-	Text,
-	TextInput,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { AuthFrame } from "@/components/onboarding/AuthFrame";
+import { Button, Text, TextField } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
-import { styles } from "@/lib/styles";
 
 export default function Register() {
+	const router = useRouter();
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
@@ -36,55 +30,47 @@ export default function Register() {
 	}
 
 	return (
-		<SafeAreaView style={styles.flex}>
-			<KeyboardAvoidingView
-				style={styles.container}
-				behavior={Platform.OS === "ios" ? "padding" : undefined}
-			>
-				<TextInput
-					style={styles.input}
-					accessibilityLabel="Name"
-					placeholder="Name"
-					value={name}
-					onChangeText={setName}
-					autoComplete="name"
-				/>
-				<TextInput
-					style={styles.input}
-					accessibilityLabel="Email"
-					placeholder="Email"
-					value={email}
-					onChangeText={setEmail}
-					autoCapitalize="none"
-					autoCorrect={false}
-					keyboardType="email-address"
-					autoComplete="email"
-					textContentType="emailAddress"
-				/>
-				<TextInput
-					style={styles.input}
-					accessibilityLabel="Password"
-					placeholder="Password"
-					value={password}
-					onChangeText={setPassword}
-					secureTextEntry
-					autoComplete="new-password"
-				/>
-				{error ? <Text style={styles.error}>{error}</Text> : null}
-				<Pressable
-					accessibilityRole="button"
-					style={[styles.button, pending && styles.disabled]}
-					onPress={submit}
-					disabled={pending}
-				>
-					<Text style={styles.buttonText}>
-						{pending ? "Creating account..." : "Register"}
-					</Text>
-				</Pressable>
-				<Link href="/login" asChild>
-					<Text style={styles.text}>Log in</Text>
-				</Link>
-			</KeyboardAvoidingView>
-		</SafeAreaView>
+		<AuthFrame
+			title="Create your account"
+			subtitle="So your goals and answers are saved to your account."
+		>
+			<TextField
+				label="Name"
+				value={name}
+				onChangeText={setName}
+				autoComplete="name"
+				textContentType="name"
+			/>
+			<TextField
+				label="Email"
+				value={email}
+				onChangeText={setEmail}
+				autoCapitalize="none"
+				autoCorrect={false}
+				keyboardType="email-address"
+				autoComplete="email"
+				textContentType="emailAddress"
+			/>
+			<TextField
+				label="Password (at least 8 characters)"
+				value={password}
+				onChangeText={setPassword}
+				secureTextEntry
+				autoComplete="new-password"
+				textContentType="newPassword"
+				onSubmitEditing={submit}
+			/>
+			{error ? (
+				<Text variant="body" tone="danger" accessibilityLiveRegion="polite">
+					{error}
+				</Text>
+			) : null}
+			<Button label="Create account" onPress={submit} loading={pending} />
+			<Button
+				variant="ghost"
+				label="I already have an account"
+				onPress={() => router.replace("/login")}
+			/>
+		</AuthFrame>
 	);
 }
