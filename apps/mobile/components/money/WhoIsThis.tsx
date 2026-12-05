@@ -50,9 +50,15 @@ function Ask({ ask }: { ask: CounterpartyAsk }) {
 }
 
 /** Today's "Who's this?" (#199): at most three people Moosa doesn't know. */
-export function WhoIsThis() {
+export function WhoIsThis({ one = false }: { one?: boolean } = {}) {
 	const asks = useAsks().data ?? [];
 	if (asks.length === 0) return null;
+	// #237: Today's task slot shows one person at a time; answered or put
+	// off, the next one comes.
+	if (one) {
+		const [first] = asks;
+		return <Ask key={`${first.direction}|${first.key}`} ask={first} />;
+	}
 	return (
 		<Section title={moneyCopy.askTitle}>
 			<Text variant="body" tone="muted" style={styles.intro}>

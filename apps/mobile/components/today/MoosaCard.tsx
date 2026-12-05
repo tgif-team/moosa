@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useEffect, useReducer, useRef } from "react";
+import { type ReactNode, useEffect, useReducer, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Card, Icon, Logo, PressScale, Text, Unfold } from "@/components/ui";
 import { RevealText } from "@/components/ui/RevealText";
@@ -7,8 +7,9 @@ import { formatMoney } from "@/lib/display";
 import { relativeTime, useInboxId, useMoosaInbox } from "@/lib/moosa";
 import { moosaCardStep, NEW_CARD } from "@/lib/moosa-card";
 import { colors, radius, space } from "@/lib/theme";
+import { isFresh } from "@/lib/today-flow";
 
-function Inbox({ inbox }: { inbox: string }) {
+function Inbox({ inbox, fallback }: { inbox: string; fallback: ReactNode }) {
 	const router = useRouter();
 	const latest = useMoosaInbox(inbox);
 	const [state, dispatch] = useReducer(moosaCardStep, NEW_CARD);
@@ -22,7 +23,9 @@ function Inbox({ inbox }: { inbox: string }) {
 		});
 	}, [latestId]);
 	const shown = state.shown;
-	if (!shown) return null;
+	// An old message is no longer Moosa's word for today: the step is.
+	if (!shown || !(shown.live || isFresh(shown.message.createdAt)))
+		return <>{fallback}</>;
 	const { message, live } = shown;
 	const noticed = message.kind === "noticed";
 	const option = message.option;
@@ -94,13 +97,46 @@ function Inbox({ inbox }: { inbox: string }) {
 	);
 }
 
-export function MoosaCard() {
+/**
+ * Moosa's one line on Today (#237): a fresh message from Moosa (a nudge
+ * with its alternative, or something it noticed) when there is one, else
+ * the day's step. With neither there is nothing: Moosa never fills the
+ * place with a line that would fit anyone.
+ */
+export function MoosaCard({
+	step,
+}: {
+	step: { label: string; text: string } | null;
+}) {
 	const inbox = useInboxId().data;
-	return inbox ? <Inbox inbox={inbox} /> : null;
+	const fallback = step ? <MoosaStep step={step} /> : null;
+	return inbox ? <Inbox inbox={inbox} fallback={fallback} /> : fallback;
+}
+
+function MoosaStep({ step }: { step: { label: string; text: string } }) {
+	return (
+		<Card
+			variant="highlight"
+			style={styles.card}
+			accessible
+			accessibilityLabel={`Moosa, ${step.label.toLowerCase()}: ${step.text}`}
+		>
+			<View style={styles.header}>
+				<Logo variant="mark" size={20} />
+				<Text variant="label" style={styles.label}>
+					Moosa, {step.label.toLowerCase()}
+				</Text>
+			</View>
+			<Text variant="body" style={styles.step}>
+				{step.text}
+			</Text>
+		</Card>
+	);
 }
 
 const styles = StyleSheet.create({
 	card: { gap: space.sm },
+	step: { fontSize: 16, lineHeight: 22, fontWeight: "500" },
 	header: { flexDirection: "row", alignItems: "center", gap: space.sm },
 	label: { flex: 1 },
 	dismiss: {
