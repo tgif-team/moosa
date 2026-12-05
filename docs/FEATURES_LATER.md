@@ -56,6 +56,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | A way to bring back a pattern answered "Fine for me" after the Undo card is gone | Tier 3 L29, after the demo (Péter); the API side is in #94 |
 | 5 Dec | #147 closed after #191 (phone location, position-aware nudges) and #210 (clothes alternative after a Pause). Three pieces were not built | Moved here (issue freeze): the timed push before the usual purchase stays in L4; ranking by liked places and kinds beyond food and clothes are in L13 |
 | 5 Dec | A gentle loading moment built on the Spark M logo, in place of the blank frame at app start and the plain spinner | Issue #174 (Máté), after the demo. `LoadingMark` and `LaunchFrame`; the one motion loop allowed, in `docs/DESIGN.md` (Motion) |
+| 5 Dec | Morning check-in (#66) follow-ups: a one-line "Yesterday" summary under the hero's number on the first open of the day; the check-in mood in the onboarding consent wording; the mood as a hint for the `rough_day` answer (docs/SCORE.md) | Tier 3, no issue yet (issue freeze). Logged by #66 |
 
 ## Tier 1: makes the demo much stronger
 
