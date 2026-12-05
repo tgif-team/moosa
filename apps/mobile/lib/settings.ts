@@ -1,4 +1,4 @@
-import type { PrivacySettings } from "@moosa/shared";
+import type { PrivacySettings, PrivacySettingsUpdate } from "@moosa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
@@ -17,18 +17,18 @@ export function usePrivacySettings() {
 	});
 }
 
-/** Saves the switch at once and shows it moved; a failed save puts it back. */
+/** Saves a switch at once and shows it moved; a failed save puts it back. */
 export function useSavePrivacySettings() {
 	const client = useQueryClient();
 	const { data: session } = authClient.useSession();
 	const key = [...privacyKey, session?.user.id];
 	return useMutation({
-		mutationFn: (json: PrivacySettings) =>
+		mutationFn: (json: PrivacySettingsUpdate) =>
 			parseResponse(api.api.settings.privacy.$put({ json })),
 		onMutate: async (next) => {
 			await client.cancelQueries({ queryKey: key });
 			const before = client.getQueryData<PrivacySettings>(key);
-			client.setQueryData(key, next);
+			if (before) client.setQueryData(key, { ...before, ...next });
 			return { before };
 		},
 		onError: (_error, _next, context) => {
