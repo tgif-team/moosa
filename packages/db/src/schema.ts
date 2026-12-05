@@ -5,6 +5,7 @@ export * from "./tables/ai-decisions";
 export * from "./tables/bank";
 export * from "./tables/calendar-sources";
 export * from "./tables/chat";
+export * from "./tables/checkins";
 export * from "./tables/goals";
 export * from "./tables/gym";
 export * from "./tables/habits";

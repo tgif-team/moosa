@@ -4,6 +4,7 @@ import type { DailyReview } from "@moosa/shared";
 import type { StructuredClient } from "../../src/lib/llm-seam";
 import {
 	composeInsight,
+	feelLine,
 	guardInsight,
 	INSIGHT_TASK,
 	insightInput,
@@ -359,4 +360,64 @@ test("wired insight: learning stage makes no call", async () => {
 	);
 	assert.equal(calls.length, 0);
 	assert.equal(r.source, "rules");
+});
+
+// #66: the morning check-in, feel and tags only.
+const ROUGH = { feel: "rough", tags: ["tired", "stressed"] } as const;
+const roughInput = insightInput(review, [], [], {
+	feel: ROUGH.feel,
+	tags: [...ROUGH.tags],
+});
+
+test("the check-in goes in as feel and tags, with nothing else", () => {
+	assert.ok(roughInput);
+	assert.deepEqual(roughInput.dayFeel, {
+		feel: "rough",
+		tags: ["tired", "stressed"],
+	});
+	assert.ok(INSIGHT_TASK.includes("dayFeel"));
+	assert.equal(insightInput(review)?.dayFeel, undefined);
+});
+
+test("with a check-in, the guard wants it reflected and never as the cause", () => {
+	assert.ok(roughInput);
+	const ok = guardInsight(
+		"A tiring, stressful day, and delivery used 62% of this week's room. Try tomorrow: plan dinner early.",
+		roughInput,
+	);
+	assert.ok(ok.ok, JSON.stringify(ok));
+	assert.deepEqual(guardInsight(GOOD, roughInput), {
+		ok: false,
+		why: "does not reflect the check-in",
+	});
+	const blames = guardInsight(
+		"You ordered delivery because you were tired and stressed. Try tomorrow: plan dinner early.",
+		roughInput,
+	);
+	assert.equal(blames.ok, false);
+	assert.ok(guardInsight(GOOD, input).ok, "no check-in, no new rule");
+});
+
+test("feelLine reflects the day in the user's words", () => {
+	assert.equal(
+		feelLine({ feel: "rough", tags: ["tired", "stressed"] }),
+		"You called it a rough day: tired and stressed.",
+	);
+	assert.equal(
+		feelLine({ feel: "okay", tags: [] }),
+		"You called it an okay day.",
+	);
+	assert.equal(
+		feelLine({ feel: "great", tags: ["social", "calm", "special"] }),
+		"You called it a great day: social, calm and special.",
+	);
+});
+
+test("composeInsight falls back to the engine's text with the check-in first", async () => {
+	const r = await composeInsight(review, async () => GOOD, 1000, [], [], {
+		feel: "rough",
+		tags: ["tired"],
+	});
+	assert.equal(r.source, "rules");
+	assert.equal(r.text, `You called it a rough day: tired. ${review.insight}`);
 });

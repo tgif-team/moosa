@@ -2,15 +2,17 @@ import { createHash } from "node:crypto";
 import { and, db, eq, reviewCache, sql } from "@moosa/db";
 import type {
 	DailyReview,
+	DayFeel,
 	ReviewRangeItem,
 	TodayResponse,
 } from "@moosa/shared";
+import { dayFeels } from "../checkin";
 import { confirmedHabitRows } from "../habits/store";
 import { computeDailyReview, type ScoreInput } from "../score/index";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
 import { todayIn } from "./dates";
-import { composeInsight, insightLlm } from "./insight";
+import { composeInsight, insightLlm, withFeel } from "./insight";
 import {
 	loadReviewWindow,
 	type ReviewWindow,
@@ -37,7 +39,9 @@ export type InsightContext = { ai: boolean; habitIds: string[] };
 const NO_AI: InsightContext = { ai: false, habitIds: [] };
 
 /**
- * A hash of everything the review is computed from. Context snapshots
+ * A hash of everything the review is computed from. The day's check-in
+ * (#66, feel and tags only) is part of it, so saving one rewrites that
+ * day's insight; it never reaches the score input. Context snapshots
  * leave out `hoursSinceLastFoodPurchase`: the engine does not read it and
  * it depends on how far back the window was loaded, so a single-day and a
  * range request give the same fingerprint for the same day.
@@ -45,6 +49,7 @@ const NO_AI: InsightContext = { ai: false, habitIds: [] };
 export function fingerprint(
 	input: ScoreInput,
 	insight: InsightContext = NO_AI,
+	dayFeel?: DayFeel,
 ): string {
 	const canonical = {
 		v: REVIEW_CACHE_VERSION,
@@ -56,6 +61,8 @@ export function fingerprint(
 			ai: insight.ai,
 			habits: insight.ai ? [...insight.habitIds].sort() : [],
 		},
+		// Only when there is one, so days without a check-in keep their cache.
+		...(dayFeel ? { feel: dayFeel } : {}),
 	};
 	return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
@@ -132,6 +139,7 @@ async function reviewFor(
 	withLlm: boolean,
 	context: InsightContext & { habits: string[] },
 	now: Date,
+	dayFeel?: DayFeel,
 ): Promise<{ review: DailyReview; input: ScoreInput; hit: boolean }> {
 	const { habits } = context;
 	const input: ScoreInput = {
@@ -139,7 +147,7 @@ async function reviewFor(
 		reviewIsToday: date === todayIn(now),
 	};
 	const kinds = dayKinds(w, input);
-	const fp = fingerprint(input, context);
+	const fp = fingerprint(input, context, dayFeel);
 	if (cached && cached.fingerprint === fp) {
 		const review = cached.review as unknown as DailyReview;
 		// A range request stores the rules insight; upgrade it once an LLM is wired.
@@ -151,6 +159,7 @@ async function reviewFor(
 			undefined,
 			habits,
 			kinds,
+			dayFeel,
 		);
 		const upgraded = { ...review, insight: insight.text };
 		if (insight.source === "llm")
@@ -158,9 +167,17 @@ async function reviewFor(
 		return { review: upgraded, input, hit: true };
 	}
 	const computed = computeDailyReview(input);
+	// The score is computed without the check-in; only the wording sees it.
 	const insight = withLlm
-		? await composeInsight(computed, undefined, undefined, habits, kinds)
-		: { text: computed.insight, source: "rules" as const };
+		? await composeInsight(
+				computed,
+				undefined,
+				undefined,
+				habits,
+				kinds,
+				dayFeel,
+			)
+		: { text: withFeel(computed.insight, dayFeel), source: "rules" as const };
 	const review = { ...computed, insight: insight.text };
 	await store(userId, date, fp, review, insight.source);
 	return { review, input, hit: false };
@@ -177,10 +194,11 @@ export async function getDailyReview(
 	date: string,
 	now: Date = new Date(),
 ): Promise<ReviewOutcome> {
-	const [w, cached, context] = await Promise.all([
+	const [w, cached, context, feels] = await Promise.all([
 		loadReviewWindow(userId, date, date),
 		cachedRows(userId, date, date),
 		insightContext(userId),
+		dayFeels(userId, date, date),
 	]);
 	const { review, input, hit } = await reviewFor(
 		userId,
@@ -190,6 +208,7 @@ export async function getDailyReview(
 		context.ai,
 		context,
 		now,
+		feels.get(date),
 	);
 	return {
 		body: {
@@ -209,10 +228,11 @@ export async function getReviewDays(
 	now: Date = new Date(),
 ): Promise<{ days: WeekDay[]; ai: boolean; hits: number; misses: number }> {
 	// The same context as the daily review, so both share the cached day.
-	const [w, cached, context] = await Promise.all([
+	const [w, cached, context, feels] = await Promise.all([
 		loadReviewWindow(userId, from, to),
 		cachedRows(userId, from, to),
 		insightContext(userId),
+		dayFeels(userId, from, to),
 	]);
 	const days: WeekDay[] = [];
 	let hits = 0;
@@ -225,6 +245,7 @@ export async function getReviewDays(
 			false,
 			context,
 			now,
+			feels.get(d),
 		);
 		if (hit) hits++;
 		days.push({ review, purchases: timelineFor(w, input).length });
