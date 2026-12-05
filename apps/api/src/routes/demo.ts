@@ -26,7 +26,7 @@ export const demo = new Hono()
 			await speak(
 				session.user.id,
 				{ type: "demo", at: at.toISOString(), forced: force },
-				{ at, force },
+				{ at, force, position: body.position },
 			),
 		);
 	});

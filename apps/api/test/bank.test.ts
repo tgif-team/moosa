@@ -7,6 +7,8 @@ import {
 	type EbTransaction,
 	mayConnect,
 	readConfig,
+	readSetups,
+	setupsFor,
 	signToken,
 } from "../src/lib/bank/client";
 import { refHashes, toPurchases } from "../src/lib/bank/map";
@@ -53,6 +55,43 @@ test("off without settings; real banks only for listed users", () => {
 	assert.equal(mayConnect(config, "owner"), true);
 	assert.equal(mayConnect(config, "someone"), false);
 	assert.equal(mayConnect({ ...config, sandbox: true }, "someone"), true);
+});
+
+test("two setups: production next to the sandbox, for listed users only", () => {
+	const env = {
+		EB_APP_ID: "sandbox-app",
+		EB_PRIVATE_KEY_PEM: "key-1",
+		EB_REDIRECT_URL: "https://example.test/api/bank/callback",
+		EB_SANDBOX: "true",
+		EB_ALLOWED_USER_IDS: " owner , ",
+	};
+	// Only the old settings: as before, no production.
+	const before = readSetups(env);
+	assert.equal(before.default?.appId, "sandbox-app");
+	assert.equal(before.default?.sandbox, true);
+	assert.equal(before.production, null);
+
+	const both = readSetups({
+		...env,
+		EB_PROD_APP_ID: "prod-app",
+		EB_PROD_PRIVATE_KEY_PEM: "line1\\nline2",
+	});
+	assert.deepEqual(both.default, before.default);
+	assert.deepEqual(both.production, {
+		appId: "prod-app",
+		privateKey: "line1\nline2",
+		redirectUrl: "https://example.test/api/bank/callback",
+		sandbox: false,
+		allowedUserIds: ["owner"],
+	});
+	assert.deepEqual(Object.keys(setupsFor(both, "owner")), [
+		"default",
+		"production",
+	]);
+	assert.deepEqual(Object.keys(setupsFor(both, "someone")), ["default"]);
+	// A production application alone is closed to everyone not listed.
+	const prodOnly = { default: null, production: both.production };
+	assert.deepEqual(Object.keys(setupsFor(prodOnly, "someone")), []);
 });
 
 test("all pages are read and failures get a safe code", async () => {

@@ -37,6 +37,9 @@ services:
       EB_REDIRECT_URL: ${EB_REDIRECT_URL:-}
       EB_SANDBOX: ${EB_SANDBOX:-false}
       EB_ALLOWED_USER_IDS: ${EB_ALLOWED_USER_IDS:-}
+      EB_PROD_APP_ID: ${EB_PROD_APP_ID:-}
+      EB_PROD_PRIVATE_KEY_PEM: ${EB_PROD_PRIVATE_KEY_PEM:-}
+      EB_PROD_REDIRECT_URL: ${EB_PROD_REDIRECT_URL:-}
     volumes:
       - certs:/certs:ro
     depends_on:
