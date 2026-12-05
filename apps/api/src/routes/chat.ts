@@ -5,7 +5,6 @@ import { Hono } from "hono";
 import { auth } from "../auth";
 import { dotwire, goalRoomId, inboxRoomId, memberToken } from "../dotwire";
 import { clearRoom } from "../lib/chat-clear";
-import { nudgeOnOpen } from "../lib/moosa/open";
 
 export const chat = new Hono()
 	.get("/token", async (c) => {
@@ -16,7 +15,6 @@ export const chat = new Hono()
 		await dotwire.addRoomMembers(LOBBY_ROOM_ID, [userId]);
 		await dotwire.addRoomMembers(inboxRoomId(userId), [userId]);
 		await dotwire.addRoomMembers(goalRoomId(userId), [userId]);
-		nudgeOnOpen(userId);
 		return c.json({ token: await memberToken(userId) });
 	})
 	.get("/rooms", async (c) => {
