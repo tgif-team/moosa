@@ -9,8 +9,8 @@ import {
 } from "@moosa/shared";
 import { coveredPeriods, history } from "../import/history";
 import { getUserGoals } from "../pause/goals";
-import { findFacts } from "./facts";
-import { type HabitAsker, phraseHabits } from "./phrase";
+import { aiUsesPurchaseDetails } from "../settings";
+import { type HabitAsker, noticeHabits } from "./phrase";
 
 type Row = typeof noticedHabits.$inferSelect;
 
@@ -42,22 +42,16 @@ export async function noticedHabitsFor(
 
 	const answered = existing.filter((r) => r.answer !== null);
 	const room = NOTICED_HABIT_LIMITS.maxItems - answered.length;
-	const [rows, periods, goals] = await Promise.all([
+	const [rows, periods, goals, ai] = await Promise.all([
 		history(userId),
 		coveredPeriods(userId),
 		getUserGoals(userId),
+		aiUsesPurchaseDetails(userId),
 	]);
 	const taken = new Set(answered.map((r) => r.factKey));
-	const facts = findFacts(rows, periods, goals).filter(
-		(f) => !taken.has(f.key),
-	);
 	const { items } =
-		room > 0 && facts.length
-			? await phraseHabits(
-					facts,
-					goals.map((g) => g.originalWords),
-					ask,
-				)
+		room > 0
+			? await noticeHabits(rows, periods, goals, { ai, ask, exclude: taken })
 			: { items: [] };
 
 	await db.transaction(async (tx) => {
@@ -103,7 +97,11 @@ export async function answerHabit(
 	return row ? toWire(row) : null;
 }
 
-/** Habits the user confirmed, for the review insight and the Pause question. */
+/**
+ * Habits the user confirmed, for the review insight and the Pause question.
+ * Callers pass them to the AI only while the user lets it read their
+ * purchase details.
+ */
 export async function confirmedHabits(userId: string): Promise<string[]> {
 	const rows = await db.query.noticedHabits.findMany({
 		where: (h, { and, eq }) => and(eq(h.userId, userId), eq(h.answer, "yes")),

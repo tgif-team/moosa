@@ -50,6 +50,17 @@ const money = (units: number, currency: string) =>
 	`${Math.round(units).toLocaleString("en-US")} ${currency}`;
 const lower = (label: string) => label.toLowerCase();
 
+/** At least 14 days and 10 purchases: enough to say anything true. */
+export function enoughHistory(rows: HabitRow[], periods: Period[] = []) {
+	const { currency, period, daysCovered } = buildSummary(rows, periods);
+	return Boolean(
+		currency &&
+			period &&
+			daysCovered >= HABIT_MINIMUM.days &&
+			rows.length >= HABIT_MINIMUM.purchases,
+	);
+}
+
 /** The facts worth saying, most telling first; empty with too little history. */
 export function findFacts(
 	rows: HabitRow[],
