@@ -372,8 +372,14 @@ export async function speak(
 	};
 }
 
-export function speakLater(userId: string, trigger: MoosaTrigger): void {
-	void speak(userId, trigger)
+/** Never logs `opts.position` (#147). */
+export function speakLater(
+	userId: string,
+	trigger: MoosaTrigger,
+	opts: { position?: Position | null } = {},
+	deps: Partial<SpeakDeps> = {},
+): void {
+	void speak(userId, trigger, { position: opts.position ?? null }, deps)
 		.then((r) => {
 			if (trigger.type === "open")
 				console.info(`[moosa] open ${r.sent ? "sent" : r.reason}`);
