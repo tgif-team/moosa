@@ -1,11 +1,15 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
+import type { TextInput } from "react-native";
 import { AuthFrame } from "@/components/onboarding/AuthFrame";
-import { Button, Text, TextField } from "@/components/ui";
+import { Field } from "@/components/onboarding/Field";
+import { Button, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 
 export default function Register() {
 	const router = useRouter();
+	const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
+	const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
@@ -34,14 +38,18 @@ export default function Register() {
 			title="Create your account"
 			subtitle="So your goals and answers are saved to your account."
 		>
-			<TextField
+			<Field
 				label="Name"
 				value={name}
 				onChangeText={setName}
 				autoComplete="name"
 				textContentType="name"
+				returnKeyType="next"
+				onSubmitEditing={() => emailRef.current?.focus()}
+				submitBehavior="submit"
 			/>
-			<TextField
+			<Field
+				inputRef={emailRef}
 				label="Email"
 				value={email}
 				onChangeText={setEmail}
@@ -50,14 +58,19 @@ export default function Register() {
 				keyboardType="email-address"
 				autoComplete="email"
 				textContentType="emailAddress"
+				returnKeyType="next"
+				onSubmitEditing={() => passwordRef.current?.focus()}
+				submitBehavior="submit"
 			/>
-			<TextField
+			<Field
+				inputRef={passwordRef}
 				label="Password (at least 8 characters)"
 				value={password}
 				onChangeText={setPassword}
 				secureTextEntry
 				autoComplete="new-password"
 				textContentType="newPassword"
+				returnKeyType="go"
 				onSubmitEditing={submit}
 			/>
 			{error ? (

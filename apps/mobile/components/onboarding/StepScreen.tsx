@@ -1,6 +1,14 @@
 import { useFocusEffect } from "expo-router";
-import { type ReactNode, useCallback } from "react";
 import {
+	type ComponentRef,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import {
+	Keyboard,
 	KeyboardAvoidingView,
 	Platform,
 	Pressable,
@@ -13,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Hero, Text } from "@/components/ui";
 import { base, space } from "@/lib/theme";
 import { ProgressDots } from "./ProgressDots";
+import { type ScrollIntoView, ScrollIntoViewContext } from "./ScrollContext";
 
 export type StepScreenProps = {
 	/** The one question, in the hero. */
@@ -65,77 +74,118 @@ export function StepScreen({
 			StatusBar.setBarStyle("light-content", true);
 		}, []),
 	);
+	const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+	const [keyboard, setKeyboard] = useState(0);
+	useEffect(() => {
+		const ios = Platform.OS === "ios";
+		const show = Keyboard.addListener(
+			ios ? "keyboardWillShow" : "keyboardDidShow",
+			(e) => setKeyboard(e.endCoordinates.height),
+		);
+		const hide = Keyboard.addListener(
+			ios ? "keyboardWillHide" : "keyboardDidHide",
+			() => setKeyboard(0),
+		);
+		return () => {
+			show.remove();
+			hide.remove();
+		};
+	}, []);
+	// The scroll view already ends above the keyboard and the pinned button, so
+	// a focused field only needs scrolling to the top part of what is visible.
+	const scrollIntoView = useCallback<ScrollIntoView>((input) => {
+		setTimeout(() => {
+			const inner = scrollRef.current?.getInnerViewRef();
+			if (!inner || !input.current) return;
+			input.current.measureLayout(
+				inner,
+				(_x, y) =>
+					scrollRef.current?.scrollTo({
+						y: Math.max(0, y - space.xl),
+						animated: true,
+					}),
+				() => {},
+			);
+		}, 300);
+	}, []);
 	const right = corner ?? (onSkip ? { label: "Skip", onPress: onSkip } : null);
 
 	return (
-		<KeyboardAvoidingView
-			style={base.screen}
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-		>
-			<Hero height={0}>
-				<View style={styles.top}>
-					<View style={styles.side}>
-						{onBack ? <HeroLink label="Back" onPress={onBack} /> : null}
-					</View>
-					{progress ? <ProgressDots {...progress} /> : null}
-					<View style={[styles.side, styles.end]}>
-						{right ? (
-							<HeroLink label={right.label} onPress={right.onPress} />
-						) : null}
-					</View>
-				</View>
-				<Text
-					variant="stat"
-					tone="onDark"
-					accessibilityRole="header"
-					style={styles.title}
-				>
-					{title}
-				</Text>
-				{why ? (
-					<Text variant="body" tone="onDarkMuted">
-						{why}
-					</Text>
-				) : null}
-				{heroExtra}
-			</Hero>
-			<ScrollView
-				style={styles.flex}
-				contentContainerStyle={styles.body}
-				keyboardShouldPersistTaps="handled"
-				keyboardDismissMode="interactive"
+		<ScrollIntoViewContext.Provider value={scrollIntoView}>
+			<KeyboardAvoidingView
+				style={base.screen}
+				behavior={Platform.OS === "ios" ? "padding" : undefined}
 			>
-				{children}
-			</ScrollView>
-			<View
-				style={[styles.bottom, { paddingBottom: insets.bottom + space.md }]}
-			>
-				{notice}
-				{error ? (
+				<Hero height={0}>
+					<View style={styles.top}>
+						<View style={styles.side}>
+							{onBack ? <HeroLink label="Back" onPress={onBack} /> : null}
+						</View>
+						{progress ? <ProgressDots {...progress} /> : null}
+						<View style={[styles.side, styles.end]}>
+							{right ? (
+								<HeroLink label={right.label} onPress={right.onPress} />
+							) : null}
+						</View>
+					</View>
 					<Text
-						variant="body"
-						tone="danger"
-						accessibilityLiveRegion="polite"
-						style={styles.center}
+						variant="stat"
+						tone="onDark"
+						accessibilityRole="header"
+						style={styles.title}
 					>
-						{error}
+						{title}
 					</Text>
-				) : null}
-				<Button
-					label={primary.label}
-					onPress={primary.onPress}
-					disabled={primary.disabled}
-					loading={primary.loading}
-				/>
-				{secondary ? (
+					{why ? (
+						<Text variant="body" tone="onDarkMuted">
+							{why}
+						</Text>
+					) : null}
+					{heroExtra}
+				</Hero>
+				<ScrollView
+					ref={scrollRef}
+					style={styles.flex}
+					// Room to scroll the last field up to the top while the keyboard is open.
+					contentContainerStyle={[
+						styles.body,
+						keyboard > 0 && { paddingBottom: space.xxl + keyboard },
+					]}
+					keyboardShouldPersistTaps="handled"
+					keyboardDismissMode="interactive"
+				>
+					{children}
+				</ScrollView>
+				<View
+					style={[styles.bottom, { paddingBottom: insets.bottom + space.md }]}
+				>
+					{notice}
+					{error ? (
+						<Text
+							variant="body"
+							tone="danger"
+							accessibilityLiveRegion="polite"
+							style={styles.center}
+						>
+							{error}
+						</Text>
+					) : null}
 					<Button
-						variant="ghost"
-						label={secondary.label}
-						onPress={secondary.onPress}
+						label={primary.label}
+						onPress={primary.onPress}
+						disabled={primary.disabled}
+						loading={primary.loading}
 					/>
-				) : null}
-			</View>
-		</KeyboardAvoidingView>
+					{secondary ? (
+						<Button
+							variant="ghost"
+							label={secondary.label}
+							onPress={secondary.onPress}
+						/>
+					) : null}
+				</View>
+			</KeyboardAvoidingView>
+		</ScrollIntoViewContext.Provider>
 	);
 }
 

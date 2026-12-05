@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useCanGoBack, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import {
 	KeyboardAvoidingView,
@@ -25,6 +25,7 @@ export function AuthFrame({
 }) {
 	const insets = useSafeAreaInsets();
 	const router = useRouter();
+	const canGoBack = useCanGoBack();
 	return (
 		<KeyboardAvoidingView
 			style={base.screen}
@@ -32,7 +33,7 @@ export function AuthFrame({
 		>
 			<Hero height={0}>
 				<View style={styles.top}>
-					{router.canGoBack() ? (
+					{canGoBack ? (
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel="Back"
@@ -69,6 +70,7 @@ export function AuthFrame({
 					{ paddingBottom: insets.bottom + space.xxl },
 				]}
 				keyboardShouldPersistTaps="handled"
+				keyboardDismissMode="on-drag"
 			>
 				{children}
 			</ScrollView>

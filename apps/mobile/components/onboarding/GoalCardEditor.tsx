@@ -1,6 +1,6 @@
 import type { CreateGoal } from "@moosa/shared";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Card, PillTabs, Text, TextField } from "@/components/ui";
+import { Card, PillTabs, Text } from "@/components/ui";
 import { describeGoal, formatDate } from "@/lib/display";
 import {
 	addMonths,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/onboarding/goals";
 import { space } from "@/lib/theme";
 import { Chip } from "./Chip";
+import { Field } from "./Field";
 
 export type GoalCardEditorProps = {
 	card: CreateGoal;
@@ -87,12 +88,13 @@ function Fields({
 	errors: CardErrors;
 }) {
 	const words = (
-		<TextField
+		<Field
+			onCard
 			label="In your words"
+			lines={2}
 			value={card.originalWords}
 			onChangeText={(originalWords) => onChange({ ...card, originalWords })}
 			error={errors.originalWords}
-			multiline
 			maxLength={1000}
 		/>
 	);
@@ -100,7 +102,8 @@ function Fields({
 		case "limit":
 			return (
 				<View style={styles.fields}>
-					<TextField
+					<Field
+						onCard
 						label="Spending on"
 						placeholder="e.g. delivery"
 						value={card.subject}
@@ -135,7 +138,8 @@ function Fields({
 		case "swap":
 			return (
 				<View style={styles.fields}>
-					<TextField
+					<Field
+						onCard
 						label="When"
 						placeholder="e.g. on gym days"
 						value={card.situation}
@@ -143,7 +147,8 @@ function Fields({
 						error={errors.situation}
 						maxLength={80}
 					/>
-					<TextField
+					<Field
+						onCard
 						label="Instead of"
 						placeholder="e.g. fast food"
 						value={card.avoid}
@@ -151,7 +156,8 @@ function Fields({
 						error={errors.avoid}
 						maxLength={80}
 					/>
-					<TextField
+					<Field
+						onCard
 						label="You could pick"
 						placeholder="e.g. a proper meal"
 						value={card.prefer}
@@ -213,7 +219,8 @@ function AmountField({
 	error?: string;
 }) {
 	return (
-		<TextField
+		<Field
+			onCard
 			label={label}
 			placeholder="e.g. 10 000"
 			keyboardType="number-pad"

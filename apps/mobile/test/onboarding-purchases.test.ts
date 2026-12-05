@@ -7,6 +7,7 @@ import {
 	importErrorText,
 	listPhrase,
 	pickedFileError,
+	roundForDisplay,
 	spendingGuess,
 } from "../lib/onboarding/purchases.ts";
 
@@ -127,4 +128,16 @@ test("errors: a 400 shows the server's words as is", () => {
 	assert.match(importErrorText(404, null), /isn't available/);
 	assert.match(importErrorText(0, null), /couldn't read/);
 	assert.match(importErrorText(500, { error: "stack" }), /couldn't read/);
+});
+
+test("display rounding: nearest 1 000 above 20 000, nearest 100 below", () => {
+	assert.equal(roundForDisplay(345187), 345000);
+	assert.equal(roundForDisplay(345500), 346000);
+	assert.equal(roundForDisplay(20000), 20000);
+	assert.equal(roundForDisplay(19949), 19900);
+	assert.equal(roundForDisplay(1249), 1200);
+	assert.equal(
+		foundSummary({ ...summary, usualMonthlyFlexible: 345187 }).usualMonthly,
+		"345 000 Ft",
+	);
 });

@@ -1,13 +1,19 @@
 import { useRouter } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ProgressDots } from "@/components/onboarding/ProgressDots";
-import { Button, Hero, Logo, Text } from "@/components/ui";
+import { Button, Card, Hero, Logo, Tag, Text } from "@/components/ui";
 import { progress } from "@/lib/onboarding/flow";
 import { base, HERO_HEIGHT, space } from "@/lib/theme";
 
 // The first screen a signed-out user sees (#12): the promise first, then
 // sign-up. Progress starts part-filled: this is step 1 of the flow.
+const VALUES = [
+	{ tag: "Goals", line: "Set a goal in your own words" },
+	{ tag: "Why", line: "See why you spent, not just what" },
+	{ tag: "Pause", line: "A short pause before impulse buys" },
+] as const;
+
 export default function Welcome() {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
@@ -28,6 +34,22 @@ export default function Welcome() {
 					</Text>
 				</View>
 			</Hero>
+			<ScrollView
+				style={styles.values}
+				contentContainerStyle={styles.valuesContent}
+				showsVerticalScrollIndicator={false}
+			>
+				{VALUES.map((v) => (
+					<Card key={v.tag} style={styles.value}>
+						<View style={styles.tag}>
+							<Tag label={v.tag} variant="soft" />
+						</View>
+						<Text variant="body" style={styles.line}>
+							{v.line}
+						</Text>
+					</Card>
+				))}
+			</ScrollView>
 			<View style={[styles.body, { paddingBottom: insets.bottom + space.xxl }]}>
 				<Text variant="body" tone="muted" style={styles.center}>
 					A few quick questions, about a minute. No guilt, no judgement.
@@ -45,9 +67,17 @@ export default function Welcome() {
 
 const styles = StyleSheet.create({
 	hero: { flex: 1, justifyContent: "flex-end", gap: space.lg },
+	values: { flex: 1 },
+	valuesContent: {
+		paddingHorizontal: space.screen,
+		paddingTop: space.xl,
+		gap: space.rowGap,
+	},
+	value: { flexDirection: "row", alignItems: "center", gap: space.md },
+	tag: { width: 64, alignItems: "flex-start" },
+	line: { flex: 1 },
 	body: {
-		flex: 1,
-		justifyContent: "flex-end",
+		paddingTop: space.md,
 		paddingHorizontal: space.screen,
 		gap: space.sm,
 	},

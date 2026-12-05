@@ -39,6 +39,12 @@ export type FoundSummary = {
 	patterns: string[];
 };
 
+/** A monthly figure for display: nearest 1 000 from 20 000 up, else nearest 100. */
+export function roundForDisplay(amount: number): number {
+	const step = amount >= 20000 ? 1000 : 100;
+	return Math.round(amount / step) * step;
+}
+
 export function foundSummary(s: HabitSummary): FoundSummary {
 	const purchases =
 		s.purchases === 1 ? "1 purchase" : `${s.purchases} purchases`;
@@ -56,7 +62,7 @@ export function foundSummary(s: HabitSummary): FoundSummary {
 		usualMonthly:
 			s.currency && s.usualMonthlyFlexible > 0
 				? formatMoney({
-						amount: String(s.usualMonthlyFlexible),
+						amount: String(roundForDisplay(s.usualMonthlyFlexible)),
 						currency: s.currency,
 					})
 				: null,

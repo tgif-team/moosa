@@ -2,14 +2,15 @@ import * as Calendar from "expo-calendar";
 import { useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { ChipGroup, toggle } from "@/components/onboarding/ChipGroup";
+import { Field } from "@/components/onboarding/Field";
 import { StepScreen } from "@/components/onboarding/StepScreen";
-import { Button, Card, Text, TextField } from "@/components/ui";
+import { Button, Card, Text } from "@/components/ui";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	ACTIVITY_CHIPS,
 	type CalendarSource,
 	checkCalendarLink,
-	sourceLine,
+	connectedLine,
 	syncWindow,
 	toDeviceEvents,
 } from "@/lib/onboarding/calendar";
@@ -185,14 +186,12 @@ export default function DayStep() {
 									add a calendar link below.
 								</Text>
 								<Button
-									variant="secondary"
 									label="Open Settings"
 									onPress={() => Linking.openSettings().catch(() => {})}
 								/>
 							</>
 						) : (
 							<Button
-								variant="secondary"
 								label="Connect this phone's calendar"
 								onPress={connectPhone}
 								loading={device === "connecting"}
@@ -216,7 +215,8 @@ export default function DayStep() {
 				{linkSources.map((s) => (
 					<Connected key={s.id} source={s} onRemove={() => remove(s)} />
 				))}
-				<TextField
+				<Field
+					onCard
 					label="Calendar link"
 					placeholder="https://…"
 					value={link}
@@ -227,7 +227,6 @@ export default function DayStep() {
 					error={linkError ?? undefined}
 				/>
 				<Button
-					variant="secondary"
 					label="Add link"
 					onPress={addLink}
 					loading={linkBusy}
@@ -250,7 +249,7 @@ export default function DayStep() {
 						setConfirmSkip(false);
 					}}
 				/>
-				<TextField
+				<Field
 					label="Anything else? (optional)"
 					placeholder="e.g. football on Tuesdays"
 					value={note}
@@ -272,7 +271,7 @@ function Connected({
 	return (
 		<View style={styles.connected}>
 			<Text variant="body" style={styles.flex}>
-				{`✓  Connected: ${sourceLine(source)}`}
+				{`✓  ${connectedLine(source)}`}
 			</Text>
 			<Pressable
 				accessibilityRole="button"

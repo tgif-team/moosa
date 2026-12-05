@@ -2,9 +2,10 @@ import type { CreateGoal } from "@moosa/shared";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ChipGroup, toggle } from "@/components/onboarding/ChipGroup";
+import { Field } from "@/components/onboarding/Field";
 import { GoalCardEditor } from "@/components/onboarding/GoalCardEditor";
 import { StepScreen } from "@/components/onboarding/StepScreen";
-import { Button, Card, Loading, Text, TextField } from "@/components/ui";
+import { Button, Card, Loading, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
@@ -195,12 +196,13 @@ export default function GoalStep() {
 							<Text variant="body">{followUp}</Text>
 						</Card>
 					) : null}
-					<TextField
+					<Field
 						label="In your own words"
+						lines={2}
+						maxLines={4}
 						placeholder="e.g. I order too much delivery after work"
 						value={text}
 						onChangeText={setText}
-						multiline
 						maxLength={1000}
 						autoFocus={Boolean(followUp)}
 					/>

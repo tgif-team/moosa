@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	checkCalendarLink,
+	connectedLine,
 	MAX_EVENTS,
 	sourceLine,
 	syncWindow,
@@ -120,4 +121,26 @@ test("a retry only saves the goals not yet saved", () => {
 	assert.deepEqual(goalsLeftToSave(["a", "b", "c"], 0), ["a", "b", "c"]);
 	assert.deepEqual(goalsLeftToSave(["a", "b", "c"], 2), ["c"]);
 	assert.deepEqual(goalsLeftToSave(["a"], 3), []);
+});
+
+test("connected line: empty, one, many", () => {
+	const src = {
+		id: "1",
+		kind: "device" as const,
+		label: "Phone calendar",
+		from: null,
+		to: null,
+	};
+	assert.equal(
+		connectedLine({ ...src, eventsStored: 0 }),
+		"Connected. No events in the last 90 days yet.",
+	);
+	assert.equal(
+		connectedLine({ ...src, eventsStored: 1 }),
+		"Connected: Phone calendar, 1 event",
+	);
+	assert.equal(
+		connectedLine({ ...src, eventsStored: 23 }),
+		"Connected: Phone calendar, 23 events",
+	);
 });

@@ -102,6 +102,13 @@ export function sourceLine(source: CalendarSource): string {
 	return `${source.label}, ${n === 1 ? "1 event" : `${n} events`}`;
 }
 
+/** The connected message: with events "Connected: Phone calendar, 23 events". */
+export function connectedLine(source: CalendarSource): string {
+	if (source.eventsStored === 0)
+		return `Connected. No events in the last ${PAST_DAYS} days yet.`;
+	return `Connected: ${sourceLine(source)}`;
+}
+
 /** "What you do" chips: the ticket's normal week plus common activities. */
 export const ACTIVITY_CHIPS = [
 	"Studying",
