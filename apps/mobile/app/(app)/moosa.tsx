@@ -57,7 +57,8 @@ function Thread({ inbox }: { inbox: string }) {
 		try {
 			const ack = await send(t);
 			setAckSeq(ack.seq);
-		} catch {
+		} catch (e) {
+			console.warn("ask moosa send failed", e);
 			setFailed(true);
 			setText((cur) => cur || t);
 		} finally {

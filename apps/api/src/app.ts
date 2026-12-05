@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { logger } from "hono/logger";
 import { auth } from "./auth";
 import { dotwire } from "./dotwire";
 import { refreshBankOnOpen } from "./lib/bank/refresh";
@@ -21,6 +22,7 @@ import { transactions } from "./routes/transactions";
 
 export const app = new Hono()
 	.basePath("/api")
+	.use(logger())
 	.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
 	.post("/dotwire/presend", (c) => dotwire.handlePresendWebhook(c.req.raw))
 	.post("/dotwire/postsend", (c) => dotwire.handlePostSendWebhook(c.req.raw))
