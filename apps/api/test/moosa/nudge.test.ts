@@ -149,3 +149,27 @@ test("guardNudge", () => {
 	assert.equal(guardNudge("About 2800 today.", input), false);
 	assert.equal(guardNudge("It was 4 of your last 5.", input), true);
 });
+
+test("decision says what the evidence was", async () => {
+	const plan = await composeNudge(
+		{
+			...now,
+			similar: {
+				matched: 2,
+				of: 5,
+				outcome: "fast_food",
+				label: "2 of your last 5 long Tuesdays",
+				longDay: true,
+			},
+		},
+		{ force: false },
+		{ decide: fakeDecide(0.9, "g1"), ask },
+	);
+	assert.equal(plan.send, false);
+	if (!plan.send) assert.equal(plan.reason, "no_evidence");
+	assert.deepEqual(plan.decision.similar, {
+		matched: 2,
+		of: 5,
+		label: "2 of your last 5 long Tuesdays",
+	});
+});
