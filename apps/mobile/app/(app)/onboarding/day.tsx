@@ -225,6 +225,8 @@ export default function DayStep() {
 					autoCorrect={false}
 					keyboardType="url"
 					error={linkError ?? undefined}
+					// Keeps "Add link" in view under the field while typing.
+					revealBelow={space.huge + space.md}
 				/>
 				<Button
 					label="Add link"

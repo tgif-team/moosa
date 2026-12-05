@@ -1,16 +1,7 @@
 import { useFocusEffect } from "expo-router";
-import {
-	type ComponentRef,
-	type ReactNode,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useCallback } from "react";
 import {
 	Keyboard,
-	KeyboardAvoidingView,
-	Platform,
 	Pressable,
 	ScrollView,
 	StatusBar,
@@ -20,8 +11,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Hero, Text } from "@/components/ui";
 import { base, space } from "@/lib/theme";
+import { useFieldScroller, useKeyboardHeight } from "./keyboard";
 import { ProgressDots } from "./ProgressDots";
-import { type ScrollIntoView, ScrollIntoViewContext } from "./ScrollContext";
+import { ScrollIntoViewContext } from "./ScrollContext";
 
 export type StepScreenProps = {
 	/** The one question, in the hero. */
@@ -53,7 +45,8 @@ export type StepScreenProps = {
 
 // The frame every onboarding question uses: a compact night hero with Back,
 // progress and Skip; the answers on the light body; and the primary button
-// pinned at the bottom, where it rises above the keyboard.
+// pinned at the bottom. While the keyboard is up the hero folds to its top bar
+// and the footer keeps only the primary button, right above the keyboard.
 export function StepScreen({
 	title,
 	why,
@@ -74,50 +67,21 @@ export function StepScreen({
 			StatusBar.setBarStyle("light-content", true);
 		}, []),
 	);
-	const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-	const [keyboard, setKeyboard] = useState(0);
-	useEffect(() => {
-		const ios = Platform.OS === "ios";
-		const show = Keyboard.addListener(
-			ios ? "keyboardWillShow" : "keyboardDidShow",
-			(e) => setKeyboard(e.endCoordinates.height),
-		);
-		const hide = Keyboard.addListener(
-			ios ? "keyboardWillHide" : "keyboardDidHide",
-			() => setKeyboard(0),
-		);
-		return () => {
-			show.remove();
-			hide.remove();
-		};
-	}, []);
-	// The scroll view already ends above the keyboard and the pinned button, so
-	// a focused field only needs scrolling to the top part of what is visible.
-	const scrollIntoView = useCallback<ScrollIntoView>((input) => {
-		setTimeout(() => {
-			const inner = scrollRef.current?.getInnerViewRef();
-			if (!inner || !input.current) return;
-			input.current.measureLayout(
-				inner,
-				(_x, y) =>
-					scrollRef.current?.scrollTo({
-						y: Math.max(0, y - space.xl),
-						animated: true,
-					}),
-				() => {},
-			);
-		}, 300);
-	}, []);
+	const keyboard = useKeyboardHeight();
+	const typing = keyboard > 0;
+	const scroller = useFieldScroller(keyboard);
 	const right = corner ?? (onSkip ? { label: "Skip", onPress: onSkip } : null);
 
 	return (
-		<ScrollIntoViewContext.Provider value={scrollIntoView}>
-			<KeyboardAvoidingView
-				style={base.screen}
-				behavior={Platform.OS === "ios" ? "padding" : undefined}
+		<ScrollIntoViewContext.Provider value={scroller.scrollIntoView}>
+			{/* A tap anywhere outside a field or button puts the keyboard away. */}
+			<Pressable
+				accessible={false}
+				onPress={Keyboard.dismiss}
+				style={[base.screen, { paddingBottom: keyboard }]}
 			>
 				<Hero height={0}>
-					<View style={styles.top}>
+					<View style={[styles.top, typing && styles.topCompact]}>
 						<View style={styles.side}>
 							{onBack ? <HeroLink label="Back" onPress={onBack} /> : null}
 						</View>
@@ -128,38 +92,43 @@ export function StepScreen({
 							) : null}
 						</View>
 					</View>
-					<Text
-						variant="stat"
-						tone="onDark"
-						accessibilityRole="header"
-						style={styles.title}
-					>
-						{title}
-					</Text>
-					{why ? (
-						<Text variant="body" tone="onDarkMuted">
-							{why}
-						</Text>
-					) : null}
-					{heroExtra}
+					{/* While typing, the hero shrinks to its top bar so the field has room. */}
+					{typing ? null : (
+						<>
+							<Text
+								variant="stat"
+								tone="onDark"
+								accessibilityRole="header"
+								style={styles.title}
+							>
+								{title}
+							</Text>
+							{why ? (
+								<Text variant="body" tone="onDarkMuted">
+									{why}
+								</Text>
+							) : null}
+							{heroExtra}
+						</>
+					)}
 				</Hero>
 				<ScrollView
-					ref={scrollRef}
+					ref={scroller.ref}
+					{...scroller.props}
 					style={styles.flex}
-					// Room to scroll the last field up to the top while the keyboard is open.
-					contentContainerStyle={[
-						styles.body,
-						keyboard > 0 && { paddingBottom: space.xxl + keyboard },
-					]}
+					contentContainerStyle={styles.body}
 					keyboardShouldPersistTaps="handled"
-					keyboardDismissMode="interactive"
+					keyboardDismissMode="on-drag"
 				>
 					{children}
 				</ScrollView>
 				<View
-					style={[styles.bottom, { paddingBottom: insets.bottom + space.md }]}
+					style={[
+						styles.bottom,
+						{ paddingBottom: typing ? space.sm : insets.bottom + space.md },
+					]}
 				>
-					{notice}
+					{typing ? null : notice}
 					{error ? (
 						<Text
 							variant="body"
@@ -176,7 +145,7 @@ export function StepScreen({
 						disabled={primary.disabled}
 						loading={primary.loading}
 					/>
-					{secondary ? (
+					{secondary && !typing ? (
 						<Button
 							variant="ghost"
 							label={secondary.label}
@@ -184,7 +153,7 @@ export function StepScreen({
 						/>
 					) : null}
 				</View>
-			</KeyboardAvoidingView>
+			</Pressable>
 		</ScrollIntoViewContext.Provider>
 	);
 }
@@ -213,6 +182,8 @@ const styles = StyleSheet.create({
 		justifyContent: "space-between",
 		minHeight: 44,
 	},
+	// The hero keeps its own bottom padding; pull the compact bar a little tighter.
+	topCompact: { marginBottom: -space.md },
 	side: { width: 88, flexDirection: "row" },
 	end: { justifyContent: "flex-end" },
 	link: { minHeight: 44, justifyContent: "center" },

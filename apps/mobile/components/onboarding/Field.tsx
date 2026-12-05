@@ -14,6 +14,8 @@ export type FieldProps = TextInputProps & {
 	/** Multi-line: starts at this many lines and grows to `maxLines`. */
 	lines?: number;
 	maxLines?: number;
+	/** Points under the field to keep in view too, e.g. its own button. */
+	revealBelow?: number;
 };
 
 const PADDING = 14;
@@ -30,11 +32,15 @@ export function Field({
 	onCard,
 	lines,
 	maxLines = 4,
+	revealBelow,
 	style,
 	onFocus,
+	onBlur,
+	onContentSizeChange,
 	...rest
 }: FieldProps) {
 	const wrap = useRef<ViewHandle>(null);
+	const focused = useRef(false);
 	const scrollIntoView = useScrollIntoView();
 	const multiline = lines !== undefined;
 	return (
@@ -57,8 +63,18 @@ export function Field({
 					style,
 				]}
 				onFocus={(e) => {
+					focused.current = true;
 					onFocus?.(e);
-					scrollIntoView?.(wrap);
+					scrollIntoView?.(wrap, revealBelow);
+				}}
+				onBlur={(e) => {
+					focused.current = false;
+					onBlur?.(e);
+				}}
+				// A growing multi-line field stays fully in view while typing.
+				onContentSizeChange={(e) => {
+					onContentSizeChange?.(e);
+					if (multiline && focused.current) scrollIntoView?.(wrap, revealBelow);
 				}}
 				{...rest}
 			/>
