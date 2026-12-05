@@ -14,7 +14,13 @@ import {
 	syncWindow,
 	toDeviceEvents,
 } from "@/lib/onboarding/calendar";
+import {
+	type CalendarAiChoice,
+	calendarAiCopy,
+	calendarAiSetting,
+} from "@/lib/onboarding/calendar-ai";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
+import { useSavePrivacySettings } from "@/lib/settings";
 import { space } from "@/lib/theme";
 
 const LATER = "Moosa couldn't connect just now. You could try again later.";
@@ -24,7 +30,10 @@ type DeviceState = "idle" | "connecting" | "denied";
 export default function DayStep() {
 	const { answers, setAnswers } = useOnboarding();
 	const step = useStep("day");
+	const saveSettings = useSavePrivacySettings();
 	const [device, setDevice] = useState<DeviceState>("idle");
+	const [deviceChoice, setDeviceChoice] = useState<CalendarAiChoice>("ai");
+	const [linkChoice, setLinkChoice] = useState<CalendarAiChoice>("ai");
 	const [deviceError, setDeviceError] = useState<string | null>(null);
 	const [link, setLink] = useState("");
 	const [linkBusy, setLinkBusy] = useState(false);
@@ -47,9 +56,29 @@ export default function DayStep() {
 		setConfirmSkip(false);
 	}
 
-	async function connectPhone() {
+	/**
+	 * Saves whether the AI may read calendar titles before anything is
+	 * connected, so a failed save never leaves the AI reading them against
+	 * the user's choice.
+	 */
+	async function saveChoice(choice: CalendarAiChoice): Promise<boolean> {
+		try {
+			await saveSettings.mutateAsync(calendarAiSetting(choice));
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	async function connectPhone(choice: CalendarAiChoice) {
 		setDeviceError(null);
+		setDeviceChoice(choice);
 		setDevice("connecting");
+		if (!(await saveChoice(choice))) {
+			setDevice("idle");
+			setDeviceError(LATER);
+			return;
+		}
 		try {
 			// Asked only now, after the user tapped and read why.
 			const permission = await Calendar.requestCalendarPermissions();
@@ -74,14 +103,20 @@ export default function DayStep() {
 		}
 	}
 
-	async function addLink() {
+	async function addLink(choice: CalendarAiChoice) {
 		const checked = checkCalendarLink(link);
 		if ("error" in checked) {
 			setLinkError(checked.error);
 			return;
 		}
 		setLinkError(null);
+		setLinkChoice(choice);
 		setLinkBusy(true);
+		if (!(await saveChoice(choice))) {
+			setLinkBusy(false);
+			setLinkError(LATER);
+			return;
+		}
 		const res = await onboardingApi.addCalendarLink(checked.url);
 		setLinkBusy(false);
 		if (!res.ok) {
@@ -191,10 +226,9 @@ export default function DayStep() {
 								/>
 							</>
 						) : (
-							<Button
-								label="Connect this phone's calendar"
-								onPress={connectPhone}
-								loading={device === "connecting"}
+							<AiChoice
+								onChoose={connectPhone}
+								busy={device === "connecting" ? deviceChoice : null}
 							/>
 						)}
 						{deviceError ? (
@@ -225,13 +259,12 @@ export default function DayStep() {
 					autoCorrect={false}
 					keyboardType="url"
 					error={linkError ?? undefined}
-					// Keeps "Add link" in view under the field while typing.
+					// Keeps the connect button in view under the field while typing.
 					revealBelow={space.huge + space.md}
 				/>
-				<Button
-					label="Add link"
-					onPress={addLink}
-					loading={linkBusy}
+				<AiChoice
+					onChoose={addLink}
+					busy={linkBusy ? linkChoice : null}
 					disabled={!link.trim()}
 				/>
 			</Card>
@@ -260,6 +293,42 @@ export default function DayStep() {
 				/>
 			</View>
 		</StepScreen>
+	);
+}
+
+/**
+ * The two ways to connect: with the AI reading event titles (the main one,
+ * with what it brings) or without. Either is an active choice, saved as the
+ * user's `aiUsesCalendar` setting.
+ */
+function AiChoice({
+	onChoose,
+	busy,
+	disabled,
+}: {
+	onChoose: (choice: CalendarAiChoice) => void;
+	busy: CalendarAiChoice | null;
+	disabled?: boolean;
+}) {
+	return (
+		<View style={styles.gap}>
+			<Button
+				label={calendarAiCopy.connectWithAi}
+				onPress={() => onChoose("ai")}
+				loading={busy === "ai"}
+				disabled={disabled || busy === "plain"}
+			/>
+			<Text variant="body" tone="muted" style={styles.center}>
+				{calendarAiCopy.benefit}
+			</Text>
+			<Button
+				variant="ghost"
+				label={calendarAiCopy.connectPlain}
+				onPress={() => onChoose("plain")}
+				loading={busy === "plain"}
+				disabled={disabled || busy === "ai"}
+			/>
+		</View>
 	);
 }
 
