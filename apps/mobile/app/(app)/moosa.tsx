@@ -56,7 +56,7 @@ function Thread({ inbox }: { inbox: string }) {
 	const router = useRouter();
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
-	const { messages, send, hasMore, loadOlder } = useRoom(inbox, {
+	const { messages, send, hasMore, loadOlder, status } = useRoom(inbox, {
 		history: 50,
 	});
 	const items = useMemo(
@@ -101,7 +101,10 @@ function Thread({ inbox }: { inbox: string }) {
 	}, [ackSeq]);
 
 	const typing = awaitingAnswer(items, ackSeq);
-	const fresh = useFreshAfter(items.at(-1)?.seq);
+	const connecting = status === "connecting";
+	const fresh = useFreshAfter(
+		connecting ? undefined : (items.at(-1)?.seq ?? 0),
+	);
 
 	async function submit(raw: string) {
 		const t = raw.trim();
@@ -165,57 +168,59 @@ function Thread({ inbox }: { inbox: string }) {
 						Couldn't load earlier messages. Scroll up to try again.
 					</Text>
 				) : null}
-				{items.length === 0
-					? SUGGESTIONS.map((s) => (
-							<Pressable
-								key={s}
-								accessibilityRole="button"
-								onPress={() => submit(s)}
+				{connecting ? (
+					<Loading delay={400} />
+				) : items.length === 0 ? (
+					SUGGESTIONS.map((s) => (
+						<Pressable
+							key={s}
+							accessibilityRole="button"
+							onPress={() => submit(s)}
+						>
+							<Card variant="alt">
+								<Text variant="body">{s}</Text>
+							</Card>
+						</Pressable>
+					))
+				) : (
+					items.map((item) => (
+						<Fragment key={item.key}>
+							{item.time && separators.has(item.key) ? (
+								<Text variant="caption" style={styles.separator}>
+									{separatorLabel(item.time, now)}
+								</Text>
+							) : null}
+							<Card
+								variant={item.from === "moosa" ? "highlight" : "alt"}
+								style={item.from === "me" ? styles.mine : styles.theirs}
 							>
-								<Card variant="alt">
-									<Text variant="body">{s}</Text>
-								</Card>
-							</Pressable>
-						))
-					: items.map((item) => (
-							<Fragment key={item.key}>
-								{item.time && separators.has(item.key) ? (
-									<Text variant="caption" style={styles.separator}>
-										{separatorLabel(item.time, now)}
-									</Text>
-								) : null}
-								<Card
-									variant={item.from === "moosa" ? "highlight" : "alt"}
-									style={item.from === "me" ? styles.mine : styles.theirs}
-								>
-									<RevealText
-										text={item.body}
-										reveal={item.from === "moosa" && item.seq > fresh}
-									/>
-								</Card>
-								{item === hint
-									? hint.suggestions?.map((s) => (
-											<Pressable
-												key={s}
-												accessibilityRole="button"
-												onPress={() => submit(s)}
-												style={styles.theirs}
-											>
-												<Card variant="alt">
-													<Text variant="body">{s}</Text>
-												</Card>
-											</Pressable>
-										))
-									: null}
-								{item === hint &&
-								action &&
-								(action.kind !== "retry" || asked) ? (
-									<View style={styles.theirs}>
-										<Button label={action.label} onPress={runAction} />
-									</View>
-								) : null}
-							</Fragment>
-						))}
+								<RevealText
+									text={item.body}
+									reveal={item.from === "moosa" && item.seq > fresh}
+								/>
+							</Card>
+							{item === hint
+								? hint.suggestions?.map((s) => (
+										<Pressable
+											key={s}
+											accessibilityRole="button"
+											onPress={() => submit(s)}
+											style={styles.theirs}
+										>
+											<Card variant="alt">
+												<Text variant="body">{s}</Text>
+											</Card>
+										</Pressable>
+									))
+								: null}
+							{item === hint && action && (action.kind !== "retry" || asked) ? (
+								<View style={styles.theirs}>
+									<Button label={action.label} onPress={runAction} />
+								</View>
+							) : null}
+						</Fragment>
+					))
+				)}
 				{typing ? (
 					<Image
 						accessibilityLabel="Moosa is typing"

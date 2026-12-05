@@ -3,7 +3,14 @@ import type { CreateGoal, Goal } from "@moosa/shared";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { GoalCardEditor } from "@/components/onboarding/GoalCardEditor";
-import { Card, Group, GroupRow, RowAction, Text } from "@/components/ui";
+import {
+	Card,
+	Group,
+	GroupRow,
+	Loading,
+	RowAction,
+	Text,
+} from "@/components/ui";
 import { useFreshAfter } from "@/components/ui/RevealText";
 import { authClient } from "@/lib/auth-client";
 import { errorText, LATER } from "@/lib/connections-data";
@@ -48,7 +55,7 @@ export function useGoalChat(goals: Goal[], room: string) {
 	const update = useUpdateGoal();
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
-	const { messages, send } = useRoom(room, { history: 24 });
+	const { messages, send, status } = useRoom(room, { history: 24 });
 	const items = useMemo(
 		() => goalThreadItems(messages, userId),
 		[messages, userId],
@@ -195,6 +202,7 @@ export function useGoalChat(goals: Goal[], room: string) {
 	}
 
 	return {
+		loading: status === "connecting",
 		goals,
 		items,
 		separators,
@@ -240,8 +248,11 @@ export function GoalThread({ chat }: { chat: GoalChatState }) {
 	const { goals, items, separators, today, saving, send, edit, slot } = chat;
 	const now = new Date();
 	const stale = isStale(items, now) && !chat.busy && !chat.timedOut;
-	const fresh = useFreshAfter(items.at(-1)?.seq);
+	const fresh = useFreshAfter(
+		chat.loading ? undefined : (items.at(-1)?.seq ?? 0),
+	);
 
+	if (chat.loading) return <Loading delay={400} />;
 	return (
 		<View style={styles.chat}>
 			{items.map((item) => (
