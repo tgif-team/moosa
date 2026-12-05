@@ -65,7 +65,13 @@ export function Timeline({
 						}
 						trailing={
 							item.fixedCost ? (
-								<Tag variant="soft" label="fixed cost" />
+								<Tag
+									variant="soft"
+									// #199: paying someone back is left out like a bill, but is not one.
+									label={
+										item.category === "transfer" ? "not spending" : "fixed cost"
+									}
+								/>
 							) : goal ? (
 								<Tag label={goal} />
 							) : undefined
