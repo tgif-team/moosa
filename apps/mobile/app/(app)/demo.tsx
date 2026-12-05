@@ -29,7 +29,6 @@ export default function DemoControls() {
 	const reset = useResetToSeed();
 	const nudge = useDemoNudge();
 	const gym = useDemoGym();
-	const router = useRouter();
 	const [sent, setSent] = useState(0);
 	// One request at a time. A ref, because two quick taps can both run before
 	// the pending state has re-rendered.
