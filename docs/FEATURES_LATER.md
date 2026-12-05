@@ -32,6 +32,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
 | 5 Dec | A screen to look back on saved Pause reasons, including the times you left it (demo step 2:35) | New issue #51 |
 | 5 Dec | Today design pass: hero gradient that reacts to the phone's tilt, goal cards with more distinction, readable hero text, all text checked with the design skills | New issue #52 |
+| 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count. Nudges fire on app open (dotwire token, 30 min cooldown) and from the demo button |
 
 ## Tier 1: makes the demo much stronger
 
