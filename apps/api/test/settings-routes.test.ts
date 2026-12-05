@@ -7,7 +7,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
-import type { NoticedHabitsResponse, PrivacySettings } from "@moosa/shared";
+import {
+	NOTICED_HABIT_LIMITS,
+	type NoticedHabitsResponse,
+	type PrivacySettings,
+} from "@moosa/shared";
 
 process.env.DATABASE_URL ??=
 	"postgres://postgres:postgres@localhost:5433/moosa";
@@ -165,7 +169,7 @@ test("habits and the review follow the setting", { skip }, async () => {
 	await setAi(true);
 	const on = await post("?refresh=true");
 	assert.equal(inputs.length, 1);
-	assert.equal(on.items.length, 3);
+	assert.equal(on.items.length, NOTICED_HABIT_LIMITS.refreshItems);
 	const sent = JSON.stringify(inputs[0]);
 	assert.ok(sent.includes('"purchases"'));
 	assert.ok(sent.includes('"Wolt"'));
