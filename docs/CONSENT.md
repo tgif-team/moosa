@@ -8,14 +8,15 @@ Draft, Sat 5 Dec 2026. Facts read from the code on `main` (fcfe47e); the running
 
 | Who | May connect or upload | Why |
 |---|---|---|
-| Anyone, on a server set up with a **sandbox** application | The test bank only | [Terms](https://enablebanking.com/terms/): sandbox is for evaluation and development |
+| Anyone | **Moosa Test Bank**, built into our server: no login, invented purchases | No bank and no Enable Banking is involved |
 | The person who registered the production application and linked the accounts | Their own real accounts | Same terms: evaluation or personal use, linked accounts only |
 | Another team member, through someone else's application | **No** | The terms exclude accounts that are not the registrant's own |
 | Anyone outside the team (including the user tests in #23) | **No real bank, statement or calendar.** Use the demo persona or a made-up file | No consent screen, privacy notice or account deletion yet |
 
 Consequences for #46:
 
-- A server can hold two Enable Banking applications (#74): the sandbox for everyone, and a production one whose real banks only the allow-listed user ids (`EB_ALLOWED_USER_IDS`) see. Each connection stays with the application it was made with.
+- Everyone is offered Moosa Test Bank (`apps/api/src/lib/bank/demo.ts`). Enable Banking's sandbox is no longer offered, because its test bank needs a sign-in of its own.
+- A production application's real banks are seen only by the allow-listed user ids (`EB_ALLOWED_USER_IDS`). Each connection stays with the setup it was made with.
 - A real account in the demo must belong to whoever registered the application.
 - Never set `EB_SANDBOX=true` with a production application: it opens the connect button to every user.
 

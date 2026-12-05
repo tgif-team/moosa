@@ -123,7 +123,10 @@ export function BeforeYouGo({
 					<Text variant="body">{bankConsent.testBankNote}</Text>
 				</Card>
 			) : null}
-			<Text variant="label">{bankConsent.footnote}</Text>
+			{/* A test bank has no login and no Enable Banking behind it. */}
+			{bank.sandbox ? null : (
+				<Text variant="label">{bankConsent.footnote}</Text>
+			)}
 		</>
 	);
 }
