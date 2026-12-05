@@ -1,5 +1,6 @@
 import { and, db, eq, reviewCache } from "@moosa/db";
 import {
+	categoryWords,
 	type DailyReview,
 	MOOSA_QUESTION_MAX,
 	MOOSA_SENDER_ID,
@@ -166,10 +167,13 @@ export function suggestionsFor(pack: AskPack): string[] {
 	const out: string[] = [];
 	if (pack.yesterday !== null)
 		out.push("Why did yesterday score the way it did?");
-	if (limit) out.push(`How much room do I have left for ${limit.subject}?`);
+	if (limit) {
+		const q = `How much room do I have left for ${categoryWords(String(limit.subject))}?`;
+		if (q.length <= MOOSA_QUESTION_MAX) out.push(q);
+	}
 	if (pack.week.filter((d) => d.score !== null).length >= 2)
 		out.push("How did this week go?");
-	out.push("How much have I spent today?");
+	if (pack.now.spentToday) out.push("How much have I spent today?");
 	return out.slice(0, 3);
 }
 
@@ -177,7 +181,12 @@ export function guardAnswer(body: string, pack: AskPack): boolean {
 	if (body.trim().length === 0 || body.length > MAX_ANSWER_CHARS) return false;
 	const words = new Set(body.toLowerCase().match(/[a-z]+/g) ?? []);
 	if (BANNED_WORDS.some((w) => words.has(w))) return false;
-	const allowed = new Set(numbersIn(JSON.stringify(pack)));
+	const allowed = new Set(
+		numbersIn(JSON.stringify(pack)).flatMap((n) => [
+			n,
+			String(Math.round(Number(n))),
+		]),
+	);
 	return numbersIn(body).every((n) => allowed.has(n));
 }
 
@@ -405,8 +414,9 @@ export async function askMoosa(
 	console.info("[moosa] ask", reason, by);
 	try {
 		const answer: MoosaAnswer = { type: "answer", body, reason };
-		if (pack && SUGGESTION_REASONS.includes(reason))
-			answer.suggestions = suggestionsFor(pack);
+		const chips =
+			pack && SUGGESTION_REASONS.includes(reason) ? suggestionsFor(pack) : [];
+		if (chips.length > 0) answer.suggestions = chips;
 		await d.deliver(userId, JSON.stringify(answer));
 	} catch {
 		console.warn("[moosa] answer undelivered");

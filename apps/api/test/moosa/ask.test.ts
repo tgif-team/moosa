@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type DailyReview, moosaAnswerSchema } from "@moosa/shared";
+import {
+	type DailyReview,
+	MOOSA_QUESTION_MAX,
+	moosaAnswerSchema,
+} from "@moosa/shared";
 import type { Answer } from "../../src/lib/decide";
 import {
 	ASK_AI_OFF,
@@ -322,6 +326,25 @@ test("a number that is not in the pack drops the answer", async () => {
 	assert.ok(!guardAnswer("A deadline in 48 hours.", pack));
 });
 
+test("the guard accepts whole forints of a pack amount and nothing else", () => {
+	const odd = buildPack(
+		now,
+		{
+			...review,
+			goalCheckIns: [
+				{
+					...(review.goalCheckIns[0] as object),
+					todayRoom: { amount: "3333.33", currency: "HUF" },
+				},
+			],
+		} as unknown as DailyReview,
+		week,
+		[],
+	);
+	assert.ok(guardAnswer("You have 3 333 Ft for today.", odd));
+	assert.ok(!guardAnswer("You have 3 334 Ft for today.", odd));
+});
+
 test("no data is said in the model's words, off topic gets the redirect", async () => {
 	const noData = fakes({
 		ask: async () => ({
@@ -517,12 +540,41 @@ test("no data never asks the user to hand something over", async () => {
 test("suggestions come from what the data holds", () => {
 	assert.deepEqual(suggestionsFor(pack), [
 		"Why did yesterday score the way it did?",
-		"How much room do I have left for delivery?",
+		"How much room do I have left for food delivery?",
 		"How did this week go?",
 	]);
 	assert.deepEqual(suggestionsFor(buildPack(now, null, [], [])), [
 		"How much have I spent today?",
 	]);
+	assert.deepEqual(
+		suggestionsFor(
+			buildPack({ ...now, spentToday: null } as NowContext, null, [], []),
+		),
+		[],
+	);
+});
+
+test("the limit suggestion reads the subject as words and respects the length cap", () => {
+	const withSubject = (subject: string) =>
+		buildPack(
+			now,
+			{
+				...review,
+				goalCheckIns: [{ ...(review.goalCheckIns[0] as object), subject }],
+			} as unknown as DailyReview,
+			[],
+			[],
+		);
+	assert.ok(
+		suggestionsFor(withSubject("fast_food")).includes(
+			"How much room do I have left for fast food?",
+		),
+	);
+	assert.ok(
+		!suggestionsFor(withSubject("a".repeat(MOOSA_QUESTION_MAX))).some((q) =>
+			q.startsWith("How much room"),
+		),
+	);
 });
 
 test("a refusal offers questions that work, an answer does not", async () => {
@@ -535,4 +587,16 @@ test("a refusal offers questions that work, an answer does not", async () => {
 	const gate = fakes({ aiOn: async () => false });
 	await askMoosa("u1", "Why?", gate.deps, at);
 	assert.ok(!("suggestions" in JSON.parse(gate.calls.sent[0])));
+});
+
+test("a refusal with no chips leaves the suggestions key out", async () => {
+	const bare = buildPack(
+		{ ...now, spentToday: null } as NowContext,
+		null,
+		[],
+		[],
+	);
+	const off = fakes({ decide: topic("other"), loadPack: async () => bare });
+	await askMoosa("u1", "Tell me a joke", off.deps, at);
+	assert.ok(!("suggestions" in JSON.parse(off.calls.sent[0])));
 });
