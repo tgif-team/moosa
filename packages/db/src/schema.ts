@@ -11,4 +11,5 @@ export * from "./tables/profile";
 export * from "./tables/purchase-check";
 export * from "./tables/review-cache";
 export * from "./tables/scores";
+export * from "./tables/settings";
 export * from "./tables/transactions";
