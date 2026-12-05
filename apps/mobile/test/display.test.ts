@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { tierForScore } from "@moosa/shared";
 import {
 	categoryLabel,
 	checkInCard,
@@ -45,10 +46,14 @@ test("scoreTier boundaries", () => {
 	assert.equal(scoreTier(Number.NaN), "low");
 });
 
-test("tierLabel gives the guilt-free word for each tier", () => {
-	assert.equal(tierLabel("good"), "on track");
-	assert.equal(tierLabel("okay"), "mindful");
-	assert.equal(tierLabel("low"), "heavier day");
+test("tierLabel gives the API's word for each tier", () => {
+	assert.equal(tierLabel("good"), "In rhythm");
+	assert.equal(tierLabel("okay"), "Steady");
+	assert.equal(tierLabel("low"), "Off rhythm");
+	// The same word the review sends for that score, at every boundary.
+	for (const s of [100, 67, 66, 40, 39, 0]) {
+		assert.equal(tierLabel(scoreTier(s)), tierForScore(s).label);
+	}
 });
 
 test("scoreFraction maps 0..100 to 0..1, clamped", () => {
@@ -306,7 +311,7 @@ test("checkInCard turns a limit goal into figures, not sentences", () => {
 	// Each pace has its own calm word and tone.
 	assert.deepEqual(
 		checkInCard({ ...limitCheckIn, status: "on_pace" }, "Today").status,
-		{ label: "Steady", tone: "good" },
+		{ label: "On pace", tone: "good" },
 	);
 	assert.deepEqual(
 		checkInCard({ ...limitCheckIn, status: "over_pace" }, "Today").status,

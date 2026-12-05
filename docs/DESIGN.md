@@ -39,12 +39,12 @@ Moosa's pitch is "money that fits your day, no guilt". The look has to feel calm
 
 | Tier | Label | Gradient (left → right) | White-text contrast |
 |---|---|---|---|
-| good | "on track", "good choice" | `#3D3BD4` → `#1F7F99` (indigo → deep teal) | 7.6 / 4.6 |
-| okay | "mindful" | `#6633D1` → `#9E3494` (violet → plum) | 7.1 / 6.2 |
-| low | "heavier day" | `#8A2A66` → `#B8432C` (berry → rust) | 8.1 / 5.4 |
+| good | "In rhythm" | `#3D3BD4` → `#1F7F99` (indigo → deep teal) | 7.6 / 4.6 |
+| okay | "Steady" | `#6633D1` → `#9E3494` (violet → plum) | 7.1 / 6.2 |
+| low | "Off rhythm" | `#8A2A66` → `#B8432C` (berry → rust) | 8.1 / 5.4 |
 | (none) | learning progress | `#5B47F0` → `#C9BDFF` (brand violet → lilac) | bar only, no text |
 
-The gradients fill tier `Tag`s (white text) and the `ScoreBar` fill. They're baked PNGs from `assets/source/bar-*.svg`, and `tierLabel()` in `lib/display.ts` gives the words.
+The gradients fill tier `Tag`s (white text) and the `ScoreBar` fill. They're baked PNGs from `assets/source/bar-*.svg`. The words are the API's (`SCORE_TIERS` in `@moosa/shared`, the same as `docs/SCORE.md`), and `tierLabel()` in `lib/display.ts` reads them from there, so a tier is named the same everywhere. Goal and purchase chips use the gradients with their own words (below), never a tier word.
 
 | Token | Hex | Use |
 |---|---|---|
@@ -134,7 +134,7 @@ The status `Tag` is ink (`solid`), or `soft` when there is nothing to judge yet.
 | Swap | How often the better choice won, "3 of 4" | Two-sided and always full: the preferred choice in the gradient, the other in ink | One count for each side, each under its own end of the bar |
 | Save toward | The target, "by 1 March 2027" | None: progress is not tracked yet, so the card states the plan | What a day needs, days left |
 
-Status words are calm and short: "Room to spare", "Steady", "Going fast", "Over the limit"; "On track", "Mixed", "No data yet"; "Saving".
+Status words are calm and short: "Room to spare", "On pace", "Going fast", "Over the limit"; "On track", "Mixed", "No data yet"; "Saving".
 
 ## Your week
 
@@ -181,13 +181,13 @@ Reanimated is the motion tool. Anything that moves because the user did somethin
 ## States
 
 - **Learning period** (no score yet): the hero shows "Learning you" with the day ("day 2 of 7"), and `ScoreBar` shows the learning progress, with one small task for today under it. Never a fake number.
-- **Neutral day:** the "mindful" label and a calm insight. It must not look bad.
+- **Neutral day:** the "Steady" label and a calm insight. It must not look bad.
 - **Loading:** the hero keeps its glow while the number area shows a soft placeholder. No spinners on the hero.
 
 ## Voice
 
 - English, short sentences, second person. Say "you could", never "you should".
-- No guilt words: avoid fail, bad, overspent, warning. Say "mindful", "heavier day", "late order".
+- No guilt words: avoid fail, bad, overspent, warning. Say "Off rhythm", "Going fast", "Room to spare", "late night".
 - Amounts are formatted as `4 200 Ft`, with a non-breaking space for thousands and the unit after.
 - **Never use middle dots** (`·`) or dot bullets (`●`) as separators or markers. Use a comma, a line break or layout: "Bistro Fresh, after gym".
 - The insight is one line, then the reason: "Calm day. You picked a proper meal after the gym."
