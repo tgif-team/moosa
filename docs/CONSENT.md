@@ -1,0 +1,131 @@
+# Moosa: consent wording and what we may connect (#54)
+
+**Parked on 5 Dec:** the terms and legal follow-ups (email to Enable Banking, lawyer questions) are not needed for the demo. A real product would need a full contract with an open banking provider; come back to this then.
+
+Draft, Sat 5 Dec 2026. Facts read from the code on `main` (fcfe47e); the running server was not inspected. **Not legal advice.** Team to confirm: Péter or Márk for the facts, a lawyer for the points at the end.
+
+## What is allowed now
+
+| Who | May connect or upload | Why |
+|---|---|---|
+| Anyone, on a server set up with a **sandbox** application | The test bank only | [Terms](https://enablebanking.com/terms/): sandbox is for evaluation and development |
+| The person who registered the production application and linked the accounts | Their own real accounts | Same terms: evaluation or personal use, linked accounts only |
+| Another team member, through someone else's application | **No** | The terms exclude accounts that are not the registrant's own |
+| Anyone outside the team (including the user tests in #23) | **No real bank, statement or calendar.** Use the demo persona or a made-up file | No consent screen, privacy notice or account deletion yet |
+
+Consequences for #46:
+
+- One server holds one Enable Banking application. It offers **either** the test bank **or** the registrant's real account, not both at once.
+- A real account in the demo must belong to whoever registered the application.
+- Never set `EB_SANDBOX=true` with a production application: it opens the connect button to every user.
+
+## Facts the wording rests on
+
+### Bank connection
+
+| Topic | What the code does |
+|---|---|
+| Access | Reads account details and transactions. No payment calls. Balances are not requested |
+| Received | All transactions of every account shared at the bank login, **including income and transfers**: 89 days on the first sync |
+| Stored per purchase | Amount, currency, date (a time only sometimes), merchant name or, without one, the payment note, category, fixed-cost flag. Card, account and long reference numbers are removed from the text |
+| Not stored | Income, recognised transfers, cancelled payments, account holder name, full account number |
+| Limit of the filter | Transfers are recognised by words. One without them is stored as a purchase and can contain a private person's name |
+| Stored per connection | Bank, country, consent end date, Enable Banking session id, per account the last 4 characters, currency and a hash of the account number (a hash can be guessed, so it is not anonymous), a hash of each entry reference |
+| Sent to Enable Banking | When you start the request: your IP address and browser or app details |
+| Refresh | When the app opens, and every 6 hours without it |
+| Duration | The bank's consent, 90 days at most. Expiry stops reading; **stored purchases stay** |
+| Disconnect | Asks Enable Banking to end the session and deletes the purchases the connection added. Purchases that were already there from a file stay. Daily summaries already computed can remain until recalculated |
+| Disconnect in the app | **Not there yet.** The API has it; the screen is #53 |
+| Enable Banking | A Finnish account information provider supervised by the FIN-FSA. Its [end-user terms](https://tilisy.enablebanking.com/terms) say account data passes through and is not stored there. Access can be withdrawn at [Data Sharing Consents](https://enablebanking.com/data-sharing-consents/) |
+
+### Other data
+
+| Data | What the code does |
+|---|---|
+| Statement file | File not kept. Purchases and import counts stored. For an unknown layout, column names and 3 masked rows can go to Mistral |
+| Phone calendar | Titles and times, last 90 and next 30 days, **stored on our server** |
+| Calendar link | The private link itself and its events are stored; the server fetches it again |
+| Pause (MoosPause) | Shop site, page title, items, total, the question, your reason and decision are stored |
+| Account | Name, email, hashed password; sign-in sessions keep IP address and browser details |
+| AI (Mistral, only if the server has a key) | Goal text; goals, items and total at a Pause; score summaries with spending totals (so bank-derived numbers, not bank merchant names) |
+| Second AI service (berget.ai) | Merchant name from an injected notification, only if `DECISION_API_KEY` is set. The production compose file does not pass it |
+| Retention | Nothing is deleted automatically |
+| Delete the account | **Not possible** |
+
+## The wording
+
+For the bank step (#46) and the connections screen (#53). Replace `[contact]` before use.
+
+### Test bank (the demo)
+
+> **This is a test bank.** Its purchases are made up. Nothing from your real bank is read.
+
+### Real bank, before the bank login
+
+> **Connect your bank**
+>
+> You log in at your bank. Moosa never sees your bank password and cannot move money.
+>
+> **What Moosa gets:** the transactions of the accounts you choose, going back about 3 months, and new ones while you stay connected.
+>
+> **What Moosa keeps:** your purchases (amount, date, merchant or payment note, category) and the last 4 characters of each account. Income and transfers are filtered out, though a transfer can slip through.
+>
+> **Who else is involved:** Enable Banking, a licensed provider in Finland, connects to your bank. It receives your IP address and device details when you open or refresh Moosa. Moosa's AI (Mistral) can receive spending totals to word your score.
+>
+> **How long:** access lasts up to 90 days. What Moosa has stored stays until it is deleted.
+>
+> **To stop:** withdraw access at enablebanking.com/data-sharing-consents. To delete what Moosa stored, write to [contact].
+>
+> Responsible for your data: the Moosa team, [contact].
+>
+> [ Continue to my bank ] [ Not now ]
+
+Once #53 is on `main`, replace "To stop" with:
+
+> **To stop:** disconnect in Moosa at any time. This also deletes the purchases the connection added.
+
+### Calendar (add to the existing text)
+
+> Event titles and times are stored on Moosa's server until you remove the calendar.
+
+For a link, add: "Moosa also stores the link."
+
+Check before using it: removing a calendar is on the onboarding step; a screen for later is #53.
+
+### Statement import (replace the existing text)
+
+> Export a CSV file from your bank's app or website, then choose it here. Moosa keeps your purchases (when, how much and where) and leaves out income and recognised transfers. The file itself isn't kept.
+
+## Delete my data
+
+Recommendation: **not needed for the demo, required before anyone outside the team puts in real data.**
+
+- Every user table is removed with the user row, so account deletion is a small change.
+- It must first end each bank session (the existing disconnect does this), or Enable Banking's consent stays open.
+- Chat data held by the chat service is separate and needs its own check.
+
+## Question to Enable Banking (to send)
+
+To `support.api@enablebanking.com`, the contact in the terms:
+
+> Subject: Restricted production use of a hackathon prototype
+>
+> Hello, we are building a student hackathon prototype that reads account information through your API. The application server is reachable on the public internet, but connecting a real bank is limited in our code to the one account holder who registered the application and linked the accounts. Others can only use the sandbox. We have two questions: (1) Is this publicly hosted setup within the "evaluation or personal use" allowed by your Terms of Service? (2) May we show it, with our own account, in a public pitch? Thank you.
+
+Answer: not asked yet.
+
+## For a lawyer
+
+1. Who is the data controller while the team is not a company?
+2. Is the legal basis consent or contract, and do purchases at pharmacies, clinics or churches need explicit consent as sensitive data?
+3. Does a product using a licensed provider's access need its own registration with the MNB?
+4. What agreements are needed with Enable Banking, Mistral and the hosting provider, and does data leave the EU?
+5. How long may purchases be kept, and what about private people named in payment notes or calendar titles?
+6. Is a data protection impact assessment required before launch (likely, see [BUSINESS.md](BUSINESS.md))?
+7. Is a minimum age needed?
+
+## Found while checking (for the team)
+
+- The import route logs the whole error on a failure; a database error can include merchant names. The bank and calendar routes log only the error name.
+- Mistral's training opt-out, the server's location and its backups were not checked.
+- Unused bank login records are never cleaned up.

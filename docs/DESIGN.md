@@ -8,7 +8,7 @@ Moosa's pitch is "money that fits your day, no guilt". The look has to feel calm
 
 ## Decisions
 
-- **Layout D, "night hero + light body".** Each main screen opens with a dark indigo hero: radial violet and indigo glows, a hint of peach, and grain. The hero holds one dominant number. Below it, a light grey page with white rounded cards. A black pill tab bar floats at the bottom.
+- **Layout D, "night hero + light body".** Each main screen opens with a dark indigo hero: radial violet and indigo glows, a hint of peach, and grain. The hero is drawn in code, not baked: overlapping gradients on an ink-to-night base with a repeating grain tile, so it has no seams and keeps its shape at any height. Each glow is its own layer, and the layers slide over each other as the phone tilts (see Motion), so the gradient is never a still picture. The hero holds one dominant number. Below it, a light grey page with white rounded cards. A black pill tab bar floats at the bottom.
 - **Logo: Spark M.** A sharp, uneven zigzag M, half lightning bolt and half spending chart, drawn from Máté's sketch. It's white on dark and ink on light. The app icon is a white Spark M on a violet-to-ink gradient. The wordmark is the Spark M followed by calm geometric "oosa".
 - **Score display.** The score is a big bold number with the unit in grey ("72 /100"), with a gradient bar under it (`ScoreBar`). The fill runs deep violet to lilac. It is an indicator, so there is no slider thumb. No ring and no dot rows.
 - **Styling: plain React Native `StyleSheet`.** No NativeWind and no Tamagui. Styles come from one shared place, and each screen's own styling stays minimal (see Architecture).
@@ -19,6 +19,7 @@ Moosa's pitch is "money that fits your day, no guilt". The look has to feel calm
 | Token | Hex | Use |
 |---|---|---|
 | `ink` | `#070A18` | Hero base, splash background |
+| `night` | `#15133F` | Where the hero's base gradient ends: ink lifted toward violet |
 | `violet` | `#6E5BFF` | Hero glow, accents, active dots |
 | `violetDeep` | `#3A2FB0` | Icon gradient, Android icon background |
 | `indigo` | `#2F45E0` | Hero lower glow |
@@ -30,9 +31,9 @@ Moosa's pitch is "money that fits your day, no guilt". The look has to feel calm
 | `surfaceAlt` | `#E9E7F0` | Wide or secondary cards |
 | `line` | `#DAD6E6` | Dividers, empty bars and dots |
 | `text` | `#0B0A1A` | Main text, primary button |
-| `textMuted` | `#8D89A0` | Labels, secondary text |
-| `textFaint` | `#A6A3B3` | Units ("Ft", "/100"), decimals |
-| `onDark` / `onDarkMuted` | `#FFFFFF` / `rgba(255,255,255,0.6)` | Text on the hero |
+| `textMuted` | `#5F5B75` | Labels, secondary text. 6.5:1 on white, 5.3:1 on `surfaceAlt` |
+| `textFaint` | `#767287` | Units ("Ft", "/100"), decimals. 4.6:1 on white, so it can carry a fact |
+| `onDark` / `onDarkMuted` | `#FFFFFF` / `rgba(255,255,255,0.85)` | Text on the hero. Muted is 4.5:1 at the brightest point the glows can reach and about 5.5:1 over the violet at rest, where labels sit |
 
 **Score tiers** (the team decided these in #12): 67–100 good, 40–66 okay, 0–39 low. Each tier has **its own gradient in the violet family** (Máté's call, 5 Dec), not traffic-light green, amber and red, and never pastel. The words carry the meaning; the gradient is a subtle second cue.
 
@@ -48,7 +49,9 @@ The gradients fill tier `Tag`s (white text) and the `ScoreBar` fill. They're bak
 | Token | Hex | Use |
 |---|---|---|
 | `danger` | `#C03A26` | Form errors only. The one colour outside the brand family |
-| `onDarkFaint` / `onDarkTrack` / `onDarkLine` / `onLightTrack` | white at 45% / 12% / 25% / 70% | Faint units on the hero, slider and tab tracks |
+| `onDarkFaint` / `onDarkTrack` / `onDarkLine` / `onLightTrack` | white at 60% / 12% / 25% / 70% | Faint units on the hero (large text only: 3.1:1 at the brightest point), slider and tab tracks |
+
+**Contrast sets the glow, not the other way round.** The hero's glows are capped: violet 0.65, lilac 0.08, peach 0.34, indigo 0.85. Measured over the whole hero at every tilt and scroll position, white text is never below 5.6:1, `onDarkMuted` never below 4.5:1 and `onDarkFaint` never below 3.1:1. That matters because tilt and scroll each carry a glow about a quarter of the way across the hero, so any glow can end up under any text, and two can meet. Over the violet at rest, where most text sits, white is about 6.9:1. Indigo is darker than the text needs, so the richness comes from it. Raising violet, lilac or peach means measuring again.
 
 ## Type
 
@@ -58,12 +61,16 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 |---|---|---|---|
 | `hero` | 76 / 600 | −3 | The one big number (bold, Máté's call 5 Dec) |
 | `heroUnit` | 26 / 500, `textFaint` | −0.5 | "/100", "Ft" next to the hero number |
-| `stat` | 19 / 600 | −0.4 | Hero sub-stats ("7 450 Ft") |
+| `figure` | 28 / 600 | −0.8 | A card's one big number (a goal's "13 500 Ft") |
+| `stat` | 19 / 600 | −0.4 | Sub-stats on the hero and in cards ("7 450 Ft") |
 | `title` | 18 / 600 | −0.2 | Screen titles |
 | `body` | 14 / 400 | 0 | Insight sentence, card copy |
 | `amount` | 15 / 500 | 0 | List-row amounts |
-| `label` | 11 / 500, `textMuted` | 0 | Card labels, row subtitles |
-| `caption` | 10 / 600, uppercase | 0.6 | Tags, tiny meta |
+| `label` | 12 / 500, `textMuted` | 0 | Card labels, row subtitles |
+| `caption` | 11 / 600, uppercase | 0.6 | Section labels only. Content is never uppercase |
+| `tag` | 11 / 600 | 0.2 | The words in a `Tag`, in sentence case |
+
+`hero`, `figure` and `stat` use tabular numerals, so a number keeps its width as it changes.
 
 ## Spacing and shape
 
@@ -84,12 +91,13 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | Component | What it is |
 |---|---|
 | `Screen` | Safe-area page on `bg`, optional hero on top, scroll, tab-bar padding |
-| `Hero` | `ImageBackground` with the baked glow image, rounded bottom, `onDark` text |
-| `BigNumber` | Value plus faint unit (`72` `/100`, `26 550` `Ft`) |
-| `ScoreBar` | Gradient bar: an 8pt track, fill up to `value` (0–1) in the tier gradient (`tone`), or brand violet to lilac without one. A read-only indicator with no thumb, so it never looks draggable. Used for the score (`scoreFraction`) and the learning period (`learningFraction`, day *n* of 7) |
+| `Hero` | Gradients drawn with React Native's `backgroundImage` (no library) plus the `grain.png` tile, rounded bottom, `onDark` text |
+| `BigNumber` | Value plus faint unit (`72` `/100`, `26 550` `Ft`). Sizes: `hero`, `figure` (cards), `stat` |
+| `Stat` | A small label over its number. Stats sit in a row with equal shares; `onDark` for the hero, `align="right"` for the second of a pair under a two-sided bar |
+| `ScoreBar` | Gradient bar: an 8pt track, fill up to `value` (0–1) in the tier gradient (`tone`), or brand violet to lilac without one. A read-only indicator with no thumb, so it never looks draggable. Used for the score (`scoreFraction`) and the learning period (`learningFraction`, day *n* of 7). With `lead`, the first part of the fill is ink and only the rest is gradient: a goal's spending so far, with the reviewed day's part in colour (the gradient always keeps a visible sliver). With `rest`, the part after the fill is ink too, so the bar is full and split in two: one side of a choice against the other |
 | `Card` | White, radius `md`; `variant="alt"` for `surfaceAlt`, `variant="highlight"` for the lilac-to-peach image |
 | `ListRow` | Label, amount with faint "Ft", and a trailing `Tag` or chevron |
-| `Tag` | Pill. `tone` gives a tier gradient with white text; without a tone it's `solid` (white on ink, the default) or `soft` (ink on light grey) |
+| `Tag` | Pill, in sentence case whatever it is given. `tone` gives a tier gradient with white text; without a tone it's `solid` (white on ink, the default) or `soft` (ink on light grey) |
 | `Button` | `primary` black pill, `secondary` white pill, `ghost` text |
 | `PillTabs` | Segmented Today / Week / Month switcher |
 | `TabBar` | Floating black pill passed to expo-router `Tabs` (`tabBar` prop); the active tab is a white pill with ink text |
@@ -99,14 +107,39 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 
 ## Images (baked, no SVG)
 
-React Native can't draw radial glows or the zigzag without a library, so these are PNGs rendered from the HTML mockups. Each lives in `apps/mobile/assets/images/` at @2x and @3x:
+React Native can't draw the zigzag without a library, so these are PNGs rendered from the HTML mockups. (The hero's glows are the exception: React Native draws gradients itself, so the hero is code.) Each lives in `apps/mobile/assets/images/` at @2x and @3x:
 
-- `hero-night.png`: the dark glow and grain hero.
+- `grain.png`: a small film-grain tile, repeated over the hero (written by `assets/source/grain.py`).
 - `card-highlight.png`: the lilac-to-peach card fill.
 - `logo-mark.png` / `logo-mark-ink.png`, `logo-wordmark.png` / `logo-wordmark-ink.png`, `bar-gradient.png`.
 - Replacements for `icon.png` (1024²), `splash-icon.png` and the three `android-icon-*.png` files.
 
 In `app.json`: the splash `backgroundColor` and Android adaptive icon `backgroundColor` become `#070A18` and `#3A2FB0`. `userInterfaceStyle` becomes `"light"`, since there's no dark theme yet.
+
+## Goal check-ins
+
+A goal's card on Today is built from parts, never from sentences (`checkInCard` in `lib/display.ts`): a title with a status `Tag`, one `figure`, a bar, and a row of `Stat`s. Each kind of goal has its own shape, so two goals are told apart at a glance.
+
+The status `Tag` is ink (`solid`), or `soft` when there is nothing to judge yet. It never takes the tier gradient here: on a card the bar carries the gradient, and one gradient per card is enough.
+
+| Goal | Leads with | Bar | Stats |
+|---|---|---|---|
+| Limit | What was spent, "of 10 000 Ft this week" | Earlier days in ink, the reviewed day in the status gradient | Room today, days left, the reviewed day's spending |
+| Swap | How often the better choice won, "3 of 4" | Two-sided and always full: the preferred choice in the gradient, the other in ink | One count for each side, each under its own end of the bar |
+| Save toward | The target, "by 1 March 2027" | None: progress is not tracked yet, so the card states the plan | What a day needs, days left |
+
+Status words are calm and short: "Room to spare", "Steady", "Going fast", "Over the limit"; "On track", "Mixed", "No data yet"; "Saving".
+
+## Motion
+
+- **The hero follows the phone.** `lib/tilt.ts` reads the accelerometer 30 times a second while a screen with a hero is in front, and writes two values (−1 to 1) that the glow layers follow, each by its own distance and direction (up to about a quarter of the hero's width and height: less than that is a change of a percent or two per pixel, which nobody sees). The maths is `tiltStep` in `lib/display.ts`: the way the phone is first held is neutral, a tilt of about 20° moves the glow all the way, and a new posture becomes neutral again in about ten seconds. A hand's tremor moves nothing (a small quiet zone), and each reading closes a tenth of the gap, so a jolt or a footstep barely shows.
+- When it stops (another screen, the background, Reduce Motion) the glow returns to centre, so it is never left off to one side.
+- **The hero follows the scroll.** `Screen` hands its scroll offset to the hero (`HeroScroll`), and the same glow layers slide by it: scrolling the hero away by its own height moves a glow up to about 30% of the hero's height and 16% of its width, on top of the tilt. Pulling down runs it backwards. A hero outside `Screen` (onboarding, sign-in) follows the tilt only.
+- A short fade to ink over the hero's top edge keeps that edge ink wherever the glows are, so it meets the ink above it on pull to refresh.
+- Both run on React Native's own `Animated` with the native driver, so React never re-renders for them. No animation library.
+- Tilt is off with Reduce Motion, when the app is in the background, and on a screen that is not in front. Scroll is off with Reduce Motion.
+- It reads the accelerometer through `expo-sensors` (part of Expo Go, so no new build is needed). On a simulator there are no readings, and the hero is simply still.
+- Everything else stays as it was: press feedback is a change of opacity, screens use the native stack push, tabs do not animate.
 
 ## States
 

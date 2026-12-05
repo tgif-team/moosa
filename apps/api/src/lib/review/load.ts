@@ -1,6 +1,9 @@
 import { db } from "@moosa/db";
 import type { ContextSnapshot, Goal, Transaction } from "@moosa/shared";
+import { fetchCalendar } from "../calendar/fetch";
+import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
+import { dateOnlyIds } from "../date-only";
 import { getUserGoals } from "../pause/goals";
 import { type DayReflection, getReflectionsInRange } from "../pause/store";
 import {
@@ -55,9 +58,13 @@ export type RawTransaction = {
 	occurredAt: Date;
 	source: Transaction["source"];
 	locationType: Location | null;
+	/** From `transaction_flags`: only the date is real. */
+	dateOnly?: boolean;
 };
 
-export type RawEvent = CalendarEventLike & { kind: "class" | "deadline" };
+export type RawEvent = CalendarEventLike & {
+	kind: "class" | "deadline" | "all_day";
+};
 
 export type RawWindow = {
 	transactions: RawTransaction[];
@@ -247,7 +254,17 @@ export async function loadRawWindow(
 			getUserGoals(userId),
 			getReflectionsInRange(userId, start, to, REVIEW_TIME_ZONE),
 		]);
-	return { transactions, events, workouts, goals, reflections };
+	const dateOnly = await dateOnlyIds(transactions.map((t) => t.id));
+	return {
+		transactions: transactions.map((t) => ({
+			...t,
+			dateOnly: dateOnly.has(t.id),
+		})),
+		events,
+		workouts,
+		goals,
+		reflections,
+	};
 }
 
 export async function loadReviewWindow(
@@ -255,6 +272,8 @@ export async function loadReviewWindow(
 	from: string,
 	to: string,
 ): Promise<ReviewWindow> {
+	// Calendar links older than 6 h are re-fetched first (≤ 3 s, never fails).
+	await refreshStaleCalendars(userId, { fetcher: fetchCalendar });
 	return buildWindow(await loadRawWindow(userId, from, to), from, to);
 }
 

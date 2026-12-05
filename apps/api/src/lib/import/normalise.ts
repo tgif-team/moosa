@@ -26,6 +26,8 @@ export type Candidate = {
 	day: string;
 	dateOnly: boolean;
 	fixedCost: boolean;
+	/** Index among the data rows, so a caller can find the source entry. */
+	row?: number;
 };
 
 export type Skipped = {
@@ -210,7 +212,7 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 	let to: string | null = null;
 	let currencySeen = false;
 
-	for (const row of rows) {
+	for (const [index, row] of rows.entries()) {
 		if (row.length === 1 && !row[0]) continue;
 		const status = cell(row, mapping.status);
 		if (status && !COMPLETED.test(fold(status).replace(/\s+/g, ""))) {
@@ -313,6 +315,7 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 			named.category ?? (transferish ? (fixed?.[1] ?? null) : null);
 		const occurredAt = toInstant(parsedDate.date, time ?? "12:00");
 		candidates.push({
+			row: index,
 			cents,
 			amount: toAmountString(cents),
 			currency: currency ?? DEFAULT_CURRENCY,

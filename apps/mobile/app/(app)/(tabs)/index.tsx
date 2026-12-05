@@ -1,29 +1,113 @@
-import { StyleSheet } from "react-native";
-import { Empty, Hero, Logo, Screen, Text } from "@/components/ui";
-import { HERO_HEIGHT, space } from "@/lib/theme";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { Contributors } from "@/components/today/Contributors";
+import { GoalCheckIns } from "@/components/today/GoalCheckIns";
+import { ScoreHero } from "@/components/today/ScoreHero";
+import { Timeline } from "@/components/today/Timeline";
+import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
+import { splitInsight } from "@/lib/display";
+import { type ReviewDay, useReview } from "@/lib/review";
+import { space } from "@/lib/theme";
 
-// Placeholder until the Today screen (#13) lands: score, contributors and the
-// day's timeline replace everything in here.
 export default function Today() {
+	const [day, setDay] = useState<ReviewDay>("Yesterday");
+	const query = useReview(day);
+	const review = query.data;
+	// The spinner belongs to the pull only; a background refetch stays quiet.
+	const [pulled, setPulled] = useState(false);
+	const refresh = {
+		refreshing: pulled,
+		onRefresh: () => {
+			setPulled(true);
+			query.refetch().finally(() => setPulled(false));
+		},
+	};
+	// Coming back to the tab refetches, so a purchase that arrived meanwhile
+	// shows up. The first focus is the mount, which already fetches.
+	const { refetch } = query;
+	const mounted = useRef(false);
+	useFocusEffect(
+		useCallback(() => {
+			if (mounted.current) refetch({ cancelRefetch: false });
+			mounted.current = true;
+		}, [refetch]),
+	);
+	const insight = review ? splitInsight(review.insight) : null;
+
 	return (
 		<Screen
+			refresh={refresh}
 			hero={
-				<Hero height={HERO_HEIGHT / 2}>
-					<Logo onDark size={28} />
-					<Text variant="title" tone="onDark" style={styles.title}>
-						Today
-					</Text>
-					<Text variant="body" tone="onDarkMuted">
-						Your daily review is on its way.
-					</Text>
-				</Hero>
+				<ScoreHero
+					day={day}
+					onDayChange={setDay}
+					review={review}
+					loading={query.isPending}
+				/>
 			}
 		>
-			<Empty title="Your purchases for the day will show up here." />
+			{query.isError ? (
+				<ErrorState
+					message={
+						review
+							? "This day couldn't refresh. You're looking at the last version Moosa has."
+							: "Moosa couldn't load this day. Check your connection and try again."
+					}
+					onRetry={() => query.refetch()}
+					retrying={query.isFetching}
+				/>
+			) : null}
+			{review ? (
+				<>
+					{/* The insight sits under the hero, not in it: the number stays
+					    the hero moment however long the sentence is. */}
+					{insight ? (
+						<Card variant="highlight" style={styles.insight}>
+							{insight.summary ? (
+								<Text variant="body">{insight.summary}</Text>
+							) : null}
+							{insight.tip ? (
+								<View style={styles.tip}>
+									<Text variant="label" tone="default">
+										Try tomorrow
+									</Text>
+									<Text variant="body">{insight.tip}</Text>
+								</View>
+							) : null}
+						</Card>
+					) : null}
+					{review.contributors.length > 0 ? (
+						<Section title="What shaped the score">
+							<Contributors contributors={review.contributors} />
+						</Section>
+					) : null}
+					{review.goalCheckIns.length > 0 ? (
+						<Section title="Your goals">
+							<GoalCheckIns checkIns={review.goalCheckIns} day={day} />
+						</Section>
+					) : null}
+					<Section title="Purchases">
+						<Timeline
+							timeline={review.timeline}
+							checkIns={review.goalCheckIns}
+						/>
+					</Section>
+				</>
+			) : query.isPending ? (
+				<>
+					<Card variant="alt" style={styles.placeholderShort} />
+					<Card variant="alt" style={styles.placeholderTall} />
+					<Card variant="alt" style={styles.placeholderShort} />
+				</>
+			) : null}
 		</Screen>
 	);
 }
 
 const styles = StyleSheet.create({
-	title: { marginTop: space.xxl, marginBottom: space.xs },
+	insight: { gap: space.md },
+	tip: { gap: space.xs },
+	placeholderShort: { height: 72 },
+	placeholderTall: { height: 220 },
 });

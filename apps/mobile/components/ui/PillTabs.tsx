@@ -2,6 +2,8 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { base, colors, space } from "@/lib/theme";
 import { Text } from "./Text";
 
+const PILL_HIT_SLOP = { top: 8, bottom: 8 };
+
 export type PillTabsProps<T extends string> = {
 	options: readonly T[];
 	value: T;
@@ -40,6 +42,8 @@ export function PillTabs<T extends string>({
 						accessibilityRole="tab"
 						accessibilityState={{ selected }}
 						onPress={() => onChange(o)}
+						// The pill is about 28pt tall; reach 44pt without growing it.
+						hitSlop={PILL_HIT_SLOP}
 						style={[
 							base.pill,
 							styles.item,

@@ -6,6 +6,8 @@ import { StyleSheet, type TextStyle } from "react-native";
 
 export const colors = {
 	ink: "#070A18",
+	// The hero's base gradient ends here: ink lifted toward violet.
+	night: "#15133F",
 	violet: "#6E5BFF",
 	violetDeep: "#3A2FB0",
 	indigo: "#2F45E0",
@@ -17,17 +19,27 @@ export const colors = {
 	surfaceAlt: "#E9E7F0",
 	line: "#DAD6E6",
 	text: "#0B0A1A",
-	textMuted: "#8D89A0",
-	textFaint: "#A6A3B3",
+	// Both pass 4.5:1 on white, so neither is too faint to carry a fact.
+	textMuted: "#5F5B75",
+	textFaint: "#767287",
 	onDark: "#FFFFFF",
-	onDarkMuted: "rgba(255,255,255,0.6)",
-	onDarkFaint: "rgba(255,255,255,0.45)",
+	// Measured at the brightest point of the hero's glow: muted reaches 4.5:1
+	// for small labels, faint reaches 3:1 for the large units it is used on.
+	onDarkMuted: "rgba(255,255,255,0.85)",
+	onDarkFaint: "rgba(255,255,255,0.6)",
 	onDarkTrack: "rgba(255,255,255,0.12)",
 	onDarkLine: "rgba(255,255,255,0.25)",
 	onLightTrack: "rgba(255,255,255,0.7)",
 	// The only non-brand colour: form errors. Score tiers are not colour-coded.
 	danger: "#C03A26",
 } as const;
+
+/** A hex token at a given opacity, for gradients and overlays. */
+export function alpha(hex: string, opacity: number): string {
+	const n = Number.parseInt(hex.slice(1), 16);
+	const a = Math.round(opacity * 1000) / 1000;
+	return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
 
 export const space = {
 	xs: 4,
@@ -52,32 +64,55 @@ export const radius = {
 export type TypeVariant =
 	| "hero"
 	| "heroUnit"
+	| "figure"
 	| "stat"
 	| "title"
 	| "body"
 	| "amount"
 	| "label"
-	| "caption";
+	| "caption"
+	| "tag";
 
 export const type: Record<TypeVariant, TextStyle> = {
-	hero: { fontSize: 76, fontWeight: "600", letterSpacing: -3 },
+	// Numbers keep their width as they change (9 to 10, a score ticking).
+	hero: {
+		fontSize: 76,
+		fontWeight: "600",
+		letterSpacing: -3,
+		fontVariant: ["tabular-nums"],
+	},
 	heroUnit: {
 		fontSize: 26,
 		fontWeight: "500",
 		letterSpacing: -0.5,
 		color: colors.textFaint,
 	},
-	stat: { fontSize: 19, fontWeight: "600", letterSpacing: -0.4 },
+	// A card's one big number: between the hero and a stat.
+	figure: {
+		fontSize: 28,
+		fontWeight: "600",
+		letterSpacing: -0.8,
+		fontVariant: ["tabular-nums"],
+	},
+	stat: {
+		fontSize: 19,
+		fontWeight: "600",
+		letterSpacing: -0.4,
+		fontVariant: ["tabular-nums"],
+	},
 	title: { fontSize: 18, fontWeight: "600", letterSpacing: -0.2 },
 	body: { fontSize: 14, fontWeight: "400", lineHeight: 19 },
 	amount: { fontSize: 15, fontWeight: "500" },
-	label: { fontSize: 11, fontWeight: "500", color: colors.textMuted },
+	label: { fontSize: 12, fontWeight: "500", color: colors.textMuted },
+	// Section labels only. Uppercase slows reading, so content never uses it.
 	caption: {
-		fontSize: 10,
+		fontSize: 11,
 		fontWeight: "600",
 		letterSpacing: 0.6,
 		textTransform: "uppercase",
 	},
+	// The words inside a Tag, in sentence case.
+	tag: { fontSize: 11, fontWeight: "600", letterSpacing: 0.2 },
 };
 
 export const TAB_BAR_HEIGHT = 64;
@@ -98,10 +133,12 @@ export const base = StyleSheet.create({
 	pill: { borderRadius: radius.pill },
 	hero: type.hero,
 	heroUnit: type.heroUnit,
+	figure: type.figure,
 	stat: type.stat,
 	title: type.title,
 	body: type.body,
 	amount: type.amount,
 	label: type.label,
 	caption: type.caption,
+	tag: type.tag,
 });

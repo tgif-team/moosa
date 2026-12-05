@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pénz — money tracker</title>
+<style>
+  :root { --bg:#f3f4f1; --card:#fff; --ink:#17201b; --muted:#6c756f; --line:#e6e8e4; --accent:#1f6f50; --in:#1f7a4d; --out:#b4432f; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#dfe2dc; color:var(--ink); font:15px/1.4 -apple-system, system-ui, sans-serif; }
+  #phone { max-width:400px; height:min(820px, 100dvh); margin:max(0px, calc((100dvh - 820px)/2)) auto; background:var(--bg);
+    display:flex; flex-direction:column; overflow:hidden; border-radius:28px; box-shadow:0 20px 60px #0003; position:relative; }
+  @media (max-width:440px) { #phone { height:100dvh; margin:0; border-radius:0; } }
+  header { padding:18px 20px 10px; display:flex; justify-content:space-between; align-items:center; }
+  h1 { font-size:20px; margin:0; }
+  main { flex:1; overflow-y:auto; padding:0 16px 16px; }
+  nav { display:flex; border-top:1px solid var(--line); background:var(--card); padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; border:0; background:none; padding:14px; color:var(--muted); font:inherit; cursor:pointer; }
+  nav button.on { color:var(--accent); font-weight:600; }
+  .card { background:var(--card); border-radius:16px; padding:16px; margin-bottom:12px; }
+  .big { font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .muted { color:var(--muted); font-size:13px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .in { color:var(--in); } .out { color:var(--out); }
+  button.primary, button.ghost, select, input[type=search] { font:inherit; border-radius:10px; padding:10px 14px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; width:100%; cursor:pointer; font-weight:600; }
+  button.ghost { cursor:pointer; padding:7px 12px; font-size:13px; }
+  button:disabled { opacity:.5; }
+  select, input[type=search] { width:100%; margin-bottom:10px; }
+  .tx { display:flex; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); cursor:pointer; background:none; border-width:0 0 1px; width:100%; text-align:left; font:inherit; color:inherit; }
+  .tx:last-child { border-bottom:0; }
+  .tx .name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:220px; }
+  .amount { font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600; }
+  .chips { display:flex; gap:8px; overflow-x:auto; margin-bottom:12px; flex-shrink:0; }
+  .chip { border:1px solid var(--line); background:var(--card); border-radius:20px; padding:6px 14px; white-space:nowrap; cursor:pointer; font:inherit; font-size:13px; color:var(--ink); }
+  .chip.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .bar { height:8px; background:var(--line); border-radius:4px; overflow:hidden; margin:6px 0 14px; }
+  .bar div { height:100%; background:var(--accent); border-radius:4px; }
+  #notice { margin:0 16px 10px; padding:10px 14px; border-radius:12px; background:#fff3d6; font-size:13px; }
+  #sheet { position:absolute; inset:0; background:#0006; display:flex; align-items:flex-end; }
+  #sheet[hidden], #notice[hidden] { display:none; }
+  #sheet .card { width:100%; margin:0; border-radius:22px 22px 0 0; max-height:80%; overflow-y:auto; }
+  .cats { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+</style>
+</head>
+<body>
+<div id="phone">
+  <header><h1>Pénz</h1><button class="ghost" id="refresh">Refresh</button></header>
+  <div id="notice" hidden></div>
+  <main id="view"></main>
+  <nav>
+    <button data-tab="home" class="on">Overview</button>
+    <button data-tab="list">Transactions</button>
+    <button data-tab="bank">Bank</button>
+  </nav>
+  <div id="sheet" hidden></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+let state = null, tab = "home", month = null, currency = null, search = "", kind = "all", account = "all";
+
+// All bank text goes in through textContent, never as HTML.
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k.startsWith("on") ? node[k] = v : node.setAttribute(k, v);
+  node.append(...children.filter(c => c !== null && c !== false));
+  return node;
+}
+const money = (n, c) => new Intl.NumberFormat("hu-HU", { style: "currency", currency: c, maximumFractionDigits: c === "HUF" ? 0 : 2 }).format(n);
+const signed = t => (t.amount > 0 ? "+" : "") + money(t.amount, t.currency);
+
+async function api(path, body) {
+  const response = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-App": "1" }, body: body && JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+function notice(text) { $("#notice").textContent = text || ""; $("#notice").hidden = !text; }
+
+async function refresh() {
+  const button = $("#refresh");
+  button.disabled = true; button.textContent = "Loading…"; notice("");
+  try { state = await api("/api/refresh", {}); notice(state.warnings.join(" ")); }
+  catch (e) { notice(e.message); state = await api("/api/state"); }
+  button.disabled = false; button.textContent = "Refresh";
+  render();
+}
+
+// The transactions of the chosen account, or of every account.
+const visible = () => state.transactions.filter(t => account === "all" || t.account === account);
+
+function accountChips() {
+  if (account !== "all" && !state.accounts.some(a => a.key === account)) account = "all";
+  if (state.accounts.length < 2) return null;
+  const label = a => [a.bank, a.currency, a.last4 && `…${a.last4}`].filter(Boolean).join(" ");
+  return el("div", { class: "chips" }, ...[["all", "All accounts"], ...state.accounts.map(a => [a.key, label(a)])]
+    .map(([key, text]) => el("button", { class: "chip" + (key === account ? " on" : ""),
+      onclick: () => { account = key; render(); } }, text)));
+}
+
+function txRow(t) {
+  return el("button", { class: "tx", onclick: () => openSheet(t) },
+    el("div", {},
+      el("div", { class: "name" }, t.name),
+      el("div", { class: "muted" }, `${t.date} · ${t.category}${state.banks.length > 1 && t.bank ? " · " + t.bank : ""}${t.pending ? " · pending" : ""}`)),
+    el("div", { class: "amount " + (t.amount > 0 ? "in" : "out") }, signed(t)));
+}
+
+function openSheet(t) {
+  const sheet = $("#sheet");
+  const remember = el("input", { type: "checkbox" });
+  remember.checked = true;
+  const options = [...state.categories[t.amount > 0 ? "income" : "expense"], ...state.categories.neutral];
+  sheet.replaceChildren(el("div", { class: "card" },
+    el("div", { class: "row" }, el("b", {}, t.name), el("button", { class: "ghost", onclick: () => sheet.hidden = true }, "Close")),
+    el("div", { class: "big " + (t.amount > 0 ? "in" : "out") }, signed(t)),
+    el("div", { class: "muted" }, `${t.date} ${t.note}`),
+    el("div", { class: "cats" }, ...options.map(c => el("button", {
+      class: "chip" + (c === t.category ? " on" : ""),
+      onclick: async () => {
+        try { state = await api("/api/category", { id: t.id, category: c, remember: remember.checked }); sheet.hidden = true; render(); }
+        catch (e) { sheet.hidden = true; notice(e.message); }
+      }
+    }, c))),
+    el("label", { class: "muted" }, remember, " Use for every payment with this name")));
+  sheet.hidden = false;
+}
+
+function overview() {
+  const switcher = accountChips();
+  const mine = visible();
+  const balances = state.balances.filter(b => account === "all" || b.account === account)
+    .map(b => el("div", { class: "card" },
+      el("div", { class: "muted" }, [b.bank || "Balance", b.last4 && `…${b.last4}`].filter(Boolean).join(" · ")),
+      el("div", { class: "big" }, money(b.amount, b.currency))));
+  if (!mine.length) return [switcher, ...balances, el("div", { class: "card" },
+    state.connected ? "No transactions here. Press Refresh." : "Connect your bank on the Bank tab.")];
+  const currencies = [...new Set(mine.map(t => t.currency))];
+  if (!currencies.includes(currency)) currency = currencies.includes("HUF") ? "HUF" : currencies[0];
+  const months = [...new Set(mine.map(t => t.date.slice(0, 7)))].sort().reverse();
+  if (!months.includes(month)) month = months[0];
+
+  const rows = mine.filter(t => t.currency === currency && t.date.startsWith(month) && !state.categories.neutral.includes(t.category));
+  const income = rows.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+  const spent = -rows.filter(t => t.amount < 0).reduce((s, t) => s + t.amount, 0);
+  const byCategory = {};
+  rows.filter(t => t.amount < 0).forEach(t => byCategory[t.category] = (byCategory[t.category] || 0) - t.amount);
+  const sorted = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
+
+  const chips = (items, current, pick) => el("div", { class: "chips" }, ...items.map(i =>
+    el("button", { class: "chip" + (i === current ? " on" : ""), onclick: () => { pick(i); render(); } }, i)));
+
+  return [
+    switcher,
+    ...balances,
+    currencies.length > 1 && chips(currencies, currency, v => currency = v),
+    chips(months, month, v => month = v),
+    el("div", { class: "card row" },
+      el("div", {}, el("div", { class: "muted" }, "Income"), el("div", { class: "amount in" }, money(income, currency))),
+      el("div", {}, el("div", { class: "muted" }, "Spent"), el("div", { class: "amount out" }, money(spent, currency))),
+      el("div", {}, el("div", { class: "muted" }, "Net"), el("div", { class: "amount" }, money(income - spent, currency)))),
+    el("div", { class: "card" }, el("b", {}, "Spending by type"),
+      ...(sorted.length ? sorted.flatMap(([name, value]) => {
+        const fill = el("div"); fill.style.width = (value / sorted[0][1] * 100) + "%";
+        return [el("div", { class: "row" }, el("span", {}, name), el("span", { class: "amount" }, money(value, currency))), el("div", { class: "bar" }, fill)];
+      }) : [el("div", { class: "muted" }, "Nothing spent this month.")])),
+  ];
+}
+
+function list() {
+  const switcher = accountChips();
+  const results = el("div", { class: "card" });
+  const fill = () => {
+    const found = visible().filter(t =>
+      (kind === "all" || (kind === "income") === (t.amount > 0)) &&
+      `${t.name} ${t.note} ${t.category}`.toLowerCase().includes(search.toLowerCase()));
+    results.replaceChildren(...(found.length ? found.map(txRow) : [el("div", { class: "muted" }, "No transactions.")]));
+  };
+  const input = el("input", { type: "search", placeholder: "Search", oninput: e => { search = e.target.value; fill(); } });
+  input.value = search;
+  fill();
+  return [switcher, input, el("div", { class: "chips" }, ...["all", "expense", "income"].map(k =>
+    el("button", { class: "chip" + (k === kind ? " on" : ""), onclick: () => { kind = k; render(); } }, k))), results];
+}
+
+function bank() {
+  if (state.demo) return [el("div", { class: "card" }, "Demo mode with made-up data. Start without --demo to use your account.")];
+  const select = el("select", {}, el("option", {}, "Loading banks…"));
+  const connect = el("button", { class: "primary" }, "Connect bank");
+  connect.disabled = true;
+  api("/api/banks").then(names => {
+    select.replaceChildren(...names.map(n => el("option", {}, n)));
+    connect.disabled = !names.length;
+  }).catch(e => notice(e.message));
+  connect.onclick = async () => {
+    connect.disabled = true;
+    try { location.href = (await api("/api/connect", { bank: select.value })).url; }
+    catch (e) { notice(e.message); connect.disabled = false; }
+  };
+  return [
+    ...state.banks.map(b => el("div", { class: "card row" },
+      el("div", {}, el("b", {}, b.bank),
+        el("div", { class: "muted" }, b.active ? `Connected until ${b.valid_until.slice(0, 10)}` : "Expired. Connect again below.")),
+      el("button", { class: "ghost", onclick: async e => {
+        // Second press confirms, because this deletes the downloaded history.
+        if (e.target.textContent !== "Confirm delete") { e.target.textContent = "Confirm delete"; return; }
+        try { state = await api("/api/disconnect", { bank: b.bank }); render(); } catch (error) { notice(error.message); }
+      } }, "Disconnect"))),
+    el("div", { class: "card" },
+      el("b", {}, state.banks.length ? "Add another bank" : "Connect your bank"),
+      el("div", { class: "muted" }, "First link the account to your app in the Enable Banking control panel. Then approve once at the bank."),
+      select, connect),
+  ];
+}
+
+function render() {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  $("#view").replaceChildren(...({ home: overview, list, bank }[tab]()).filter(Boolean));
+  $("#refresh").hidden = !state.connected;
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { tab = b.dataset.tab; notice(""); render(); });
+$("#refresh").onclick = refresh;
+
+(async () => {
+  const params = new URLSearchParams(location.search);
+  history.replaceState(null, "", "/");
+  state = await api("/api/state");
+  if (!state.connected) tab = "bank";
+  render();
+  if (params.get("error")) notice(params.get("error"));
+  // Fetch right after connecting, or when the saved data is more than 6 hours old.
+  const stale = !state.updated || Date.now() - new Date(state.updated) > 6 * 3600e3;
+  if (state.connected && !state.demo && (params.get("connected") || stale)) refresh();
+})();
+</script>
+</body>
+</html>
