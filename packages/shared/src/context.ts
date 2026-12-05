@@ -6,9 +6,11 @@ export const contextSnapshotSchema = z.object({
 	hoursBooked: z.number().min(0),
 	lastEventEnd: dateTimeSchema.nullable(),
 	workoutToday: z.boolean(),
+	/** Also null when a purchase time involved is unknown. */
 	hoursSinceLastFoodPurchase: z.number().min(0).nullable(),
 	deadlineWithin48h: z.boolean(),
-	timeOfDay: z.enum(["morning", "afternoon", "evening", "night"]),
+	/** Null when the source gave only a date (bank, statement). Never guess it. */
+	timeOfDay: z.enum(["morning", "afternoon", "evening", "night"]).nullable(),
 	weekday: z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]),
 	locationType: z.enum(["campus", "home", "gym", "other"]),
 });

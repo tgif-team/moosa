@@ -1,6 +1,10 @@
 # Getting real transaction data
 
-Researched 4 Dec 2026. **Nothing here has been tested on a phone yet.** Until it is, the demo uses seeded data and the injector, and the pitch must not claim that Moosa reads notifications by itself.
+Researched 4 Dec 2026. **The notification route has not been tested on a phone yet.** Until it is, the demo uses seeded data and the injector, and the pitch must not claim that Moosa reads notifications by itself.
+
+## Built: your own account through Enable Banking
+
+[tools/bank-sync](../tools/bank-sync/README.md) runs on your computer, downloads your own accounts and sends the purchases to Moosa's CSV import (#44). Checked with made-up data only. Own accounts and non-commercial use, dates without times, on demand rather than live.
 
 ## Finding
 

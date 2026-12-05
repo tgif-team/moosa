@@ -27,6 +27,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Sign-up after the user has seen value | Issue #12 (welcome before sign-up); research on exact placement running |
 | 5 Dec | Open banking as the primary way to bring in real purchases, Shortcut as a secondary option | Issue #39 updated; onboarding's purchases step (#12) kept self-contained for it; `docs/MVP.md` decision 14. Becomes its own issue when the team's solution is on GitHub |
 | 5 Dec | Predictive model: foresee the next purchase from history, calendar and location, and push a better or cheaper nearby option before it happens | Tier 1 L4 (predictive nudges) and Tier 2 L13 (better options nearby), both rewritten with the examples; builds on L3 patterns. No issue yet: becomes one when someone picks it up after the MVP gate |
+| 5 Dec | Real purchases from your own bank account through Enable Banking | New issue #44, `tools/bank-sync` |
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
 
 ## Tier 1: makes the demo much stronger

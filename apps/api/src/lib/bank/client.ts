@@ -1,0 +1,208 @@
+// Enable Banking (https://enablebanking.com/docs/api/reference/). The private
+// key signs a short token per request and never leaves the server.
+import { createSign } from "node:crypto";
+import type { BankError } from "@moosa/shared";
+
+const API = "https://api.enablebanking.com";
+const MAX_PAGES = 50;
+
+export type BankConfig = {
+	appId: string;
+	privateKey: string;
+	redirectUrl: string;
+	/** A sandbox application has only test banks, so anyone may use it. */
+	sandbox: boolean;
+	/** With real banks, only these user ids may connect. */
+	allowedUserIds: string[];
+};
+
+export function readConfig(env = process.env): BankConfig | null {
+	const { EB_APP_ID, EB_PRIVATE_KEY_PEM, EB_REDIRECT_URL } = env;
+	if (!EB_APP_ID || !EB_PRIVATE_KEY_PEM || !EB_REDIRECT_URL) return null;
+	return {
+		appId: EB_APP_ID,
+		privateKey: EB_PRIVATE_KEY_PEM.replaceAll("\\n", "\n"),
+		redirectUrl: EB_REDIRECT_URL,
+		sandbox: env.EB_SANDBOX === "true",
+		allowedUserIds: (env.EB_ALLOWED_USER_IDS ?? "")
+			.split(",")
+			.map((id: string) => id.trim())
+			.filter(Boolean),
+	};
+}
+
+export const mayConnect = (config: BankConfig, userId: string) =>
+	config.sandbox || config.allowedUserIds.includes(userId);
+
+export class BankFailure extends Error {
+	constructor(
+		readonly code: BankError["code"],
+		message: string,
+	) {
+		super(message);
+		this.name = "BankFailure";
+	}
+}
+
+export type EbAccount = {
+	uid: string;
+	currency?: string | null;
+	identification_hash?: string | null;
+	account_id?: { iban?: string | null } | null;
+};
+
+export type EbTransaction = {
+	entry_reference?: string | null;
+	transaction_amount: { amount: string; currency: string };
+	credit_debit_indicator?: "DBIT" | "CRDT";
+	status?: string | null;
+	transaction_date?: string | null;
+	booking_date?: string | null;
+	value_date?: string | null;
+	creditor?: { name?: string | null } | null;
+	debtor?: { name?: string | null } | null;
+	remittance_information?: string[] | null;
+	merchant_category_code?: string | null;
+};
+
+/** The person asking right now. Sent only for requests they started. */
+export type Psu = {
+	ip: string;
+	userAgent: string;
+	accept?: string;
+	language?: string;
+};
+
+const psuHeaders = (psu: Psu): Record<string, string> => ({
+	"Psu-Ip-Address": psu.ip,
+	"Psu-User-Agent": psu.userAgent,
+	...(psu.accept ? { "Psu-Accept": psu.accept } : {}),
+	...(psu.language ? { "Psu-Accept-Language": psu.language } : {}),
+});
+
+export type EbSession = {
+	session_id: string;
+	access: { valid_until: string };
+	accounts: EbAccount[];
+};
+
+export function signToken(config: BankConfig, now = new Date()) {
+	const iat = Math.floor(now.getTime() / 1000);
+	const part = (value: object) =>
+		Buffer.from(JSON.stringify(value)).toString("base64url");
+	const body = `${part({ typ: "JWT", alg: "RS256", kid: config.appId })}.${part(
+		{
+			iss: "enablebanking.com",
+			aud: "api.enablebanking.com",
+			iat,
+			exp: iat + 600,
+		},
+	)}`;
+	const signature = createSign("RSA-SHA256")
+		.update(body)
+		.sign(config.privateKey, "base64url");
+	return `${body}.${signature}`;
+}
+
+export function bankClient(config: BankConfig, fetcher: typeof fetch = fetch) {
+	async function call<T>(
+		method: string,
+		path: string,
+		body?: object,
+		extra: Record<string, string> = {},
+	) {
+		let res: Response;
+		try {
+			res = await fetcher(`${API}${path}`, {
+				method,
+				headers: {
+					Authorization: `Bearer ${signToken(config)}`,
+					...(body ? { "Content-Type": "application/json" } : {}),
+					...extra,
+				},
+				body: body ? JSON.stringify(body) : undefined,
+				signal: AbortSignal.timeout(30_000),
+			});
+		} catch {
+			throw new BankFailure(
+				"bank_unreachable",
+				"We couldn't reach the bank. Please try again in a few minutes.",
+			);
+		}
+		if (res.ok) return (await res.json()) as T;
+		const detail = (await res.json().catch(() => ({}))) as { error?: unknown };
+		const code = String(detail.error ?? "");
+		// Status and error code only: bank messages can name the account.
+		console.warn(`enable banking ${res.status} ${code}`);
+		if (res.status === 429 || code.includes("RATE_LIMIT"))
+			throw new BankFailure(
+				"rate_limited",
+				"Your bank's request limit is reached. Try again in a few hours.",
+			);
+		if (code.includes("SESSION"))
+			throw new BankFailure(
+				"session_expired",
+				"The bank connection expired. Please connect again.",
+			);
+		throw new BankFailure(
+			"bank_unreachable",
+			"The bank didn't answer as expected. Please try again later.",
+		);
+	}
+
+	return {
+		async banks(country: string) {
+			const out = await call<{
+				aspsps: { name: string; maximum_consent_validity?: number }[];
+			}>("GET", `/aspsps?country=${country}&psu_type=personal`);
+			return out.aspsps;
+		},
+		startAuth(input: {
+			bank: string;
+			country: string;
+			state: string;
+			validUntil: Date;
+		}) {
+			return call<{ url: string }>("POST", "/auth", {
+				access: { valid_until: input.validUntil.toISOString() },
+				aspsp: { name: input.bank, country: input.country },
+				state: input.state,
+				redirect_url: config.redirectUrl,
+				psu_type: "personal",
+			});
+		},
+		createSession(code: string) {
+			return call<EbSession>("POST", "/sessions", { code });
+		},
+		deleteSession(sessionId: string) {
+			return call("DELETE", `/sessions/${encodeURIComponent(sessionId)}`);
+		},
+		async transactions(
+			accountUid: string,
+			dateFrom: string,
+			psu: Psu | null = null,
+		) {
+			const all: EbTransaction[] = [];
+			let next: string | undefined;
+			for (let page = 0; page < MAX_PAGES; page++) {
+				const query = new URLSearchParams({ date_from: dateFrom });
+				if (next) query.set("continuation_key", next);
+				const out = await call<{
+					transactions: EbTransaction[];
+					continuation_key?: string | null;
+				}>(
+					"GET",
+					`/accounts/${encodeURIComponent(accountUid)}/transactions?${query}`,
+					undefined,
+					psu ? psuHeaders(psu) : {},
+				);
+				all.push(...out.transactions);
+				next = out.continuation_key ?? undefined;
+				if (!next) break;
+			}
+			return all;
+		},
+	};
+}
+
+export type BankClient = ReturnType<typeof bankClient>;

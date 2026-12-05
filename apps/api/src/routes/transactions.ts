@@ -9,6 +9,7 @@ import {
 import { Hono } from "hono";
 import { auth } from "../auth";
 import { buildContext } from "../lib/context";
+import { dateOnlyIds } from "../lib/date-only";
 import { categorize, parseNotification } from "../lib/notification";
 
 type Row = typeof table.$inferSelect;
@@ -57,13 +58,15 @@ export const transactions = new Hono()
 				where: (w, { eq }) => eq(w.userId, me),
 			}),
 		]);
+		const dateOnly = await dateOnlyIds(rows.map((r) => r.id));
+		const timed = rows.map((r) => ({ ...r, dateOnly: dateOnly.has(r.id) }));
 		return c.json({
 			...toWire(row),
 			context: buildContext({
-				transaction: row,
+				transaction: { ...row, dateOnly: dateOnly.has(row.id) },
 				events,
 				workouts,
-				transactions: rows,
+				transactions: timed,
 			}),
 		});
 	})
