@@ -59,7 +59,7 @@ export const refreshBankOnOpen: MiddlewareHandler = async (c, next) => {
 			await refreshStaleBanks(userId, clientsFor(setups, userId), {
 				psu,
 				everyMs: psu ? PRESENT_EVERY_MS : BACKGROUND_EVERY_MS,
-				budgetMs: 5000,
+				budgetMs: 0,
 			});
 		}
 	}
