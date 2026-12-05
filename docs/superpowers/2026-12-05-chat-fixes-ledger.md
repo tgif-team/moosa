@@ -19,7 +19,7 @@ Status values: `todo`, `brainstorm`, `plan`, `build`, `review`, `committed` (bui
 | 3 | #123 | Tweaks like "make that 12000" applied in code | no | committed | none | none | API tests (546), type-check, lint and a real-model replay pass |
 | 4 | #124 | Gist line on the card, no canned sentence | yes (design in Decisions, built directly) | committed | none | none | API tests (543), mobile tests (214), type-check, lint and a real-model replay pass |
 | 5 | #128 | Goal chat gets its own rate limit | no | committed | none | none | API tests (543), type-check and lint |
-| 6 | #125 | Ask Moosa gets structured goals | no | todo | | | |
+| 6 | #125 | Ask Moosa gets structured goals | no | committed | none | none | API tests (544), type-check, lint and a real-model replay pass |
 | 7 | #126 | Ask Moosa hands off to the goal chat | yes | todo | | | |
 | 8 | #129 | Loading states in both chats | no | todo | | | |
 | 9 | #130 | "Use instead of one of mine" as a drawer | no | todo | | | |
@@ -40,6 +40,7 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 | 5 Dec | A message with a change and a question gets the card plus a short model-written line above it (`goal_drafts` gains an optional `body`; it replaces the stock sentence when present). | 2, 4 |
 | 5 Dec | Only an amount is applied in code. A tweak with a period word and no amount ("monthly instead") is left to the model, which keeps the month figure the user first gave (40 000 a month, not 9 200 × 52 ÷ 12). | 3 |
 | 5 Dec | The goal chat allows 30 messages per 10 minutes (`GOAL_LIMIT`); Ask Moosa keeps 8. | 5 |
+| 5 Dec | Until step 7 adds the hand-off, Ask Moosa answers a request for a recommended amount, a plan or tips as `no_data` ("I can't see your savings or income…") instead of recommending. | 6, 7 |
 | 5 Dec | A goal code can't use asks for the missing piece ("By when would you like to have 15 000 Ft saved?") instead of filling a default. With no date given, the model asks by when instead of inventing one. | 2 |
 
 ## Open questions
@@ -96,6 +97,14 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 - Verified: API tests (543), type-check, lint. No model replay: the limit is a count in code and makes no model call.
 - Not covered: 30 is a guess for a demo; each message is still one model call.
 - Commit: `30a4f60`.
+
+### Step 6 (#125)
+
+- Built in `apps/api/src/lib/moosa/ask.ts`: the pack's `goals` are now each goal's parts (`goalFact`): title, type, and for a limit the subject in words, cap, currency and period; for a swap the situation, avoid and prefer; for save_toward the target, currency and date. `loadPack` reads them with `getUserGoals`; `buildPack` takes them as a fifth argument (default none). `NowContext` and the nudge are unchanged.
+- Prompt: a goal is something the user set, a limit's cap is the most they want to spend, never an amount to save, and a goal's amount is never offered back as advice. A request for a recommended amount, a plan or tips is `no_data`.
+- Real-model replay, each three times: with a car maintenance limit of 15 000/week (the issue's account), "give me a good amount to save each week" → "I can't see your savings or income, only your car maintenance limit of 15 000 Ft per week." (was "Try saving 15 000 Ft each week for car maintenance"); with an earlier advice-style answer in history → "I can't see your savings or a target to suggest an amount." With a phone saving goal added, before the no_data rule the model said "Try saving 200 000 Ft by 21 June 2027 for your phone" or invented 20 000 (blocked by the guard); after it, all six runs were no_data. "what are my goals?" → "Car maintenance: max 15 000 Ft per week. Save 200 000 Ft for a new phone by 21 Jun 2027."; "how much can I spend on car maintenance a week?" → "Your weekly cap for car maintenance is 15 000 Ft."
+- Left for step 7 (#126): "do you have any saving tips?" is still caught by the Clef advice gate ("I don't give advice on investing, loans or health…"). A saving goal's date is answered as 2027-06-21, not in words. Goals saved before step 4 still have the raw words as their title.
+- Commit: `477f011`.
 
 ## How to verify
 
