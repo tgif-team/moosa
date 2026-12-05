@@ -1,10 +1,11 @@
 import { useRoom } from "@dotwire/react";
 import { MOOSA_QUESTION_MAX } from "@moosa/shared";
-import { useEffect, useMemo, useState } from "react";
+import { type ElementRef, useEffect, useMemo, useRef, useState } from "react";
 import {
 	KeyboardAvoidingView,
 	Platform,
 	Pressable,
+	ScrollView,
 	StyleSheet,
 	View,
 } from "react-native";
@@ -36,6 +37,7 @@ function Thread({ inbox }: { inbox: string }) {
 	const [text, setText] = useState("");
 	const [failed, setFailed] = useState(false);
 	const [ackSeq, setAckSeq] = useState<number | null>(null);
+	const scroller = useRef<ElementRef<typeof ScrollView>>(null);
 
 	useEffect(() => {
 		if (ackSeq === null) return;
@@ -55,49 +57,54 @@ function Thread({ inbox }: { inbox: string }) {
 			setAckSeq(ack.seq);
 		} catch {
 			setFailed(true);
-			setText(t);
+			setText((cur) => cur || t);
 		}
 	}
 
 	return (
 		<View style={styles.thread}>
-			{items.length === 0 ? (
-				<View style={styles.list}>
-					{SUGGESTIONS.map((s) => (
-						<Pressable
-							key={s}
-							accessibilityRole="button"
-							onPress={() => submit(s)}
-						>
-							<Card variant="alt">
-								<Text variant="body">{s}</Text>
+			<ScrollView
+				ref={scroller}
+				style={styles.fill}
+				contentContainerStyle={styles.list}
+				onContentSizeChange={() =>
+					scroller.current?.scrollToEnd({ animated: true })
+				}
+			>
+				{items.length === 0
+					? SUGGESTIONS.map((s) => (
+							<Pressable
+								key={s}
+								accessibilityRole="button"
+								onPress={() => submit(s)}
+							>
+								<Card variant="alt">
+									<Text variant="body">{s}</Text>
+								</Card>
+							</Pressable>
+						))
+					: items.map((item) => (
+							<Card
+								key={item.key}
+								variant={item.from === "moosa" ? "highlight" : "alt"}
+								style={item.from === "me" ? styles.mine : styles.theirs}
+							>
+								<Text variant="body">{item.body}</Text>
 							</Card>
-						</Pressable>
-					))}
-				</View>
-			) : (
-				<View style={styles.list}>
-					{items.map((item) => (
-						<Card
-							key={item.key}
-							variant={item.from === "moosa" ? "highlight" : "alt"}
-							style={item.from === "me" ? styles.mine : styles.theirs}
-						>
-							<Text variant="body">{item.body}</Text>
-						</Card>
-					))}
-					{typing ? <Text variant="caption">Moosa is typing…</Text> : null}
-				</View>
-			)}
-			<TextField
-				label="Your question"
-				value={text}
-				onChangeText={setText}
-				maxLength={MOOSA_QUESTION_MAX}
-				multiline
-				error={failed ? "Couldn't send. Try again." : undefined}
-			/>
-			<Button label="Send" onPress={() => submit(text)} />
+						))}
+				{typing ? <Text variant="caption">Moosa is typing…</Text> : null}
+			</ScrollView>
+			<View style={styles.input}>
+				<TextField
+					label="Your question"
+					value={text}
+					onChangeText={setText}
+					maxLength={MOOSA_QUESTION_MAX}
+					multiline
+					error={failed ? "Couldn't send. Try again." : undefined}
+				/>
+				<Button label="Send" onPress={() => submit(text)} />
+			</View>
 		</View>
 	);
 }
@@ -110,6 +117,7 @@ export default function Moosa() {
 			behavior={Platform.OS === "ios" ? "padding" : undefined}
 		>
 			<Screen
+				scroll={false}
 				tabBar={false}
 				hero={
 					<Hero height={HERO_HEIGHT * 0.5}>
@@ -135,10 +143,11 @@ export default function Moosa() {
 }
 
 const styles = StyleSheet.create({
-	fill: { flex: 1 },
 	title: { marginTop: space.xxl, marginBottom: space.sm },
 	lead: { marginTop: space.sm },
-	thread: { gap: space.lg },
+	fill: { flex: 1 },
+	thread: { flex: 1, gap: space.lg },
+	input: { gap: space.md },
 	list: { gap: space.rowGap },
 	mine: { alignSelf: "flex-end", maxWidth: "85%" },
 	theirs: { alignSelf: "flex-start", maxWidth: "85%" },

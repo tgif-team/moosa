@@ -11,37 +11,38 @@ function Inbox({ inbox }: { inbox: string }) {
 	const [dismissed, setDismissed] = useState<string | null>(null);
 	if (!message || message.id === dismissed) return null;
 	return (
-		<Pressable
-			accessibilityRole="button"
-			accessibilityLabel="Open Ask Moosa"
-			onPress={() => router.push("/moosa")}
-		>
-			<Card variant="highlight" style={styles.card}>
-				<View style={styles.head}>
+		<View>
+			<Pressable
+				accessibilityRole="button"
+				accessibilityLabel="Open Ask Moosa"
+				onPress={() => router.push("/moosa")}
+			>
+				<Card variant="highlight" style={styles.card}>
 					<Text variant="label">
 						● Moosa · {relativeTime(message.createdAt)}
 					</Text>
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Dismiss"
-						hitSlop={12}
-						onPress={() => setDismissed(message.id)}
-					>
-						<Text variant="label">✕</Text>
-					</Pressable>
-				</View>
-				<Text variant="body">{message.body}</Text>
-				{message.goalWords ? (
-					<Text variant="caption">“{message.goalWords}”</Text>
-				) : null}
-				{message.evidence ? (
-					<Text variant="caption">{message.evidence}</Text>
-				) : null}
-				{message.option ? (
-					<Text variant="body">{message.option.line}</Text>
-				) : null}
-			</Card>
-		</Pressable>
+					<Text variant="body">{message.body}</Text>
+					{message.goalWords ? (
+						<Text variant="caption">“{message.goalWords}”</Text>
+					) : null}
+					{message.evidence ? (
+						<Text variant="caption">{message.evidence}</Text>
+					) : null}
+					{message.option ? (
+						<Text variant="body">{message.option.line}</Text>
+					) : null}
+				</Card>
+			</Pressable>
+			<Pressable
+				accessibilityRole="button"
+				accessibilityLabel="Dismiss"
+				hitSlop={12}
+				style={styles.dismiss}
+				onPress={() => setDismissed(message.id)}
+			>
+				<Text variant="label">✕</Text>
+			</Pressable>
+		</View>
 	);
 }
 
@@ -52,5 +53,5 @@ export function MoosaCard() {
 
 const styles = StyleSheet.create({
 	card: { gap: space.sm },
-	head: { flexDirection: "row", justifyContent: "space-between" },
+	dismiss: { position: "absolute", top: space.lg, right: space.lg },
 });
