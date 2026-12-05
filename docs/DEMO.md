@@ -11,7 +11,7 @@ Names: the product is **Moosa**, the checkout feature is **Pause**, the Chrome e
 | Simulator A | A fresh account, on the first onboarding screen. The sample bank CSV is already in the simulator's Files |
 | Simulator B | The demo persona account: reset to seed that day, one goal saved by hand: **limit, delivery, 10,000 Ft a week**, on Today |
 | Chrome | MoosPause loaded, signed in as the persona, demo mode **off**, a webshop product page open |
-| API and database | Running locally |
+| API and database | Running locally. The app and MoosPause now default to the deployed server, so point them at the local one |
 
 Why two accounts: the fresh one shows onboarding and the CSV head start. The persona has six weeks of history **with** calendar and workouts, which a bank CSV does not give.
 
@@ -50,23 +50,24 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 
 ## Real vs mocked
 
-**State on Fri 4 Dec, 23:30.** To be re-checked at the Saturday 12:00 integration. "Branch" means built but not merged into `main`; the full loop has not been run together. Open pull requests: #25 (`feat/9`, `feat/10`, `feat/15`), #26 (import, after #25), #27 (MoosPause).
+**State on Sat 5 Dec, about 03:00.** To be re-checked at the Saturday 12:00 integration. "On `main`" means merged; the full loop has not been run together. Open pull request: #42 (calendar connection).
 
 | Part | In the demo | State now |
 | --- | --- | --- |
-| Goal save and edit | Real | Branch `kertai` |
-| Goal text to goal cards | Real, Mistral | Branch `kertai` (#8); keyword rules without a key. **Not yet run against Mistral** |
-| Daily score, four contributors, learning period | Real, deterministic rules | Branches `feat/9`, `feat/10` |
-| Deciding which purchase counts toward a goal | Keyword rules; AI is the plan | Branch `feat/9` |
-| Spotting planned exceptions in the calendar | Keyword rules; AI is the plan | Branch `feat/10` |
-| Score insight wording | Real, Mistral | Rule-written text only; AI call **stubbed** (`feat/10`) |
-| Pause question and saved reflection | Real | API on `feat/15`; question is rule-based, AI call **stubbed** |
-| MoosPause checkout overlay | Real | Branch `feat/16`; **not signed in** to the server yet (#21) |
-| Bank CSV import | Real parser, invented sample file | Branch `feat/24`; layouts not checked against a real export |
-| App screens (onboarding, Today, detail, reflections) | Real | **Not pushed yet**: only login and register (#11–#14) |
+| Goal save and edit | Real | API on `main` |
+| Goal text to goal cards | Real, Mistral | On `main`; keyword rules without a key. **Not yet run against Mistral** |
+| Daily score, four contributors, learning period | Real, deterministic rules | On `main` |
+| Deciding which purchase counts toward a goal | Keyword rules; AI is the plan | On `main` |
+| Spotting planned exceptions in the calendar | Keyword rules; AI is the plan | On `main` |
+| Score insight wording | Real, Mistral | Wired on `main`; rule-written text without a key |
+| Pause question and saved reflection | Real | On `main`; Mistral wired, rule question without a key |
+| MoosPause checkout overlay | Real | On `main`; **not signed in** to the server yet (#21) |
+| Bank CSV import | Real parser, invented sample file | API on `main`; layouts not checked against a real export |
+| App screens (onboarding, Today, detail, reflections) | Real | App shell, goals tab and design system on `main`; onboarding is a placeholder (#12), Today (#13) and detail (#14) not built |
 | Transactions | **Mocked**: seeded persona, about 120 over six weeks | On `main` |
+| Your own bank account | Not in the script yet | `tools/bank-sync` on branch `kertai` (#44); tried with made-up data only |
 | Bank notifications | **Mocked**: injector. We do not read notifications | On `main`; message formats are guesses (#4) |
-| Calendar, deadlines, workouts, location | **Mocked**: seeded | On `main` |
+| Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is in #42 |
 | Persona | **Mocked**: invented student | On `main` |
 
 ## Open points
