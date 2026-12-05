@@ -70,7 +70,7 @@ test("no bank option: the statement file is the main screen", () => {
 	assert.equal(s.bank, "unavailable");
 	assert.equal(s.phase.kind, "file");
 	// The bank list can't be opened then.
-	assert.equal(flowStep(s, { type: "open_banks" }), s);
+	assert.equal(flowStep(s, { type: "open_banks", ai: true }), s);
 	// A file problem stays on the file screen.
 	const p = run(
 		s,
@@ -84,7 +84,7 @@ test("no bank option: the statement file is the main screen", () => {
 test("the bank path: pick, before you go, connect, read, found", () => {
 	const s = run(
 		available(),
-		{ type: "open_banks" },
+		{ type: "open_banks", ai: true },
 		{ type: "pick_bank", bank: otp },
 	);
 	assert.deepEqual(s.phase, { kind: "before", bank: otp, busy: false });
@@ -122,7 +122,7 @@ test("the bank path: pick, before you go, connect, read, found", () => {
 test("back walks the bank path in reverse", () => {
 	const before = run(
 		available(),
-		{ type: "open_banks" },
+		{ type: "open_banks", ai: true },
 		{ type: "pick_bank", bank: otp },
 	);
 	const banks = flowStep(before, { type: "back" });
@@ -135,7 +135,7 @@ test("back walks the bank path in reverse", () => {
 test("cancel or failure: back to the ways in, a calm line, nothing kept", () => {
 	const before = run(
 		available(),
-		{ type: "open_banks" },
+		{ type: "open_banks", ai: true },
 		{ type: "pick_bank", bank: otp },
 		{ type: "connect_start" },
 	);
@@ -154,7 +154,10 @@ test("cancel or failure: back to the ways in, a calm line, nothing kept", () => 
 	});
 	assert.match(unreachable.message ?? "", /^OTP Bank didn't answer/);
 	// The next action clears the line.
-	assert.equal(flowStep(cancelled, { type: "open_banks" }).message, null);
+	assert.equal(
+		flowStep(cancelled, { type: "open_banks", ai: true }).message,
+		null,
+	);
 });
 
 test("a failure after an earlier statement import goes back to that history", () => {
@@ -163,7 +166,7 @@ test("a failure after an earlier statement import goes back to that history", ()
 	);
 	const out = run(
 		s,
-		{ type: "open_banks" },
+		{ type: "open_banks", ai: true },
 		{ type: "pick_bank", bank: otp },
 		{ type: "bank_problem", problem: "expired" },
 	);
@@ -268,7 +271,7 @@ test("statement first, then the bank: the new summary replaces the old, never ad
 	);
 	const out = run(
 		s,
-		{ type: "open_banks" },
+		{ type: "open_banks", ai: true },
 		{ type: "pick_bank", bank: otp },
 		{ type: "reading", bank: "OTP Bank" },
 		{ type: "bank_found", connection: conn, summary: bankSummary, linked: 80 },
@@ -352,10 +355,44 @@ test("adopting never replaces a screen in use or a confirmed history", () => {
 		summary: bankSummary,
 	};
 	assert.equal(flowStep(reading, adopt), reading);
-	const banks = flowStep(available(), { type: "open_banks" });
+	const banks = flowStep(available(), { type: "open_banks", ai: true });
 	assert.equal(flowStep(banks, adopt), banks);
 	const confirmed = available(
 		initialFlow({ imported: fileSummary, connection: null, pending: false }),
 	);
 	assert.equal(flowStep(confirmed, adopt), confirmed);
+});
+
+test("each bank button keeps its AI choice through the bank flow (#65)", () => {
+	assert.equal(available().ai, null);
+	for (const ai of [true, false]) {
+		const s = run(
+			available(),
+			{ type: "open_banks", ai },
+			{ type: "pick_bank", bank: otp },
+		);
+		assert.equal(s.phase.kind, "before");
+		assert.equal(s.ai, ai);
+		// "Pick a different bank" keeps it.
+		assert.equal(flowStep(s, { type: "back" }).ai, ai);
+	}
+});
+
+test("from the file or the history, the bank buttons come back first (#65)", () => {
+	const onFile = run(
+		available(),
+		{ type: "open_file" },
+		{ type: "choose_bank" },
+	);
+	assert.equal(onFile.phase.kind, "main");
+	const imported = run(
+		initialFlow({ imported: fileSummary, connection: null, pending: false }),
+		{ type: "availability", available: true },
+		{ type: "choose_bank" },
+	);
+	assert.equal(imported.phase.kind, "main");
+	assert.equal(flowStep(imported, { type: "back" }).phase.kind, "imported");
+	// Without a bank option there is nothing to choose.
+	const none = flowStep(fresh(), { type: "availability", available: false });
+	assert.equal(flowStep(none, { type: "choose_bank" }), none);
 });

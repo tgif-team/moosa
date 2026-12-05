@@ -34,7 +34,11 @@ test("the approved wording is word for word", () => {
 		"When this is on, an AI (Mistral) reads your purchases and the notes you write to spot your habits, match them to your goals, and word your insights and Pause questions.",
 	);
 	assert.equal(bankConsent.connectCardTitle, "Your bank, read-only");
-	assert.equal(bankConsent.connectButton, "Connect your bank");
+	assert.equal(
+		bankConsent.connectButton,
+		"Connect and let Moosa learn from it",
+	);
+	assert.equal(bankConsent.connectPlainButton, "Connect without AI");
 });
 
 test("the calendar switch: approved wording, and off says what replaces the AI", () => {
