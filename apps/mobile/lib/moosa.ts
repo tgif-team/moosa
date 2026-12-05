@@ -63,6 +63,16 @@ export function useClearInbox(): UseMutationResult<
 	});
 }
 
+export function useClearGoalChat(): UseMutationResult<
+	{ cleared: number; failed: number },
+	Error,
+	void
+> {
+	return useMutation({
+		mutationFn: () => parseResponse(api.api.chat.goals.$delete()),
+	});
+}
+
 export function useMoosaInbox(inbox: string): MoosaMessage | null {
 	const queryClient = useQueryClient();
 	const { messages, status } = useRoom(inbox, { history: 50 });

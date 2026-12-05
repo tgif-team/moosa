@@ -86,4 +86,20 @@ export const chat = new Hono()
 				sql`${moosaMessages.userId} = ${me} and ${moosaMessages.createdAt} <= ${startedAt.toISOString()}`,
 			);
 		return c.json({ cleared: result.cleared, failed: result.failed });
+	})
+	.delete("/goals", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const me = session.user.id;
+		const result = await clearRoom(dotwire, goalRoomId(me), me).catch(
+			(e: unknown) => {
+				console.warn(
+					"[chat] clear failed",
+					e instanceof Error ? e.name : "error",
+				);
+				return null;
+			},
+		);
+		if (!result) return c.json({ error: "Chat service unavailable" }, 502);
+		return c.json({ cleared: result.cleared, failed: result.failed });
 	});

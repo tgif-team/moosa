@@ -1,8 +1,11 @@
+import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { ChatComposer } from "@/components/goals/ChatComposer";
 import { GoalThread, useGoalChat } from "@/components/goals/GoalChat";
-import { GlassSheet, Loading } from "@/components/ui";
+import { GlassSheet, Loading, Text } from "@/components/ui";
 import { useGoals } from "@/lib/goals";
-import { useGoalRoomId } from "@/lib/moosa";
+import { clearedLine } from "@/lib/inbox";
+import { useClearGoalChat, useGoalRoomId } from "@/lib/moosa";
+import { base, colors, space } from "@/lib/theme";
 
 // The goal chat, as its own dark glass layer over the Goals tab: the
 // conversation scrolls in the body, following the newest message, and the
@@ -21,11 +24,53 @@ export default function GoalsChat() {
 function GoalsChatRoom({ room }: { room: string }) {
 	const { data } = useGoals();
 	const chat = useGoalChat(data ?? [], room);
+	const clear = useClearGoalChat();
+	const caption = clear.isError
+		? "Couldn't clear. Try again."
+		: clear.isSuccess
+			? clearedLine(clear.data)
+			: null;
+	function confirmClear() {
+		Alert.alert(
+			"Clear this conversation?",
+			"Your messages and everything Moosa drafted here are removed for good. Your goals stay.",
+			[
+				{ text: "Cancel", style: "cancel" },
+				{ text: "Clear", style: "destructive", onPress: () => clear.mutate() },
+			],
+		);
+	}
 	return (
 		<GlassSheet
 			variant="full"
 			title="Change your goals"
 			followEnd
+			header={
+				<View style={styles.header}>
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Clear conversation"
+						disabled={clear.isPending}
+						hitSlop={8}
+						onPress={confirmClear}
+						style={({ pressed }) => [
+							base.pill,
+							styles.clear,
+							{ backgroundColor: colors.onDarkTrack },
+							(pressed || clear.isPending) && styles.pressed,
+						]}
+					>
+						<Text variant="label" tone="onDark">
+							Clear
+						</Text>
+					</Pressable>
+					{caption ? (
+						<Text variant="caption" tone="onDarkMuted">
+							{caption}
+						</Text>
+					) : null}
+				</View>
+			}
 			footer={
 				<ChatComposer
 					value={chat.input}
@@ -39,3 +84,13 @@ function GoalsChatRoom({ room }: { room: string }) {
 		</GlassSheet>
 	);
 }
+
+const styles = StyleSheet.create({
+	header: { alignItems: "flex-end", gap: space.sm },
+	clear: {
+		alignSelf: "flex-end",
+		paddingHorizontal: space.lg,
+		paddingVertical: space.sm,
+	},
+	pressed: { opacity: 0.7 },
+});
