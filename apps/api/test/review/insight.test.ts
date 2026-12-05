@@ -11,6 +11,7 @@ import {
 	insightSchema,
 	makeInsightLlm,
 	numbersIn,
+	numberWordsIn,
 } from "../../src/lib/review/insight";
 
 const GOAL = "00000000-0000-4000-9000-000000000001";
@@ -127,6 +128,46 @@ test("guard rejects numbers that are not in the breakdown", () => {
 	assert.equal(
 		guardInsight("Three of 7 days were over. Try tomorrow: rest.", input).ok,
 		false,
+	);
+});
+
+test("guard rejects numbers written as words", () => {
+	for (const text of [
+		"Delivery took three thousand forints of your room. Try tomorrow: cook.",
+		"You ordered twice in five days. Try tomorrow: plan dinner early.",
+		"Twenty-five percent went on delivery. Try tomorrow: cook.",
+	]) {
+		const r = guardInsight(text, input);
+		assert.equal(r.ok, false, text);
+		assert.match(r.ok ? "" : r.why, /^number not in the breakdown: /);
+	}
+	assert.deepEqual(
+		guardInsight(
+			"Delivery took three thousand forints. Try tomorrow: cook.",
+			input,
+		),
+		{ ok: false, why: "number not in the breakdown: three" },
+	);
+});
+
+test("guard keeps 'one' and number words the input itself uses", () => {
+	const one =
+		"A deadline night ended with delivery. Try tomorrow: pick one simple dinner.";
+	assert.equal(guardInsight(one, input).ok, true);
+	const withDraftWord = { ...input, draft: "Two late orders shaped the day." };
+	assert.equal(
+		guardInsight(
+			"Two late orders shaped the day. Try tomorrow: plan dinner early.",
+			withDraftWord,
+		).ok,
+		true,
+	);
+});
+
+test("numberWordsIn finds spelled-out numbers only as whole words", () => {
+	assert.deepEqual(
+		numberWordsIn("Twenty-five, often seven, a weighty dozen, one"),
+		["twenty", "five", "seven", "dozen"],
 	);
 });
 

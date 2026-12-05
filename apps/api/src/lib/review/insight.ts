@@ -202,6 +202,74 @@ export function numbersIn(text: string): string[] {
 	});
 }
 
+/**
+ * Numbers spelled out in words. "one" is left out: it is mostly a pronoun
+ * ("one small step"), and the guard would refuse good text for it.
+ */
+export const NUMBER_WORDS = new Set([
+	"zero",
+	"two",
+	"three",
+	"four",
+	"five",
+	"six",
+	"seven",
+	"eight",
+	"nine",
+	"ten",
+	"eleven",
+	"twelve",
+	"thirteen",
+	"fourteen",
+	"fifteen",
+	"sixteen",
+	"seventeen",
+	"eighteen",
+	"nineteen",
+	"twenty",
+	"thirty",
+	"forty",
+	"fifty",
+	"sixty",
+	"seventy",
+	"eighty",
+	"ninety",
+	"hundred",
+	"hundreds",
+	"thousand",
+	"thousands",
+	"million",
+	"millions",
+	"billion",
+	"dozen",
+	"dozens",
+]);
+
+/** The number words in a text, lower case, in order ("twenty-five" gives both). */
+export function numberWordsIn(text: string): string[] {
+	return (text.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) =>
+		NUMBER_WORDS.has(w),
+	);
+}
+
+/**
+ * The first number, in digits or in words, that the text has and the input
+ * doesn't, written the same way; undefined when there is none. A number word
+ * passes only when the input itself uses that word (the draft's "last three
+ * weeks"), so "three thousand" for 3000 is refused.
+ */
+export function inventedNumber(
+	text: string,
+	input: unknown,
+): string | undefined {
+	const json = JSON.stringify(input);
+	const digits = new Set(numbersIn(json));
+	const invented = numbersIn(text).find((n) => !digits.has(n));
+	if (invented !== undefined) return invented;
+	const words = new Set(numberWordsIn(json));
+	return numberWordsIn(text).find((w) => !words.has(w));
+}
+
 export type GuardResult =
 	| { ok: true; text: string }
 	| { ok: false; why: string };
@@ -227,8 +295,7 @@ export function guardInsight(
 	const words = new Set(text.toLowerCase().match(/[a-z]+/g) ?? []);
 	const banned = BANNED_WORDS.find((w) => words.has(w));
 	if (banned) return { ok: false, why: `banned word: ${banned}` };
-	const allowed = new Set(numbersIn(JSON.stringify(input)));
-	const invented = numbersIn(text).find((n) => !allowed.has(n));
+	const invented = inventedNumber(text, input);
 	if (invented !== undefined)
 		return { ok: false, why: `number not in the breakdown: ${invented}` };
 	return { ok: true, text };

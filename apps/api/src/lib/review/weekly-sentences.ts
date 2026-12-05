@@ -8,7 +8,7 @@ import { z } from "zod";
 import { askOrNull, type SeamDeps } from "../llm-seam";
 import { formatMoney } from "../money";
 import { WEEKDAY_NAMES, weekdayIndex } from "../score/util";
-import { BANNED_WORDS, type GuardResult, numbersIn } from "./insight";
+import { BANNED_WORDS, type GuardResult, inventedNumber } from "./insight";
 import type { WeekNumbers } from "./weekly";
 
 /**
@@ -132,8 +132,7 @@ export function guardWeekSentences(
 	const words = new Set(text.toLowerCase().match(/[a-z]+/g) ?? []);
 	const banned = BANNED_WORDS.find((w) => words.has(w));
 	if (banned) return { ok: false, why: `banned word: ${banned}` };
-	const allowed = new Set(numbersIn(JSON.stringify(input)));
-	const invented = numbersIn(text).find((x) => !allowed.has(x));
+	const invented = inventedNumber(text, input);
 	if (invented !== undefined)
 		return { ok: false, why: `number not in the week: ${invented}` };
 	return { ok: true, text };
