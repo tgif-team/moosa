@@ -18,13 +18,23 @@ export function fineKinds(
 	const labels: Record<string, string> = {};
 	if (fine.length === 0) return { kinds, labels };
 	const ordered = [...fine].sort((a, b) => a.key.localeCompare(b.key));
-	const goals = ordered.map(
-		(p) =>
-			({
-				...swapDraft(p),
-				id: `fine:${p.key}`,
-			}) as Extract<Goal, { type: "swap" }>,
-	);
+	const usable = ordered.flatMap((p) => {
+		try {
+			return [
+				{
+					p,
+					goal: {
+						...swapDraft(p),
+						id: `fine:${p.key}`,
+					} as Extract<Goal, { type: "swap" }>,
+				},
+			];
+		} catch {
+			return [];
+		}
+	});
+	if (usable.length === 0) return { kinds, labels };
+	const goals = usable.map((u) => u.goal);
 	const { days } = prepare({
 		...input,
 		goals,
@@ -33,12 +43,12 @@ export function fineKinds(
 		plannedTransactionIds: [],
 		fineLabels: undefined,
 	});
-	goals.forEach((goal, n) => {
+	usable.forEach(({ p, goal }) => {
 		for (const day of days.values())
 			for (const x of swapHits(day, goal).avoid)
 				if (!(x.t.id in kinds)) {
 					kinds[x.t.id] = "treat";
-					labels[x.t.id] = ordered[n].situation.label;
+					labels[x.t.id] = p.situation.label;
 				}
 	});
 	return { kinds, labels };

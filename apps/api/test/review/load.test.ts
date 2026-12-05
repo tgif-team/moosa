@@ -322,3 +322,22 @@ test("fine patterns merge into the purchase context; the user's answer wins; non
 	assert.equal("fineLabels" in plain, false);
 	assert.deepEqual(plain.purchaseContext, {});
 });
+
+test("a note-only answer keeps the purchase out of the fine rule", () => {
+	const base = raw();
+	const delivery = base.transactions[0].id;
+	const input = scoreInputFor(
+		buildWindow(
+			{
+				...base,
+				finePatterns: [FINE],
+				purchaseContexts: [{ transactionId: delivery, kind: null }],
+			},
+			D,
+			D,
+		),
+		D,
+	);
+	assert.equal("fineLabels" in input, false);
+	assert.equal(input.purchaseContext?.[delivery], undefined);
+});

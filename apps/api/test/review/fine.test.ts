@@ -53,3 +53,15 @@ test("an AI goal decision on the purchase does not hide it from the rule", () =>
 	const withMatch = { ...i, goalMatches: { [delivery]: [GOAL_LIMIT] } };
 	assert.equal(fineKinds(withMatch, [FINE]).kinds[delivery], "treat");
 });
+
+test("a broken fine pattern is skipped and the good one still covers", () => {
+	const { i, delivery } = scenario();
+	const broken = {
+		key: "a:broken",
+		category: "delivery",
+		situation: undefined,
+	} as unknown as FinePattern;
+	const { kinds } = fineKinds(i, [broken, FINE]);
+	assert.equal(kinds[delivery], "treat");
+	assert.deepEqual(fineKinds(i, [broken]), { kinds: {}, labels: {} });
+});

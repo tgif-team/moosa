@@ -260,11 +260,11 @@ export function scoreInputFor(
 	if (!w.fine?.length) return base;
 	const { kinds, labels } = fineKinds(base, w.fine);
 	const stored = base.purchaseContext ?? {};
-	const ids = Object.keys({ ...kinds, ...stored }).sort();
 	const fineIds = Object.keys(labels)
-		.filter((id) => !(id in stored))
+		.filter((id) => !w.purchaseContext?.has(id))
 		.sort();
 	if (fineIds.length === 0) return base;
+	const ids = [...Object.keys(stored), ...fineIds].sort();
 	return {
 		...base,
 		purchaseContext: Object.fromEntries(
