@@ -5,6 +5,8 @@ import { Avatar, GlassSheet, Group, GroupRow, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 import { showBank } from "@/lib/connections";
 import { useBankConnections, useCalendarSources } from "@/lib/connections-data";
+import { knowsDetail } from "@/lib/knows";
+import { useKnows } from "@/lib/knows-data";
 import { useActivities, useOnboardingState } from "@/lib/settings-data";
 import {
 	activitiesDetail,
@@ -23,6 +25,7 @@ export default function Settings() {
 	const { data: session } = authClient.useSession();
 	const onboarding = useOnboardingState();
 	const activities = useActivities();
+	const knows = useKnows();
 	const bank = useBankConnections();
 	const calendar = useCalendarSources();
 
@@ -99,6 +102,13 @@ export default function Settings() {
 							params: { section: "activities" },
 						})
 					}
+				/>
+				<GroupRow
+					icon="sparkles"
+					title="What Moosa knows about you"
+					detail={knowsDetail(knows.data)}
+					chevron
+					onPress={() => router.push("/knows")}
 				/>
 			</Group>
 
