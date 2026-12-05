@@ -53,26 +53,33 @@ export const RevealText = memo(function RevealText({
 	let n = 0;
 	return (
 		<View accessible accessibilityLabel={text}>
-			{lines.map((words, li) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: lines of a fixed message never reorder
-				<View key={li} style={styles.line}>
-					{words.map((w, wi) => (
-						<Animated.View
-							// biome-ignore lint/suspicious/noArrayIndexKey: words of a fixed message never reorder
-							key={wi}
-							entering={rise(n++ * step)}
-						>
-							<Text variant="body" tone={tone}>
-								{wi < words.length - 1 ? `${w} ` : w || " "}
-							</Text>
-						</Animated.View>
-					))}
-				</View>
-			))}
+			<Text variant="body" tone={tone} style={styles.sizer}>
+				{text}
+			</Text>
+			<View style={styles.words}>
+				{lines.map((words, li) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: lines of a fixed message never reorder
+					<View key={li} style={styles.line}>
+						{words.map((w, wi) => (
+							<Animated.View
+								// biome-ignore lint/suspicious/noArrayIndexKey: words of a fixed message never reorder
+								key={wi}
+								entering={rise(n++ * step)}
+							>
+								<Text variant="body" tone={tone}>
+									{wi < words.length - 1 ? `${w} ` : w || " "}
+								</Text>
+							</Animated.View>
+						))}
+					</View>
+				))}
+			</View>
 		</View>
 	);
 });
 
 const styles = StyleSheet.create({
+	sizer: { opacity: 0 },
+	words: { position: "absolute", top: 0, left: 0, right: -4 },
 	line: { flexDirection: "row", flexWrap: "wrap" },
 });
