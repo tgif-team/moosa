@@ -32,6 +32,18 @@
 				}
 			],
 			"expo-document-picker",
+			[
+				"expo-location",
+				{
+					"locationWhenInUsePermission": "Moosa uses your location only to name a cheaper place nearby when it speaks up. It is not stored.",
+					"locationAlwaysAndWhenInUsePermission": false,
+					"locationAlwaysPermission": false,
+					"motionUsagePermission": false,
+					"locationFullAccuracyPermission": false,
+					"isIosBackgroundLocationEnabled": false,
+					"isAndroidBackgroundLocationEnabled": false
+				}
+			],
 			"expo-notifications",
 			[
 				"expo-splash-screen",
