@@ -8,6 +8,7 @@ import type {
 import { confirmedHabits } from "../habits/store";
 import { computeDailyReview, type ScoreInput } from "../score/index";
 import { addDays } from "../score/util";
+import { aiUsesPurchaseDetails } from "../settings";
 import { composeInsight, insightLlm } from "./insight";
 import {
 	loadReviewWindow,
@@ -121,22 +122,28 @@ async function reviewFor(
 	return { review, input, hit: false };
 }
 
-/** GET /api/review: the reviewed day's review plus its timeline. */
+/**
+ * GET /api/review: the reviewed day's review plus its timeline. With the
+ * user's "Let the AI read your purchase details" off, the insight keeps the
+ * engine's own wording: the AI is not asked, so it sees neither the day's
+ * breakdown nor the user's habits.
+ */
 export async function getDailyReview(
 	userId: string,
 	date: string,
 ): Promise<ReviewOutcome> {
-	const [w, cached, habits] = await Promise.all([
+	const [w, cached, ai] = await Promise.all([
 		loadReviewWindow(userId, date, date),
 		cachedRows(userId, date, date),
-		confirmedHabits(userId),
+		aiUsesPurchaseDetails(userId),
 	]);
+	const habits = ai ? await confirmedHabits(userId) : [];
 	const { review, input, hit } = await reviewFor(
 		userId,
 		w,
 		date,
 		cached.get(date),
-		true,
+		ai,
 		habits,
 	);
 	return {

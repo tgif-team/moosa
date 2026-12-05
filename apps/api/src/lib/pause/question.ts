@@ -51,7 +51,12 @@ export async function buildPauseQuestion(
 		total: PauseLlmInput["total"];
 		knownHabits?: string[];
 	},
-	opts: { llm?: PauseQuestionGenerator; timeoutMs?: number } = {},
+	opts: {
+		llm?: PauseQuestionGenerator;
+		timeoutMs?: number;
+		/** The user's "Let the AI read your purchase details"; off keeps the rules. */
+		ai?: boolean;
+	} = {},
 ): Promise<PauseQuestion> {
 	const rules = rulesQuestion(input);
 	const fallback: PauseQuestion = {
@@ -61,6 +66,7 @@ export async function buildPauseQuestion(
 		goalWords: rules.goalWords,
 		source: "rules",
 	};
+	if (opts.ai === false) return fallback;
 	const llm = opts.llm ?? generatePauseQuestion;
 	const llmInput: PauseLlmInput = {
 		site: input.site,
