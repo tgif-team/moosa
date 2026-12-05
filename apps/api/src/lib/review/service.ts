@@ -365,11 +365,6 @@ export async function todayBackground(
 	}
 }
 
-/**
- * GET /api/review/today: the 28-day range and the last 7 days in full,
- * from stored decisions only. Calendar refresh, AI decisions and insight
- * upgrades run afterwards in one background step.
- */
 export async function getTodayReview(
 	userId: string,
 	date: string,
