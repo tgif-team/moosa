@@ -21,6 +21,7 @@ import { cleanMerchant } from "../notification";
 import {
 	type BankClient,
 	BankFailure,
+	type BankSetup,
 	type EbSession,
 	type Psu,
 } from "./client";
@@ -98,6 +99,7 @@ export async function saveSession(
 	bank: string,
 	country: string,
 	session: EbSession,
+	setup: BankSetup = "default",
 ): Promise<ConnectionRow> {
 	return db.transaction(async (tx) => {
 		const login = {
@@ -105,6 +107,7 @@ export async function saveSession(
 			validUntil: new Date(session.access.valid_until),
 			expired: false,
 			country,
+			setup,
 		};
 		const [row] = await tx
 			.insert(bankConnections)
@@ -510,10 +513,11 @@ export async function deleteConnection(client: BankClient, row: ConnectionRow) {
 /**
  * Syncs the user's connections not asked for `everyMs`, waiting at most
  * `budgetMs`. Never throws; a slow bank finishes in the background.
+ * `clientFor` gives the client of a connection's setup, or null to skip it.
  */
 export async function refreshStaleBanks(
 	userId: string,
-	client: BankClient,
+	clientFor: (row: ConnectionRow) => BankClient | null,
 	{
 		psu,
 		everyMs,
@@ -522,15 +526,17 @@ export async function refreshStaleBanks(
 	}: { psu: Psu | null; everyMs: number; budgetMs: number; now?: Date },
 ): Promise<void> {
 	try {
-		const stale = (await connectionRows(userId)).filter((row) => {
-			if (isExpired(row, now)) return false;
-			if (row.backoffUntil && row.backoffUntil > now) return false;
+		const stale = (await connectionRows(userId)).flatMap((row) => {
+			if (isExpired(row, now)) return [];
+			if (row.backoffUntil && row.backoffUntil > now) return [];
 			const last = row.lastAttemptAt ?? row.lastSyncedAt;
-			return !last || now.getTime() - last.getTime() >= everyMs;
+			if (last && now.getTime() - last.getTime() < everyMs) return [];
+			const client = clientFor(row);
+			return client ? [{ row, client }] : [];
 		});
 		if (!stale.length) return;
 		const work = Promise.allSettled(
-			stale.map((row) =>
+			stale.map(({ row, client }) =>
 				syncConnection(client, row, { psu, now }).catch((e) =>
 					console.warn(
 						`bank refresh failed for ${row.id}: ${e instanceof BankFailure ? e.code : "error"}`,

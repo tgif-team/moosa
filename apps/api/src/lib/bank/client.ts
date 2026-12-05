@@ -16,6 +16,22 @@ export type BankConfig = {
 	allowedUserIds: string[];
 };
 
+/**
+ * Which Enable Banking application a connection was made with (#74).
+ * "default" is the EB_* one (the sandbox on the deployed server),
+ * "production" the EB_PROD_* one, for allow-listed users' real banks.
+ */
+export type BankSetup = "default" | "production";
+
+/** Both applications; either may be missing. */
+export type BankSetups = Record<BankSetup, BankConfig | null>;
+
+const allowList = (env: NodeJS.ProcessEnv) =>
+	(env.EB_ALLOWED_USER_IDS ?? "")
+		.split(",")
+		.map((id: string) => id.trim())
+		.filter(Boolean);
+
 export function readConfig(env = process.env): BankConfig | null {
 	const { EB_APP_ID, EB_PRIVATE_KEY_PEM, EB_REDIRECT_URL } = env;
 	if (!EB_APP_ID || !EB_PRIVATE_KEY_PEM || !EB_REDIRECT_URL) return null;
@@ -24,15 +40,57 @@ export function readConfig(env = process.env): BankConfig | null {
 		privateKey: EB_PRIVATE_KEY_PEM.replaceAll("\\n", "\n"),
 		redirectUrl: EB_REDIRECT_URL,
 		sandbox: env.EB_SANDBOX === "true",
-		allowedUserIds: (env.EB_ALLOWED_USER_IDS ?? "")
-			.split(",")
-			.map((id: string) => id.trim())
-			.filter(Boolean),
+		allowedUserIds: allowList(env),
 	};
 }
 
+/**
+ * The production application, next to the default one. Real banks only, for
+ * EB_ALLOWED_USER_IDS. The redirect URL is shared unless EB_PROD_REDIRECT_URL.
+ */
+export function readProdConfig(env = process.env): BankConfig | null {
+	const { EB_PROD_APP_ID, EB_PROD_PRIVATE_KEY_PEM } = env;
+	const redirectUrl = env.EB_PROD_REDIRECT_URL || env.EB_REDIRECT_URL;
+	if (!EB_PROD_APP_ID || !EB_PROD_PRIVATE_KEY_PEM || !redirectUrl) return null;
+	return {
+		appId: EB_PROD_APP_ID,
+		privateKey: EB_PROD_PRIVATE_KEY_PEM.replaceAll("\\n", "\n"),
+		redirectUrl,
+		sandbox: false,
+		allowedUserIds: allowList(env),
+	};
+}
+
+export const readSetups = (env = process.env): BankSetups => ({
+	default: readConfig(env),
+	production: readProdConfig(env),
+});
+
 export const mayConnect = (config: BankConfig, userId: string) =>
 	config.sandbox || config.allowedUserIds.includes(userId);
+
+/** The setups this user may connect with; empty when none. */
+export function setupsFor(setups: BankSetups, userId: string) {
+	const out: Partial<Record<BankSetup, BankConfig>> = {};
+	for (const key of ["default", "production"] as const) {
+		const config = setups[key];
+		if (config && mayConnect(config, userId)) out[key] = config;
+	}
+	return out;
+}
+
+/** A stored setup name; anything unknown is the default one. */
+export const asSetup = (value: string): BankSetup =>
+	value === "production" ? "production" : "default";
+
+/** Signs nothing usable: for removing a connection whose setup is gone. */
+export const NO_CONFIG: BankConfig = {
+	appId: "",
+	privateKey: "",
+	redirectUrl: "",
+	sandbox: false,
+	allowedUserIds: [],
+};
 
 export class BankFailure extends Error {
 	constructor(
