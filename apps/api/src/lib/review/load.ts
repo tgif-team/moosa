@@ -57,7 +57,9 @@ export type RawTransaction = {
 	locationType: Location | null;
 };
 
-export type RawEvent = CalendarEventLike & { kind: "class" | "deadline" };
+export type RawEvent = CalendarEventLike & {
+	kind: "class" | "deadline" | "all_day";
+};
 
 export type RawWindow = {
 	transactions: RawTransaction[];
