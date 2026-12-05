@@ -65,3 +65,27 @@ export function rollText(value: number): string {
 export function fewerDigits(from: number, to: number): boolean {
 	return rollText(to).length < rollText(from).length;
 }
+
+export function unfoldFrame(
+	at: number,
+	full: number,
+	gap: number,
+	rise: number,
+	reduced: boolean,
+): {
+	opacity: number;
+	height: number;
+	marginBottom: number;
+	translateY: number;
+} {
+	"worklet";
+	const t = Math.min(1, Math.max(0, at));
+	if (reduced)
+		return { opacity: t, height: full, marginBottom: 0, translateY: 0 };
+	return {
+		opacity: t,
+		height: full * t,
+		marginBottom: -gap * (1 - t) + 0,
+		translateY: rise * (1 - t),
+	};
+}

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { barParts, fewerDigits, rollText } from "../lib/motion-math.ts";
+import {
+	barParts,
+	fewerDigits,
+	rollText,
+	unfoldFrame,
+} from "../lib/motion-math.ts";
 
 test("barParts: a plain fill is the value's share of the track", () => {
 	assert.deepEqual(barParts(200, 0.5, 0, false), {
@@ -98,4 +103,43 @@ test("fewerDigits is true only when the number gets shorter", () => {
 	assert.equal(fewerDigits(96, 100), false);
 	assert.equal(fewerDigits(68, 72), false);
 	assert.equal(fewerDigits(72, 72), false);
+});
+
+test("unfoldFrame opens height, gap and rise together", () => {
+	assert.deepEqual(unfoldFrame(0, 100, 6, 8, false), {
+		opacity: 0,
+		height: 0,
+		marginBottom: -6,
+		translateY: 8,
+	});
+	assert.deepEqual(unfoldFrame(0.5, 100, 6, 8, false), {
+		opacity: 0.5,
+		height: 50,
+		marginBottom: -3,
+		translateY: 4,
+	});
+	assert.deepEqual(unfoldFrame(1, 100, 6, 8, false), {
+		opacity: 1,
+		height: 100,
+		marginBottom: 0,
+		translateY: 0,
+	});
+});
+
+test("unfoldFrame with Reduce Motion only fades", () => {
+	assert.deepEqual(unfoldFrame(0.5, 100, 6, 8, true), {
+		opacity: 0.5,
+		height: 100,
+		marginBottom: 0,
+		translateY: 0,
+	});
+});
+
+test("unfoldFrame clamps at", () => {
+	assert.deepEqual(unfoldFrame(1.2, 100, 6, 0, false), {
+		opacity: 1,
+		height: 100,
+		marginBottom: 0,
+		translateY: 0,
+	});
 });

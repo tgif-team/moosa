@@ -754,3 +754,89 @@ test("#197: with no AI, a date alone completes the saving goal asked about", asy
 	assert.equal(goal?.type, "save_toward");
 	assert.equal(goal?.type === "save_toward" && goal.target.amount, "100000");
 });
+
+const fund = (
+	every: "week" | "month" | null,
+	originalWords: string,
+	by = "2026-12-12",
+) => ({
+	type: "save_toward",
+	originalWords,
+	target: { amount: "15000", currency: "HUF" },
+	by,
+	every,
+});
+const kept = (originalWords: string, by: string, amount = "15000") => [
+	{
+		type: "save_toward",
+		originalWords,
+		target: { amount, currency: "HUF" },
+		by,
+	},
+];
+
+test("#133: a regular saving amount keeps its purpose and rhythm on the card", async () => {
+	const cases: [unknown, unknown][] = [
+		[
+			fund("week", "Car maintenance fund"),
+			kept("Car maintenance fund, every week", "2026-12-12"),
+		],
+		[
+			fund("month", "New laptop", "2026-12-31"),
+			kept("New laptop, every month", "2027-01-05"),
+		],
+		[
+			fund("week", "Weekly car fund", TODAY),
+			kept("Weekly car fund", "2026-12-12"),
+		],
+		[fund("week", "Car fund", "2027-06-30"), kept("Car fund", "2027-06-30")],
+		[fund("week", "Car fund", "2026-06-30"), kept("Car fund", "2027-06-30")],
+		[
+			fund(null, "Summer trip", "2027-03-01"),
+			kept("Summer trip", "2027-03-01"),
+		],
+	];
+	for (const [goal, expected] of cases) {
+		modelReplies({ goals: [goal], followUp: null });
+		const result = await draftGoals("15000 a week for car maintenance", TODAY);
+		assert.ok("goals" in result);
+		assert.deepEqual(result.goals, expected);
+	}
+});
+
+test("#133: a regular saving goal is not sent again, and a tweak keeps its rhythm", async () => {
+	const earlier = [
+		user("15000 a week for car maintenance"),
+		moosa(
+			JSON.stringify([
+				{
+					type: "save_toward",
+					target: { amount: "15000", currency: "HUF" },
+					by: "2026-12-12",
+				},
+			]),
+		),
+	];
+	modelReplies({ goals: [fund("week", "Car fund")], followUp: null });
+	assert.deepEqual(await draftGoals("thanks", TODAY, earlier), {
+		followUp: STILL_THERE,
+	});
+	modelReplies({ goals: [fund("week", "Car fund")], followUp: null });
+	const result = await draftGoals("make it 20000", TODAY, earlier);
+	assert.ok("goals" in result);
+	assert.deepEqual(
+		result.goals,
+		kept("Car fund, every week", "2026-12-12", "20000"),
+	);
+});
+
+test("#133: model off, a weekly saving amount keeps its purpose and rhythm", async () => {
+	assert.deepEqual(
+		await goalsFor("save 15000 a week for car maintenance"),
+		kept("Save for car maintenance, every week", "2026-12-12"),
+	);
+	assert.deepEqual(
+		await goalsFor("save 300000 for a trip by summer"),
+		kept("Save for a trip", "2027-06-05", "300000"),
+	);
+});
