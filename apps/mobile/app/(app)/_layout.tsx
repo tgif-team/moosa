@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { DOTWIRE_URL } from "@/lib/config";
 import { useGoals } from "@/lib/goals";
 import { clearPendingGoal } from "@/lib/onboarding/pending-store";
-import { base, colors, radius, space } from "@/lib/theme";
+import { base, colors, space } from "@/lib/theme";
 
 const dotwireOptions = {
 	baseUrl: DOTWIRE_URL,
@@ -23,12 +23,13 @@ const stackOptions = {
 
 // A connection's details slide up over the Settings list as a native
 // sheet with a grabber, as tall as its content.
+// The Settings pop-ups draw their own glass panel and blur (connections/Sheet):
+// the screen underneath stays rendered, and the sheet animates itself in.
 const sheetOptions = {
-	presentation: "formSheet",
-	sheetGrabberVisible: true,
-	sheetAllowedDetents: "fitToContents",
-	sheetCornerRadius: radius.lg,
-	contentStyle: { backgroundColor: colors.bg },
+	presentation: "transparentModal",
+	animation: "none",
+	gestureEnabled: false,
+	contentStyle: { backgroundColor: "transparent" },
 } as const;
 
 // The signed-in shell. A user with no goals only sees onboarding; once they
@@ -70,8 +71,12 @@ export default function AppLayout() {
 					<Stack.Screen name="(tabs)" />
 					<Stack.Screen name="transaction/[id]" />
 					<Stack.Screen name="demo" />
-					<Stack.Screen name="settings" />
+					<Stack.Screen name="settings" options={sheetOptions} />
+					<Stack.Screen name="connections" options={sheetOptions} />
 					<Stack.Screen name="connection/[source]" options={sheetOptions} />
+					<Stack.Screen name="profile/[section]" options={sheetOptions} />
+					<Stack.Screen name="goals-chat" options={sheetOptions} />
+					<Stack.Screen name="goals-settings" options={sheetOptions} />
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />

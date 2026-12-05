@@ -64,8 +64,8 @@ export function useBankSync() {
 				api.api.bank.connections[":id"].sync.$post({ param: { id } }),
 			),
 		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: bankKey });
 			refreshToday(queryClient);
+			return queryClient.invalidateQueries({ queryKey: bankKey });
 		},
 	});
 }
@@ -76,9 +76,9 @@ export function useBankDisconnect() {
 		mutationFn: (id: string) =>
 			parseResponse(api.api.bank.connections[":id"].$delete({ param: { id } })),
 		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: bankKey });
-			void queryClient.invalidateQueries({ queryKey: historyKey });
 			refreshToday(queryClient);
+			void queryClient.invalidateQueries({ queryKey: historyKey });
+			return queryClient.invalidateQueries({ queryKey: bankKey });
 		},
 	});
 }
@@ -100,8 +100,8 @@ function useCalendarChange<T>(fn: (input: T) => Promise<unknown>) {
 	return useMutation({
 		mutationFn: fn,
 		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: calendarKey });
 			refreshToday(queryClient);
+			return queryClient.invalidateQueries({ queryKey: calendarKey });
 		},
 	});
 }

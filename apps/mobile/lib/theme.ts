@@ -32,6 +32,8 @@ export const colors = {
 	onLightTrack: "rgba(255,255,255,0.7)",
 	// The only non-brand colour: form errors. Score tiers are not colour-coded.
 	danger: "#C03A26",
+	// The same red, lifted to read on dark glass (over 7:1 on night).
+	dangerOnDark: "#FF8A75",
 } as const;
 
 /** A hex token at a given opacity, for gradients and overlays. */

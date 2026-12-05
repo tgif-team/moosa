@@ -115,7 +115,6 @@ export function CalendarSheet() {
 								? "Update this phone's calendar"
 								: "Connect this phone's calendar"
 						}
-						detail={phone ? undefined : "Your phone asks for permission first."}
 						onPress={syncPhone}
 						busy={phoneSync.isPending}
 					/>

@@ -1,139 +1,132 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import {
-	BackButton,
-	ErrorState,
-	Group,
-	GroupRow,
-	Loading,
-	Screen,
-	Section,
-	Text,
-} from "@/components/ui";
+import { Avatar, GlassSheet, Group, GroupRow, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
+import { showBank } from "@/lib/connections";
+import { useBankConnections, useCalendarSources } from "@/lib/connections-data";
+import { useActivities, useOnboardingState } from "@/lib/settings-data";
 import {
-	bankDetail,
-	calendarDetail,
-	historyLine,
-	showBank,
-} from "@/lib/connections";
-import {
-	useBankConnections,
-	useCalendarSources,
-	useHistory,
-} from "@/lib/connections-data";
+	activitiesDetail,
+	connectionsDetail,
+	initials,
+	usualMonthDetail,
+} from "@/lib/settings-hub";
 import { space } from "@/lib/theme";
 
-// Settings: what Moosa is connected to (#53) and the account. A plain light
-// page, like the phone's own Settings, with no hero. Each connection row
-// opens its own sheet with the details and actions.
+// Settings (#73), a full-height dark glass page like a Revolut profile: a
+// large centered avatar, name and email, then translucent groups of bare white
+// icon rows. Rows fill in as data arrives (each query refetches when the
+// page opens), so there is no page-wide spinner.
 export default function Settings() {
 	const router = useRouter();
 	const { data: session } = authClient.useSession();
+	const onboarding = useOnboardingState();
+	const activities = useActivities();
 	const bank = useBankConnections();
 	const calendar = useCalendarSources();
-	const history = useHistory();
 
-	// The spinner belongs to the pull only. Opening a sheet refetches these
-	// same queries, and a spinner shown for that would scroll the list.
-	const [pulled, setPulled] = useState(false);
-	const reload = () =>
-		Promise.all([bank.refetch(), calendar.refetch(), history.refetch()]);
-
-	// The bank is optional: if it fails to load, its row is left out rather
-	// than blocking the rest.
+	const spending = onboarding.data?.typicalSpending ?? null;
+	const leftOver = onboarding.data?.leftOver ?? null;
+	const chips = activities.data?.chips ?? [];
+	const note = activities.data?.note ?? "";
 	const bankShown = bank.data && showBank(bank.data) ? bank.data : null;
-	const sources = calendar.data?.sources ?? [];
-	const ready = calendar.data !== undefined && !bank.isPending;
-	const have = history.data ? historyLine(history.data) : null;
-	const open = (source: string) =>
-		router.push({ pathname: "/connection/[source]", params: { source } });
+	const connection = {
+		bank: bankShown?.connections ?? null,
+		calendars: calendar.data?.sources.length ?? 0,
+		pause: false,
+	};
+
+	// Nothing is claimed while a row loads; a failed load says so.
+	const failed = "Didn't load. Close and open Settings to try again.";
+	const detailFor = (
+		q: { isPending: boolean; isError: boolean },
+		text: () => string,
+	) => (q.isError ? failed : q.isPending ? undefined : text());
+	// Connections wait for the calendar; the bank only adds to it.
+	const connectionsDetailText = detailFor(calendar, () =>
+		connectionsDetail(connection),
+	);
+
+	const name = session?.user.name;
+	const email = session?.user.email;
 
 	return (
-		<Screen
-			tabBar={false}
-			refresh={{
-				refreshing: pulled,
-				onRefresh: () => {
-					setPulled(true);
-					reload().finally(() => setPulled(false));
-				},
-			}}
+		<GlassSheet
+			variant="full"
+			header={
+				<View style={styles.profile}>
+					<Avatar initials={initials(name, email)} size={88} />
+					<Text
+						variant="figure"
+						tone="onDark"
+						style={styles.center}
+						accessibilityRole="header"
+					>
+						{name || "Your account"}
+					</Text>
+					{email ? (
+						<Text variant="body" tone="onDarkMuted" style={styles.center}>
+							{email}
+						</Text>
+					) : null}
+				</View>
+			}
 		>
-			<View style={styles.top}>
-				<BackButton />
-				<Text variant="figure" accessibilityRole="header">
-					Settings
-				</Text>
-			</View>
+			<Group>
+				<GroupRow
+					icon="calendar.badge.clock"
+					title="Your usual month"
+					detail={detailFor(onboarding, () =>
+						usualMonthDetail(spending, leftOver),
+					)}
+					chevron
+					onPress={() =>
+						router.push({
+							pathname: "/profile/[section]",
+							params: { section: "month" },
+						})
+					}
+				/>
+				<GroupRow
+					icon="figure.walk"
+					title="What you do"
+					detail={detailFor(activities, () => activitiesDetail(chips, note))}
+					chevron
+					onPress={() =>
+						router.push({
+							pathname: "/profile/[section]",
+							params: { section: "activities" },
+						})
+					}
+				/>
+			</Group>
 
-			<Section title="Connections">
-				{calendar.isError && !calendar.data ? (
-					<ErrorState
-						message="Your connections didn't load. Check your connection and try again."
-						onRetry={() => void reload()}
-						retrying={calendar.isFetching}
-					/>
-				) : !ready ? (
-					<Loading delay={400} />
-				) : (
-					<Group>
-						{bankShown ? (
-							<GroupRow
-								tile={{
-									name: "building.columns",
-									on: bankShown.connections.some((c) => c.status === "active"),
-								}}
-								title="Bank"
-								detail={bankDetail(bankShown.connections)}
-								chevron
-								onPress={() => open("bank")}
-							/>
-						) : null}
-						<GroupRow
-							tile={{ name: "calendar", on: sources.length > 0 }}
-							title="Calendar"
-							detail={calendarDetail(sources)}
-							chevron
-							onPress={() => open("calendar")}
-						/>
-						<GroupRow
-							tile={{ name: "doc.text", on: have !== null }}
-							title="Bank statement"
-							detail={have ? "Has history" : "Import a CSV file"}
-							chevron
-							onPress={() => open("statement")}
-						/>
-						<GroupRow
-							tile={{ name: "pause.circle" }}
-							title="MoosPause"
-							detail="Not connected yet"
-							chevron
-							onPress={() => open("moospause")}
-						/>
-					</Group>
-				)}
-			</Section>
+			<Group>
+				<GroupRow
+					icon="link"
+					title="Connections"
+					detail={connectionsDetailText}
+					chevron
+					onPress={() => router.push("/connections")}
+				/>
+			</Group>
 
-			<Section title="Account">
-				<Group>
-					<GroupRow
-						tile={{ name: "person.crop.circle" }}
-						title={session?.user.name || "Your account"}
-						detail={session?.user.email}
-					/>
-					<GroupRow
-						icon="rectangle.portrait.and.arrow.right"
-						title="Log out"
-						onPress={() => authClient.signOut().catch(() => {})}
-					/>
-				</Group>
-			</Section>
-		</Screen>
+			<Group>
+				<GroupRow
+					icon="rectangle.portrait.and.arrow.right"
+					title="Log out"
+					onPress={() => authClient.signOut().catch(() => {})}
+				/>
+			</Group>
+		</GlassSheet>
 	);
 }
 
 const styles = StyleSheet.create({
-	top: { gap: space.lg, marginTop: space.sm },
+	profile: {
+		alignItems: "center",
+		gap: space.sm,
+		marginBottom: space.sm,
+	},
+	center: { textAlign: "center" },
 });

@@ -1,11 +1,16 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type IconName, IconTile, Text } from "@/components/ui";
+import {
+	GlassSheet,
+	type IconName,
+	IconTile,
+	Text,
+	useOnDark,
+} from "@/components/ui";
 import { space } from "@/lib/theme";
 
-// The body of one connection's sheet: its icon, name and state on top, then
-// a short line on what it does, then its rows. The sheet sizes to this.
+// One pop-up's body: its icon, name and state on top (the part you can pull
+// down), then a short line on what it does, then its rows, in a glass layer.
 export function Sheet({
 	icon,
 	title,
@@ -21,23 +26,25 @@ export function Sheet({
 	about: string;
 	children?: ReactNode;
 }) {
-	const insets = useSafeAreaInsets();
 	return (
-		<View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]}>
-			<View style={styles.head}>
-				<IconTile name={icon} on={on} size={44} />
-				<View style={styles.flex}>
-					<Text variant="title" accessibilityRole="header">
-						{title}
-					</Text>
-					<Text variant="label">{status}</Text>
+		<GlassSheet
+			header={
+				<View style={styles.head}>
+					<IconTile name={icon} on={on} size={44} />
+					<View style={styles.flex}>
+						<Text variant="title" accessibilityRole="header">
+							{title}
+						</Text>
+						<Text variant="label">{status}</Text>
+					</View>
 				</View>
-			</View>
+			}
+		>
 			<Text variant="body" tone="muted">
 				{about}
 			</Text>
 			{children}
-		</View>
+		</GlassSheet>
 	);
 }
 
@@ -49,20 +56,16 @@ export function SheetNote({
 	text: string | null;
 	error?: boolean;
 }) {
+	const dark = useOnDark();
 	if (!text) return null;
 	return (
-		<Text variant="body" tone={error ? "danger" : "default"}>
+		<Text variant="body" tone={error ? "danger" : dark ? "onDark" : "default"}>
 			{text}
 		</Text>
 	);
 }
 
 const styles = StyleSheet.create({
-	sheet: {
-		paddingHorizontal: space.screen,
-		paddingTop: space.xxxl,
-		gap: space.lg,
-	},
 	head: { flexDirection: "row", alignItems: "center", gap: space.md },
 	flex: { flex: 1, gap: 2 },
 });

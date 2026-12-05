@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { colors, space } from "@/lib/theme";
 import { Button } from "./Button";
 import { Text } from "./Text";
+import { useOnDark } from "./tone";
 
 // `delay` (ms) keeps the spinner away on fast loads: nothing shows until the
 // wait is long enough to need explaining.
@@ -13,6 +14,7 @@ export function Loading({
 	label?: string;
 	delay?: number;
 }) {
+	const dark = useOnDark();
 	const [visible, setVisible] = useState(delay <= 0);
 	useEffect(() => {
 		if (delay <= 0) return;
@@ -22,8 +24,8 @@ export function Loading({
 	if (!visible) return null;
 	return (
 		<View style={styles.wrap} accessibilityRole="progressbar">
-			<ActivityIndicator color={colors.violet} />
-			<Text variant="body" tone="muted">
+			<ActivityIndicator color={dark ? colors.onDark : colors.violet} />
+			<Text variant="body" tone={dark ? "onDarkMuted" : "muted"}>
 				{label}
 			</Text>
 		</View>
@@ -62,9 +64,14 @@ export function ErrorState({
 	onRetry?: () => void;
 	retrying?: boolean;
 }) {
+	const dark = useOnDark();
 	return (
 		<View style={styles.wrap}>
-			<Text variant="body" tone="muted" style={styles.center}>
+			<Text
+				variant="body"
+				tone={dark ? "onDarkMuted" : "muted"}
+				style={styles.center}
+			>
 				{message}
 			</Text>
 			{onRetry ? (

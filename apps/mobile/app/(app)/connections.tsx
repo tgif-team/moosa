@@ -1,0 +1,94 @@
+import { useRouter } from "expo-router";
+import {
+	ErrorState,
+	GlassSheet,
+	Group,
+	GroupRow,
+	Loading,
+	Text,
+} from "@/components/ui";
+import {
+	bankDetail,
+	calendarDetail,
+	historyLine,
+	showBank,
+} from "@/lib/connections";
+import {
+	useBankConnections,
+	useCalendarSources,
+	useHistory,
+} from "@/lib/connections-data";
+
+// Connections (#53), a full glass page over Settings: what Moosa is connected to.
+// Each row opens its own layer with the details and actions.
+export default function Connections() {
+	const router = useRouter();
+	const bank = useBankConnections();
+	const calendar = useCalendarSources();
+	const history = useHistory();
+
+	const reload = () =>
+		Promise.all([bank.refetch(), calendar.refetch(), history.refetch()]);
+
+	// The bank is optional: if it fails to load, its row is left out rather
+	// than blocking the rest.
+	const bankShown = bank.data && showBank(bank.data) ? bank.data : null;
+	const sources = calendar.data?.sources ?? [];
+	const ready = calendar.data !== undefined && !bank.isPending;
+	const have = history.data ? historyLine(history.data) : null;
+	const open = (source: string) =>
+		router.push({ pathname: "/connection/[source]", params: { source } });
+
+	return (
+		<GlassSheet variant="full" title="Connections">
+			<Text variant="body" tone="onDarkMuted">
+				What Moosa can see of your day.
+			</Text>
+			{calendar.isError && !calendar.data ? (
+				<ErrorState
+					message="Your connections didn't load. Check your connection and try again."
+					onRetry={() => void reload()}
+					retrying={calendar.isFetching}
+				/>
+			) : !ready ? (
+				<Loading delay={400} />
+			) : (
+				<Group>
+					{bankShown ? (
+						<GroupRow
+							tile={{
+								name: "building.columns",
+								on: bankShown.connections.some((c) => c.status === "active"),
+							}}
+							title="Bank"
+							detail={bankDetail(bankShown.connections)}
+							chevron
+							onPress={() => open("bank")}
+						/>
+					) : null}
+					<GroupRow
+						tile={{ name: "calendar", on: sources.length > 0 }}
+						title="Calendar"
+						detail={calendarDetail(sources)}
+						chevron
+						onPress={() => open("calendar")}
+					/>
+					<GroupRow
+						tile={{ name: "doc.text", on: have !== null }}
+						title="Bank statement"
+						detail={have ? "Has history" : "Import a CSV file"}
+						chevron
+						onPress={() => open("statement")}
+					/>
+					<GroupRow
+						tile={{ name: "pause.circle" }}
+						title="MoosPause"
+						detail="Not connected yet"
+						chevron
+						onPress={() => open("moospause")}
+					/>
+				</Group>
+			)}
+		</GlassSheet>
+	);
+}

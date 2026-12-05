@@ -3,20 +3,25 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { colors, radius, space } from "@/lib/theme";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
+import { useOnDark } from "./tone";
 
-// A settings-style list: rows inside one white rounded group, split by thin
-// lines that start after the icon, as on iOS.
+// A settings-style list: rows inside one rounded group, split by thin lines
+// that start after the icon, as on iOS. White on light screens; translucent
+// white with white text inside a dark glass layer.
 
 const TILE = 30;
 const PAD = space.lg;
 
 export function Group({ children }: { children: ReactNode }) {
+	const dark = useOnDark();
 	const rows = Children.toArray(children).filter(isValidElement);
 	return (
-		<View style={styles.group}>
+		<View style={[styles.group, dark && styles.groupDark]}>
 			{rows.map((row, i) => (
 				<Fragment key={row.key ?? i}>
-					{i > 0 ? <View style={styles.line} /> : null}
+					{i > 0 ? (
+						<View style={[styles.line, dark && styles.lineDark]} />
+					) : null}
 					{row}
 				</Fragment>
 			))}
@@ -26,7 +31,8 @@ export function Group({ children }: { children: ReactNode }) {
 
 /**
  * The square behind a row's icon. `on` is a live connection: violet with a
- * white icon. Otherwise light grey with an ink icon.
+ * white icon. Otherwise light grey with an ink icon, or translucent white
+ * with a white icon on dark glass.
  */
 export function IconTile({
 	name,
@@ -37,6 +43,8 @@ export function IconTile({
 	on?: boolean;
 	size?: number;
 }) {
+	const dark = useOnDark();
+	const off = dark ? colors.onDarkTrack : colors.surfaceAlt;
 	return (
 		<View
 			style={[
@@ -44,14 +52,14 @@ export function IconTile({
 				{
 					width: size,
 					height: size,
-					backgroundColor: on ? colors.violet : colors.surfaceAlt,
+					backgroundColor: on ? colors.violet : off,
 				},
 			]}
 		>
 			<Icon
 				name={name}
 				size={Math.round(size * 0.55)}
-				color={on ? colors.onDark : colors.text}
+				color={on || dark ? colors.onDark : colors.text}
 			/>
 		</View>
 	);
@@ -62,7 +70,7 @@ export type GroupRowProps = {
 	detail?: string;
 	/** A source row: its icon on a tile. */
 	tile?: { name: IconName; on?: boolean };
-	/** An action row: a bare icon in the brand violet. */
+	/** An action row: a bare icon, brand violet (white on dark glass). */
 	icon?: IconName;
 	onPress?: () => void;
 	/** Opens something: shows the chevron. */
@@ -83,6 +91,7 @@ export function GroupRow({
 	busy = false,
 	accessibilityLabel,
 }: GroupRowProps) {
+	const dark = useOnDark();
 	return (
 		<Pressable
 			disabled={!onPress || busy}
@@ -90,31 +99,48 @@ export function GroupRow({
 			accessibilityRole={onPress ? "button" : undefined}
 			accessibilityLabel={accessibilityLabel}
 			accessibilityState={{ busy, disabled: busy }}
-			style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+			style={({ pressed }) => [
+				styles.row,
+				pressed && (dark ? styles.pressedDark : styles.pressed),
+			]}
 		>
 			{tile ? <IconTile name={tile.name} on={tile.on} /> : null}
 			{icon ? (
 				<View style={styles.iconBox}>
-					<Icon name={icon} color={colors.violet} />
+					<Icon name={icon} color={dark ? colors.onDark : colors.violet} />
 				</View>
 			) : null}
 			<View style={styles.text}>
-				<Text variant="amount" numberOfLines={1}>
+				<Text
+					variant="amount"
+					tone={dark ? "onDark" : "default"}
+					numberOfLines={1}
+				>
 					{title}
 				</Text>
 				{detail ? (
-					<Text variant="label" numberOfLines={2}>
+					<Text
+						variant="label"
+						tone={dark ? "onDarkMuted" : undefined}
+						numberOfLines={2}
+					>
 						{detail}
 					</Text>
 				) : null}
 			</View>
-			{busy ? <ActivityIndicator color={colors.textMuted} /> : trailing}
+			{busy ? (
+				<ActivityIndicator
+					color={dark ? colors.onDarkMuted : colors.textMuted}
+				/>
+			) : (
+				trailing
+			)}
 			{chevron && !busy ? (
 				<Icon
 					name="chevron.right"
 					size={13}
 					weight="semibold"
-					color={colors.textFaint}
+					color={dark ? colors.onDarkFaint : colors.textFaint}
 				/>
 			) : null}
 		</Pressable>
@@ -131,6 +157,7 @@ export function RowAction({
 	onPress: () => void;
 	accessibilityLabel?: string;
 }) {
+	const dark = useOnDark();
 	return (
 		<Pressable
 			accessibilityRole="button"
@@ -139,7 +166,7 @@ export function RowAction({
 			hitSlop={10}
 			style={({ pressed }) => [styles.action, pressed && styles.pressed]}
 		>
-			<Text variant="amount" tone="muted">
+			<Text variant="amount" tone={dark ? "onDarkMuted" : "muted"}>
 				{label}
 			</Text>
 		</Pressable>
@@ -152,6 +179,7 @@ const styles = StyleSheet.create({
 		borderRadius: radius.md,
 		overflow: "hidden",
 	},
+	groupDark: { backgroundColor: colors.onDarkTrack },
 	line: {
 		height: StyleSheet.hairlineWidth,
 		backgroundColor: colors.line,
@@ -165,7 +193,9 @@ const styles = StyleSheet.create({
 		paddingHorizontal: PAD,
 		paddingVertical: space.md,
 	},
+	lineDark: { backgroundColor: colors.onDarkTrack },
 	pressed: { backgroundColor: colors.bg },
+	pressedDark: { backgroundColor: colors.onDarkTrack },
 	tile: {
 		borderRadius: radius.sm - 2,
 		alignItems: "center",

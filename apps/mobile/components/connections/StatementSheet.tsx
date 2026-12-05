@@ -1,7 +1,7 @@
 import type { HabitSummary } from "@moosa/shared";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Group, GroupRow, Loading, Text } from "@/components/ui";
+import { Group, GroupRow, Loading, Text, useOnDark } from "@/components/ui";
 import { historyLine } from "@/lib/connections";
 import {
 	pickStatement,
@@ -128,8 +128,9 @@ export function StatementSheet() {
 
 function Found({ summary }: { summary: HabitSummary }) {
 	const found = foundSummary(summary);
+	const dark = useOnDark();
 	return (
-		<View style={styles.found}>
+		<View style={[styles.found, dark && styles.foundDark]}>
 			<Text variant="stat">{found.headline}</Text>
 			{found.period ? <Text variant="label">{found.period}</Text> : null}
 			{found.topLine ? <Text variant="body">{found.topLine}</Text> : null}
@@ -154,4 +155,5 @@ const styles = StyleSheet.create({
 		padding: space.lg,
 		gap: space.xs,
 	},
+	foundDark: { backgroundColor: colors.onDarkTrack },
 });
