@@ -1,3 +1,4 @@
+import type { PurchaseContextKind } from "@moosa/shared";
 import {
 	CONSCIOUS_COST_FACTOR,
 	IMPULSE_CATEGORIES,
@@ -8,8 +9,15 @@ import {
 	PAUSE_LEFT_POINTS,
 	PLANNED_PURCHASE_POINTS,
 	REFLECTION_AMOUNT_TOLERANCE,
+	ROUGH_DAY_PENALTY_FACTOR,
 } from "./constants";
-import { categoryKey, type DayData, type Prepared } from "./days";
+import {
+	categoryKey,
+	type DayData,
+	PLANNED_KINDS,
+	type Prepared,
+	type Purchase,
+} from "./days";
 import type { ContributorResult } from "./types-internal";
 import { clamp, fmtMoney, sum } from "./util";
 
@@ -21,8 +29,9 @@ const pretty = (c: string | null) => (c ? c.replace(/_/g, " ") : "a purchase");
  * Conscious choices (20%): how the day's decisions were made.
  * Leaving after a Pause is a clear plus; continuing with a written reason
  * costs half of an off-goal impulse; purchases marked as planned count as
- * conscious; unplanned late-night impulse buys cost points. Left out when
- * none of these happened.
+ * conscious; unplanned late-night impulse buys cost points. What the user
+ * said was going on (#65, purchase context) softens a purchase's costs.
+ * Left out when none of these happened.
  */
 export function consciousChoices(
 	p: Prepared,
@@ -109,33 +118,28 @@ export function consciousChoices(
 		);
 	}
 
-	for (const x of day.purchases) {
-		if (x.reflection) continue;
-		const amount = fmtMoney(x.amount, p.currency);
-		const what = `${pretty(x.category)} (${amount})`;
-		if (x.planned) {
-			events.push({
-				points: PLANNED_PURCHASE_POINTS,
-				reason: `Planned ${what}`,
-				ids: [x.t.id],
-			});
-			continue;
-		}
-		if (offGoalIds.has(x.t.id))
-			events.push({
-				points: OFF_GOAL_IMPULSE_POINTS,
-				reason: `Unplanned ${what} against a goal`,
-				ids: [x.t.id],
-			});
-		const impulse =
-			x.category === null || IMPULSE_CATEGORIES.includes(x.category);
-		if (x.night && impulse && !day.exception)
-			events.push({
-				points: LATE_NIGHT_IMPULSE_POINTS,
-				reason: `Late-night ${what}`,
-				ids: [x.t.id],
-			});
-	}
+	// Purchase context (#65) can only soften: the value never drops below the
+	// day with no answers, and never rises above the day where every answered
+	// purchase counted as planned.
+	const purchases = day.purchases.filter((x) => !x.reflection);
+	const scoreOf = (es: Event[]) =>
+		es.length === 0
+			? null
+			: clamp(NEUTRAL + sum(es.map((e) => e.points)), 0, 100);
+	const asSaid = purchases.flatMap((x) =>
+		purchaseEvents(p, day, offGoalIds, x, x.said),
+	);
+	const floor = scoreOf([
+		...events,
+		...purchases.flatMap((x) => purchaseEvents(p, day, offGoalIds, x, null)),
+	]);
+	const ceiling = scoreOf([
+		...events,
+		...purchases.flatMap((x) =>
+			purchaseEvents(p, day, offGoalIds, x, x.said ? "planned" : null),
+		),
+	]);
+	events.push(...asSaid);
 
 	if (events.length === 0)
 		return {
@@ -148,10 +152,65 @@ export function consciousChoices(
 		(a, b) => Math.abs(b.points) - Math.abs(a.points),
 	)[0];
 	const more = events.length > 1 ? ` (+${events.length - 1} more)` : "";
+	const value = Math.min(
+		Math.max(scoreOf(events) ?? NEUTRAL, floor ?? 0),
+		ceiling ?? 100,
+	);
 	return {
 		key: "conscious_choices",
-		value: clamp(NEUTRAL + sum(events.map((e) => e.points)), 0, 100),
+		value,
 		reason: `${lead.reason}${more}`,
 		transactionIds: [...new Set(events.flatMap((e) => e.ids))],
 	};
+}
+
+const SAID_PLANNED_WORDS: Partial<Record<PurchaseContextKind, string>> = {
+	planned: "Planned",
+	needed: "Needed",
+	treat: "A treat on purpose:",
+};
+
+/**
+ * One unpaused purchase's points, from code only (#65; the AI never sets
+ * points). Planned, needed and treat: the costs go and it earns
+ * PLANNED_PURCHASE_POINTS. Rough day: the off-goal and late-night costs are
+ * halved, no bonus. Impulse or no answer: the usual costs.
+ */
+function purchaseEvents(
+	p: Prepared,
+	day: DayData,
+	offGoalIds: Set<string>,
+	x: Purchase,
+	said: PurchaseContextKind | null,
+): Event[] {
+	const amount = fmtMoney(x.amount, p.currency);
+	const what = `${pretty(x.category)} (${amount})`;
+	const planned = said !== null && PLANNED_KINDS.includes(said);
+	if (planned)
+		return [
+			{
+				points: PLANNED_PURCHASE_POINTS,
+				reason: `${SAID_PLANNED_WORDS[said] ?? "Planned"} ${what}`,
+				ids: [x.t.id],
+			},
+		];
+	const rough = said === "rough_day";
+	const factor = rough ? ROUGH_DAY_PENALTY_FACTOR : 1;
+	const tail = rough ? ", softened for a rough day" : "";
+	const events: Event[] = [];
+	if (offGoalIds.has(x.t.id))
+		events.push({
+			points: OFF_GOAL_IMPULSE_POINTS * factor,
+			reason: `Unplanned ${what} against a goal${tail}`,
+			ids: [x.t.id],
+		});
+	const impulse =
+		x.category === null || IMPULSE_CATEGORIES.includes(x.category);
+	if (x.night && impulse && !day.exception)
+		events.push({
+			points: LATE_NIGHT_IMPULSE_POINTS * factor,
+			reason: `Late-night ${what}${tail}`,
+			ids: [x.t.id],
+		});
+	return events;
 }

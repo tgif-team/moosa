@@ -1,4 +1,9 @@
-import type { ContextSnapshot, Goal, Transaction } from "@moosa/shared";
+import type {
+	ContextSnapshot,
+	Goal,
+	PurchaseContextKind,
+	Transaction,
+} from "@moosa/shared";
 import {
 	BASELINE_MAX_DAYS,
 	CALIBRATION_WINDOW_DAYS,
@@ -21,7 +26,10 @@ export type Purchase = {
 	category: string | null;
 	context: ContextSnapshot | null;
 	fixed: boolean;
+	/** Planned, needed or a treat on purpose (#65): the costs go, +6, conscious. */
 	planned: boolean;
+	/** What the user said was going on (#65), if anything. */
+	said: PurchaseContextKind | null;
 	night: boolean;
 	goals: Map<string, MatchSide>;
 	/** A Pause reflection where the user continued to this purchase. */
@@ -56,6 +64,16 @@ export type Prepared = {
 	/** First local day with any data, or null. */
 	firstDataDate: string | null;
 };
+
+/** Kinds that count as a planned purchase (#65). */
+export const PLANNED_KINDS: readonly PurchaseContextKind[] = [
+	"planned",
+	"needed",
+	"treat",
+];
+
+const plansLike = (k: PurchaseContextKind | undefined) =>
+	k !== undefined && PLANNED_KINDS.includes(k);
 
 export const categoryKey = (c: string | null | undefined) =>
 	c ? normalise(c).replace(/ /g, "_") : null;
@@ -114,6 +132,7 @@ export function prepare(input: ScoreInput): Prepared {
 		(input.fixedCosts?.categories ?? []).map((c) => categoryKey(c)),
 	);
 	const planned = new Set(input.plannedTransactionIds ?? []);
+	const said = input.purchaseContext ?? {};
 	const phrases = goalPhrases(input.goals);
 
 	const sorted = [...input.transactions].sort(
@@ -131,6 +150,7 @@ export function prepare(input: ScoreInput): Prepared {
 			fixedIds.has(t.id) || (category !== null && fixedCats.has(category));
 		if (fixed) continue;
 		const context = contexts.get(t.id) ?? null;
+		const kind = said[t.id] ?? (planned.has(t.id) ? "planned" : undefined);
 		const night = context
 			? context.timeOfDay === "night"
 			: hour >= LATE_NIGHT_START || hour < LATE_NIGHT_END;
@@ -142,7 +162,8 @@ export function prepare(input: ScoreInput): Prepared {
 			category,
 			context,
 			fixed,
-			planned: planned.has(t.id),
+			planned: plansLike(kind),
+			said: kind ?? null,
 			night,
 			goals: matchGoals(t, input.goals, phrases, input.goalMatches?.[t.id]),
 			reflection: null,

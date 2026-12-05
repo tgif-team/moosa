@@ -7,6 +7,7 @@ import { learningInsight, placeholderInsight } from "./insight";
 import { stageFor } from "./stage";
 import type { ScoreInput } from "./types";
 
+export { askAboutFor } from "./ask";
 export type { Calibration } from "./calibrate";
 export * from "./constants";
 export type {
