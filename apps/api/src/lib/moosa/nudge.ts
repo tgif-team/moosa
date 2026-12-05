@@ -5,7 +5,7 @@ import { BANNED_WORDS, numbersIn } from "../review/insight";
 import type { NowContext } from "./now";
 import { type GateReason, nudgeGate } from "./rules";
 
-export const NUDGE_THRESHOLD = 0.5;
+export const NUDGE_THRESHOLD = 0.3;
 const GOAL_CONFIDENCE = 0.5;
 const MAX_CHARS = 200;
 const MAX_SENTENCES = 2;

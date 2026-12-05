@@ -63,11 +63,11 @@ test("clef says no", async () => {
 	const plan = await composeNudge(
 		now,
 		{ force: false },
-		{ decide: fakeDecide(0.3, "g1"), ask },
+		{ decide: fakeDecide(0.1, "g1"), ask },
 	);
 	assert.equal(plan.send, false);
 	if (!plan.send) assert.equal(plan.reason, "clef_said_no");
-	assert.equal(plan.decision.speak, 0.3);
+	assert.equal(plan.decision.speak, 0.1);
 });
 
 test("template when ask returns null", async () => {
