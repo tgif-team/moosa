@@ -64,7 +64,9 @@ export function useClearGoalChat(): UseMutationResult<
 	});
 }
 
-export function useMoosaInbox(inbox: string): MoosaMessage | null {
+export function useMoosaInbox(
+	inbox: string,
+): { message: MoosaMessage; live: boolean } | null {
 	const queryClient = useQueryClient();
 	const { messages, status } = useRoom(inbox, { history: 50 });
 	const latest = useMemo(() => {
@@ -83,6 +85,9 @@ export function useMoosaInbox(inbox: string): MoosaMessage | null {
 		}
 		return best;
 	}, [messages]);
+	const readyAt = useRef<number | null>(null);
+	if (readyAt.current === null && status === "ready")
+		readyAt.current = latest?.seq ?? 0;
 	const seen = useRef<number | null>(null);
 	const seq = latest?.seq ?? null;
 	useEffect(() => {
@@ -108,7 +113,12 @@ export function useMoosaInbox(inbox: string): MoosaMessage | null {
 		}, 1000);
 		return () => clearTimeout(timer);
 	}, [status, refreshSeq, queryClient]);
-	return latest?.message ?? null;
+	return latest
+		? {
+				message: latest.message,
+				live: readyAt.current !== null && latest.seq > readyAt.current,
+			}
+		: null;
 }
 
 // Expo Go has no remote push since SDK 53, and even importing
