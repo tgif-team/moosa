@@ -1,8 +1,13 @@
 import { DotwireProvider } from "@dotwire/react";
 import { Stack } from "expo-router";
 import { parseResponse } from "hono/client";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { ErrorState, Loading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { DOTWIRE_URL } from "@/lib/config";
+import { useGoals } from "@/lib/goals";
+import { base, colors, space } from "@/lib/theme";
 
 const dotwireOptions = {
 	baseUrl: DOTWIRE_URL,
@@ -10,10 +15,52 @@ const dotwireOptions = {
 		(await parseResponse(api.api.chat.token.$get())).token,
 };
 
+const stackOptions = {
+	headerShown: false,
+	contentStyle: { backgroundColor: colors.bg },
+};
+
+// The signed-in shell. A user with no goals only sees onboarding; once they
+// have one they only see the tabs. Both follow the goals query, so saving the
+// first goal (and invalidating `goalsKey`) is all onboarding has to do.
 export default function AppLayout() {
+	const goals = useGoals();
+	// A retry with no data puts the query back to pending, so remember that the
+	// first load failed: the message stays put and the button shows the wait.
+	const [failed, setFailed] = useState(false);
+	if (goals.isError && !failed) setFailed(true);
+
+	if (goals.data === undefined) {
+		return (
+			<View style={[base.screen, styles.center]}>
+				{failed ? (
+					<ErrorState
+						message="Moosa couldn't load your goals. Check your connection and try again."
+						onRetry={() => goals.refetch()}
+						retrying={goals.isFetching}
+					/>
+				) : (
+					<Loading delay={400} />
+				)}
+			</View>
+		);
+	}
+
+	const hasGoals = goals.data.length > 0;
 	return (
 		<DotwireProvider options={dotwireOptions}>
-			<Stack screenOptions={{ headerShown: false }} />
+			<Stack screenOptions={stackOptions}>
+				<Stack.Protected guard={hasGoals}>
+					<Stack.Screen name="(tabs)" />
+				</Stack.Protected>
+				<Stack.Protected guard={!hasGoals}>
+					<Stack.Screen name="onboarding" />
+				</Stack.Protected>
+			</Stack>
 		</DotwireProvider>
 	);
 }
+
+const styles = StyleSheet.create({
+	center: { justifyContent: "center", paddingHorizontal: space.xxl },
+});

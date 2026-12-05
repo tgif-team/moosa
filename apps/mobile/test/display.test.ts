@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	describeGoal,
+	formatDate,
 	formatMoney,
 	learningFraction,
 	scoreFraction,
@@ -66,4 +68,44 @@ test("splitMoney formats HUF with NBSP thousands and no decimals", () => {
 		unit: "EUR",
 	});
 	assert.equal(formatMoney({ amount: "450", currency: "HUF" }), "450 Ft");
+});
+
+test("describeGoal turns each goal type into a label and a sentence", () => {
+	assert.deepEqual(
+		describeGoal({
+			type: "limit",
+			originalWords: "spend less on delivery",
+			subject: "delivery",
+			cap: { amount: "10000", currency: "HUF" },
+			period: "week",
+		}),
+		{ kind: "Limit", title: "Up to 10\u00A0000\u00A0Ft a week on delivery" },
+	);
+	assert.deepEqual(
+		describeGoal({
+			type: "swap",
+			originalWords: "cook more",
+			situation: "after the gym",
+			avoid: "delivery",
+			prefer: "a home-cooked meal",
+		}),
+		{
+			kind: "Swap",
+			title: "A home-cooked meal instead of delivery, after the gym",
+		},
+	);
+	assert.deepEqual(
+		describeGoal({
+			type: "save_toward",
+			originalWords: "save for a trip",
+			target: { amount: "150000", currency: "HUF" },
+			by: "2027-03-01",
+		}),
+		{ kind: "Saving", title: "150\u00A0000\u00A0Ft by 1 March 2027" },
+	);
+});
+
+test("formatDate reads the date as written, with no time zone shift", () => {
+	assert.equal(formatDate("2026-12-31"), "31 December 2026");
+	assert.equal(formatDate("2027-01-01"), "1 January 2027");
 });

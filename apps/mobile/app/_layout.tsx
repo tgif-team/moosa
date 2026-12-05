@@ -19,7 +19,9 @@ export default function RootLayout() {
 					<Stack.Screen name="login" />
 					<Stack.Screen name="register" />
 				</Stack.Protected>
-				<Stack.Protected guard={!!session}>
+				{/* Without redirectTo, a signed-out user falls through to the first
+				    unguarded route by name length, which is the /ui preview. */}
+				<Stack.Protected guard={!!session} redirectTo="/login">
 					<Stack.Screen name="(app)" />
 				</Stack.Protected>
 			</Stack>

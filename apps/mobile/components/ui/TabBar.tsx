@@ -4,14 +4,14 @@ import { base, colors, space, TAB_BAR_HEIGHT } from "@/lib/theme";
 import { Text } from "./Text";
 
 // Typed structurally so it fits expo-router's <Tabs tabBar={...}> without
-// importing @react-navigation directly.
+// importing its navigation types directly. Extra props it passes are ignored.
 export type TabBarProps = {
 	state: { index: number; routes: { key: string; name: string }[] };
 	descriptors: Record<string, { options: { title?: string } }>;
-	navigation: { navigate: (name: string) => void };
+	navigateToTab: (routeKey: string) => void;
 };
 
-export function TabBar({ state, descriptors, navigation }: TabBarProps) {
+export function TabBar({ state, descriptors, navigateToTab }: TabBarProps) {
 	const insets = useSafeAreaInsets();
 	return (
 		<View
@@ -27,7 +27,9 @@ export function TabBar({ state, descriptors, navigation }: TabBarProps) {
 							key={route.key}
 							accessibilityRole="tab"
 							accessibilityState={{ selected: active }}
-							onPress={() => navigation.navigate(route.name)}
+							onPress={() => {
+								if (!active) navigateToTab(route.key);
+							}}
 							style={[base.pill, styles.item, active && styles.activeItem]}
 						>
 							<Text

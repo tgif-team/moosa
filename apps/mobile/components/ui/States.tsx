@@ -1,9 +1,25 @@
+import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { colors, space } from "@/lib/theme";
 import { Button } from "./Button";
 import { Text } from "./Text";
 
-export function Loading({ label = "One sec…" }: { label?: string }) {
+// `delay` (ms) keeps the spinner away on fast loads: nothing shows until the
+// wait is long enough to need explaining.
+export function Loading({
+	label = "One sec…",
+	delay = 0,
+}: {
+	label?: string;
+	delay?: number;
+}) {
+	const [visible, setVisible] = useState(delay <= 0);
+	useEffect(() => {
+		if (delay <= 0) return;
+		const timer = setTimeout(() => setVisible(true), delay);
+		return () => clearTimeout(timer);
+	}, [delay]);
+	if (!visible) return null;
 	return (
 		<View style={styles.wrap} accessibilityRole="progressbar">
 			<ActivityIndicator color={colors.violet} />
@@ -40,9 +56,11 @@ export function Empty({
 export function ErrorState({
 	message = "That didn't load. Try again?",
 	onRetry,
+	retrying = false,
 }: {
 	message?: string;
 	onRetry?: () => void;
+	retrying?: boolean;
 }) {
 	return (
 		<View style={styles.wrap}>
@@ -50,7 +68,12 @@ export function ErrorState({
 				{message}
 			</Text>
 			{onRetry ? (
-				<Button variant="secondary" label="Try again" onPress={onRetry} />
+				<Button
+					variant="secondary"
+					label="Try again"
+					onPress={onRetry}
+					loading={retrying}
+				/>
 			) : null}
 		</View>
 	);
