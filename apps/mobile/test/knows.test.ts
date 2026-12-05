@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { KnowsLine } from "@moosa/shared";
-import { knowsDetail, knowsSections } from "../lib/knows";
+import { KNOWS_LINKS, knowsDetail, knowsSections } from "../lib/knows";
 
 const line = (kind: KnowsLine["kind"], id: string): KnowsLine => ({
 	id,
@@ -57,4 +57,11 @@ test("the Settings row counts what is known and what is new", () => {
 		"2 things, 1 new",
 	);
 	assert.equal(knowsDetail({ lines: [], asking: [asked] }), "1 new");
+});
+
+test("a line's link names the screen it opens", () => {
+	assert.deepEqual(KNOWS_LINKS, {
+		pauses: { title: "Your pauses", href: "/pauses" },
+		patterns: { title: "Open Patterns", href: "/patterns" },
+	});
 });

@@ -89,7 +89,10 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 					: `You want to change ${words} on ${p.label}.`,
 				200,
 			),
-			evidence: p.active ? `${p.matched} of your last ${p.of}` : null,
+			// `of` counts the situation's days, so they are what is named.
+			evidence: p.active
+				? cut(`${p.matched} of your last ${p.of} ${p.label}`, 120)
+				: null,
 			source: "Your answer about this pattern.",
 			effect:
 				p.verdict === "fine"
