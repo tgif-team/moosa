@@ -32,6 +32,7 @@
 				}
 			],
 			"expo-document-picker",
+			"expo-notifications",
 			[
 				"expo-splash-screen",
 				{

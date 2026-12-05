@@ -11,7 +11,11 @@ import {
 	Tag,
 	Text,
 } from "@/components/ui";
-import { useInjectNotification, useResetToSeed } from "@/lib/demo";
+import {
+	useDemoNudge,
+	useInjectNotification,
+	useResetToSeed,
+} from "@/lib/demo";
 import { injectedLine, resetLine, SAMPLE_NOTIFICATIONS } from "@/lib/display";
 import { colors, HERO_HEIGHT, space } from "@/lib/theme";
 
@@ -20,6 +24,7 @@ import { colors, HERO_HEIGHT, space } from "@/lib/theme";
 export default function DemoControls() {
 	const inject = useInjectNotification();
 	const reset = useResetToSeed();
+	const nudge = useDemoNudge();
 	const [sent, setSent] = useState(0);
 	// One request at a time. A ref, because two quick taps can both run before
 	// the pending state has re-rendered.
@@ -100,6 +105,32 @@ export default function DemoControls() {
 				) : inject.isError ? (
 					<Text variant="body" accessibilityLiveRegion="polite">
 						That one didn't go through. Check your connection and try again.
+					</Text>
+				) : null}
+			</Section>
+			<Section title="Moosa nudge">
+				<Card style={styles.reset}>
+					<Text variant="body">
+						Asks Moosa for a nudge as of last Tuesday 17:15. It arrives as a
+						card on Today, or a banner if the app is in the background.
+					</Text>
+					<Button
+						label="Send demo nudge"
+						onPress={() =>
+							nudge.mutate(undefined, {
+								onSuccess: (r) =>
+									Alert.alert(
+										r.sent ? "Nudge sent" : "Not sent",
+										JSON.stringify("decision" in r ? r.decision : r, null, 2),
+									),
+							})
+						}
+						loading={nudge.isPending}
+					/>
+				</Card>
+				{nudge.isError ? (
+					<Text variant="body" accessibilityLiveRegion="polite">
+						The nudge didn't go through. Check your connection and try again.
 					</Text>
 				) : null}
 			</Section>

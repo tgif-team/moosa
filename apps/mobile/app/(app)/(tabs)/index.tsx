@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { PausesLink } from "@/components/pauses/PausesLink";
 import { Contributors } from "@/components/today/Contributors";
 import { GoalCheckIns } from "@/components/today/GoalCheckIns";
+import { MoosaCard } from "@/components/today/MoosaCard";
 import { ScoreHero } from "@/components/today/ScoreHero";
 import { Timeline } from "@/components/today/Timeline";
 import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
@@ -59,6 +60,7 @@ export default function Today() {
 					retrying={query.isFetching}
 				/>
 			) : null}
+			<MoosaCard />
 			{review ? (
 				<>
 					{/* The insight sits under the hero, not in it: the number stays
