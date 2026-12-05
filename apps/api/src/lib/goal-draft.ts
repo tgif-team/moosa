@@ -47,9 +47,9 @@ const TASK = [
 	"Types: limit (spend at most `cap` per period on `subject`), swap (in `situation`, choose `prefer` instead of `avoid`), save_toward (save `target` by date `by`).",
 	`Write subject, situation, avoid and prefer in short English. Where one fits, use these categories for subject, avoid and prefer: ${CATEGORY_PRESETS.join(", ")}.`,
 	"A wish to change habits in a situation (for example on gym days) is a swap; wanting to spend less on something is a limit. One sentence can hold both.",
-	"Money is in HUF unless the user says otherwise. If no amount is given for a limit, suggest a realistic one.",
+	"Money is in HUF unless the user says otherwise. In Hungarian “ezer” or “ezret” is a thousand (“10 ezret” is 10000). If no amount is given for a limit, suggest a realistic one.",
 	"For a limit, give cap and period exactly as the user states them (day, week, month or year; week when none is stated). Never convert an amount from one period to another, even when asked for a breakdown: the app does that.",
-	"Only create save_toward when the user gives an amount. `by` must be after `today`: a month or season the user names is the next one after `today`. When the user gives no date, return no save_toward and ask by when in followUp.",
+	"Only create save_toward when the user gives an amount. `by` must be after `today`: a month or season the user names is the next one after `today`, and the month `today` is in counts (“by December” in December means the end of this December). When the user gives no date, return no save_toward and ask by when in followUp.",
 	"A regular amount put aside for something to pay for later, such as a repair, a purchase, a trip or a fund (“10000 a week for the dentist”, “new bike, 5000 less per week”, “20000 a month for a laptop”), is save_toward, not a limit, and needs no date: target is the amount as stated, `every` is the rhythm the user states (week or month), and `by` is one such period after `today`. In every other save_toward `every` is null. Cutting everyday spending (“15000 less per week on delivery”) stays a limit.",
 	"originalWords is a short title for the goal in English, at most six words, saying what it is for, without amounts (for example “Less food delivery” or “New laptop for school”).",
 	"In followUp write money like “10 000 Ft”, never “10,000 HUF”.",
@@ -74,7 +74,9 @@ const TOPICS: [string, RegExp, number][] = [
 
 /** Every money-sized number in order: "200000", "200 000", "200k", "200 ezer". */
 function amountsIn(text: string): number[] {
-	return [...text.matchAll(/(\d{1,3}(?:[ .,]\d{3})+|\d+)\s*(k\b|ezer\b)?/g)]
+	return [
+		...text.matchAll(/(\d{1,3}(?:[ .,]\d{3})+|\d+)\s*(k\b|ezer\b|ezret\b)?/g),
+	]
 		.map(
 			(match) => Number(match[1]?.replace(/\D/g, "")) * (match[2] ? 1000 : 1),
 		)
@@ -122,7 +124,7 @@ export function ruleDraft(text: string, today: string): Reply {
 	const money = (n: number) => ({ amount: String(n), currency: "HUF" });
 	const goals: Draft[] = [];
 
-	const saving = /\bsav(e|ing)\b|sporol|felretenni|megtakarit/.test(words);
+	const saving = /\bsav(e|ing)\b|sporol|felreten|megtakarit/.test(words);
 	if (saving && amount) {
 		const period = periodIn(words);
 		const every = period === "week" || period === "month" ? period : null;
@@ -192,6 +194,28 @@ export function tweaked(goal: Draft, text: string, last: Draft[]): Draft {
 		...goal,
 		cap: { ...goal.cap, amount: value },
 		period: periodIn(words) ?? old.period,
+	};
+}
+
+const DATE_WORDS =
+	/\b(?:by|until|till|before|within|next|this|end|summer|winter|spring|autumn|fall|christmas|xmas|easter|birthday|tomorrow|year|jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|okt\w*|nov\w*|dec\w*|nyar(?:ig|ra|on)?|\d{4})\b|\d{1,2}[./-]\d{1,2}|ig\b|karacsony|tel\b|tavasz|osz\b|ev\b/;
+
+export function checked(goal: Draft, said: string, today: string): Draft {
+	if (goal.type !== "save_toward") return goal;
+	const words = plain(said);
+	const period = periodIn(words);
+	const every = period === "week" || period === "month" ? period : goal.every;
+	return {
+		...goal,
+		every,
+		originalWords: /\d/.test(goal.originalWords)
+			? saveTitle(said)
+			: goal.originalWords,
+		by: DATE_WORDS.test(words)
+			? goal.by
+			: every
+				? firstDue(every, today)
+				: today,
 	};
 }
 
@@ -392,15 +416,25 @@ export async function draftGoals(
 			});
 	const before = history.flatMap(goalsIn);
 	const last = lastDraft(history);
+	const said = [
+		text,
+		...history.filter((t) => t.from === "user").map((t) => t.text),
+	].join(" ");
 	const drafted = completed(reply.goals, text, today).map((goal) =>
-		ahead(weekly(regular(tweaked(goal, text, last), today), text), today),
+		ahead(
+			weekly(
+				regular(checked(tweaked(goal, text, last), said, today), today),
+				text,
+			),
+			today,
+		),
 	);
 	const fresh = drafted.filter(
 		(goal) => !before.some((old) => isDeepStrictEqual(old, bare(goal))),
 	);
 	const goals = fresh.filter((goal) => usable(goal, today));
-	const said = reply.followUp?.trim();
-	if (goals.length) return said ? { goals, body: said } : { goals };
+	const answer = reply.followUp?.trim();
+	if (goals.length) return answer ? { goals, body: answer } : { goals };
 	const unusable = fresh.find((goal) => !usable(goal, today));
 	if (unusable)
 		return {
@@ -412,6 +446,6 @@ export async function draftGoals(
 			),
 		};
 	return {
-		followUp: said || (drafted.length ? STILL_THERE : FOLLOW_UP),
+		followUp: answer || (drafted.length ? STILL_THERE : FOLLOW_UP),
 	};
 }

@@ -23,9 +23,17 @@ const MERCHANTS: [RegExp, string, string][] = [
 	[/SPAR\b/i, "Spar", "groceries"],
 	[/LIDL/i, "Lidl", "groceries"],
 	[/ALDI/i, "Aldi", "groceries"],
+	[/TESCO/i, "Tesco", "groceries"],
+	[/AUCHAN/i, "Auchan", "groceries"],
+	[/\bPENNY\b/i, "Penny", "groceries"],
+	[/STARBUCKS/i, "Starbucks", "coffee"],
 	[/COSTA/i, "Costa Coffee", "coffee"],
 	[/SZIMPLA/i, "Szimpla Kert", "bars"],
 	[/\bBKK\b/i, "BKK", "transport"],
+	[/\bM[AÁ]V\b/i, "MÁV", "transport"],
+	[/UBER\s*\*?\s*EATS/i, "Uber Eats", "delivery"],
+	[/\bUBER\b/i, "Uber", "transport"],
+	[/BOLT\s*FOOD/i, "Bolt Food", "delivery"],
 	[/^BOLT\b|BOLT\.EU/i, "Bolt", "transport"],
 ];
 
