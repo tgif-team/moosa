@@ -4,15 +4,18 @@ import type {
 	AskAbout,
 	GoalCheckIn,
 	PurchaseContextResponse,
+	ReviewTodayResponse,
 	TodayResponse,
 } from "@moosa/shared";
 import {
 	answeredLine,
 	applyAnswer,
+	applyAnswerToToday,
 	askGoalSubject,
 	daySide,
 	isDayReview,
 	isLastAsk,
+	isTodayReview,
 	NEW_RUN,
 	nextAsk,
 	type Run,
@@ -260,4 +263,48 @@ test("the last ask is the only one left unanswered", () => {
 	assert.equal(isLastAsk([A, B], []), false);
 	assert.equal(isLastAsk([A, B], ["a"]), true);
 	assert.equal(isLastAsk([C], []), true);
+});
+
+test("an answer moves that day in today's days and its column", () => {
+	const week = {
+		date: "2026-12-04",
+		range: [
+			{ date: "2026-12-03", score: 30, tier: saved.tier },
+			{ date: "2026-12-04", score: 33, tier: review.tier },
+		],
+		days: [review, { ...review, date: "2026-12-03", score: 30 }],
+	} as unknown as ReviewTodayResponse;
+	const next = applyAnswerToToday(week, saved);
+	assert.equal(next.days[0]?.score, 37);
+	assert.equal(next.days[0]?.provisional, false);
+	assert.equal(next.days[1], week.days[1]);
+	assert.equal(next.range[1]?.score, 37);
+	assert.equal(next.range[1]?.tier, saved.tier);
+	assert.equal(next.range[0], week.range[0]);
+});
+
+test("an answer for a day outside today's seven changes nothing", () => {
+	const week = {
+		date: "2026-12-04",
+		range: [{ date: "2026-12-04", score: 33, tier: review.tier }],
+		days: [review],
+	} as unknown as ReviewTodayResponse;
+	assert.equal(
+		applyAnswerToToday(week, { ...saved, date: "2026-11-01" }),
+		week,
+	);
+});
+
+test("isTodayReview tells the shapes apart", () => {
+	const week = {
+		date: "2026-12-04",
+		range: [],
+		days: [review],
+	} as unknown as ReviewTodayResponse;
+	assert.equal(isTodayReview(week), true);
+	assert.equal(isTodayReview(review), false);
+	assert.equal(
+		isTodayReview({ from: "2026-11-06", to: "2026-12-04", days: [] }),
+		false,
+	);
 });

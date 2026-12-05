@@ -3,6 +3,7 @@ import type {
 	GoalCheckIn,
 	PurchaseContextKind,
 	PurchaseContextResponse,
+	ReviewTodayResponse,
 	TodayResponse,
 } from "@moosa/shared";
 import { answerLine, type DayWord, dayScoreLine } from "./today-copy";
@@ -92,6 +93,43 @@ export function applyAnswer(
 		askLeft: saved.askLeft ?? review.askLeft,
 		askTotal: saved.askTotal ?? review.askTotal,
 	};
+}
+
+/** The one-request Today payload, as opposed to a single day's review. */
+export function isTodayReview(data: unknown): data is ReviewTodayResponse {
+	return (
+		typeof data === "object" &&
+		data !== null &&
+		"days" in data &&
+		"range" in data &&
+		Array.isArray(data.days) &&
+		Array.isArray(data.range)
+	);
+}
+
+/**
+ * A saved answer written over the cached Today payload: the matching day in
+ * `days` and its column in `range`, so both move with the tap. Nothing
+ * matching returns the same payload.
+ */
+export function applyAnswerToToday(
+	data: ReviewTodayResponse,
+	saved: Partial<PurchaseContextResponse>,
+): ReviewTodayResponse {
+	const days = data.days.map((day) => applyAnswer(day, saved));
+	const score = saved.score;
+	const tier = saved.tier;
+	const hit =
+		score !== undefined &&
+		tier !== undefined &&
+		data.range.some((item) => item.date === saved.date);
+	const range = hit
+		? data.range.map((item) =>
+				item.date === saved.date ? { ...item, score, tier } : item,
+			)
+		: data.range;
+	if (!hit && days.every((day, i) => day === data.days[i])) return data;
+	return { ...data, days, range };
 }
 
 /** One answer on its way: from the tap until the next purchase comes in. */
