@@ -149,6 +149,30 @@ export function todayPending(pack: AskPack): string {
 		: base;
 }
 
+const SUGGESTION_REASONS: MoosaAnswerReason[] = [
+	"off_topic",
+	"advice",
+	"not_in_data",
+	"no_data",
+	"blocked",
+];
+
+export function suggestionsFor(pack: AskPack): string[] {
+	const checkIns = (pack.yesterday?.goalCheckIns ?? []) as Record<
+		string,
+		unknown
+	>[];
+	const limit = checkIns.find((g) => g.type === "limit");
+	const out: string[] = [];
+	if (pack.yesterday !== null)
+		out.push("Why did yesterday score the way it did?");
+	if (limit) out.push(`How much room do I have left for ${limit.subject}?`);
+	if (pack.week.filter((d) => d.score !== null).length >= 2)
+		out.push("How did this week go?");
+	out.push("How much have I spent today?");
+	return out.slice(0, 3);
+}
+
 export function guardAnswer(body: string, pack: AskPack): boolean {
 	if (body.trim().length === 0 || body.length > MAX_ANSWER_CHARS) return false;
 	const words = new Set(body.toLowerCase().match(/[a-z]+/g) ?? []);
@@ -370,17 +394,19 @@ export async function askMoosa(
 	const d: AskDeps = { ...defaults, ...deps };
 	const question = content.trim();
 	if (!question) return null;
-	let outcome: AskOutcome;
+	let outcome: AskOutcome & { pack?: AskPack };
 	try {
 		outcome = await answerFor(userId, question, d, at, seq);
 	} catch (e) {
 		console.warn("[moosa] ask failed", e instanceof Error ? e.name : "error");
 		outcome = { body: ASK_FALLBACK, reason: "unavailable", by: "error" };
 	}
-	const { body, reason, by } = outcome;
+	const { body, reason, by, pack } = outcome;
 	console.info("[moosa] ask", reason, by);
 	try {
 		const answer: MoosaAnswer = { type: "answer", body, reason };
+		if (pack && SUGGESTION_REASONS.includes(reason))
+			answer.suggestions = suggestionsFor(pack);
 		await d.deliver(userId, JSON.stringify(answer));
 	} catch {
 		console.warn("[moosa] answer undelivered");

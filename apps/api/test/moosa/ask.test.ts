@@ -21,6 +21,7 @@ import {
 	HISTORY_MAX_TURNS,
 	recentHistory,
 	recentQuestions,
+	suggestionsFor,
 	todayPending,
 } from "../../src/lib/moosa/ask";
 import type { NowContext } from "../../src/lib/moosa/now";
@@ -511,4 +512,27 @@ test("no data never asks the user to hand something over", async () => {
 		(await askMoosa("u1", "Rent?", plain.deps, at)) ?? "",
 		/can't see your rent/,
 	);
+});
+
+test("suggestions come from what the data holds", () => {
+	assert.deepEqual(suggestionsFor(pack), [
+		"Why did yesterday score the way it did?",
+		"How much room do I have left for delivery?",
+		"How did this week go?",
+	]);
+	assert.deepEqual(suggestionsFor(buildPack(now, null, [], [])), [
+		"How much have I spent today?",
+	]);
+});
+
+test("a refusal offers questions that work, an answer does not", async () => {
+	const off = fakes({ decide: topic("other") });
+	await askMoosa("u1", "Tell me a joke", off.deps, at);
+	assert.deepEqual(sent(off.calls).suggestions, suggestionsFor(pack));
+	const fine = fakes();
+	await askMoosa("u1", "Why?", fine.deps, at);
+	assert.ok(!("suggestions" in JSON.parse(fine.calls.sent[0])));
+	const gate = fakes({ aiOn: async () => false });
+	await askMoosa("u1", "Why?", gate.deps, at);
+	assert.ok(!("suggestions" in JSON.parse(gate.calls.sent[0])));
 });
