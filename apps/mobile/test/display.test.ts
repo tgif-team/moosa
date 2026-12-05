@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	checkInSummary,
+	contextChips,
+	contributorLabel,
 	describeGoal,
 	formatDate,
 	formatMoney,
+	formatTime,
 	learningFraction,
+	localDate,
 	scoreFraction,
 	scoreTier,
+	splitInsight,
 	splitMoney,
+	sumMoney,
 	tierLabel,
+	tierTone,
 } from "../lib/display.ts";
 
 test("scoreTier boundaries", () => {
@@ -108,4 +116,201 @@ test("describeGoal turns each goal type into a label and a sentence", () => {
 test("formatDate reads the date as written, with no time zone shift", () => {
 	assert.equal(formatDate("2026-12-31"), "31 December 2026");
 	assert.equal(formatDate("2027-01-01"), "1 January 2027");
+});
+
+test("tierTone maps the API tier keys onto the design tiers", () => {
+	assert.equal(tierTone("green"), "good");
+	assert.equal(tierTone("yellow"), "okay");
+	assert.equal(tierTone("red"), "low");
+});
+
+test("splitInsight separates the summary from the try-tomorrow tip", () => {
+	assert.deepEqual(
+		splitInsight(
+			"Delivery went over this week's limit. Try tomorrow: Plan the evening meal in advance.",
+		),
+		{
+			summary: "Delivery went over this week's limit.",
+			tip: "Plan the evening meal in advance.",
+		},
+	);
+	assert.deepEqual(splitInsight("A typical day, close to your usual."), {
+		summary: "A typical day, close to your usual.",
+		tip: null,
+	});
+	// The server may append today's room; the screen shows that elsewhere.
+	assert.deepEqual(
+		splitInsight(
+			"Spent 4\u00A0200\u00A0Ft, close to your usual. Try tomorrow: Keep the same rhythm. Today's room for delivery: 2\u00A0000\u00A0Ft.",
+		),
+		{
+			summary: "Spent 4\u00A0200\u00A0Ft, close to your usual.",
+			tip: "Keep the same rhythm.",
+		},
+	);
+	assert.deepEqual(
+		splitInsight(
+			"A typical day, close to your usual. Today's room for delivery: 12.50\u00A0EUR.",
+		),
+		{ summary: "A typical day, close to your usual.", tip: null },
+	);
+	// Only a tip: the summary is empty, never the whole string twice.
+	assert.deepEqual(splitInsight("try tomorrow: Pause first."), {
+		summary: "",
+		tip: "Pause first.",
+	});
+});
+
+test("localDate and formatTime read the clock in Budapest, not UTC", () => {
+	// 23:30 UTC on 5 Dec is already 00:30 on 6 Dec in Budapest (UTC+1).
+	const lateEvening = new Date("2026-12-05T23:30:00Z");
+	assert.equal(localDate(lateEvening), "2026-12-06");
+	assert.equal(localDate(new Date("2026-12-05T10:00:00Z")), "2026-12-05");
+	assert.equal(formatTime("2026-12-05T22:40:00Z"), "23:40");
+	assert.equal(formatTime("2026-07-01T06:05:00Z"), "08:05");
+});
+
+const calmContext = {
+	transactionId: "t1",
+	hoursBooked: 2,
+	lastEventEnd: null,
+	workoutToday: false,
+	hoursSinceLastFoodPurchase: 2,
+	deadlineWithin48h: false,
+	timeOfDay: "afternoon",
+	weekday: "sat",
+	locationType: "home",
+} as const;
+
+test("contextChips only mentions what is in the snapshot", () => {
+	assert.deepEqual(contextChips(calmContext), []);
+	assert.deepEqual(
+		contextChips({
+			...calmContext,
+			workoutToday: true,
+			hoursBooked: 6.4,
+			deadlineWithin48h: true,
+			timeOfDay: "night",
+			hoursSinceLastFoodPurchase: 7.6,
+		}),
+		["gym day", "6h booked", "deadline soon", "late night", "8h since food"],
+	);
+	assert.deepEqual(
+		contextChips({ ...calmContext, hoursSinceLastFoodPurchase: null }),
+		[],
+	);
+});
+
+test("contributorLabel names the four contributors", () => {
+	assert.equal(contributorLabel("goals"), "Goals");
+	assert.equal(contributorLabel("spending_rhythm"), "Spending rhythm");
+	assert.equal(contributorLabel("conscious_choices"), "Conscious choices");
+	assert.equal(contributorLabel("day_fit"), "Day fit");
+});
+
+test("sumMoney adds one currency and skips the rest", () => {
+	assert.equal(sumMoney([]), null);
+	assert.deepEqual(
+		sumMoney([
+			{ amount: "950.00", currency: "HUF" },
+			{ amount: "4200", currency: "HUF" },
+			{ amount: "12.50", currency: "EUR" },
+		]),
+		{ amount: "5150", currency: "HUF" },
+	);
+});
+
+const limitCheckIn = {
+	type: "limit",
+	goalId: "g1",
+	label: "spend less on delivery",
+	subject: "delivery",
+	period: "week",
+	periodStart: "2026-11-30",
+	periodEnd: "2026-12-06",
+	cap: { amount: "10000", currency: "HUF" },
+	spentSoFar: { amount: "13500", currency: "HUF" },
+	evenPaceToDate: { amount: "8571", currency: "HUF" },
+	yesterday: { amount: "2200", currency: "HUF" },
+	yesterdayShareOfCap: 0.22,
+	status: "over_cap",
+	todayRoom: { amount: "0", currency: "HUF" },
+	daysLeft: 1,
+	transactionIds: ["t1"],
+} as const;
+
+test("checkInSummary words a limit goal without guilt", () => {
+	assert.deepEqual(checkInSummary(limitCheckIn), {
+		title: "Spend less on delivery",
+		status: "Past this week's limit",
+		progress: 1,
+		lines: [
+			"13\u00A0500\u00A0Ft of 10\u00A0000\u00A0Ft this week",
+			"This day used 22% of the limit",
+			"Room today: 0\u00A0Ft, with 1 day left",
+		],
+	});
+	const under = checkInSummary({
+		...limitCheckIn,
+		status: "under_pace",
+		spentSoFar: { amount: "2500", currency: "HUF" },
+		yesterday: { amount: "0", currency: "HUF" },
+		yesterdayShareOfCap: 0,
+		todayRoom: { amount: "2500", currency: "HUF" },
+		daysLeft: 3,
+		period: "month",
+	});
+	assert.equal(under.status, "Under an even pace");
+	assert.equal(under.progress, 0.25);
+	assert.deepEqual(under.lines, [
+		"2\u00A0500\u00A0Ft of 10\u00A0000\u00A0Ft this month",
+		"Room today: 2\u00A0500\u00A0Ft, with 3 days left",
+	]);
+});
+
+test("checkInSummary covers swap and saving goals", () => {
+	assert.deepEqual(
+		checkInSummary({
+			type: "swap",
+			goalId: "g2",
+			label: "cook more",
+			avoid: "delivery",
+			prefer: "a home-cooked meal",
+			periodStart: "2026-11-30",
+			periodEnd: "2026-12-06",
+			avoidCount: 1,
+			preferCount: 3,
+			yesterdayAvoid: 0,
+			yesterdayPrefer: 1,
+			status: "on_track",
+			transactionIds: [],
+		}),
+		{
+			title: "Cook more",
+			status: "On track",
+			progress: 0.75,
+			lines: ["A home-cooked meal 3 times, delivery once"],
+		},
+	);
+	assert.deepEqual(
+		checkInSummary({
+			type: "save_toward",
+			goalId: "g3",
+			label: "save for a trip",
+			target: { amount: "150000", currency: "HUF" },
+			by: "2027-03-01",
+			daysLeft: 86,
+			perDayNeeded: { amount: "1744", currency: "HUF" },
+			status: "untracked",
+		}),
+		{
+			title: "Save for a trip",
+			status: "Not tracked yet",
+			progress: null,
+			lines: [
+				"150\u00A0000\u00A0Ft by 1 March 2027",
+				"About 1\u00A0744\u00A0Ft a day for the 86 days left",
+			],
+		},
+	);
 });

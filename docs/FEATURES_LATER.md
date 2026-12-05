@@ -25,6 +25,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Onboarding must cover how real purchases arrive; claim only what works now | Issue #12 ("Your purchases" step: statement import now, live purchases marked coming soon); new issue #39 to add the Shortcut setup once #6 is tested |
 | 5 Dec | Always-on integrations so Moosa sees the user's real day (calendar now; more sources later); connecting is encouraged, skipping leaves a basic tracker | New issue #40 (phone calendar sync and calendar link), "Connect your day" step in #12. More sources (health, tasks, MCP-style connectors) stay in Tier 2 |
 | 5 Dec | Sign-up after the user has seen value | Issue #12 (welcome before sign-up); research on exact placement running |
+| 5 Dec | Open banking as the primary way to bring in real purchases, Shortcut as a secondary option | Issue #39 updated; onboarding's purchases step (#12) kept self-contained for it; `docs/MVP.md` decision 14. Becomes its own issue when the team's solution is on GitHub |
 | 5 Dec | Predictive model: foresee the next purchase from history, calendar and location, and push a better or cheaper nearby option before it happens | Tier 1 L4 (predictive nudges) and Tier 2 L13 (better options nearby), both rewritten with the examples; builds on L3 patterns. No issue yet: becomes one when someone picks it up after the MVP gate |
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
 

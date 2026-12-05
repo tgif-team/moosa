@@ -246,7 +246,8 @@ Priorities: **P0** = must work in the demo. **P1** = should, if time. **P2** = p
 
 ### 9.2 Privacy
 
-- Raw notifications, locations and calendar data stay **on-device**.
+- Raw notifications and locations stay **on-device**.
+- **Calendar (changed 5 Dec, team decision):** when a user connects their phone's calendar or a calendar link, event titles and times are stored on our server, because the score and the daily review are computed there and need the day's context. They are used only for that, never logged, never sent to the LLM as raw titles, and removed when the source is disconnected. A calendar link is stored as it was pasted and works like a password for reading that calendar; it must be encrypted before real users. Consent and retention wording: lawyer to confirm.
 - Only minimal, structured summaries go to the LLM (e.g. `{category: fast_food, situation: [long_day, no_food], count: 4/5}`). No raw calendar titles, no exact coordinates, no bank names in prompts.
 - One-tap "delete my profile".
 - Each data source shows what it's used for and can be turned off.
