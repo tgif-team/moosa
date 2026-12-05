@@ -87,7 +87,7 @@ export function formatDate(iso: string): string {
 }
 
 /** Sentence case, with any category key in words: "fast_food" is "fast food". */
-function capitalise(text: string): string {
+export function capitalise(text: string): string {
 	const words = readableKeys(text);
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -275,10 +275,12 @@ function moneyFigure(label: string, money: Money): CheckInFigure {
 
 /**
  * A goal check-in for its card. `dayLabel` names the day being reviewed
- * ("Today" or "Yesterday"), for the figure that shows that day's part.
+ * ("Today", "Yesterday" or an older weekday), for the figure that shows that
+ * day's part.
  */
 export function checkInCard(c: GoalCheckIn, dayLabel: string): CheckInCard {
 	const title = capitalise(c.label);
+	const reviewDay = dayLabel === "Today" || dayLabel === "Yesterday";
 	switch (c.type) {
 		case "limit": {
 			const spent = Number(c.spentSoFar.amount);
@@ -302,9 +304,19 @@ export function checkInCard(c: GoalCheckIn, dayLabel: string): CheckInCard {
 							}
 						: null,
 				figures: [
-					moneyFigure("Room today", c.todayRoom),
-					{ label: "Days left", value: String(c.daysLeft), unit: "" },
-					moneyFigure(`Spent ${dayLabel.toLowerCase()}`, c.yesterday),
+					// The room and days left are for the day after the reviewed one,
+					// so an older day leaves them out.
+					...(reviewDay
+						? [
+								moneyFigure("Room today", c.todayRoom),
+								{ label: "Days left", value: String(c.daysLeft), unit: "" },
+							]
+						: []),
+					// "Spent today", "Spent yesterday", but "Spent Wednesday".
+					moneyFigure(
+						`Spent ${reviewDay ? dayLabel.toLowerCase() : dayLabel}`,
+						c.yesterday,
+					),
 				],
 			};
 		}

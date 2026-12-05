@@ -11,6 +11,7 @@ export { ListRow } from "./ListRow";
 export { Logo } from "./Logo";
 export { PillTabs } from "./PillTabs";
 export { ScoreBar } from "./ScoreBar";
+export { ScoreColumn } from "./ScoreColumn";
 export { Screen } from "./Screen";
 export { Section } from "./Section";
 export { Stat } from "./Stat";

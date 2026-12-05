@@ -1,5 +1,6 @@
 import type { CreateGoal, Goal } from "@moosa/shared";
-import { useRef, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { GoalCardEditor } from "@/components/onboarding/GoalCardEditor";
 import {
@@ -55,6 +56,21 @@ export default function GoalsSettings() {
 	// gone, so the last goal can't be removed by racing a second delete. With
 	// no goals the app would drop back into onboarding.
 	const gone = useRef(new Set<string>());
+
+	// Opened from the weekly check-in's Adjust: that goal's card starts open,
+	// once, as soon as the goals are here.
+	const { goal: goalParam } = useLocalSearchParams<{ goal?: string }>();
+	const openedParam = useRef(false);
+	const loaded = goals.data;
+	useEffect(() => {
+		if (openedParam.current || loaded === undefined) return;
+		openedParam.current = true;
+		const goal = loaded.find((g) => g.id === goalParam);
+		if (goal) {
+			setEditing({ id: goal.id, draft: toCreate(goal) });
+			setErrors({});
+		}
+	}, [loaded, goalParam]);
 	const remaining = () => list.filter((g) => !gone.current.has(g.id)).length;
 
 	// Close the card for this goal, unless another one was opened since.

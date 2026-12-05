@@ -21,9 +21,16 @@ import {
 import { contextCopy } from "@/lib/purchase-context-copy";
 import { REVIEW_DAYS, type ReviewDay } from "@/lib/review";
 import { space } from "@/lib/theme";
+import {
+	type DaySelection,
+	dayHeading,
+	dayLabel,
+	isReviewDay,
+} from "@/lib/week";
 
 export type ScoreHeroProps = {
-	day: ReviewDay;
+	/** Yesterday, Today, or an older day picked from the week. */
+	day: DaySelection;
 	onDayChange: (day: ReviewDay) => void;
 	/** Undefined while the day is loading or when it failed to load. */
 	review?: TodayResponse;
@@ -41,7 +48,7 @@ export function ScoreHero({
 			<View style={styles.top}>
 				<PillTabs
 					options={REVIEW_DAYS}
-					value={day}
+					value={isReviewDay(day) ? day : null}
 					onChange={onDayChange}
 					onDark
 				/>
@@ -49,9 +56,14 @@ export function ScoreHero({
 			</View>
 			{review ? (
 				review.score === null || review.tier === null ? (
-					<Learning review={review} />
+					<Learning review={review} day={day} />
 				) : (
-					<Scored review={review} score={review.score} tier={review.tier} />
+					<Scored
+						review={review}
+						day={day}
+						score={review.score}
+						tier={review.tier}
+					/>
 				)
 			) : (
 				<Waiting day={day} loading={loading} />
@@ -62,11 +74,11 @@ export function ScoreHero({
 
 // The glow stays while the number area shows a soft placeholder: no spinner
 // on the hero (docs/DESIGN.md, States).
-function Waiting({ day, loading }: { day: ReviewDay; loading: boolean }) {
+function Waiting({ day, loading }: { day: DaySelection; loading: boolean }) {
 	return (
 		<>
 			<Text variant="title" tone="onDark" style={styles.title}>
-				{day}
+				{dayLabel(day)}
 			</Text>
 			{loading ? (
 				<>
@@ -81,13 +93,24 @@ function Waiting({ day, loading }: { day: ReviewDay; loading: boolean }) {
 }
 
 // No score yet, and never a made-up one: the hero counts the days instead.
-function Learning({ review }: { review: TodayResponse }) {
+function Learning({
+	review,
+	day: selection,
+}: {
+	review: TodayResponse;
+	day: DaySelection;
+}) {
 	const { daysCounted, daysNeeded, purchasesCounted, purchasesNeeded } =
 		review.learning;
 	const day = Math.min(daysCounted, daysNeeded);
 	return (
 		<>
-			<Text variant="title" tone="onDark" style={styles.title}>
+			<DayHeading day={selection} />
+			<Text
+				variant="title"
+				tone="onDark"
+				style={isReviewDay(selection) ? styles.title : null}
+			>
 				Learning you
 			</Text>
 			<View style={styles.score}>
@@ -112,23 +135,34 @@ function Learning({ review }: { review: TodayResponse }) {
 
 function Scored({
 	review,
+	day,
 	score,
 	tier,
 }: {
 	review: TodayResponse;
+	day: DaySelection;
 	score: number;
 	tier: NonNullable<TodayResponse["tier"]>;
 }) {
-	const room = review.todaysRoom;
+	// The room and days left are for the day after the reviewed one, so an
+	// older day leaves them out.
+	const room = isReviewDay(day) ? review.todaysRoom : null;
 	// Flexible spending only: rent and bills are not part of the day's rhythm.
 	// A day with none still shows "0 Ft" when the currency is known, so the row
 	// keeps its shape from day to day.
 	const spent =
 		sumMoney(review.timeline.filter((t) => !t.fixedCost).map((t) => t.money)) ??
-		(room ? { amount: "0", currency: room.amount.currency } : null);
+		(review.todaysRoom
+			? { amount: "0", currency: review.todaysRoom.amount.currency }
+			: null);
 	return (
 		<>
-			<Text variant="title" tone="onDark" style={styles.title}>
+			<DayHeading day={day} />
+			<Text
+				variant="title"
+				tone="onDark"
+				style={isReviewDay(day) ? styles.title : null}
+			>
 				{tier.label}
 			</Text>
 			<View style={[styles.score, styles.scoreRow]}>
@@ -163,6 +197,17 @@ function Scored({
 	);
 }
 
+// An older day picked from the week is named above the title ("Wednesday
+// 2 Dec"), since no pill says which day this is.
+function DayHeading({ day }: { day: DaySelection }) {
+	if (isReviewDay(day)) return null;
+	return (
+		<Text variant="label" tone="onDarkMuted" style={styles.heading}>
+			{dayHeading(day)}
+		</Text>
+	);
+}
+
 function MoneyStat({
 	label,
 	money,
@@ -181,6 +226,8 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 	},
 	title: { marginTop: space.xxl },
+	// The heading takes the title's place below the pills; the title follows.
+	heading: { marginTop: space.xxl, marginBottom: space.xs },
 	score: { marginTop: space.lg, marginBottom: space.sm },
 	scoreRow: {
 		flexDirection: "row",

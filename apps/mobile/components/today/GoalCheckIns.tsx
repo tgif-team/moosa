@@ -13,7 +13,10 @@ export function GoalCheckIns({
 	day,
 }: {
 	checkIns: TodayResponse["goalCheckIns"];
-	/** The day on screen ("Today" or "Yesterday"), named on that day's figure. */
+	/**
+	 * The day on screen ("Today", "Yesterday" or an older weekday), named on
+	 * that day's figure.
+	 */
 	day: string;
 }) {
 	return (
