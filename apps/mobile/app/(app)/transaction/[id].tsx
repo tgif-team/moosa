@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
+import { PersonPicker } from "@/components/money/PersonPicker";
 import { ContextPicker } from "@/components/today/ContextPicker";
 import {
 	BackButton,
@@ -21,6 +22,7 @@ import {
 	sourceLabel,
 	splitMoney,
 } from "@/lib/display";
+import { moneyCopy, useCounterpartyOf } from "@/lib/money";
 import { contextCopy } from "@/lib/purchase-context-copy";
 import { HERO_HEIGHT, space } from "@/lib/theme";
 import { isNotFound, usePauseFor, useTransaction } from "@/lib/transactions";
@@ -33,6 +35,10 @@ export default function TransactionDetail() {
 	const query = useTransaction(id);
 	const purchase = query.data;
 	const pause = usePauseFor(purchase);
+	// #199: who's on the other side of a bank payment, and what Moosa knows.
+	const other = useCounterpartyOf(
+		purchase?.source === "bank" ? purchase.id : undefined,
+	).data?.counterparty;
 	const amount = purchase ? splitMoney(purchase.money) : null;
 	const chips = purchase
 		? momentChips(purchase.context, purchase.occurredAt)
@@ -120,6 +126,24 @@ export default function TransactionDetail() {
 									transactionId={purchase.id}
 									saved={purchase.purchaseContext}
 									source="transaction"
+								/>
+							</Card>
+						</Section>
+					) : null}
+					{other && (other.unknown || other.label) ? (
+						<Section
+							title={other.label ? moneyCopy.knownTitle : moneyCopy.askTitle}
+						>
+							<Card style={styles.context}>
+								{other.unknown ? (
+									<Text variant="body" tone="muted">
+										{`${moneyCopy.countedForNow} Your answer counts for every payment to them.`}
+									</Text>
+								) : null}
+								<PersonPicker
+									personKey={other.key}
+									direction={other.direction}
+									saved={other.label}
 								/>
 							</Card>
 						</Section>

@@ -4,6 +4,7 @@ import type {
 	PurchaseContextKind,
 	PurchaseContextSource,
 } from "@moosa/shared";
+import { hiddenKeys, maskPeople } from "../money/store";
 import { getUserGoals } from "../pause/goals";
 import { REVIEW_TIME_ZONE } from "../review/load";
 import { localParts } from "../score/util";
@@ -99,11 +100,13 @@ async function classifyNote(
 				.map((e) => e.kind),
 		),
 	].sort();
+	// #199: a private person's name never reaches the AI.
+	const [seen = tx] = maskPeople([tx], await hiddenKeys(userId));
 	try {
 		return await classify({
 			note,
 			purchase: {
-				merchant: tx.merchantName ?? tx.merchantRaw,
+				merchant: seen.merchantName ?? seen.merchantRaw,
 				amount: tx.amount,
 				currency: tx.currency,
 				category: tx.category,

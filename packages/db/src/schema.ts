@@ -8,6 +8,7 @@ export * from "./tables/chat";
 export * from "./tables/goals";
 export * from "./tables/gym";
 export * from "./tables/habits";
+export * from "./tables/money";
 export * from "./tables/moosa";
 export * from "./tables/onboarding";
 export * from "./tables/patterns";

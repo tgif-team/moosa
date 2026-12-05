@@ -2,6 +2,9 @@ import { WEEK_TREND_DAYS } from "@moosa/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { BudgetCard } from "@/components/money/BudgetCard";
+import { MoneyIn } from "@/components/money/MoneyIn";
+import { WhoIsThis } from "@/components/money/WhoIsThis";
 import { PausesLink } from "@/components/pauses/PausesLink";
 import { AskMoosaLink } from "@/components/today/AskMoosaLink";
 import { Contributors } from "@/components/today/Contributors";
@@ -132,6 +135,8 @@ export default function Today() {
 				/>
 			) : null}
 			<MoosaCard />
+			<BudgetCard />
+			<WhoIsThis />
 			{review ? (
 				<>
 					{/* The insight sits under the hero, not in it: the number stays
@@ -166,6 +171,7 @@ export default function Today() {
 							checkIns={review.goalCheckIns}
 						/>
 					</Section>
+					<MoneyIn date={review.date} />
 				</>
 			) : (
 				<>

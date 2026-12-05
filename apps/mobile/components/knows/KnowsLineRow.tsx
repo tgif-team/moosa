@@ -32,8 +32,8 @@ export function KnowsLineRow({
 			{remove ? (
 				<View style={styles.action}>
 					<RowAction
-						label="That's not me"
-						accessibilityLabel={`That's not me: ${line.text}`}
+						label={remove.type === "person" ? "Forget this" : "That's not me"}
+						accessibilityLabel={`${remove.type === "person" ? "Forget this" : "That's not me"}: ${line.text}`}
 						onPress={() => onTakeBack(remove)}
 					/>
 				</View>

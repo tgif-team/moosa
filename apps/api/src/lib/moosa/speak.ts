@@ -15,6 +15,7 @@ import { z } from "zod";
 import { type Answer, decide } from "../decide";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
+import { hiddenKeys, maskPeople } from "../money/store";
 import { getUserGoals } from "../pause/goals";
 import { keptLine, loadRoom } from "../pause/room";
 import { inferCategory, matchGoals } from "../pause/rules";
@@ -159,13 +160,18 @@ const defaults: SpeakDeps = {
 				currency: transactions.currency,
 				merchantName: transactions.merchantName,
 				category: transactions.category,
+				merchantRaw: transactions.merchantRaw,
+				source: transactions.source,
 			})
 			.from(transactions)
 			.where(
 				sql`${transactions.id} = ${id} and ${transactions.userId} = ${userId}`,
 			)
 			.limit(1);
-		return row ?? null;
+		// #199: a private person's name never reaches the AI (or a lock screen).
+		return row
+			? (maskPeople([row], await hiddenKeys(userId))[0] ?? null)
+			: null;
 	},
 	openNudge: async (userId, since) => {
 		const [row] = await db
