@@ -1,6 +1,5 @@
 import type {
 	AskAbout,
-	ContributorKey,
 	Money,
 	PurchaseContextKind,
 	TodayResponse,
@@ -14,7 +13,13 @@ import {
 	TextInput,
 	View,
 } from "react-native";
-import Animated, { Keyframe, ReduceMotion } from "react-native-reanimated";
+import Animated, {
+	Keyframe,
+	ReduceMotion,
+	useAnimatedStyle,
+	useSharedValue,
+	withTiming,
+} from "react-native-reanimated";
 import {
 	BigNumber,
 	Card,
@@ -28,13 +33,14 @@ import {
 	answeredLine,
 	askGoalSubject,
 	daySide,
+	END_HOLD_MS,
 	isLastAsk,
 	NEW_RUN,
 	runProgress,
 	runStep,
 	type Turn,
 } from "@/lib/day-card";
-import { biggestPull, splitMoney } from "@/lib/display";
+import { splitMoney } from "@/lib/display";
 import { tap } from "@/lib/haptics";
 import { SWAP_DISTANCE, timing, useReduceMotion } from "@/lib/motion";
 import { useSaveContext } from "@/lib/purchase-context";
@@ -52,7 +58,6 @@ import {
 	askReasonsOf,
 	type DayWord,
 	dayCardCopy,
-	pullLine,
 	runEndLine,
 } from "@/lib/today-copy";
 
@@ -93,25 +98,28 @@ const FADE_OUT = new Keyframe({
 	.duration(timing.fade.duration)
 	.reduceMotion(ReduceMotion.Never);
 
+// The gap under the card in the page, which closes with the card.
+const ROW_GAP = space.rowGap;
+
 export type DayCardProps = {
 	review: TodayResponse;
 	day: ReviewDay;
-	/** The row shown when there is nothing to ask: open that contributor. */
-	onOpenPull: (key: ContributorKey) => void;
 };
 
 /**
  * The day card (#107), the one thing to do under the hero. While the day is
  * "for now" it asks about one purchase at a time, one tap each: the tap
  * shows what it counted as and the day's new score, then the next purchase
- * comes in, and the last one ends on today's room. With nothing to ask it is
- * one row: what moved the day most, and the way into the breakdown.
+ * comes in, and the last one ends on today's room. The end does not stay:
+ * after a few seconds, or a tap, the card fades and its place closes, so
+ * what shaped the score moves up under the hero. With nothing to ask there
+ * is no card.
  *
  * The card owns the save and keeps the purchase it is showing, so the
  * refetch that removes that purchase from the review changes nothing here.
  * "Settled" is only what this card saw happen in this visit.
  */
-export function DayCard({ review, day, onOpenPull }: DayCardProps) {
+export function DayCard({ review, day }: DayCardProps) {
 	const reduced = useReduceMotion();
 	const save = useSaveContext();
 	const [run, dispatch] = useReducer(runStep, NEW_RUN);
@@ -161,6 +169,40 @@ export function DayCard({ review, day, onOpenPull }: DayCardProps) {
 		if (ended) AccessibilityInfo.announceForAccessibility(runEndLine(dayWord));
 	}, [ended, dayWord]);
 
+	// The card leaving: it fades as its height and the gap under it close,
+	// so the page below moves up with it and does not jump afterwards. With
+	// Reduce Motion on it fades where it stands. `closes` gives the next card
+	// (a purchase that arrives later) a view of its own, at full height.
+	const [leaving, setLeaving] = useState(false);
+	const [closes, setCloses] = useState(0);
+	const open = useSharedValue(1);
+	const full = useSharedValue(0);
+	const closing = useAnimatedStyle(() => {
+		const at = open.get();
+		return {
+			opacity: at,
+			height: reduced ? full.get() : full.get() * at,
+			marginBottom: reduced ? 0 : -ROW_GAP * (1 - at),
+		};
+	});
+	useEffect(() => {
+		if (!ended || leaving) return;
+		const hold = setTimeout(() => setLeaving(true), END_HOLD_MS);
+		return () => clearTimeout(hold);
+	}, [ended, leaving]);
+	useEffect(() => {
+		if (!leaving) return;
+		const config = reduced ? timing.fade : timing.easeOut;
+		open.set(withTiming(0, config));
+		const done = setTimeout(() => {
+			dispatch({ type: "close" });
+			setLeaving(false);
+			setCloses((n) => n + 1);
+			open.set(1);
+		}, config.duration + 50);
+		return () => clearTimeout(done);
+	}, [leaving, reduced, open]);
+
 	const pick = (ask: AskAbout, kind: PurchaseContextKind) => {
 		if (busy.current) return;
 		busy.current = true;
@@ -183,83 +225,74 @@ export function DayCard({ review, day, onOpenPull }: DayCardProps) {
 		);
 	};
 
-	if (now.side === "idle") {
-		const pull = biggestPull(review.contributors);
-		if (!pull) return null;
-		const line = pullLine(pull.key, pull.direction);
-		return (
-			<PressScale
-				accessibilityRole="button"
-				accessibilityLabel={line}
-				onPress={() => onOpenPull(pull.key)}
-				style={[base.card, base.row, styles.pull]}
-			>
-				<Text variant="amount" numberOfLines={1} style={styles.shrink}>
-					{line}
-				</Text>
-				<Icon
-					name="chevron.right"
-					size={13}
-					weight="semibold"
-					color={colors.textFaint}
-				/>
-			</PressScale>
-		);
-	}
+	if (now.side === "none") return null;
 
 	const swapIn = reduced ? FADE_IN : TRAVEL_IN;
 	const swapOut = reduced ? FADE_OUT : TRAVEL_OUT;
 	// The first question is simply there; only what follows a tap arrives.
 	const arrived = run.answered.length > 0 || run.failed;
-	// The shorter sides fill the kept height, centred, so nothing below moves.
-	const filled = [styles.filled, { minHeight: height }];
 	return (
-		<Card>
-			<View style={{ minHeight: height }}>
-				{now.side === "ask" ? (
-					<Animated.View
-						key={`ask:${now.ask.transactionId}`}
-						entering={arrived ? (run.failed ? FADE_IN : swapIn) : undefined}
-						exiting={now.picked ? swapOut : undefined}
-						onLayout={grow}
-					>
-						<Question
-							ask={now.ask}
-							picked={now.picked}
-							reason={askReasonLine(
-								askReasonsOf(now.ask),
-								askGoalSubject(now.ask.transactionId, review.goalCheckIns),
-							)}
-							progress={runProgress(review.askTotal, review.askLeft)}
-							failed={run.failed}
-							note={note?.id === now.ask.transactionId ? note.text : undefined}
-							onNote={(text) => setNote({ id: now.ask.transactionId, text })}
-							onPick={(kind) => pick(now.ask, kind)}
-						/>
-					</Animated.View>
-				) : now.side === "answer" ? (
-					<Animated.View
-						key={`answer:${now.turn.ask.transactionId}`}
-						entering={swapIn}
-						// The day's last answer hands over to the end where it stands.
-						exiting={now.turn.last ? FADE_OUT : swapOut}
-					>
-						<Answered
-							turn={now.turn}
-							day={dayWord}
-							minHeight={height}
-							onSkip={() =>
-								dispatch({ type: "held", id: now.turn.ask.transactionId })
-							}
-						/>
-					</Animated.View>
-				) : (
-					<Animated.View key="end" entering={FADE_IN} style={filled}>
-						<Settled day={dayWord} room={review.todaysRoom?.amount ?? null} />
-					</Animated.View>
-				)}
-			</View>
-		</Card>
+		<Animated.View
+			key={closes}
+			onLayout={
+				leaving ? undefined : (e) => full.set(e.nativeEvent.layout.height)
+			}
+			style={leaving ? [styles.leaving, closing] : undefined}
+		>
+			<Card>
+				<View style={{ minHeight: height }}>
+					{now.side === "ask" ? (
+						<Animated.View
+							key={`ask:${now.ask.transactionId}`}
+							entering={arrived ? (run.failed ? FADE_IN : swapIn) : undefined}
+							exiting={now.picked ? swapOut : undefined}
+							onLayout={grow}
+						>
+							<Question
+								ask={now.ask}
+								picked={now.picked}
+								reason={askReasonLine(
+									askReasonsOf(now.ask),
+									askGoalSubject(now.ask.transactionId, review.goalCheckIns),
+								)}
+								progress={runProgress(review.askTotal, review.askLeft)}
+								failed={run.failed}
+								note={
+									note?.id === now.ask.transactionId ? note.text : undefined
+								}
+								onNote={(text) => setNote({ id: now.ask.transactionId, text })}
+								onPick={(kind) => pick(now.ask, kind)}
+							/>
+						</Animated.View>
+					) : now.side === "answer" ? (
+						<Animated.View
+							key={`answer:${now.turn.ask.transactionId}`}
+							entering={swapIn}
+							// The day's last answer hands over to the end where it stands.
+							exiting={now.turn.last ? FADE_OUT : swapOut}
+						>
+							<Answered
+								turn={now.turn}
+								day={dayWord}
+								minHeight={height}
+								onSkip={() =>
+									dispatch({ type: "held", id: now.turn.ask.transactionId })
+								}
+							/>
+						</Animated.View>
+					) : (
+						<Animated.View key="end" entering={FADE_IN}>
+							<Settled
+								day={dayWord}
+								room={review.todaysRoom?.amount ?? null}
+								minHeight={height}
+								onLeave={() => setLeaving(true)}
+							/>
+						</Animated.View>
+					)}
+				</View>
+			</Card>
+		</Animated.View>
 	);
 }
 
@@ -403,10 +436,22 @@ function Answered({
 }
 
 // The end of the run: the day is settled, and the next number to act on.
-function Settled({ day, room }: { day: DayWord; room: Money | null }) {
+// It stays a few seconds; a tap lets the card go at once.
+function Settled({
+	day,
+	room,
+	minHeight,
+	onLeave,
+}: {
+	day: DayWord;
+	room: Money | null;
+	/** The card's kept height: the end sits in the middle of it. */
+	minHeight: number;
+	onLeave: () => void;
+}) {
 	const money = room ? splitMoney(room) : null;
 	return (
-		<View style={styles.settled}>
+		<Pressable onPress={onLeave} style={[styles.settled, { minHeight }]}>
 			<Text variant="title">{runEndLine(day)}</Text>
 			{money ? (
 				<View style={styles.head}>
@@ -416,14 +461,14 @@ function Settled({ day, room }: { day: DayWord; room: Money | null }) {
 					<BigNumber value={money.value} unit={money.unit} size="figure" />
 				</View>
 			) : null}
-		</View>
+		</Pressable>
 	);
 }
 
 const styles = StyleSheet.create({
-	pull: { gap: space.md, minHeight: 52 },
+	// Clipped while its height closes.
+	leaving: { overflow: "hidden" },
 	shrink: { flexShrink: 1 },
-	filled: { justifyContent: "center" },
 	question: { gap: space.md },
 	what: { gap: space.xs },
 	// The name and the amount sit on one baseline.
@@ -462,5 +507,5 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 	},
 	given: { flexDirection: "row", alignItems: "center", gap: space.sm },
-	settled: { gap: space.md },
+	settled: { gap: space.md, justifyContent: "center" },
 });

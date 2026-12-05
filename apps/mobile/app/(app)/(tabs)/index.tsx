@@ -1,8 +1,7 @@
 import { WEEK_TREND_DAYS } from "@moosa/shared";
 import { useFocusEffect, useRouter } from "expo-router";
-import { type ComponentRef, useCallback, useRef, useState } from "react";
-import { type ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useCallback, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { PausesLink } from "@/components/pauses/PausesLink";
 import { AskMoosaLink } from "@/components/today/AskMoosaLink";
 import { Contributors } from "@/components/today/Contributors";
@@ -17,7 +16,6 @@ import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
 import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
-import { useReduceMotion } from "@/lib/motion";
 import { useReview } from "@/lib/review";
 import { space } from "@/lib/theme";
 import {
@@ -74,51 +72,38 @@ export default function Today() {
 		}, [refetch, refetchRange]),
 	);
 	const insight = review ? splitInsight(review.insight) : null;
-	// With nothing to ask, the day card is the way into the breakdown. Until
-	// a contributor opens in its own panel (#106), the row scrolls there: the
-	// hero's height plus the breakdown's place in the page under it.
-	const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-	const heroHeight = useRef(0);
-	const breakdownTop = useRef(0);
-	const insets = useSafeAreaInsets();
-	const reduced = useReduceMotion();
-	const toBreakdown = () =>
-		scrollRef.current?.scrollTo({
-			y: Math.max(0, heroHeight.current + breakdownTop.current - insets.top),
-			animated: !reduced,
-		});
 
 	return (
 		<Screen
 			keyboard
 			refresh={refresh}
-			scrollRef={scrollRef}
 			hero={
-				<View
-					onLayout={(e) => {
-						heroHeight.current = e.nativeEvent.layout.height;
-					}}
-				>
-					<ScoreHero
-						day={day}
-						onDayChange={setDay}
-						review={review}
-						loading={query.isPending}
-					/>
-				</View>
+				<ScoreHero
+					day={day}
+					onDayChange={setDay}
+					review={review}
+					loading={query.isPending}
+				/>
 			}
 		>
 			{/* The day card (#107) is the one thing to do, so it comes first.
 			    Keyed on the reviewed date: another day starts its own run. */}
 			{review && isReviewDay(day) ? (
-				<DayCard
-					key={review.date}
-					review={review}
-					day={day}
-					onOpenPull={toBreakdown}
-				/>
+				<DayCard key={review.date} review={review} day={day} />
 			) : query.isPending && isReviewDay(day) ? (
 				<Card variant="alt" style={styles.placeholderTall} />
+			) : null}
+			{/* What shaped the score is next, above the fold: with nothing to
+			    ask, and once the day card has left, it is the first thing under
+			    the hero. */}
+			{review && review.contributors.length > 0 ? (
+				<Section title="What shaped the score">
+					<Contributors
+						contributors={review.contributors}
+						tier={review.tier}
+						day={day}
+					/>
+				</Section>
 			) : null}
 			{weekReady ? <WeekReadyCard onPress={openWeek} /> : null}
 			{/* A failed background refetch keeps the last good week on screen. */}
@@ -161,21 +146,6 @@ export default function Today() {
 								</View>
 							) : null}
 						</Card>
-					) : null}
-					{review.contributors.length > 0 ? (
-						<View
-							onLayout={(e) => {
-								breakdownTop.current = e.nativeEvent.layout.y;
-							}}
-						>
-							<Section title="What shaped the score">
-								<Contributors
-									contributors={review.contributors}
-									tier={review.tier}
-									day={day}
-								/>
-							</Section>
-						</View>
 					) : null}
 					{review.goalCheckIns.length > 0 ? (
 						<Section title="Your goals">

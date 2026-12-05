@@ -209,8 +209,8 @@ test("a late save or an old timer for another purchase changes nothing", () => {
 });
 
 test("the run ends after the day's last answer, and only when this visit gave one", () => {
-	// Nothing to ask and nothing answered here: the way into the breakdown.
-	assert.deepEqual(daySide(NEW_RUN, []), { side: "idle" });
+	// Nothing to ask and nothing answered here: no card.
+	assert.deepEqual(daySide(NEW_RUN, []), { side: "none" });
 	const run = play([
 		{ type: "pick", ask: C, kind: "treat", last: true },
 		{ type: "show" },
@@ -222,6 +222,38 @@ test("the run ends after the day's last answer, and only when this visit gave on
 	assert.deepEqual(daySide(run, []), { side: "end" });
 	// A purchase that arrives afterwards is asked about again.
 	assert.equal(daySide(run, [A]).side, "ask");
+});
+
+test("the end does not stay: once closed the card is gone until there is something to ask", () => {
+	const ended = play([
+		{ type: "pick", ask: C, kind: "treat", last: true },
+		{ type: "show" },
+		{ type: "saved", id: "c", score: 41 },
+		{ type: "held", id: "c" },
+	]);
+	const closed = runStep(ended, { type: "close" });
+	assert.deepEqual(daySide(closed, []), { side: "none" });
+	// A purchase that arrives later is asked about, and its answer ends the
+	// run again.
+	assert.equal(daySide(closed, [A]).side, "ask");
+	const again = play(
+		[
+			{ type: "pick", ask: A, kind: "planned", last: true },
+			{ type: "show" },
+			{ type: "saved", id: "a", score: 44 },
+			{ type: "held", id: "a" },
+		],
+		closed,
+	);
+	assert.deepEqual(daySide(again, []), { side: "end" });
+});
+
+test("closing never cuts an answer short", () => {
+	const run = play([
+		{ type: "pick", ask: A, kind: "planned", last: false },
+		{ type: "show" },
+	]);
+	assert.equal(runStep(run, { type: "close" }), run);
 });
 
 test("the last ask is the only one left unanswered", () => {
