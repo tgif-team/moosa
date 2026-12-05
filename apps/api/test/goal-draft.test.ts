@@ -248,6 +248,17 @@ test("a dropped goal does not shift the pointers", async () => {
 	);
 });
 
+test("model on but invalid output: the history fallback drafts instead", async () => {
+	const bodies = modelReplies({ nonsense: true });
+	const result = await draftGoals("make it 8000", TODAY, before);
+	assert.equal(bodies.length > 0, true);
+	assert.ok("goals" in result);
+	const [goal] = result.goals;
+	assert.ok(goal?.type === "limit");
+	assert.deepEqual(goal.cap, { amount: "8000", currency: "HUF" });
+	assert.equal(goal.originalWords, "less delivery");
+});
+
 test("without history the request is what it was", async () => {
 	const bodies = modelReplies({ goals: [swap], followUp: null });
 	await draftGoals("my words", TODAY);

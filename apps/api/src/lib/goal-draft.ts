@@ -149,7 +149,7 @@ export async function draftGoals(
 ): Promise<GoalDraftResult> {
 	const users: { n: number; text: string }[] = [];
 	const earlier = history.map((turn) => {
-		if (turn.from !== "user") return turn;
+		if (turn.from !== "user") return { from: turn.from, text: turn.text };
 		const n = users.length + 1;
 		users.push({ n, text: turn.text });
 		return { n, ...turn };

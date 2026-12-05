@@ -69,16 +69,16 @@ export const chat = new Hono()
 		if (!session) return c.json({ error: "Unauthorized" }, 401);
 		const me = session.user.id;
 		const startedAt = new Date();
-		const result = await clearRoom(dotwire, inboxRoomId(me), me).catch(
-			(e: unknown) => {
-				console.warn(
-					"[chat] clear failed",
-					e instanceof Error ? e.name : "error",
-				);
-				return null;
-			},
-		);
-		if (!result) return c.json({ error: "Chat service unavailable" }, 502);
+		let result: Awaited<ReturnType<typeof clearRoom>>;
+		try {
+			result = await clearRoom(dotwire, inboxRoomId(me), me);
+		} catch (e) {
+			console.warn(
+				"[chat] clear failed",
+				e instanceof Error ? e.name : "error",
+			);
+			return c.json({ error: "Chat service unavailable" }, 502);
+		}
 		await db
 			.update(moosaMessages)
 			.set({ body: "" })
@@ -91,15 +91,15 @@ export const chat = new Hono()
 		const session = await auth.api.getSession({ headers: c.req.raw.headers });
 		if (!session) return c.json({ error: "Unauthorized" }, 401);
 		const me = session.user.id;
-		const result = await clearRoom(dotwire, goalRoomId(me), me).catch(
-			(e: unknown) => {
-				console.warn(
-					"[chat] clear failed",
-					e instanceof Error ? e.name : "error",
-				);
-				return null;
-			},
-		);
-		if (!result) return c.json({ error: "Chat service unavailable" }, 502);
+		let result: Awaited<ReturnType<typeof clearRoom>>;
+		try {
+			result = await clearRoom(dotwire, goalRoomId(me), me);
+		} catch (e) {
+			console.warn(
+				"[chat] clear failed",
+				e instanceof Error ? e.name : "error",
+			);
+			return c.json({ error: "Chat service unavailable" }, 502);
+		}
 		return c.json({ cleared: result.cleared, failed: result.failed });
 	});

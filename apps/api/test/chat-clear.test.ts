@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 import { clearRoom } from "../src/lib/chat-clear";
 
 let waits: number[] = [];
+let warn: ReturnType<typeof mock.method>;
 const sleep = async (ms: number) => {
 	waits.push(ms);
 };
 
 beforeEach(() => {
 	waits = [];
+	warn = mock.method(console, "warn", () => {});
+});
+
+afterEach(() => {
+	mock.restoreAll();
 });
 
 type Refusal = null | object;
@@ -90,6 +96,7 @@ test("a refused message is counted and the rest still go", async () => {
 		[...f.redacted].sort((a, b) => a - b),
 		[1, 2, 3, 5, 6, 8, 9, 10],
 	);
+	assert.equal(warn.mock.callCount(), 2);
 });
 
 test("a rate limit is waited out and retried; a lasting one counts as failed", async () => {
@@ -105,6 +112,7 @@ test("a rate limit is waited out and retried; a lasting one counts as failed", a
 		failed: 1,
 	});
 	assert.deepEqual(waits, [250, 1000, 1000]);
+	assert.equal(warn.mock.callCount(), 1);
 });
 
 test("a failed read rejects", async () => {
