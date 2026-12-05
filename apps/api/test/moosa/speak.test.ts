@@ -44,6 +44,7 @@ function fakes(over: Partial<SpeakDeps> = {}) {
 	};
 	const deps: Partial<SpeakDeps> = {
 		loadOption: async () => null,
+		loadPauseOption: async () => null,
 		findCheck: async () => ({ site: "wolt.com", decision: "left" }),
 		findTransaction: async () => tx,
 		openNudge: async () => null,
@@ -524,4 +525,60 @@ test("the switch is read only when a nudge is open", async () => {
 	});
 	await speak("u1", { type: "purchase", transactionId: "t1" }, {}, deps);
 	assert.equal(reads, 0);
+});
+
+test("leaving a clothes basket names a cheaper shop near campus (#147)", async () => {
+	const option = {
+		placeId: "humana-ferenc-korut",
+		name: "Humana Ferenc körút",
+		price: { amount: "2400", currency: "HUF" },
+		walkMinutes: 16,
+		line: "If you still need something, Humana Ferenc körút near campus has a second-hand piece of clothing for about 2 400 Ft, around 16 minutes' walk from campus.",
+	};
+	const total = { amount: "15990", currency: "HUF" };
+	const seen: unknown[] = [];
+	const run = (check: Awaited<ReturnType<SpeakDeps["findCheck"]>>) => {
+		const { deps, calls } = fakes({
+			findCheck: async () => check,
+			loadPauseOption: async (_u, _at, t) => {
+				seen.push(t);
+				return option;
+			},
+		});
+		return speak("u1", { type: "reflection", checkId: "c1" }, {}, deps).then(
+			(r) => ({ r, calls }),
+		);
+	};
+
+	const left = await run({
+		site: "zalando.hu",
+		decision: "left",
+		clothes: true,
+		total,
+	});
+	assert.ok(left.r.sent);
+	assert.deepEqual(moosaMessageSchema.parse(left.r.message).option, option);
+	assert.deepEqual(seen, [total]);
+	assert.deepEqual(left.calls.inserted[0]?.decision, { option });
+
+	for (const check of [
+		{
+			site: "zalando.hu",
+			decision: "continued" as const,
+			clothes: true,
+			total,
+		},
+		{ site: "wolt.com", decision: "left" as const, clothes: false, total },
+		{
+			site: "zalando.hu",
+			decision: "left" as const,
+			clothes: true,
+			total: null,
+		},
+	]) {
+		const { r } = await run(check);
+		assert.ok(r.sent);
+		assert.equal(r.message.option, undefined);
+	}
+	assert.equal(seen.length, 1);
 });

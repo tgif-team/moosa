@@ -130,6 +130,27 @@ export type ReviewOutcome = {
 	cache: "hit" | "miss";
 };
 
+type Insight = Awaited<ReturnType<typeof composeInsight>>;
+
+/** Insights being written now, by user, day and fingerprint. */
+const writing = new Map<string, Promise<Insight>>();
+
+/**
+ * One AI call for requests that overlap on the same day and data (#188): the
+ * later one waits for the first one's text. Per process.
+ */
+function insightOnce(
+	key: string,
+	write: () => Promise<Insight>,
+): Promise<Insight> {
+	let running = writing.get(key);
+	if (!running) {
+		running = write().finally(() => writing.delete(key));
+		writing.set(key, running);
+	}
+	return running;
+}
+
 /** Fresh if the inputs did not change; recomputed (and stored) otherwise. */
 async function reviewFor(
 	userId: string,
@@ -148,19 +169,16 @@ async function reviewFor(
 	};
 	const kinds = dayKinds(w, input);
 	const fp = fingerprint(input, context, dayFeel);
+	const write = (review: DailyReview) =>
+		insightOnce(`${userId}|${date}|${fp}`, () =>
+			composeInsight(review, undefined, undefined, habits, kinds, dayFeel),
+		);
 	if (cached && cached.fingerprint === fp) {
 		const review = cached.review as unknown as DailyReview;
 		// A range request stores the rules insight; upgrade it once an LLM is wired.
 		if (!withLlm || cached.insightSource === "llm" || !insightLlm.isLive)
 			return { review, input, hit: true };
-		const insight = await composeInsight(
-			review,
-			undefined,
-			undefined,
-			habits,
-			kinds,
-			dayFeel,
-		);
+		const insight = await write(review);
 		const upgraded = { ...review, insight: insight.text };
 		if (insight.source === "llm")
 			await store(userId, date, fp, upgraded, "llm");
@@ -169,14 +187,7 @@ async function reviewFor(
 	const computed = computeDailyReview(input);
 	// The score is computed without the check-in; only the wording sees it.
 	const insight = withLlm
-		? await composeInsight(
-				computed,
-				undefined,
-				undefined,
-				habits,
-				kinds,
-				dayFeel,
-			)
+		? await write(computed)
 		: { text: withFeel(computed.insight, dayFeel), source: "rules" as const };
 	const review = { ...computed, insight: insight.text };
 	await store(userId, date, fp, review, insight.source);
