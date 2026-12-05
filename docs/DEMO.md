@@ -34,6 +34,10 @@ Why two accounts: the fresh one shows onboarding and the CSV head start. The per
 
 Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhythm).
 
+### Bank connection step (decided 5 Dec, **not built yet**, needs #46)
+
+A short, separate step on its own account, not the persona's: in onboarding's head start step choose "Connect your bank", log in to the **sandbox test bank**, come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." Where it goes in the three minutes (instead of the CSV at 0:50, or after the close) is to be settled in rehearsal. If #46 is not ready, the CSV step stays and the bank connection is mentioned only.
+
 **What the persona shows on Sun 6 Dec** (checked 4 Dec with the score code from #25, seed unchanged): 33, red. Goals 25 (13,500 of 10,000 Ft), spending rhythm 60, conscious choices 32 (unplanned delivery), day fit 45 (deadline, 1.6× similar days). It needs the goal above: with a weekly cap of 15,000 Ft or more, or no goal, the day is yellow (50–52). The number changes with the demo date and if the seed or score code changes.
 
 ## Fallback path
@@ -43,14 +47,15 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 | AI call is slow or down | Remove `MISTRAL_API_KEY`, restart the API: rule-based or mock answers are used. Say so |
 | CSV import fails | Skip to simulator B and say what the head start does |
 | Data looks wrong or the score is off | Reset to seed (debug menu, #17, or `pnpm db:seed <email>`) |
-| A new transaction is needed | Inject a fake bank notification (debug menu, #17) |
+| A new transaction is needed | Inject a fake bank notification (hidden demo menu: long-press the logo on Today) |
+| The bank connection fails or the test bank is down | Use the CSV head start and say the bank connection exists |
 | MoosPause cannot reach the API | Turn demo mode on. The Pause still works, but the reason is **not saved**, so skip the 2:35 step |
 | MoosPause does not trigger | Show the backup screen recording |
 | Venue network is down | Run everything locally |
 
 ## Real vs mocked
 
-**State on Sat 5 Dec, about 04:00.** To be re-checked at the Saturday 12:00 integration. "On `main`" means merged; the full loop has not been run together.
+**State on Sat 5 Dec, after #50, read from the code on `main`.** To be re-checked at the Saturday 12:00 integration. "On `main`" means merged; the full loop has not been run together.
 
 | Part | In the demo | State now |
 | --- | --- | --- |
@@ -61,19 +66,21 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 | Spotting planned exceptions in the calendar | Keyword rules; AI is the plan | On `main` |
 | Score insight wording | Real, Mistral | Wired on `main`; rule-written text without a key |
 | Pause question and saved reflection | Real | On `main`; Mistral wired, rule question without a key |
-| MoosPause checkout overlay | Real | On `main`; **not signed in** to the server yet (#21) |
+| MoosPause checkout overlay | Real | On `main`; **not signed in** to the server yet and in demo mode by default (#21) |
 | Bank CSV import | Real parser, invented sample file | API on `main`; layouts not checked against a real export |
-| App screens (onboarding, Today, detail, reflections) | Real | App shell, goals tab, Today (#45) and design system on `main`; onboarding is a placeholder (#12), detail (#14) not built |
+| App screens (onboarding, Today, detail, reflections) | Real | Onboarding (#47), Today (#45), transaction detail (#48), goals tab and the hidden demo menu (#50) on `main`; the saved pauses screen is not built (#51) |
 | Transactions | **Mocked**: seeded persona, about 120 over six weeks | On `main` |
-| Your own bank account | Not in the script yet | API on branch `kertai` (#46), tried with a faked bank only; stopgap tool `tools/bank-sync` |
-| Bank notifications | **Mocked**: injector. We do not read notifications | On `main`; message formats are guesses (#4) |
+| Bank connection | Real flow, **sandbox test bank** (disclosed) | API on `main` (#49), tried with a faked bank only; not switched on on the server; the app does not use it yet (#46) |
+| Bank notifications | **Mocked**: injector, a demo tool only. We do not read notifications and no longer plan to in the hackathon | On `main`, in the hidden demo menu |
 | Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is on `main` (#42), not in the script |
 | Persona | **Mocked**: invented student | On `main` |
 
 ## Open points
 
 - [ ] Sample CSV: the one in the tests ends on 29 Nov. The demo file must run up to the day before the demo, or the first score has an empty "yesterday"
-- [ ] "Show the saved reflection" (2:35) needs a screen; confirm which issue builds it
+- [ ] "Show the saved reflection" (2:35) needs the saved pauses screen (#51), which needs MoosPause signed in (#21)
+- [ ] Bank step: where it goes in the three minutes, and a sandbox application with the server settings in place (#46)
+- [ ] Goal drafting has not been run against the real Mistral model (on #18's checklist)
 - [ ] The seed does not create the persona's goal, and reset keeps goals: save it once during setup, by hand rather than from an AI draft, so the cap is exact
 - [ ] Red tier label: `SCORE.md` says "Off rhythm", the design note on #12 says "heavier day". Pick one
 - [ ] Two simulators or one with an account switch: rehearse and keep what fits in 3 minutes
