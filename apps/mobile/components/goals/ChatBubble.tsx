@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { Text } from "@/components/ui";
 import { SPARK } from "@/components/ui/glass";
-import { RevealText } from "@/components/ui/RevealText";
+import { MESSAGE_IN, RevealText } from "@/components/ui/RevealText";
+import { Typing } from "@/components/ui/Typing";
 import { colors, radius, space } from "@/lib/theme";
-
-const loader = require("../../assets/images/ai.gif");
 
 // One message in the goals chat, which lives on dark glass. Moosa's sit left
 // in translucent white; yours sit right in the highlight card's lilac to
@@ -27,7 +27,10 @@ export function ChatBubble({
 }) {
 	const you = from === "you";
 	return (
-		<View style={[styles.row, you ? styles.right : styles.left]}>
+		<Animated.View
+			entering={reveal || thinking ? MESSAGE_IN : undefined}
+			style={[styles.row, you ? styles.right : styles.left]}
+		>
 			{thinking || text ? (
 				<View
 					accessible
@@ -38,7 +41,7 @@ export function ChatBubble({
 				>
 					{thinking ? (
 						<View style={styles.thinking}>
-							<Image source={loader} style={styles.loader} />
+							<Typing />
 							<Text variant="body" tone="onDarkMuted">
 								Shaping your goals
 							</Text>
@@ -53,7 +56,7 @@ export function ChatBubble({
 				</View>
 			) : null}
 			{children}
-		</View>
+		</Animated.View>
 	);
 }
 
@@ -79,5 +82,4 @@ const styles = StyleSheet.create({
 		borderBottomRightRadius: radius.sm / 2,
 	},
 	thinking: { flexDirection: "row", alignItems: "center", gap: space.sm },
-	loader: { width: 32, height: 32 },
 });

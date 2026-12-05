@@ -261,7 +261,7 @@ export function GoalThread({ chat }: { chat: GoalChatState }) {
 						</Text>
 					) : null}
 					{item.kind === "you" ? (
-						<ChatBubble from="you" text={item.text} />
+						<ChatBubble from="you" text={item.text} reveal={item.seq > fresh} />
 					) : item.kind === "drafts" ? (
 						<ChatBubble from="moosa" text={item.text} reveal={item.seq > fresh}>
 							{item.cards?.map((c, i) => {
@@ -325,11 +325,13 @@ export function GoalThread({ chat }: { chat: GoalChatState }) {
 			))}
 			{chat.typing ? <ChatBubble from="moosa" thinking /> : null}
 			{chat.timedOut ? (
-				<ChatBubble from="moosa" text={DRAFT_FAILED}>
+				<ChatBubble from="moosa" text={DRAFT_FAILED} reveal>
 					<RowAction label="Send again" onPress={() => send(chat.lastSent)} />
 				</ChatBubble>
 			) : null}
-			{chat.notice ? <ChatBubble from="moosa" text={chat.notice} /> : null}
+			{chat.notice ? (
+				<ChatBubble from="moosa" text={chat.notice} reveal />
+			) : null}
 			{stale ? (
 				<ChatBubble from="moosa" text={GREETING}>
 					<View style={styles.starters}>

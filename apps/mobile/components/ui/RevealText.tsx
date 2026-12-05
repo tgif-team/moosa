@@ -20,6 +20,11 @@ const rise = (delay: number) =>
 		.duration(WORD_MS)
 		.delay(delay);
 
+export const MESSAGE_IN = new Keyframe({
+	0: { opacity: 0, transform: [{ translateY: 10 }] },
+	100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
+}).duration(260);
+
 export function useFreshAfter(lastSeq: number | undefined): number {
 	const first = useRef<number | undefined>(undefined);
 	if (first.current === undefined && lastSeq !== undefined)

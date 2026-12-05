@@ -12,7 +12,6 @@ import {
 } from "react";
 import {
 	Alert,
-	Image,
 	KeyboardAvoidingView,
 	Platform,
 	Pressable,
@@ -20,6 +19,7 @@ import {
 	StyleSheet,
 	View,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import {
 	BackButton,
 	Button,
@@ -30,7 +30,12 @@ import {
 	Text,
 	TextField,
 } from "@/components/ui";
-import { RevealText, useFreshAfter } from "@/components/ui/RevealText";
+import {
+	MESSAGE_IN,
+	RevealText,
+	useFreshAfter,
+} from "@/components/ui/RevealText";
+import { Typing } from "@/components/ui/Typing";
 import { authClient } from "@/lib/auth-client";
 import {
 	actionFor,
@@ -47,7 +52,6 @@ import { useClearInbox, useInboxId } from "@/lib/moosa";
 import { base, colors, HERO_HEIGHT, space } from "@/lib/theme";
 
 const TYPING_MS = 20_000;
-const loader = require("../../assets/images/ai.gif");
 const LOAD_OLDER_PX = 200;
 const FILL_ITEMS = 12;
 const RETRY_OLDER_MS = 5_000;
@@ -190,15 +194,17 @@ function Thread({ inbox }: { inbox: string }) {
 									{separatorLabel(item.time, now)}
 								</Text>
 							) : null}
-							<Card
-								variant={item.from === "moosa" ? "highlight" : "alt"}
+							<Animated.View
+								entering={item.seq > fresh ? MESSAGE_IN : undefined}
 								style={item.from === "me" ? styles.mine : styles.theirs}
 							>
-								<RevealText
-									text={item.body}
-									reveal={item.from === "moosa" && item.seq > fresh}
-								/>
-							</Card>
+								<Card variant={item.from === "moosa" ? "highlight" : "alt"}>
+									<RevealText
+										text={item.body}
+										reveal={item.from === "moosa" && item.seq > fresh}
+									/>
+								</Card>
+							</Animated.View>
 							{item === hint
 								? hint.suggestions?.map((s) => (
 										<Pressable
@@ -221,13 +227,7 @@ function Thread({ inbox }: { inbox: string }) {
 						</Fragment>
 					))
 				)}
-				{typing ? (
-					<Image
-						accessibilityLabel="Moosa is typing"
-						source={loader}
-						style={styles.loader}
-					/>
-				) : null}
+				{typing ? <Typing /> : null}
 			</ScrollView>
 			<View style={styles.input}>
 				<TextField
@@ -336,5 +336,4 @@ const styles = StyleSheet.create({
 	separator: { alignSelf: "center" },
 	mine: { alignSelf: "flex-end", maxWidth: "85%" },
 	theirs: { alignSelf: "flex-start", maxWidth: "85%" },
-	loader: { width: 40, height: 40 },
 });
