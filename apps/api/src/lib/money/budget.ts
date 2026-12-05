@@ -54,7 +54,12 @@ export async function budgetFor(
 		labelsOf(userId),
 	]);
 	const streams = detectStreams(rows);
-	const summary = buildSummary(purchases, []);
+	// "Not spending" (paying back, own money) is left out of the score like a
+	// bill, but it is not a bill: it must not lower the budget.
+	const summary = buildSummary(
+		purchases.filter((p) => p.category !== "transfer"),
+		[],
+	);
 	const fixedCurrency = summary.currency;
 	const auto = defaultBudget(streams, {
 		cents: (summary.fixedCosts.monthly ?? 0) * 100,
