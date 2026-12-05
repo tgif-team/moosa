@@ -52,7 +52,7 @@ export function PatternAnswers({
 	if (state === "covered" && goal) {
 		const { kind, title } = describeGoal(goal);
 		return (
-			<View style={styles.block}>
+			<Card variant="alt" style={styles.block}>
 				<Text variant="title" accessibilityRole="header">
 					You already have a goal for this
 				</Text>
@@ -69,7 +69,7 @@ export function PatternAnswers({
 					</Card>
 				</Pressable>
 				<Button label="Fine for me" onPress={askFine} loading={saving} />
-			</View>
+			</Card>
 		);
 	}
 
@@ -82,7 +82,7 @@ export function PatternAnswers({
 	};
 
 	return (
-		<View style={styles.block}>
+		<Card variant="alt" style={styles.block}>
 			<Text variant="title" accessibilityRole="header">
 				{patternQuestion(pattern)}
 			</Text>
@@ -103,12 +103,13 @@ export function PatternAnswers({
 				onPress={() => draft("tweak")}
 				align="center"
 			/>
-		</View>
+		</Card>
 	);
 }
 
 const styles = StyleSheet.create({
-	// The same room above as a Section, so the question reads as its own group.
+	// The same room above as a Section, and its own surface (#96), so the
+	// question reads apart from the white day rows and pattern rows.
 	block: { marginTop: space.xl, gap: space.md },
 	pills: { flexDirection: "row", gap: space.sm },
 	pill: { flex: 1 },
