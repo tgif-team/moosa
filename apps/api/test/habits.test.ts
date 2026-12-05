@@ -192,6 +192,17 @@ test("a person paid again and again is not a regular shop", () => {
 	assert.ok(!findFacts(rows).some((f) => f.key.includes("kiss")));
 });
 
+test("a shop name with a card or account number is never a fact", () => {
+	const rows = sixWeeks();
+	for (let i = 0; i < 12; i++)
+		rows.push(
+			row(addDays("2026-10-20", i * 3), "900", "groceries", "SPAR 40011234"),
+		);
+	const facts = findFacts(rows);
+	assert.ok(facts.length > 0);
+	assert.ok(!JSON.stringify(facts).includes("40011234"));
+});
+
 // --------------------------------------------------------------- guards ---
 
 const fact = findFacts(sixWeeks()).find(

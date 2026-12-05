@@ -61,7 +61,7 @@ const weekdayOf = (day: string) =>
  * is sent. Anything with a long run of digits (a card or account number) or
  * longer than 40 characters is left out too.
  */
-function shopName(row: HabitRow): string | null {
+export function shopName(row: HabitRow): string | null {
 	const name = row.merchantName?.replace(/\s+/g, " ").trim();
 	if (!name || name.length > 40 || /\d{4,}/.test(name)) return null;
 	if (!row.category || row.category === "other") return null;

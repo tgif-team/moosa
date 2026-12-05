@@ -8,7 +8,7 @@ import {
 	type SummaryTransaction,
 } from "../import/summary";
 import { localDay } from "../import/values";
-import { type ClaimFilter, periodWords } from "./claims";
+import { type ClaimFilter, periodWords, shopName } from "./claims";
 
 export type HabitRow = SummaryTransaction & { merchantName: string | null };
 type Period = { from: string; to: string };
@@ -164,13 +164,13 @@ export function findFacts(
 		});
 	}
 
-	// Places the user keeps going back to. Only shops with a known category:
-	// a repeated payment to a person is not a habit to point out.
+	// Places the user keeps going back to. Only shops with a known category
+	// (a repeated payment to a person is not a habit to point out), and never
+	// a name with a card or account number in it.
 	const byMerchant = new Map<string, HabitRow[]>();
 	for (const t of flexible) {
-		const name = t.merchantName?.trim();
-		if (!name || name.length > 40 || !t.category || t.category === "other")
-			continue;
+		const name = shopName(t);
+		if (!name) continue;
 		byMerchant.set(name, [...(byMerchant.get(name) ?? []), t]);
 	}
 	for (const [name, list] of byMerchant) {
