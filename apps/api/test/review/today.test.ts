@@ -199,7 +199,7 @@ test("two quick opens run one background", { skip }, async () => {
 			});
 		await Promise.all([open(), open()]);
 		await Promise.all(bgs);
-		assert.ok(stub.insightCalls <= 2, `${stub.insightCalls} insight calls`);
+		assert.equal(stub.insightCalls, 2, `${stub.insightCalls} insight calls`);
 	} finally {
 		stub.restore();
 	}

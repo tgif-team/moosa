@@ -48,7 +48,7 @@ export const clientsFor = (setups: BankSetups, userId: string) => {
 	};
 };
 
-/** Before a review: bring in what the bank has, waiting a few seconds at most. */
+/** Before a review: bring in what the bank has. */
 export const refreshBankOnOpen: MiddlewareHandler = async (c, next) => {
 	const setups = readSetups();
 	if ((setups.default || setups.production) && c.req.method === "GET") {

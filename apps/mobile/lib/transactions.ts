@@ -38,8 +38,6 @@ export function useTransaction(id: string) {
 					: isTodayReview(review)
 						? review.days.map((day) => day.timeline)
 						: [];
-				// The week strip's range and the weekly check-in share this key
-				// but carry no timeline, so those are skipped.
 				const hit = timelines.flat().find((t) => t.id === id);
 				// The answer (#65) arrives with the request; until then it is hidden.
 				if (hit) return { ...hit, purchaseContext: null, contextOpen: false };
