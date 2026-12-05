@@ -6,6 +6,8 @@ import { StyleSheet, type TextStyle } from "react-native";
 
 export const colors = {
 	ink: "#070A18",
+	// The hero's base gradient ends here: ink lifted toward violet.
+	night: "#15133F",
 	violet: "#6E5BFF",
 	violetDeep: "#3A2FB0",
 	indigo: "#2F45E0",
@@ -17,7 +19,7 @@ export const colors = {
 	surfaceAlt: "#E9E7F0",
 	line: "#DAD6E6",
 	text: "#0B0A1A",
-	textMuted: "#8D89A0",
+	textMuted: "#6B6780",
 	textFaint: "#A6A3B3",
 	onDark: "#FFFFFF",
 	onDarkMuted: "rgba(255,255,255,0.6)",
@@ -28,6 +30,13 @@ export const colors = {
 	// The only non-brand colour: form errors. Score tiers are not colour-coded.
 	danger: "#C03A26",
 } as const;
+
+/** A hex token at a given opacity, for gradients and overlays. */
+export function alpha(hex: string, opacity: number): string {
+	const n = Number.parseInt(hex.slice(1), 16);
+	const a = Math.round(opacity * 1000) / 1000;
+	return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
 
 export const space = {
 	xs: 4,

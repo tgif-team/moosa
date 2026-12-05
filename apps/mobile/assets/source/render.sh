@@ -1,12 +1,13 @@
 #!/bin/sh
 # Renders the brand PNGs from these SVG sources. Needs rsvg-convert (brew: librsvg).
 # Run from this folder: sh render.sh
+# The hero is drawn in code (components/ui/Hero.tsx); its grain tile comes
+# from grain.py in this folder.
 set -e
 out=../images
 r() { rsvg-convert -w "$2" -h "$3" -o "$out/$4" "$1"; }
 for s in 1 2 3; do
   suf=""; [ "$s" != 1 ] && suf="@${s}x"
-  r hero-night.svg $((390*s)) $((345*s)) "hero-night$suf.png"
   r card-highlight.svg $((340*s)) $((120*s)) "card-highlight$suf.png"
   r bar-gradient.svg $((360*s)) $((8*s)) "bar-gradient$suf.png"
   r bar-good.svg $((360*s)) $((8*s)) "bar-good$suf.png"
