@@ -1,4 +1,5 @@
 import type { PurchaseContextResponse } from "@moosa/shared";
+import type { PatternStore } from "../patterns/store";
 import { computeDailyReview } from "../score/index";
 import { privacySettings } from "../settings";
 import { type AiDecisionStore, storedDecisions } from "./ai-decide";
@@ -28,7 +29,11 @@ export async function dayAfterAnswer(
 	userId: string,
 	date: string,
 	now: Date,
-	deps: { store?: AiDecisionStore; hardDayStore?: HardDayStore } = {},
+	deps: {
+		store?: AiDecisionStore;
+		hardDayStore?: HardDayStore;
+		patternStore?: Pick<PatternStore, "list">;
+	} = {},
 ): Promise<DayAfterAnswer> {
 	const [raw, settings] = await Promise.all([
 		loadRawWindow(userId, date, date),
@@ -43,6 +48,7 @@ export async function dayAfterAnswer(
 			settings,
 			deps.store,
 			deps.hardDayStore,
+			deps.patternStore,
 		)),
 	};
 	const input = scoreInputFor(w, date);

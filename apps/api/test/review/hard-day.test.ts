@@ -12,6 +12,7 @@ import {
 	todayResponseSchema,
 } from "@moosa/shared";
 import type { decide } from "../../src/lib/decide";
+import type { StoredPattern } from "../../src/lib/patterns/store";
 import {
 	type AiDecisionStore,
 	aiDecisions,
@@ -33,10 +34,10 @@ import {
 	timelineFor,
 } from "../../src/lib/review/load";
 import { settleState } from "../../src/lib/review/settle";
+import { dayLoad } from "../../src/lib/score/day-load";
 import {
 	getThrough,
-	hardDayMarks,
-	isRecurringHardDayHabitLocal,
+	hardDayKinds,
 	type PastAnswer,
 	ruleEstimate,
 } from "../../src/lib/score/hard-day";
@@ -354,80 +355,201 @@ test("a user who always works late gets no excuse on their usual late day", asyn
 	assert.equal(scoreInputFor({ ...w, hardDays }, D).hardDay, undefined);
 });
 
-test("a recurring hard-day habit is a pattern, not an excuse", () => {
-	const ex = (date: string) => ({
-		transactionId: date,
-		date,
-		category: "fast_food",
-	});
-	const thursdays = [addDays(D, -7), addDays(D, -14), addDays(D, -21)];
-	assert.equal(
-		isRecurringHardDayHabitLocal(thursdays.map(ex), {
-			date: D,
-			category: "fast_food",
-		}),
-		true,
-	);
-	assert.equal(
-		isRecurringHardDayHabitLocal(thursdays.slice(0, 2).map(ex), {
-			date: D,
-			category: "fast_food",
-		}),
-		false,
-	);
-	assert.equal(
-		isRecurringHardDayHabitLocal(thursdays.map(ex), {
-			date: D,
-			category: "coffee",
-		}),
-		false,
-	);
-	// Other weekdays and older than 4 weeks do not count.
-	assert.equal(
-		isRecurringHardDayHabitLocal(
-			[addDays(D, -6), addDays(D, -13), addDays(D, -35)].map(ex),
-			{ date: D, category: "fast_food" },
-		),
-		false,
-	);
+/** A stored care pattern: fast food on long Thursdays, unless `over` says otherwise. */
+function habitRow(over: {
+	key?: string;
+	category?: string;
+	situation?: StoredPattern["data"]["situation"];
+	verdict?: StoredPattern["verdict"];
+	active?: boolean;
+	care?: boolean;
+}): StoredPattern {
+	const category = over.category ?? "fast_food";
+	const situation = over.situation ?? {
+		kind: "long_weekday" as const,
+		weekday: "thu" as const,
+		timeOfDay: null,
+		label: "long Thursdays",
+	};
+	return {
+		id: uuid(),
+		key: over.key ?? `long_weekday:thu:${category}`,
+		active: over.active ?? true,
+		verdict: over.verdict ?? "none",
+		wording: null,
+		data: {
+			key: over.key ?? `long_weekday:thu:${category}`,
+			situation,
+			category,
+			matched: 4,
+			of: 5,
+			typicalTime: "19:20",
+			evidence: [],
+			usualCost: { amount: "2600", currency: "HUF" },
+			weeklyCost: { amount: "2000", currency: "HUF" },
+			coveredDays: 42,
+			...(over.care === false
+				? {}
+				: {
+						care: {
+							kind: "hard_day" as const,
+							question: "Want a plan for those days?",
+							option: {
+								line: "You could pack something for those days.",
+								source: "idea" as const,
+								sourceNote: "A general idea, not a specific place.",
+							},
+						},
+					}),
+		},
+	};
+}
 
-	// In the marks: three earlier Thursday dinners the user called "Rough day".
-	const purchases = [{ id: "now", category: "fast_food" }];
-	const history = thursdays.map((d) => ({
-		id: d,
-		date: d,
-		category: "fast_food",
-	}));
-	const load = () => null;
-	const userKinds = new Map<string, PurchaseContextKind | null>(
-		thursdays.map((d) => [d, "rough_day"]),
+const patternsOf = (rows: StoredPattern[]) => ({ list: async () => rows });
+
+test("the day's kind of hard day: long or deadline only on a day hard for this user", () => {
+	const { w, raw } = lightUser();
+	const load = (date: string, events = w.events) =>
+		dayLoad({ date, events, timeZone: "Europe/Budapest" });
+	// 13:00 → 19:00 on a Thursday: long for this user.
+	assert.deepEqual([...hardDayKinds(load(D))], ["long"]);
+	// A usual Thursday is not hard at all.
+	assert.deepEqual([...hardDayKinds(load(addDays(D, -7)))], []);
+	// The same 19:00 end for a user who always works late: usual, so not long.
+	const late = userMonth({ start: "10:00", end: "19:00", endOnD: "19:00" });
+	assert.deepEqual([...hardDayKinds(load(D, late.w.events))], []);
+	// A deadline the next day on an otherwise usual day: a deadline day.
+	const usual = addDays(D, -7);
+	const withDeadline = [
+		...raw.events,
+		{
+			id: uuid(),
+			kind: "deadline" as const,
+			title: "Essay due",
+			startsAt: new Date(at(addDays(usual, 1), "23:59")),
+			endsAt: new Date(at(addDays(usual, 1), "23:59")),
+		},
+	];
+	assert.deepEqual([...hardDayKinds(load(usual, withDeadline))], ["deadline"]);
+	// No calendar: nothing.
+	assert.deepEqual([...hardDayKinds(null)], []);
+});
+
+test("a recurring hard-day habit is a pattern, not an excuse; 'Fine for me' lets the day explain it again", async () => {
+	const { w, target } = lightUser();
+	const decided = withDecisions(w, [decision(target.id, 0.95)]);
+	const habit = habitRow({});
+	const markOf = (habits: StoredPattern[]) =>
+		scoreInputFor(
+			{
+				...decided,
+				hardDayHabits: habits.map(({ data }) => ({
+					category: data.category,
+					situation: data.situation,
+					care: data.care,
+				})),
+			},
+			D,
+		).hardDay?.[target.id];
+
+	assert.equal(markOf([])?.band, "excuse");
+	// Fast food on long Thursdays is a habit: no excuse, not even an ask.
+	assert.equal(markOf([habit]), undefined);
+	// Another category, another weekday, or a plain pattern: the day still explains it.
+	assert.equal(markOf([habitRow({ category: "coffee" })])?.band, "excuse");
+	assert.equal(
+		markOf([
+			habitRow({
+				key: "long_weekday:wed:fast_food",
+				situation: {
+					kind: "long_weekday",
+					weekday: "wed",
+					timeOfDay: null,
+					label: "long Wednesdays",
+				},
+			}),
+		])?.band,
+		"excuse",
 	);
-	assert.deepEqual(
-		hardDayMarks({
-			date: D,
-			purchases,
-			history,
-			decisions: new Map([["now", 0.95]]),
-			userKinds,
-			load,
-		}),
-		{},
+	assert.equal(
+		markOf([
+			habitRow({
+				key: "deadline:fast_food",
+				situation: {
+					kind: "deadline",
+					weekday: null,
+					timeOfDay: null,
+					label: "deadline days",
+				},
+			}),
+		])?.band,
+		"excuse",
+		"a deadline habit does not cover a long day without a deadline",
 	);
-	// Moosa's own earlier excuses count too.
-	const decisions = new Map([
-		["now", 0.95],
-		...thursdays.map((d) => [d, 0.9] as [string, number]),
-	]);
-	assert.deepEqual(
-		hardDayMarks({
-			date: D,
-			purchases,
-			history,
-			decisions,
-			userKinds: new Map(),
-			load,
-		}),
-		{},
+	assert.equal(markOf([habitRow({ care: false })])?.band, "excuse");
+	// An ask is not made either.
+	const asked = scoreInputFor(
+		{
+			...withDecisions(w, [decision(target.id, 0.5)]),
+			hardDayHabits: [
+				{
+					category: "fast_food",
+					situation: habit.data.situation,
+					care: habit.data.care,
+				},
+			],
+		},
+		D,
+	);
+	assert.equal(asked.hardDay, undefined);
+
+	// Through the loads: GET (aiDecisions) and the fast PUT path read the same habits.
+	const both = async (rows: StoredPattern[]) => {
+		const { store } = memStore([decision(target.id, 0.95)]);
+		const patterns = patternsOf(rows);
+		const full = {
+			...w,
+			...(await aiDecisions(ME, w, ON, {
+				store: emptyAiStore,
+				ask: noAsk,
+				hardDay: { store, decide: fakeModel(0.95).fn },
+				patterns,
+			})),
+		};
+		const fast = {
+			...w,
+			...(await storedDecisions(ME, w, ON, emptyAiStore, store, patterns)),
+		};
+		const a = scoreInputFor(full, D);
+		const b = scoreInputFor(fast, D);
+		assert.deepEqual(b, a);
+		assert.deepEqual(timelineFor(fast, b), timelineFor(full, a));
+		return a.hardDay?.[target.id];
+	};
+	assert.equal(await both([habit]), undefined);
+	// A habit no longer detected stops counting.
+	assert.equal((await both([habitRow({ active: false })]))?.band, "excuse");
+	// "Fine for me" on the category: the user's answer wins, the day explains it again.
+	assert.equal((await both([habitRow({ verdict: "fine" })]))?.band, "excuse");
+	assert.equal(
+		(
+			await both([
+				habit,
+				habitRow({
+					key: "weekday:sat:fast_food",
+					situation: {
+						kind: "weekday",
+						weekday: "sat",
+						timeOfDay: null,
+						label: "Saturdays",
+					},
+					care: false,
+					verdict: "fine",
+				}),
+			])
+		)?.band,
+		"excuse",
+		"'Fine for me' covers the whole category",
 	);
 });
 

@@ -10,11 +10,16 @@ import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
+import { type HardDayHabit, isRecurringHardDayHabit } from "../patterns/care";
 import { getUserGoals } from "../pause/goals";
 import { type DayReflection, getReflectionsInRange } from "../pause/store";
 import { dayLoad } from "../score/day-load";
 import { categoryKey } from "../score/days";
-import { hardDayMarks } from "../score/hard-day";
+import {
+	type HardDayKind,
+	hardDayKinds,
+	hardDayMarks,
+} from "../score/hard-day";
 import {
 	BASELINE_MAX_DAYS,
 	CALIBRATION_WINDOW_DAYS,
@@ -124,6 +129,11 @@ export type ReviewWindow = {
 	 * estimate decided.
 	 */
 	hardDays?: Map<string, { p: number; source: "model" | "fallback" }>;
+	/**
+	 * #145: the user's hard-day habits (`hardDayHabits` in patterns/store.ts):
+	 * a purchase that belongs to one is not excused by the day again.
+	 */
+	hardDayHabits?: HardDayHabit[];
 };
 
 export type ReviewSeams = {
@@ -265,7 +275,11 @@ export function scoreInputFor(
 	};
 }
 
-/** #145: the reviewed day's hard-day marks from stored decisions; absent when none. */
+/**
+ * #145: the reviewed day's hard-day marks from stored decisions; absent when
+ * none. A purchase that belongs to one of the user's hard-day habits (the
+ * care patterns, `isRecurringHardDayHabit`) is not excused again.
+ */
 function hardDayFor(
 	w: ReviewWindow,
 	date: string,
@@ -273,18 +287,29 @@ function hardDayFor(
 ): Pick<ScoreInput, "hardDay"> {
 	if (!w.hardDays?.size) return {};
 	const decisions = new Map([...w.hardDays].map(([id, d]) => [id, d.p]));
-	const row = (x: WindowTransaction) => ({
-		id: x.transaction.id,
-		date: x.date,
-		category: categoryKey(x.transaction.category),
-	});
+	let memo: { load: ReturnType<typeof dayLoad> } | null = null;
+	const load = () => {
+		memo ??= {
+			load: dayLoad({ date, events: w.events, timeZone: REVIEW_TIME_ZONE }),
+		};
+		return memo.load;
+	};
+	const habits = w.hardDayHabits ?? [];
+	let kinds: Set<HardDayKind> | null = null;
 	const marks = hardDayMarks({
-		date,
-		purchases: txs.filter((x) => x.date === date).map(row),
-		history: txs.filter((x) => x.date < date).map(row),
+		purchases: txs
+			.filter((x) => x.date === date)
+			.map((x) => ({
+				id: x.transaction.id,
+				category: categoryKey(x.transaction.category),
+			})),
 		decisions,
-		userKinds: w.purchaseContext ?? new Map(),
-		load: () => dayLoad({ date, events: w.events, timeZone: REVIEW_TIME_ZONE }),
+		load,
+		isHabit: (category) => {
+			if (!habits.length) return false;
+			kinds ??= hardDayKinds(load());
+			return isRecurringHardDayHabit({ category, date, day: kinds, habits });
+		},
 	});
 	return Object.keys(marks).length ? { hardDay: marks } : {};
 }

@@ -34,7 +34,7 @@ import {
 import type { DetectedPattern, Detection } from "./types";
 
 /** Bump when the detector's rules change, to recompute stored results. */
-export const PATTERNS_VERSION = "patterns-v3";
+export const PATTERNS_VERSION = "patterns-v4";
 /** All model calls of one request together. */
 export const EXPLAIN_BUDGET_MS = 3000;
 /** The rest are worded on a later load. */

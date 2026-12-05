@@ -158,6 +158,3 @@ export const HARD_DAY_SIMILAR_HEAVINESS = 0.25;
 export const HARD_DAY_MAX_EXAMPLES = 8;
 /** Weight of the day's heaviness against past answers in the rule estimate. */
 export const HARD_DAY_PRIOR_WEIGHT = 2;
-/** A habit, not a hard day: the same weekday and category excused this often in HARD_DAY_HABIT_DAYS. */
-export const HARD_DAY_HABIT_TIMES = 3;
-export const HARD_DAY_HABIT_DAYS = 28;

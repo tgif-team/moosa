@@ -1,5 +1,6 @@
 import type { PurchaseContextKind } from "@moosa/shared";
 import {
+	DAY_LOAD_WEIGHTS,
 	GET_THROUGH_BIG_FACTOR,
 	GET_THROUGH_CATEGORIES,
 	GET_THROUGH_FALLBACK_CAP,
@@ -8,8 +9,6 @@ import {
 	GET_THROUGH_MIN_SAMPLES,
 	HARD_DAY_ASK_AT,
 	HARD_DAY_EXCUSE_AT,
-	HARD_DAY_HABIT_DAYS,
-	HARD_DAY_HABIT_TIMES,
 	HARD_DAY_MAX_EXAMPLES,
 	HARD_DAY_MIN_CONFIDENCE,
 	HARD_DAY_MIN_HEAVINESS,
@@ -18,14 +17,15 @@ import {
 } from "./constants";
 import type { DayLoad } from "./day-load";
 import type { HardDayMark } from "./types";
-import { addDays, clamp, median, weekdayIndex } from "./util";
+import { clamp, median } from "./util";
 
 /**
  * Hard-day purchases (#145, docs/SCORE.md "Hard-day purchases"): the pure
  * rules around the decision model's question "was this purchase about
  * getting through a demanding day?". Which purchases qualify, when a day is
  * worth asking about, the rule estimate used without the model, the bands,
- * the reason line and the "habit, not a hard day" check. No I/O.
+ * the reason line, and which kind of hard day it was (for the care
+ * patterns' habit check). No I/O.
  */
 
 export type GetThrough =
@@ -175,86 +175,61 @@ export function dayReason(load: DayLoad): string {
 	return (heavy.length ? heavy : load.facts.slice(0, 1)).join("; ");
 }
 
-/** A purchase that was excused, by the user ("Rough day") or by Moosa. */
-export type Excused = {
-	transactionId: string;
-	date: string;
-	category: string | null;
-};
+/** "long": a heavier schedule than usual for this user. "deadline": a deadline due that day or the next. */
+export type HardDayKind = "long" | "deadline";
 
 /**
- * A habit, not a hard day: the same weekday and category were excused
- * HARD_DAY_HABIT_TIMES or more times in the HARD_DAY_HABIT_DAYS before.
- *
- * TODO(#145 merge): swap for the pattern lane's `isRecurringHardDayHabit`
- * from `lib/patterns` once it lands; this local rule has the same meaning.
+ * The one idea of a hard day, shared by the score and the care patterns
+ * (`patterns/care.ts`): a day is hard only when `hardEnough` says so (against
+ * the user's own usual days, never a fixed line). Then it is "long" when the
+ * schedule alone (booked hours, late end, early start, without the deadline
+ * part) reaches HARD_DAY_MIN_HEAVINESS, and "deadline" when the day load
+ * has a deadline soon. Usual and unknown days: empty. Pure.
  */
-export function isRecurringHardDayHabitLocal(
-	excused: Excused[],
-	now: { date: string; category: string | null },
-): boolean {
-	if (now.category === null) return false;
-	const from = addDays(now.date, -HARD_DAY_HABIT_DAYS);
-	const weekday = weekdayIndex(now.date);
-	const days = new Set(
-		excused
-			.filter(
-				(e) =>
-					e.category === now.category &&
-					e.date >= from &&
-					e.date < now.date &&
-					weekdayIndex(e.date) === weekday,
-			)
-			.map((e) => e.date),
-	);
-	return days.size >= HARD_DAY_HABIT_TIMES;
+export function hardDayKinds(load: DayLoad | null): Set<HardDayKind> {
+	const kinds = new Set<HardDayKind>();
+	if (!hardEnough(load) || !load.compared) return kinds;
+	const w = DAY_LOAD_WEIGHTS;
+	const { z } = load.compared;
+	const schedule =
+		1 -
+		Math.exp(
+			-(
+				w.bookedHours * z.bookedHours +
+				w.lateEnd * z.lateEnd +
+				w.earlyStart * z.earlyStart
+			),
+		);
+	if (Math.round(schedule * 100) / 100 >= HARD_DAY_MIN_HEAVINESS)
+		kinds.add("long");
+	if (load.day.deadlineSoon) kinds.add("deadline");
+	return kinds;
 }
 
 /**
  * The marks for one reviewed day's purchases (ScoreInput.hardDay), from
- * stored probabilities. A purchase the user answered "Rough day", or one
- * Moosa is fairly sure about, counts as excused for the habit check.
+ * stored probabilities. A purchase that belongs to a hard-day habit the user
+ * already has (`isHabit`, the care patterns' `isRecurringHardDayHabit`) is
+ * not excused again: it keeps its normal treatment.
  */
 export function hardDayMarks(opts: {
-	date: string;
 	/** The reviewed day's purchases. */
 	purchases: { id: string; category: string | null }[];
-	/** Every purchase of the window, for the habit check. */
-	history: { id: string; date: string; category: string | null }[];
 	/** transactionId → stored probability. */
 	decisions: ReadonlyMap<string, number>;
-	/** transactionId → the user's kind (any purchase of the window). */
-	userKinds: ReadonlyMap<string, PurchaseContextKind | null>;
 	/** The reviewed day's load (only read when something is excused). */
 	load: () => DayLoad | null;
+	/** Whether a purchase of this category on this day is a hard-day habit. */
+	isHabit?: (category: string | null) => boolean;
 }): Record<string, HardDayMark> {
 	const out: Record<string, HardDayMark> = {};
-	let excused: Excused[] | null = null;
 	let reason: string | null = null;
 	for (const x of opts.purchases) {
 		const p = opts.decisions.get(x.id);
 		if (p === undefined) continue;
 		const band = bandOf(p);
 		if (band === "none") continue;
-		excused ??= opts.history
-			.filter((h) => {
-				const kind = opts.userKinds.get(h.id);
-				if (kind) return kind === "rough_day";
-				const q = opts.decisions.get(h.id);
-				return q !== undefined && q >= HARD_DAY_EXCUSE_AT;
-			})
-			.map((h) => ({
-				transactionId: h.id,
-				date: h.date,
-				category: h.category,
-			}));
-		if (
-			isRecurringHardDayHabitLocal(excused, {
-				date: opts.date,
-				category: x.category,
-			})
-		)
-			continue;
+		if (opts.isHabit?.(x.category)) continue;
 		if (band === "ask") {
 			out[x.id] = { band: "ask" };
 			continue;

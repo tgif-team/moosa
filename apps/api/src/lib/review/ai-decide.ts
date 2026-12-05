@@ -9,6 +9,12 @@ import {
 import type { PrivacySettings } from "@moosa/shared";
 import type { ZodType } from "zod";
 import { askOrNull } from "../llm-seam";
+import type { HardDayHabit } from "../patterns/care";
+import {
+	dbPatternStore,
+	hardDayHabits,
+	type PatternStore,
+} from "../patterns/store";
 import { SCORE_TIME_ZONE } from "../score/index";
 import {
 	type EventForAi,
@@ -91,6 +97,8 @@ export type AiDecideDeps = {
 	store?: AiDecisionStore;
 	/** #145: the decision model and the store for hard-day decisions. */
 	hardDay?: HardDayDeps;
+	/** #145: where the user's hard-day habits (care patterns) are read. */
+	patterns?: Pick<PatternStore, "list">;
 };
 
 export const dbDecisionStore: AiDecisionStore = {
@@ -161,7 +169,32 @@ export type AiDecisions = {
 	eventKinds?: Map<string, string | null>;
 	/** #145: stored hard-day decisions for the window's purchases. */
 	hardDays?: HardDayDecisions;
+	/** #145: the user's hard-day habits, read with the decisions. */
+	hardDayHabits?: HardDayHabit[];
 };
+
+/**
+ * #145: where hard-day habits are read: the explicit store, else the
+ * database when hard-day decisions come from the database too; else none
+ * (a test with its own stores never reaches the database).
+ */
+function patternStoreFor(
+	hardDayStore: HardDayStore,
+	explicit: Pick<PatternStore, "list"> | undefined,
+): Pick<PatternStore, "list"> | null {
+	if (explicit) return explicit;
+	return hardDayStore === dbHardDayStore ? dbPatternStore : null;
+}
+
+/** The habits, only when some hard-day decision could be affected. */
+async function habitsFor(
+	userId: string,
+	hardDays: HardDayDecisions,
+	store: Pick<PatternStore, "list"> | null,
+): Promise<HardDayHabit[] | undefined> {
+	if (!store || hardDays.size === 0) return undefined;
+	return hardDayHabits(userId, store);
+}
 
 /** Stored rows → decisions for the window's purchases and the goals' current words. */
 function goalDecisionsOf(
@@ -299,7 +332,17 @@ export async function aiDecisions(
 		settings,
 		{ ...deps.hardDay, store: hardDayStore },
 	);
-	return { goalDecisions, eventKinds, hardDays };
+	const hardDayHabits = await habitsFor(
+		userId,
+		hardDays,
+		patternStoreFor(hardDayStore, deps.patterns),
+	);
+	return {
+		goalDecisions,
+		eventKinds,
+		hardDays,
+		...(hardDayHabits ? { hardDayHabits } : {}),
+	};
 }
 
 /**
@@ -315,6 +358,7 @@ export async function storedDecisions(
 	settings: PrivacySettings,
 	store: AiDecisionStore = dbDecisionStore,
 	hardDayStore?: HardDayStore,
+	patternStore?: Pick<PatternStore, "list">,
 ): Promise<AiDecisions> {
 	const hd = hardDayStoreFor(store, hardDayStore);
 	const [goalRows, eventRows, hardDayRows] = await Promise.all([
@@ -333,9 +377,16 @@ export async function storedDecisions(
 				eventKinds.set(e.id, kind === "none" ? null : kind);
 		}
 	}
+	const hardDays = hardDayRows ? hardDaysOf(w, hardDayRows) : undefined;
+	// The same habits as the full load (`aiDecisions`), so GET and PUT agree.
+	const hardDayHabits =
+		hd && hardDays
+			? await habitsFor(userId, hardDays, patternStoreFor(hd, patternStore))
+			: undefined;
 	return {
 		goalDecisions: goalRows ? goalDecisionsOf(w, goalRows) : undefined,
 		eventKinds,
-		...(hardDayRows ? { hardDays: hardDaysOf(w, hardDayRows) } : {}),
+		...(hardDays ? { hardDays } : {}),
+		...(hardDayHabits ? { hardDayHabits } : {}),
 	};
 }

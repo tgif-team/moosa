@@ -5,6 +5,7 @@ import { PLACES, type Place } from "../../src/lib/moosa/alternatives";
 import {
 	CARE_MIN_LIFT,
 	careSentence,
+	defaultHardDays,
 	detectCare,
 	detectHardDayPatterns,
 	detectTrainingDayPattern,
@@ -15,7 +16,12 @@ import {
 } from "../../src/lib/patterns/care";
 import { detectPatterns, MAX_PATTERNS } from "../../src/lib/patterns/detect";
 import { swapDraft } from "../../src/lib/patterns/service";
-import { shiftDay, weekdayOf } from "../../src/lib/patterns/similar";
+import {
+	localDay,
+	longDays,
+	shiftDay,
+	weekdayOf,
+} from "../../src/lib/patterns/similar";
 import type { DetectedPattern } from "../../src/lib/patterns/types";
 import { BANNED_WORDS } from "../../src/lib/review/insight";
 import type {
@@ -202,6 +208,30 @@ test("a place is never invented: an empty list gives the general idea", () => {
 const thursdays = on(4);
 const longThursdays = thursdays.map((d) => lesson(d, "08:00", "16:00"));
 
+/**
+ * The detector's mechanics are tested with a fixed reading of the day
+ * (5+ class hours is long, a deadline that day), so the fixtures stay
+ * simple. The real default reads the day load against the user's own days:
+ * see the "defaultHardDays" tests below.
+ */
+const fixed: HardDayClassifier = ({ raw, days }) => {
+	const long = longDays(raw.events);
+	const due = new Set(
+		raw.events
+			.filter((e) => e.kind === "deadline")
+			.map((e) => localDay(e.startsAt)),
+	);
+	const out = new Map<string, Set<"long" | "deadline">>();
+	for (const d of days) {
+		const kinds = new Set<"long" | "deadline">();
+		if (long.has(d)) kinds.add("long");
+		if (due.has(d)) kinds.add("deadline");
+		if (kinds.size) out.set(d, kinds);
+	}
+	return out;
+};
+const FIXED = { hardDays: fixed };
+
 test("hard days: delivery on most long Thursdays is a pattern", () => {
 	const food = thursdays
 		.slice(0, 4)
@@ -209,6 +239,7 @@ test("hard days: delivery on most long Thursdays is a pattern", () => {
 	const [p, ...rest] = detectHardDayPatterns(
 		window(food, [], longThursdays),
 		NOW,
+		FIXED,
 	);
 	assert.equal(rest.length, 0);
 	assert.ok(p);
@@ -227,7 +258,11 @@ test("hard days: delivery on most long Thursdays is a pattern", () => {
 
 test("hard days: every one of them reads as all, not most", () => {
 	const food = thursdays.map((d) => buy(d, "fast_food"));
-	const [p] = detectHardDayPatterns(window(food, [], longThursdays), NOW);
+	const [p] = detectHardDayPatterns(
+		window(food, [], longThursdays),
+		NOW,
+		FIXED,
+	);
 	assert.match(
 		careSentence(p as DetectedPattern) ?? "",
 		/^Your last 6 long Thursdays all ended in fast food\./,
@@ -237,12 +272,12 @@ test("hard days: every one of them reads as all, not most", () => {
 test("hard days: under the minimum, or on ordinary days, is not a pattern", () => {
 	const two = thursdays.slice(0, 2).map((d) => buy(d, "delivery"));
 	assert.deepEqual(
-		detectHardDayPatterns(window(two, [], longThursdays), NOW),
+		detectHardDayPatterns(window(two, [], longThursdays), NOW, FIXED),
 		[],
 	);
 	// The same Thursdays without classes are not hard days.
 	const four = thursdays.slice(0, 4).map((d) => buy(d, "delivery"));
-	assert.deepEqual(detectHardDayPatterns(window(four, []), NOW), []);
+	assert.deepEqual(detectHardDayPatterns(window(four, []), NOW, FIXED), []);
 });
 
 test("hard days: the day classification comes in as a parameter", () => {
@@ -274,14 +309,96 @@ test("hard days: deadline days", () => {
 		endsAt: at(d, "23:59"),
 	}));
 	const food = dates.slice(0, 4).map((d) => buy(d, "delivery", "22:10"));
-	const [p] = detectHardDayPatterns(window(food, [], events), NOW);
+	const [p] = detectHardDayPatterns(window(food, [], events), NOW, FIXED);
 	assert.equal(p?.key, "deadline:delivery");
 	assert.match(careSentence(p as DetectedPattern) ?? "", /deadline days/);
 });
 
+/** Lessons 09:00–12:00 every weekday, and `heavy` days booked 09:00–20:00 instead. */
+const usualWeek = (heavy: string[] = []) =>
+	backs
+		.map(ago)
+		.filter((d) => weekdayOf(d) !== 0 && weekdayOf(d) !== 6)
+		.map((d) =>
+			heavy.includes(d)
+				? lesson(d, "09:00", "20:00")
+				: lesson(d, "09:00", "12:00"),
+		);
+
+test("defaultHardDays: a long day that comes every week is a usual day for this user", () => {
+	// Long Thursdays every week, the same each time: Thursdays are just like that.
+	const events = [...usualWeek(), ...longThursdays];
+	const classes = defaultHardDays({
+		raw: window([], [], events),
+		days: backs.map(ago),
+	});
+	// Only the first Thursdays, before the calendar has enough Thursdays to compare with.
+	const longOnes = [...classes]
+		.filter(([, k]) => k.has("long"))
+		.map(([d]) => d);
+	assert.ok(
+		longOnes.every((d) => d < ago(21)),
+		`late long days: ${longOnes.join()}`,
+	);
+	const food = thursdays.slice(0, 4).map((d) => buy(d, "delivery", "21:30"));
+	assert.deepEqual(
+		detectHardDayPatterns(window(food, [], events), NOW).map((p) => p.key),
+		[],
+	);
+});
+
+test("defaultHardDays: delivery on days far heavier than the user's usual is a pattern", () => {
+	// Four scattered days much longer than this user's usual 09:00–12:00.
+	const heavy = ["2026-12-03", "2026-12-01", "2026-11-25", "2026-11-23"];
+	const events = usualWeek(heavy);
+	const classes = defaultHardDays({
+		raw: window([], [], events),
+		days: backs.map(ago),
+	});
+	for (const d of heavy) assert.ok(classes.get(d)?.has("long"), d);
+	assert.equal(classes.get("2026-11-26"), undefined, "a usual Thursday");
+	const food = heavy.map((d) => buy(d, "delivery", "21:30"));
+	const [p] = detectHardDayPatterns(window(food, [], events), NOW);
+	assert.equal(p?.key, "long_day:delivery");
+	assert.equal(p?.matched, 4);
+	assert.equal(p?.of, 4);
+});
+
+test("defaultHardDays: a deadline counts on the day and the day before, only when unusual for the user", () => {
+	const due = "2026-11-26"; // a Thursday
+	const deadline: RawEvent = {
+		kind: "deadline",
+		title: "Due",
+		startsAt: at(due, "23:59"),
+		endsAt: at(due, "23:59"),
+	};
+	const classes = defaultHardDays({
+		raw: window([], [], [...usualWeek(), deadline]),
+		days: backs.map(ago),
+	});
+	assert.deepEqual([...(classes.get(due) ?? [])], ["deadline"]);
+	assert.deepEqual([...(classes.get(shiftDay(due, -1)) ?? [])], ["deadline"]);
+	assert.equal(classes.get(shiftDay(due, 1)), undefined);
+	// A deadline every Thursday is part of this user's usual Thursdays.
+	const weekly = thursdays.map((d) => ({
+		...deadline,
+		startsAt: at(d, "23:59"),
+		endsAt: at(d, "23:59"),
+	}));
+	const usual = defaultHardDays({
+		raw: window([], [], [...usualWeek(), ...weekly]),
+		days: backs.map(ago),
+	});
+	assert.equal(usual.get(thursdays[0] as string), undefined);
+});
+
 test("isRecurringHardDayHabit matches the kind of day and the category", () => {
 	const food = thursdays.slice(0, 4).map((d) => buy(d, "delivery"));
-	const habits = detectHardDayPatterns(window(food, [], longThursdays), NOW);
+	const habits = detectHardDayPatterns(
+		window(food, [], longThursdays),
+		NOW,
+		FIXED,
+	);
 	const thursday = "2026-12-10";
 	assert.equal(
 		isRecurringHardDayHabit({
@@ -376,6 +493,7 @@ test("detectPatterns carries care patterns, at most MAX_PATTERNS", () => {
 	const { patterns } = detectPatterns(
 		window(food, training, longThursdays),
 		NOW,
+		FIXED,
 	);
 	assert.ok(patterns.length <= MAX_PATTERNS);
 	const keys = patterns.filter((p) => p.care).map((p) => p.key);

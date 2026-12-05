@@ -7,9 +7,11 @@
  *   Going to the gym is never the problem, so the words give credit first.
  * - Hard days: fast food or delivery on the same kind of hard day again and
  *   again ("long Thursdays", "deadline days"). What a hard day is comes in as a
- *   `HardDayClassifier`; the default reads the existing day features (long
- *   class days, deadlines). Once it keeps happening it is a habit, not an
- *   excuse: `isRecurringHardDayHabit` tells the score so.
+ *   `HardDayClassifier`; the default (`defaultHardDays`) is the score's own
+ *   idea of a hard day: the day load against the user's own usual days
+ *   (`hardDayKinds` in score/hard-day.ts), never a fixed number of hours.
+ *   Once it keeps happening it is a habit, not an excuse:
+ *   `isRecurringHardDayHabit` tells the score so.
  *
  * Both use the Patterns rules where they apply: at least MIN_MATCHED days and
  * MIN_SHARE of the cases (`enoughEvidence`), and more common on those days than
@@ -31,6 +33,9 @@ import {
 	pickAlternatives,
 } from "../moosa/alternatives";
 import type { RawWindow } from "../review/load";
+import { SCORE_TIME_ZONE } from "../score/constants";
+import { dayLoad } from "../score/day-load";
+import { type HardDayKind, hardDayKinds } from "../score/hard-day";
 import { median, toMoney } from "../score/util";
 import {
 	chanceOfAtLeast,
@@ -44,7 +49,6 @@ import {
 	daysOnRecord,
 	enoughEvidence,
 	localDay,
-	longDays,
 	weekdayOf,
 	weekdayPlural,
 } from "./similar";
@@ -66,32 +70,28 @@ export const MAX_HARD_DAY_PATTERNS = 2;
 export const TRAINING_QUESTION = "Want a plan for after training?";
 export const HARD_DAY_QUESTION = "Want a plan for those days?";
 
-/** "long": heavier than usual for this user. "deadline": a deadline that day. */
-export type HardDayKind = "long" | "deadline";
+export type { HardDayKind };
 
-/**
- * Which of `days` were hard, and how. Days left out were ordinary. The score
- * work's per-user day load (`score/day-load.ts`) can come in here later.
- */
+/** Which of `days` were hard, and how. Days left out were ordinary. */
 export type HardDayClassifier = (input: {
 	raw: RawWindow;
 	/** Local days, newest first. */
 	days: string[];
 }) => Map<string, Set<HardDayKind>>;
 
-/** The existing day features: 5+ class hours is long; a deadline that day. */
+/**
+ * The score's day load (`score/day-load.ts`) per day, read the way the
+ * hard-day purchases read it (`hardDayKinds`): hard only against the user's
+ * own usual days. A long day that comes every week is a usual day for them,
+ * so it is not "long" here either.
+ */
 export const defaultHardDays: HardDayClassifier = ({ raw, days }) => {
-	const long = longDays(raw.events);
-	const deadlines = new Set(
-		raw.events
-			.filter((e) => e.kind === "deadline")
-			.map((e) => localDay(e.startsAt)),
-	);
 	const out = new Map<string, Set<HardDayKind>>();
+	if (!raw.events.length) return out;
 	for (const day of days) {
-		const kinds = new Set<HardDayKind>();
-		if (long.has(day)) kinds.add("long");
-		if (deadlines.has(day)) kinds.add("deadline");
+		const kinds = hardDayKinds(
+			dayLoad({ date: day, events: raw.events, timeZone: SCORE_TIME_ZONE }),
+		);
 		if (kinds.size) out.set(day, kinds);
 	}
 	return out;
