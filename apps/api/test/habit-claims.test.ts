@@ -239,6 +239,62 @@ test("a pattern's words must say its claim, with verified numbers only", () => {
 	);
 });
 
+test("a pattern's quantifiers must be what the recount says", () => {
+	const item = (text: string, over: Partial<HabitClaim> = {}) => ({
+		key: "new",
+		text,
+		evidence: "",
+		claim: claim(over),
+	});
+	for (const text of [
+		"You always order Wolt on Sundays.",
+		"Every Sunday is your Wolt day.",
+		"Each Sunday means Wolt for you.",
+		"Sunday is usually your Wolt day.",
+		"Sunday is the only day you order Wolt.",
+		"You never order Wolt except on Sundays.",
+	])
+		assert.equal(guardPattern(item(text), list), null, text);
+	// 8 of 8: "all" and "most" hold.
+	assert.ok(
+		guardPattern(item("Most of your Wolt orders are on a Sunday."), list),
+	);
+	// 8 of 9 coffee purchases: "most" holds, "all" doesn't.
+	const costa = {
+		match: { merchant: "Costa", category: "coffee", weekday: "tue" },
+		among: { merchant: null, category: "coffee", weekday: null },
+		count: 8,
+		outOf: 9,
+	} as const;
+	assert.ok(
+		guardPattern(
+			item("Most of your coffee is from Costa on a Tuesday.", costa),
+			list,
+		),
+	);
+	assert.equal(
+		guardPattern(
+			item("All your coffee is from Costa on a Tuesday.", costa),
+			list,
+		),
+		null,
+	);
+	// A plain count is no share at all.
+	assert.equal(
+		guardPattern(
+			item("You mostly shop at Lidl.", {
+				match: { merchant: "Lidl", category: null, weekday: null },
+				among: null,
+				days: 28,
+				count: 14,
+				outOf: null,
+			}),
+			list,
+		),
+		null,
+	);
+});
+
 test("patterns: at most two, never one already answered, never without the list", () => {
 	const pattern = (
 		merchant: string,

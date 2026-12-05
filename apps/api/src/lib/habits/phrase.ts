@@ -83,6 +83,7 @@ export const HABITS_WITH_PURCHASES_TASK = [
 	"claim.days: the period, the last N days up to purchases.newest (at least 7). claim.count: how many purchases with fixed 0 in that period match claim.match. claim.outOf: how many of them match claim.among (null when among is null).",
 	"Moosa recounts every claim, drops any that doesn't hold, and writes a new pattern's evidence itself, so leave it empty.",
 	"A new pattern's text must name what claim.match names (the weekday, the shop, the category's label from purchases.categoryLabels). Prefer no numbers in it.",
+	`In a new pattern's text, don't use every, each, always, usually, never or only. Say "all" only when claim.count equals claim.outOf, and "most" only when claim.count is more than half of claim.outOf.`,
 	"Never name a person, and never repeat a fact as a new pattern.",
 	...STYLE,
 ].join("\n");

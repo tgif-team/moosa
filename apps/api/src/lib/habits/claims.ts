@@ -326,11 +326,30 @@ function evidenceFor(
 		.join(" ");
 }
 
+/** Words that say how often or how many: none the recount could back up. */
+const QUANTIFIERS = new Set([
+	"every",
+	"everyday",
+	"always",
+	"never",
+	"only",
+	"usually",
+	"each",
+]);
+
 /** Why a new pattern's wording doesn't say what its claim says, or null. */
 export function claimWordingProblem(
 	text: string,
 	claim: CheckedClaim,
 ): string | null {
+	const share = claim.outOf ? claim.count / claim.outOf : null;
+	for (const word of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
+		if (QUANTIFIERS.has(word)) return `quantifier: ${word}`;
+		// "all" and "most" only for a share the recount found.
+		if (word === "all" && share !== 1) return `quantifier: ${word}`;
+		if ((word === "most" || word === "mostly") && !(share && share > 0.5))
+			return `quantifier: ${word}`;
+	}
 	return subjectProblem(text, claim.match);
 }
 
