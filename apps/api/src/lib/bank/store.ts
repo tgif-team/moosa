@@ -36,6 +36,7 @@ const SETTLE_DAYS = 5;
  */
 const JUST_NOW_MS = 30 * 60_000;
 const CHUNK = 500;
+const DAY_MS = 86_400_000;
 
 type ConnectionRow = typeof bankConnections.$inferSelect;
 
@@ -398,11 +399,22 @@ export function syncConnection(
 			.update(bankConnections)
 			.set({ lastAttemptAt: now })
 			.where(eq(bankConnections.id, row.id));
-		// With the user waiting, only look at recent days once history is in.
-		const days = psu && row.lastSyncedAt ? RECENT_DAYS : HISTORY_DAYS;
-		const from = new Date(now.getTime() - days * 86_400_000)
+		// The first fetch after a (re)connect gets the whole history. Later, with
+		// the user waiting, only recent days, but back to the last sync at least.
+		const sinceLast = row.lastSyncedAt
+			? Math.ceil((now.getTime() - row.lastSyncedAt.getTime()) / DAY_MS) + 1
+			: HISTORY_DAYS;
+		const days =
+			first || !psu
+				? HISTORY_DAYS
+				: Math.min(HISTORY_DAYS, Math.max(RECENT_DAYS, sinceLast));
+		const from = new Date(now.getTime() - days * DAY_MS)
 			.toISOString()
 			.slice(0, 10);
+		// The covered period may only reach back past `from` when the last sync
+		// joins this one; otherwise the days between were never fetched.
+		const joins =
+			row.lastSyncedAt !== null && localDay(row.lastSyncedAt) >= from;
 		const total: SyncResult = { imported: 0, linked: 0 };
 		try {
 			for (const account of await accountsOf(row.id)) {
@@ -433,7 +445,9 @@ export function syncConnection(
 			.update(bankConnections)
 			.set({
 				lastSyncedAt: now,
-				fetchedFrom: sql`least(${bankConnections.fetchedFrom}, ${from}::date)`,
+				fetchedFrom: joins
+					? sql`least(${bankConnections.fetchedFrom}, ${from}::date)`
+					: from,
 			})
 			.where(eq(bankConnections.id, row.id));
 		return total;

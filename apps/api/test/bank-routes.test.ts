@@ -27,9 +27,8 @@ const {
 } = await import("@moosa/db");
 const { bankRouter } = await import("../src/routes/bank");
 const { bankClient } = await import("../src/lib/bank/client");
-const { deleteConnection, getConnection, syncConnection } = await import(
-	"../src/lib/bank/store"
-);
+const { bankPeriods, deleteConnection, getConnection, syncConnection } =
+	await import("../src/lib/bank/store");
 const { habitsRouter } = await import("../src/routes/habits");
 const { confirmedHabits } = await import("../src/lib/habits/store");
 type BankConfig = import("../src/lib/bank/client").BankConfig;
@@ -72,6 +71,8 @@ function fakeBank() {
 		}[],
 		sessions: 0,
 		failSession: false,
+		/** `date_from` of every transactions request. */
+		asked: [] as string[],
 		entries: [
 			{
 				entry_reference: "r1",
@@ -136,6 +137,7 @@ function fakeBank() {
 		if (url.pathname.startsWith("/sessions/") && method === "DELETE")
 			return Response.json({});
 		if (url.pathname.endsWith("/transactions")) {
+			fake.asked.push(url.searchParams.get("date_from") ?? "");
 			if (fake.slowMs) await new Promise((r) => setTimeout(r, fake.slowMs));
 			return Response.json({ transactions: fake.entries });
 		}
@@ -563,6 +565,56 @@ test("complete: a first fetch that breaks still connects, with a warning", {
 		"We couldn't fetch your purchases yet. Please try again later.",
 	);
 	assert.ok(body.summary);
+	await removeConnections(app);
+});
+
+test("the covered period is only days the bank was asked about", {
+	skip,
+}, async () => {
+	const { fake, fetcher } = fakeBank();
+	const app = router(sandbox, fetcher);
+	const row = await connected(app, fake);
+	const present = {
+		"Content-Type": "application/json",
+		"x-forwarded-for": "203.0.113.7",
+	};
+	// Expired long ago, then connected again with the user present.
+	await db
+		.update(bankConnections)
+		.set({
+			expired: true,
+			lastSyncedAt: new Date(Date.now() - 120 * 86_400_000),
+			fetchedFrom: daysAgo(200),
+		})
+		.where(eq(bankConnections.id, row.id));
+	const state = await connect(app, fake);
+	const again = await app.request("/complete", {
+		method: "POST",
+		headers: present,
+		body: JSON.stringify({ code: "ok", state }),
+	});
+	assert.equal(again.status, 201);
+	assert.equal(fake.asked.at(-1), daysAgo(89), "the whole history again");
+	assert.deepEqual(
+		(await bankPeriods(ME)).map((p) => p.from),
+		[fake.asked.at(-1)],
+	);
+
+	// Three weeks without the app: the refresh reaches back to the last sync.
+	await db
+		.update(bankConnections)
+		.set({ lastSyncedAt: new Date(Date.now() - 20 * 86_400_000) })
+		.where(eq(bankConnections.id, row.id));
+	const sync = await app.request(`/connections/${row.id}/sync`, {
+		method: "POST",
+		headers: present,
+	});
+	assert.equal(sync.status, 200);
+	assert.ok((fake.asked.at(-1) ?? "") <= daysAgo(20), fake.asked.at(-1));
+	assert.deepEqual(
+		(await bankPeriods(ME)).map((p) => p.from),
+		[daysAgo(89)],
+	);
 	await removeConnections(app);
 });
 
