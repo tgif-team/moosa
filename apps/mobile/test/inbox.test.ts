@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { awaitingAnswer, latestRefreshSeq, threadItems } from "../lib/inbox.ts";
+import {
+	actionFor,
+	awaitingAnswer,
+	latestRefreshSeq,
+	questionBefore,
+	threadItems,
+} from "../lib/inbox.ts";
 
 const answer = (seq: number, body = "Hi") => ({
 	seq,
@@ -12,6 +18,71 @@ test("threadItems turns an answer into a moosa item", () => {
 	assert.deepEqual(threadItems([answer(4)], "u1"), [
 		{ key: "4", seq: 4, from: "moosa", kind: "answer", body: "Hi" },
 	]);
+});
+
+test("threadItems carries the reason and suggestions of an answer", () => {
+	const content = JSON.stringify({
+		type: "answer",
+		body: "No.",
+		reason: "off_topic",
+		suggestions: ["How did this week go?"],
+	});
+	assert.deepEqual(
+		threadItems([{ seq: 2, senderId: "moosa", content }], "u1"),
+		[
+			{
+				key: "2",
+				seq: 2,
+				from: "moosa",
+				kind: "answer",
+				body: "No.",
+				reason: "off_topic",
+				suggestions: ["How did this week go?"],
+			},
+		],
+	);
+	const unknown = JSON.stringify({
+		type: "answer",
+		body: "Hm.",
+		reason: "brand_new",
+	});
+	assert.deepEqual(
+		threadItems([{ seq: 3, senderId: "moosa", content: unknown }], "u1"),
+		[{ key: "3", seq: 3, from: "moosa", kind: "answer", body: "Hm." }],
+	);
+});
+
+test("actionFor picks the one next step that fits", () => {
+	assert.deepEqual(actionFor("ai_off"), {
+		kind: "settings",
+		label: "Open Settings",
+	});
+	assert.deepEqual(actionFor("today_pending"), {
+		kind: "today",
+		label: "Open Today",
+	});
+	assert.deepEqual(actionFor("unavailable"), {
+		kind: "retry",
+		label: "Try again",
+	});
+	assert.equal(actionFor("off_topic"), null);
+	assert.equal(actionFor("answered"), null);
+	assert.equal(actionFor(undefined), null);
+});
+
+test("questionBefore finds what to send again", () => {
+	const items = threadItems(
+		[
+			{ seq: 1, senderId: "u1", content: "first" },
+			answer(2),
+			{ seq: 3, senderId: "u1", content: "second" },
+			answer(4),
+		],
+		"u1",
+	);
+	assert.equal(questionBefore(items, 4), "second");
+	assert.equal(questionBefore(items, 2), "first");
+	assert.equal(questionBefore(items, 1), null);
 });
 
 test("threadItems shows the body of a moosa message", () => {

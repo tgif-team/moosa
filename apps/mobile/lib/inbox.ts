@@ -1,5 +1,6 @@
 import {
 	inboxRefreshSchema,
+	type MoosaAnswerReason,
 	moosaAnswerSchema,
 	moosaMessageSchema,
 } from "@moosa/shared";
@@ -11,6 +12,12 @@ export type ThreadItem = {
 	from: "moosa" | "me";
 	kind: "answer" | "message";
 	body: string;
+	reason?: MoosaAnswerReason;
+	suggestions?: string[];
+};
+export type ThreadAction = {
+	kind: "settings" | "today" | "retry";
+	label: string;
 };
 
 export const SUGGESTIONS = [
@@ -19,7 +26,9 @@ export const SUGGESTIONS = [
 	"How did this week go?",
 ] as const;
 
-function moosaBody(content: string): Pick<ThreadItem, "kind" | "body"> | null {
+function moosaBody(
+	content: string,
+): Pick<ThreadItem, "kind" | "body" | "reason" | "suggestions"> | null {
 	let json: unknown;
 	try {
 		json = JSON.parse(content);
@@ -27,9 +36,37 @@ function moosaBody(content: string): Pick<ThreadItem, "kind" | "body"> | null {
 		return null;
 	}
 	const answer = moosaAnswerSchema.safeParse(json);
-	if (answer.success) return { kind: "answer", body: answer.data.body };
+	if (answer.success) {
+		const { body, reason, suggestions } = answer.data;
+		return {
+			kind: "answer",
+			body,
+			...(reason && { reason }),
+			...(suggestions && { suggestions }),
+		};
+	}
 	const message = moosaMessageSchema.safeParse(json);
 	return message.success ? { kind: "message", body: message.data.body } : null;
+}
+
+export function actionFor(
+	reason: MoosaAnswerReason | undefined,
+): ThreadAction | null {
+	if (reason === "ai_off") return { kind: "settings", label: "Open Settings" };
+	if (reason === "today_pending") return { kind: "today", label: "Open Today" };
+	if (reason === "unavailable") return { kind: "retry", label: "Try again" };
+	return null;
+}
+
+export function questionBefore(
+	items: ThreadItem[],
+	seq: number,
+): string | null {
+	let best: ThreadItem | undefined;
+	for (const i of items) {
+		if (i.from === "me" && i.seq < seq && (!best || i.seq > best.seq)) best = i;
+	}
+	return best?.body ?? null;
 }
 
 export function threadItems(
