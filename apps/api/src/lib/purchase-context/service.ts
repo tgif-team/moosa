@@ -9,7 +9,10 @@ import { REVIEW_TIME_ZONE } from "../review/load";
 import { localParts } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
 import {
+	CHAT_CONTEXT_CLOSED_MESSAGE,
+	CHAT_CONTEXT_WINDOW_DAYS,
 	CONTEXT_CLOSED_MESSAGE,
+	CONTEXT_WINDOW_DAYS,
 	contextOpen,
 	goalWords,
 	makeNoteClassifier,
@@ -130,8 +133,19 @@ export async function savePurchaseContext(
 	const tx = await ownTransaction(userId, transactionId);
 	if (!tx) return { ok: false, status: 404, error: "Transaction not found" };
 	const now = (deps.now ?? (() => new Date()))();
-	if (!contextOpen(tx.occurredAt, now))
-		return { ok: false, status: 400, error: CONTEXT_CLOSED_MESSAGE };
+	const chat = source === "chat";
+	if (
+		!contextOpen(
+			tx.occurredAt,
+			now,
+			chat ? CHAT_CONTEXT_WINDOW_DAYS : CONTEXT_WINDOW_DAYS,
+		)
+	)
+		return {
+			ok: false,
+			status: 400,
+			error: chat ? CHAT_CONTEXT_CLOSED_MESSAGE : CONTEXT_CLOSED_MESSAGE,
+		};
 	const existing = await db.query.purchaseContext.findFirst({
 		where: (c, { eq }) => eq(c.transactionId, transactionId),
 	});
