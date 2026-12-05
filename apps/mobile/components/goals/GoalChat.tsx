@@ -57,7 +57,7 @@ export function useGoalChat(goals: Goal[], room: string) {
 	const [sending, setSending] = useState(false);
 	const sendingNow = useRef(false);
 	const [ackSeq, setAckSeq] = useState<number | null>(null);
-	const [timedOut, setTimedOut] = useState(false);
+	const [timedOutSeq, setTimedOutSeq] = useState<number | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [lastSent, setLastSent] = useState("");
 	const [cards, setCards] = useState<Record<string, CardState>>({});
@@ -65,16 +65,24 @@ export function useGoalChat(goals: Goal[], room: string) {
 	const today = isoToday();
 
 	const typing = awaitingReply(items, ackSeq);
+	const timedOut = timedOutSeq !== null && awaitingReply(items, timedOutSeq);
 	const busy = sending || typing;
 
 	useEffect(() => {
 		if (!typing) return;
 		const timer = setTimeout(() => {
+			setTimedOutSeq(ackSeq);
 			setAckSeq(null);
-			setTimedOut(true);
 		}, TYPING_MS);
 		return () => clearTimeout(timer);
-	}, [typing]);
+	}, [typing, ackSeq]);
+
+	function reset() {
+		setAckSeq(null);
+		setTimedOutSeq(null);
+		setLastSent("");
+		setNotice(null);
+	}
 
 	async function submit(raw: string) {
 		const words = raw.trim();
@@ -82,7 +90,7 @@ export function useGoalChat(goals: Goal[], room: string) {
 		sendingNow.current = true;
 		setSending(true);
 		setInput("");
-		setTimedOut(false);
+		setTimedOutSeq(null);
 		setNotice(null);
 		try {
 			const ack = await send(words);
@@ -198,6 +206,7 @@ export function useGoalChat(goals: Goal[], room: string) {
 		busy,
 		typing,
 		timedOut,
+		reset,
 		notice,
 		lastSent,
 		adding: add.isPending,

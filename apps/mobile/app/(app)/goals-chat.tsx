@@ -25,6 +25,7 @@ function GoalsChatRoom({ room }: { room: string }) {
 	const { data } = useGoals();
 	const chat = useGoalChat(data ?? [], room);
 	const clear = useClearGoalChat();
+	const empty = chat.items.length === 0;
 	const caption = clear.isError
 		? "Couldn't clear. Try again."
 		: clear.isSuccess
@@ -36,7 +37,11 @@ function GoalsChatRoom({ room }: { room: string }) {
 			"Your messages and everything Moosa drafted here are removed for good. Your goals stay.",
 			[
 				{ text: "Cancel", style: "cancel" },
-				{ text: "Clear", style: "destructive", onPress: () => clear.mutate() },
+				{
+					text: "Clear",
+					style: "destructive",
+					onPress: () => clear.mutate(undefined, { onSuccess: chat.reset }),
+				},
 			],
 		);
 	}
@@ -50,14 +55,14 @@ function GoalsChatRoom({ room }: { room: string }) {
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Clear conversation"
-						disabled={clear.isPending}
+						disabled={clear.isPending || empty}
 						hitSlop={8}
 						onPress={confirmClear}
 						style={({ pressed }) => [
 							base.pill,
 							styles.clear,
 							{ backgroundColor: colors.onDarkTrack },
-							(pressed || clear.isPending) && styles.pressed,
+							(pressed || clear.isPending || empty) && styles.pressed,
 						]}
 					>
 						<Text variant="label" tone="onDark">

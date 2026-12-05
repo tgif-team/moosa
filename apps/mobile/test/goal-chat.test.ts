@@ -214,6 +214,37 @@ test("typing lasts until Moosa's own reply", () => {
 	assert.equal(awaitingReply(withDrafts, 7), true);
 });
 
+test("a reply that lands after the timeout ends the wait", () => {
+	const items = goalThreadItems([you(5, "hi")], "u1");
+	const late = goalThreadItems([you(5, "hi"), drafts(7)], "u1");
+	assert.equal(awaitingReply(items, 5), true);
+	assert.equal(awaitingReply(late, 5), false);
+});
+
+test("goal thread: a marker naming drafts that come later gives just the done line", () => {
+	const items = goalThreadItems([you(2, "x"), used(3, 9), drafts(9)], "u1");
+	assert.deepEqual(
+		items.map((i) => [i.kind, i.seq]),
+		[
+			["you", 2],
+			["done", 3],
+			["drafts", 9],
+		],
+	);
+	assert.equal(items[2]?.cards?.[0]?.used, false);
+});
+
+test("goal thread: a negative or fractional card is not a marker and marks nothing", () => {
+	for (const card of [-1, 0.5]) {
+		const items = goalThreadItems([drafts(1), used(2, 1, card)], "u1");
+		assert.deepEqual(
+			items.map((i) => i.kind),
+			["drafts", "you"],
+		);
+		assert.equal(items[0]?.cards?.[0]?.used, false);
+	}
+});
+
 test("the greeting returns when the thread is stale", () => {
 	const now = new Date("2026-12-05T12:00:00.000Z");
 	assert.equal(isStale([], now), true);
