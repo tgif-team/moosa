@@ -5,6 +5,7 @@ import {
 	ahead,
 	draftGoals,
 	FOLLOW_UP,
+	SAVE_HOW_MUCH,
 	STILL_THERE,
 	weekly,
 } from "../src/lib/goal-draft";
@@ -65,6 +66,25 @@ test("Hungarian input works", async () => {
 test("vague or off-topic input gets a follow-up, not goals", async () => {
 	for (const text of ["I want to be better", "What's the weather like?"])
 		assert.deepEqual(await draftGoals(text, TODAY), { followUp: FOLLOW_UP });
+});
+
+test("saving without an amount asks how much, then drafts once it has one", async () => {
+	// The goal step sends the picked chip and the words together (#84).
+	for (const text of [
+		"Save for something. save for a trip",
+		"Spórolni szeretnék egy utazásra",
+	])
+		assert.deepEqual(await draftGoals(text, TODAY), {
+			followUp: SAVE_HOW_MUCH,
+		});
+	const [save] = await goalsFor(
+		"Save for something. save for a trip, 300 000 by summer",
+	);
+	assert.ok(save?.type === "save_toward");
+	assert.equal(save.target.amount, "300000");
+	// A saving word with a topic is still a limit on that topic.
+	const [limit] = await goalsFor("save money on delivery");
+	assert.ok(limit?.type === "limit" && limit.subject === "delivery");
 });
 
 test("model output is cleaned: unusable goals dropped, titles kept", async () => {

@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import {
 	type ComponentRef,
 	type ReactNode,
@@ -11,7 +11,6 @@ import {
 	Keyboard,
 	Pressable,
 	ScrollView,
-	StatusBar,
 	StyleSheet,
 	useWindowDimensions,
 	View,
@@ -38,6 +37,7 @@ import { timing, useReduceMotion } from "@/lib/motion";
 import { colors, radius, space } from "@/lib/theme";
 import { DARK_GLASS, PANEL_GLASS } from "./glass";
 import { Icon } from "./Icon";
+import { useStatusBarStyle } from "./statusBar";
 import { Text } from "./Text";
 import { OnDark } from "./tone";
 
@@ -137,11 +137,7 @@ export function GlassSheet({
 
 	// Light status bar text over the darkened blur. The screen underneath
 	// sets its own style again when it is back in front.
-	useFocusEffect(
-		useCallback(() => {
-			StatusBar.setBarStyle("light-content", true);
-		}, []),
-	);
+	useStatusBarStyle("light");
 
 	const close = useCallback(() => {
 		// The keyboard leaves together with the layer, not after it.

@@ -19,6 +19,9 @@ export type GoalDraftResult =
 export const FOLLOW_UP =
 	"Tell me one thing you'd like to change about how you spend. For example: “less delivery” or “save 100000 Ft by summer”.";
 
+/** Saving was named but no amount: ask for the piece a goal needs. */
+export const SAVE_HOW_MUCH = "How much would you like to save, and by when?";
+
 export const STILL_THERE =
 	"That goal is still up there whenever you want to add it.";
 
@@ -97,7 +100,8 @@ export function ruleDraft(text: string, today: string): Reply {
 	const money = (n: number) => ({ amount: String(n), currency: "HUF" });
 	const goals: CreateGoal[] = [];
 
-	if (/\bsav(e|ing)\b|sporol|felretenni|megtakarit/.test(words) && amount) {
+	const saving = /\bsav(e|ing)\b|sporol|felretenni|megtakarit/.test(words);
+	if (saving && amount) {
 		goals.push({
 			type: "save_toward",
 			originalWords: text,
@@ -127,7 +131,12 @@ export function ruleDraft(text: string, today: string): Reply {
 			period: monthly ? "month" : "week",
 		});
 	}
-	return { goals, followUp: goals.length ? null : FOLLOW_UP };
+	// "Save for a trip" has no amount yet: ask for it rather than the generic
+	// prompt, which would come back however the trip is described.
+	return {
+		goals,
+		followUp: goals.length ? null : saving ? SAVE_HOW_MUCH : FOLLOW_UP,
+	};
 }
 
 type Draft = z.infer<typeof draftSchema>;
@@ -213,7 +222,7 @@ export function missingPiece(goal: CreateGoal, saidAmount: boolean): string {
 		Number(goal.target.amount) > 0
 	)
 		return `By when would you like to have ${formatMoney(Number(goal.target.amount), goal.target.currency)} saved?`;
-	return "How much would you like to save, and by when?";
+	return SAVE_HOW_MUCH;
 }
 
 const bare = ({ originalWords, ...rest }: CreateGoal) => rest;

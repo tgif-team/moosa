@@ -10,8 +10,8 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
-import * as Notifications from "expo-notifications";
 import { parseResponse } from "hono/client";
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "./api";
@@ -19,15 +19,6 @@ import { authClient } from "./auth-client";
 import { latestRefreshSeq } from "./inbox";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
-
-Notifications.setNotificationHandler({
-	handleNotification: async () => ({
-		shouldShowBanner: false,
-		shouldShowList: false,
-		shouldPlaySound: false,
-		shouldSetBadge: false,
-	}),
-});
 
 export function useInboxId() {
 	const { data: session } = authClient.useSession();
@@ -120,13 +111,26 @@ export function useMoosaInbox(inbox: string): MoosaMessage | null {
 	return latest?.message ?? null;
 }
 
+// Expo Go has no remote push since SDK 53, and even importing
+// expo-notifications there logs a warning on every launch. So the module is
+// loaded only here, and never inside Expo Go. Dev builds and release builds
+// still register.
 export function usePushRegistration(enabled: boolean) {
 	const done = useRef(false);
 	useEffect(() => {
-		if (!enabled || done.current) return;
+		if (!enabled || done.current || isRunningInExpoGo()) return;
 		done.current = true;
 		(async () => {
 			try {
+				const Notifications = await import("expo-notifications");
+				Notifications.setNotificationHandler({
+					handleNotification: async () => ({
+						shouldShowBanner: false,
+						shouldShowList: false,
+						shouldPlaySound: false,
+						shouldSetBadge: false,
+					}),
+				});
 				let { status } = await Notifications.getPermissionsAsync();
 				if (status !== "granted")
 					({ status } = await Notifications.requestPermissionsAsync());
