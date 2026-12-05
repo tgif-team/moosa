@@ -93,3 +93,27 @@ export const DAY_FIT_UNDER_CAP = 12;
 export const CALIBRATION_WINDOW_DAYS = 28;
 export const CALIBRATION_MIN_DAYS = 5;
 export const CALIBRATION_MAX_SHIFT = 15;
+
+// Day load (#145): how demanding a day was against the user's own days (score/day-load.ts)
+/** Days before the reviewed one that the day-load baseline looks at. */
+export const DAY_LOAD_WINDOW_DAYS = 28;
+/** Fewest comparable days before day load says anything relative. */
+export const DAY_LOAD_MIN_DAYS = 3;
+/** Comparable days for full confidence: every same weekday of the window, or this many busy days. */
+export const DAY_LOAD_FULL_WEEKDAY_DAYS = 4;
+export const DAY_LOAD_FULL_ALL_DAYS = 10;
+/** Smallest spread a deviation is measured in (so a perfectly regular user is not alarmed by 10 minutes). */
+export const DAY_LOAD_MIN_SPREAD_HOURS = 1;
+export const DAY_LOAD_MIN_SPREAD_MINUTES = 60;
+/** Deviations up to this many spreads are "your usual" (half an hour at the floor). */
+export const DAY_LOAD_DEAD_ZONE_Z = 0.5;
+/** Largest deviation (in spreads, after the dead zone) one signal can contribute. */
+export const DAY_LOAD_MAX_Z = 4;
+/** Weights of the signals in the load sum (heaviness = 1 − e^(−load)). */
+export const DAY_LOAD_WEIGHTS = {
+	bookedHours: 0.45,
+	lateEnd: 0.35,
+	earlyStart: 0.2,
+	/** Times (1 − the share of comparable days that had one too). */
+	deadline: 0.5,
+} as const;
