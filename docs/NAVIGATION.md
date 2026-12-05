@@ -1,0 +1,51 @@
+# Navigation (#236)
+
+One structure for the whole app. Decided by Péter on 6 Dec 2026. Build into this; ask the #236 session before changing it.
+
+## Tabs
+
+| Tab | Route file | Owner of the content |
+|---|---|---|
+| **Today** | `app/(app)/(tabs)/index.tsx` | #237 |
+| **Money** | `app/(app)/(tabs)/money.tsx` | #238 (the #236 shell ships a plain list of recent purchases; #238 replaces the body) |
+| **Goals** | `app/(app)/(tabs)/goals.tsx` | #240 |
+| **Your days** | `app/(app)/(tabs)/patterns.tsx` (file name stays, title is "Your days") | #239 |
+
+## The bottom dock
+
+- A solid strip at the bottom of every tab: the black pill tab bar (icon + short label per tab) on the left, the round **Moosa button** on the right. Content scrolls above the strip and never under it.
+- Full screens you open from a tab (a purchase, Pauses, ...) get the same strip with only the Moosa button, in the same corner.
+- Pop-up layers (glass sheets), onboarding and the Moosa sheet itself have no dock.
+- A screen built with `<Screen>` gets the right bottom padding automatically. Never position anything absolutely at the bottom of a tab.
+
+## Settings
+
+- Only through the avatar (your initials), top right of every tab's header. No floating buttons anywhere.
+
+## Headers
+
+- Tabs: dark hero with the same top row: left the screen's own control (logo, day pills), right the avatar.
+- Opened screens: round 44pt back chevron top left (`<BackButton />`), same spot as the close button on glass layers.
+
+## Moosa (one chat)
+
+- One Moosa, one conversation (the Ask Moosa thread). The separate goal chat (`goals-chat`) is gone: adding, changing and removing goals happens in Moosa.
+- Opens as a full dark-glass sheet from the Moosa button: `router.push("/moosa")`.
+- **It knows what you're looking at.** Each screen tells it with one hook:
+
+```tsx
+import { useMoosaContext } from "@/lib/moosa-context";
+
+// While this screen is focused, the Moosa button opens with this context.
+useMoosaContext({ screen: "purchase", label: "Lidl · 3 450 Ft", transactionId: id });
+```
+
+  `screen` is one of `today`, `money`, `goals`, `days`, `purchase`, `pauses`, `week`, `day`; `label` is the short chip text the user sees ("This week", "Lidl · 3 450 Ft"); optional `transactionId` (a purchase) and `date` (`YYYY-MM-DD`, a day). Tabs set a default; a screen that shows one item should set its own. The user can remove the chip before asking.
+
+- To open Moosa from your own button (e.g. "Ask Moosa about this"): `openMoosa(router, context?)` from `@/lib/moosa-context`.
+- Suggested questions only show in an empty thread, picked for the screen, and only ones Moosa can answer.
+
+## Later (not built here)
+
+- A one-line AI summary strip above the Moosa button on some screens (Whoop-style). Owner: Péter.
+- One "+" to add things (a cash purchase, a note about your day). Needs a server way to add a purchase first. Owner: Péter.
