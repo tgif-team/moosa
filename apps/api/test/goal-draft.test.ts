@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { createGoalSchema } from "@moosa/shared";
-import { draftGoals, FOLLOW_UP, weekly } from "../src/lib/goal-draft";
+import {
+	ahead,
+	draftGoals,
+	FOLLOW_UP,
+	STILL_THERE,
+	weekly,
+} from "../src/lib/goal-draft";
 
 const realFetch = globalThis.fetch;
 const TODAY = "2026-12-05";
@@ -76,7 +82,7 @@ test("model output is cleaned: words restored, unusable goals dropped", async ()
 				type: "save_toward",
 				originalWords: "rewritten",
 				target: { amount: "100000", currency: "HUF" },
-				by: "2026-06-30",
+				by: "2025-06-30",
 			},
 			{
 				type: "swap",
@@ -299,5 +305,116 @@ test("a monthly or yearly figure is broken down to a week", () => {
 			["12000", "month"],
 			["8000", "month"],
 		],
+	);
+});
+
+const drafted = [
+	user("I spend too much on food delivery"),
+	moosa(
+		JSON.stringify([
+			{
+				type: "limit",
+				subject: "delivery",
+				cap: { amount: "15000", currency: "HUF" },
+				period: "week",
+			},
+		]),
+	),
+];
+
+test("a goal already on a card is not sent again", async () => {
+	modelReplies({ goals: [delivery("15000")], followUp: null, about: [1] });
+	assert.deepEqual(await draftGoals("thanks", TODAY, drafted), {
+		followUp: STILL_THERE,
+	});
+	modelReplies({
+		goals: [delivery("15000")],
+		followUp: "You're welcome!",
+		about: [1],
+	});
+	assert.deepEqual(await draftGoals("thanks", TODAY, drafted), {
+		followUp: "You're welcome!",
+	});
+});
+
+test("an answer to a question comes with the changed card", async () => {
+	modelReplies({
+		goals: [delivery("10000")],
+		followUp: "Yes, 10 000 Ft leaves more room each week.",
+		about: [1],
+	});
+	const result = await draftGoals(
+		"what if i made it 10000, would that be better for my budget?",
+		TODAY,
+		drafted,
+	);
+	assert.ok("goals" in result);
+	assert.equal(result.body, "Yes, 10 000 Ft leaves more room each week.");
+	assert.equal(
+		result.goals[0]?.type === "limit" && result.goals[0].cap.amount,
+		"10000",
+	);
+});
+
+test("an unusable goal asks for the missing piece", async () => {
+	modelReplies({
+		goals: [
+			{
+				type: "save_toward",
+				originalWords: "x",
+				target: { amount: "15000", currency: "HUF" },
+				by: TODAY,
+			},
+		],
+		followUp: null,
+		about: [0],
+	});
+	assert.deepEqual(
+		await draftGoals(
+			"actually id like to save it on car maintenance",
+			TODAY,
+			drafted,
+		),
+		{ followUp: "By when would you like to have 15 000 Ft saved?" },
+	);
+	modelReplies({
+		goals: [
+			{
+				type: "save_toward",
+				originalWords: "x",
+				target: { amount: "10000", currency: "HUF" },
+				by: TODAY,
+			},
+		],
+		followUp: null,
+	});
+	assert.deepEqual(await draftGoals("I want to save money", TODAY), {
+		followUp: "How much would you like to save, and by when?",
+	});
+	modelReplies({
+		goals: [{ ...delivery("0"), subject: "fast_food" }],
+		followUp: null,
+	});
+	assert.deepEqual(await draftGoals("less burgers", TODAY), {
+		followUp: "How much a week would you like to spend on fast food?",
+	});
+});
+
+test("a saving date already past is moved to next year", () => {
+	const save = (by: string) =>
+		ahead(
+			{
+				type: "save_toward",
+				originalWords: "x",
+				target: { amount: "15000", currency: "HUF" },
+				by,
+			},
+			TODAY,
+		);
+	assert.deepEqual(
+		["2026-06-21", TODAY, "2025-01-01", "2027-03-01"].map(
+			(by) => save(by).type === "save_toward" && save(by).by,
+		),
+		["2027-06-21", TODAY, "2025-01-01", "2027-03-01"],
 	);
 });

@@ -6,6 +6,7 @@ export const GOAL_CHAT_MAX = 300;
 export const goalDraftsMessageSchema = z.object({
 	type: z.literal("goal_drafts"),
 	goals: z.array(createGoalSchema).min(1).max(3),
+	body: z.string().min(1).max(600).optional(),
 });
 
 export const goalFollowUpSchema = z.object({

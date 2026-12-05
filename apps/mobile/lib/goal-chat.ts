@@ -14,14 +14,17 @@ export const DRAFT_FAILED =
 	"I couldn't shape that into a goal just now. You could send it again.";
 
 /** Moosa's answer to a draft: a follow-up question, or up to three cards. */
-export function draftReply(res: GoalDrafts | { followUp: string }): {
+export function draftReply(
+	res: (GoalDrafts & { body?: string }) | { followUp: string },
+): {
 	text: string;
 	suggestions: CreateGoal[];
 } {
 	if ("followUp" in res) return { text: res.followUp, suggestions: [] };
 	const suggestions = res.goals.slice(0, MAX_GOAL_CARDS);
-	const text =
-		suggestions.length === 1
+	const text = res.body
+		? res.body
+		: suggestions.length === 1
 			? "Here's a goal from what you said. You could add it, or use it instead of one you have."
 			: `Here are ${suggestions.length} goals from what you said. You could add one, or use it instead of one you have.`;
 	return { text, suggestions };
@@ -80,7 +83,7 @@ export function goalThreadItems(
 			}
 		} else if (m.senderId === MOOSA_SENDER_ID) {
 			if (parsed?.type === "goal_drafts") {
-				const { text, suggestions } = draftReply({ goals: parsed.goals });
+				const { text, suggestions } = draftReply(parsed);
 				items.push({
 					key,
 					seq: m.seq,

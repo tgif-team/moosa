@@ -264,3 +264,18 @@ test("the greeting returns when the thread is stale", () => {
 	);
 	assert.equal(isStale(goalThreadItems([you(1, "x")], "u1"), now), false);
 });
+
+test("goal chat: Moosa's own line replaces the stock one above a card", () => {
+	const items = goalThreadItems(
+		[
+			moosa(1, {
+				type: "goal_drafts",
+				goals: [delivery],
+				body: "Yes, that helps.",
+			}),
+		],
+		"u1",
+	);
+	assert.equal(items[0]?.text, "Yes, that helps.");
+	assert.equal(items[0]?.cards?.length, 1);
+});

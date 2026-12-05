@@ -96,7 +96,11 @@ export async function replyInGoalChat(
 			const history = recentHistory(thread, userId, at, seq, goalTurn);
 			const result = await d.draft(text, localDate(at), history);
 			if ("goals" in result) {
-				reply = { type: "goal_drafts", goals: result.goals };
+				reply = {
+					type: "goal_drafts",
+					goals: result.goals,
+					...(result.body && { body: result.body.slice(0, 600) }),
+				};
 				outcome = "drafts";
 			} else {
 				reply = followUp(result.followUp);
