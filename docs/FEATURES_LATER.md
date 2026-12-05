@@ -51,6 +51,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | The goal chat keeps its conversation, and a follow-up like "make it 8000" changes the goal Moosa just drafted | Issue #99 (its own dotwire room per user; context pulled in using #100's time-gap picker; spec docs/superpowers/specs/2026-12-05-goal-chat-dotwire-design.md). Clearing it is #119, built on the same branch |
 | 5 Dec | Week view (L15, L16): the seven days on Today as columns in the tier gradients, not a line (the app has no drawing library); weekly check-in with keep, adjust or drop | Issue #69, branch `feat/69-week-view`. Answers are kept on the phone and the reviewed week is not frozen (both would need a new table); patterns stay out of the check-in |
 | 5 Dec | "Your week" card rethought after a reference card: one big average with its change against the usual, the bars as the biggest element in the middle, an inset box with three facts and the link to the check-in; colours unchanged | Issue #69, same branch. Today now asks for 28 days so the change uses the check-in's rule (adds to #135) |
+| 5 Dec | A way to bring back a pattern answered "Fine for me" after the Undo card is gone | Tier 3 L29, after the demo (Péter); the API side is in #94 |
 
 ## Tier 1: makes the demo much stronger
 
@@ -94,6 +95,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L22 | Chat with the companion | Ask about your spending. |
 | L23 | Pattern decay [P5] | |
 | L25 | Profile photo | Upload your own picture for the Settings avatar. Needs an upload endpoint, storage and an image picker. Initials until then (#73). |
+| L29 | Patterns you set aside | A small "Set aside" section at the bottom of the Patterns tab listing the categories answered "Fine for me", each with **Bring back**. The API already supports it (`verdict: "none"`, #94). Decided by Péter on 5 Dec: after the demo. Until then, Undo shows right after answering. |
 
 Moved into the MVP on 5 Dec: CSV import of spending history [D8], as the onboarding head start.
 
