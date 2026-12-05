@@ -452,8 +452,11 @@ export function timelineFor(
 			const id = x.transaction.id;
 			const answered = w.purchaseContext?.has(id) ?? false;
 			const mark = input.hardDay?.[id];
+			// #183: the same order as the engine (score/days.ts): the user's own
+			// kind, then a "Fine for me" pattern (both in input.purchaseContext),
+			// then Moosa's hard-day guess.
 			const auto =
-				mark?.band === "excuse" && !w.purchaseContext?.get(id)
+				mark?.band === "excuse" && !input.purchaseContext?.[id]
 					? {
 							kind: "rough_day" as const,
 							by: "ai" as const,

@@ -341,3 +341,34 @@ test("a note-only answer keeps the purchase out of the fine rule", () => {
 	assert.equal("fineLabels" in input, false);
 	assert.equal(input.purchaseContext?.[delivery], undefined);
 });
+
+test("timeline: a fine pattern or the user's answer beats Moosa's hard-day guess", () => {
+	const base = { ...raw(), reflections: [] };
+	const delivery = base.transactions[0].id;
+	const netflix = base.transactions[4].id;
+	const mark = { band: "excuse" as const, reason: "long day" };
+	const withMarks = (rawWin: RawWindow) => {
+		const w = buildWindow(rawWin, D, D);
+		const input = scoreInputFor(w, D);
+		return timelineFor(w, {
+			...input,
+			hardDay: { [delivery]: mark, [netflix]: mark },
+		});
+	};
+	const find = (tl: ReturnType<typeof timelineFor>, tid: string) =>
+		tl.find((x) => x.id === tid);
+
+	const fine = withMarks({ ...base, finePatterns: [FINE] });
+	assert.equal(find(fine, delivery)?.autoContext, undefined, "fine covers it");
+	assert.equal(find(fine, netflix)?.autoContext?.kind, "rough_day");
+
+	const answered = withMarks({
+		...base,
+		purchaseContexts: [{ transactionId: delivery, kind: "impulse" }],
+	});
+	assert.equal(find(answered, delivery)?.autoContext, undefined);
+	assert.equal(find(answered, netflix)?.autoContext?.kind, "rough_day");
+
+	const guess = withMarks(base);
+	assert.equal(find(guess, delivery)?.autoContext?.kind, "rough_day");
+});
