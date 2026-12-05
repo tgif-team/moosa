@@ -230,6 +230,28 @@ test("a failing background does not reject", { skip }, async () => {
 	}
 });
 
+test("the background skips the insight upgrade for a future day", {
+	skip,
+}, async () => {
+	await clearCache();
+	const stub = stubModel("answer");
+	try {
+		const future = addDays(today, 1);
+		let bg: Promise<void> | undefined;
+		await getTodayReview(ME, future, now, {
+			onBackground: (p) => {
+				bg = p;
+			},
+			deliver: async () => {},
+		});
+		await bg;
+		assert.equal(stub.insightCalls, 1, `${stub.insightCalls} insight calls`);
+		assert.deepEqual(await llmRows(), [today]);
+	} finally {
+		stub.restore();
+	}
+});
+
 test("GET /api/review/today over the app", { skip }, async () => {
 	const stub = stubModel("hang");
 	try {

@@ -337,7 +337,7 @@ export async function todayBackground(
 		if (context.ai && insightLlm.isLive) {
 			for (const d of [addDays(date, -1), date]) {
 				const day = live.get(d);
-				if (!day) continue;
+				if (!day || d > todayIn(now)) continue;
 				const row = cached.get(d);
 				if (day.hit && row?.insightSource === "llm") continue;
 				const insight = await composeInsight(
