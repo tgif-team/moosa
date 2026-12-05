@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { clearRevealed } from "./reveal-store";
 import { reviewKey } from "./review";
 import { clearWeekAnswers } from "./week-store";
 
@@ -31,7 +32,11 @@ export function useResetToSeed() {
 		// weekly answers go too, so every rehearsal starts clean; they are
 		// cleared before the refetch, which covers `weekAnswersKey`, reads them.
 		onSuccess: async () => {
-			if (userId !== undefined) await clearWeekAnswers(userId);
+			if (userId !== undefined) {
+				await clearWeekAnswers(userId);
+				// The presenter gets the score's count-up again (#105).
+				await clearRevealed(userId);
+			}
 			return queryClient.invalidateQueries();
 		},
 	});
