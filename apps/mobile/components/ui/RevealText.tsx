@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
 	Easing,
@@ -32,7 +32,7 @@ export function useFreshAfter(lastSeq: number | undefined): number {
 	return first.current ?? Number.POSITIVE_INFINITY;
 }
 
-export function RevealText({
+export const RevealText = memo(function RevealText({
 	text,
 	reveal,
 	tone,
@@ -71,7 +71,7 @@ export function RevealText({
 			))}
 		</View>
 	);
-}
+});
 
 const styles = StyleSheet.create({
 	line: { flexDirection: "row", flexWrap: "wrap" },
