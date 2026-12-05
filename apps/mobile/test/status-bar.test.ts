@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stackScreens } from "../lib/status-bar";
+import { makeStatusBarHold, stackScreens } from "../lib/status-bar";
 
 type FakeNav = {
 	name: string;
@@ -49,4 +49,59 @@ test("no stack around: nothing to set", () => {
 	assert.deepEqual(stackScreens(nav("tabs", "tab")), []);
 	assert.deepEqual(stackScreens(expoRoot), []);
 	assert.deepEqual(stackScreens(undefined), []);
+});
+
+const holdRig = () => {
+	const calls: string[] = [];
+	return { calls, hold: makeStatusBarHold((style) => calls.push(style)) };
+};
+
+test("hold: set applies at once when nothing is held", () => {
+	const { calls, hold } = holdRig();
+	hold.set("dark");
+	assert.deepEqual(calls, ["dark"]);
+});
+
+test("hold: holding applies its style and leaves the wanted one alone", () => {
+	const { calls, hold } = holdRig();
+	hold.set("dark");
+	hold.hold("light");
+	assert.deepEqual(calls, ["dark", "light"]);
+	hold.release();
+	assert.deepEqual(calls, ["dark", "light", "dark"]);
+});
+
+test("hold: set while held only remembers, the last one wins", () => {
+	const { calls, hold } = holdRig();
+	hold.hold("light");
+	hold.set("dark");
+	hold.set("light");
+	hold.set("dark");
+	assert.deepEqual(calls, ["light"]);
+	hold.release();
+	assert.deepEqual(calls, ["light", "dark"]);
+});
+
+test("hold: release with nothing wanted applies nothing", () => {
+	const { calls, hold } = holdRig();
+	hold.hold("light");
+	hold.release();
+	assert.deepEqual(calls, ["light"]);
+});
+
+test("hold: release when not held does nothing", () => {
+	const { calls, hold } = holdRig();
+	hold.set("dark");
+	hold.release();
+	hold.release();
+	assert.deepEqual(calls, ["dark"]);
+});
+
+test("hold: after release, set applies directly again", () => {
+	const { calls, hold } = holdRig();
+	hold.hold("light");
+	hold.set("dark");
+	hold.release();
+	hold.set("light");
+	assert.deepEqual(calls, ["light", "dark", "light"]);
 });

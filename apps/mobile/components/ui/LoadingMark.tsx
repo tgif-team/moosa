@@ -20,6 +20,7 @@ import {
 import { colors } from "@/lib/theme";
 import { glow } from "./glass";
 import { Logo } from "./Logo";
+import { holdStatusBar, releaseStatusBar } from "./statusBar";
 import { useOnDark } from "./tone";
 
 // The loading moment (#174): the Spark M stands still while a soft indigo
@@ -128,6 +129,13 @@ export function LaunchFrame({ ready }: { ready: boolean }) {
 	const [gone, setGone] = useState(false);
 	const opacity = useSharedValue(1);
 
+	// Light icons while the dark frame is up; let go as it starts to fade, and
+	// on unmount so the bar is never left held.
+	useEffect(() => {
+		holdStatusBar("light");
+		return releaseStatusBar;
+	}, []);
+
 	// The wait: the glow only joins a load that is still running after it.
 	useEffect(() => {
 		if (ready || shownAt !== null) return;
@@ -144,6 +152,7 @@ export function LaunchFrame({ ready }: { ready: boolean }) {
 		const timer = setTimeout(
 			() => {
 				setLeaving(true);
+				releaseStatusBar();
 				opacity.set(
 					withTiming(0, timing.fade, (done) => {
 						if (done) scheduleOnRN(setGone, true);
