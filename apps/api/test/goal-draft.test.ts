@@ -7,6 +7,7 @@ import {
 	FOLLOW_UP,
 	SAVE_HOW_MUCH,
 	STILL_THERE,
+	saveTitle,
 	weekly,
 } from "../src/lib/goal-draft";
 
@@ -29,7 +30,8 @@ const goalsFor = async (text: string) => {
 	assert.ok("goals" in result, `expected goals for: ${text}`);
 	for (const goal of result.goals) {
 		createGoalSchema.parse(goal);
-		assert.equal(goal.originalWords, text);
+		// A saving goal gets a short title of its own (see saveTitle).
+		if (goal.type !== "save_toward") assert.equal(goal.originalWords, text);
 	}
 	return result.goals;
 };
@@ -61,6 +63,7 @@ test("Hungarian input works", async () => {
 	assert.ok(save?.type === "save_toward");
 	assert.equal(save.target.amount, "200000");
 	assert.equal(save.by, "2027-06-05");
+	assert.equal(save.originalWords, "Save money");
 });
 
 test("vague or off-topic input gets a follow-up, not goals", async () => {
@@ -82,6 +85,7 @@ test("saving without an amount asks how much, then drafts once it has one", asyn
 	);
 	assert.ok(save?.type === "save_toward");
 	assert.equal(save.target.amount, "300000");
+	assert.equal(save.originalWords, "Save for a trip");
 	// A saving word with a topic is still a limit on that topic.
 	const [limit] = await goalsFor("save money on delivery");
 	assert.ok(limit?.type === "limit" && limit.subject === "delivery");
@@ -148,7 +152,44 @@ test("model off: the new amount wins over the earlier one", async () => {
 	const [goal] = result.goals;
 	assert.ok(goal?.type === "save_toward");
 	assert.equal(goal.target.amount, "300000");
-	assert.equal(goal.originalWords, "save 200k");
+	assert.equal(goal.originalWords, "Save money");
+});
+
+test("model off: a saving goal is titled from its purpose, not the whole prompt", async () => {
+	const result = await draftGoals(
+		"Save for something. for a trip, 300000 by summer",
+		TODAY,
+	);
+	assert.ok("goals" in result);
+	assert.deepEqual(
+		result.goals.map((g) => [g.type, g.originalWords]),
+		[["save_toward", "Save for a trip"]],
+	);
+	// The purpose can come from the message before the amount.
+	const joined = await draftGoals("300000 by summer", TODAY, [
+		user("save for a new laptop"),
+	]);
+	assert.ok("goals" in joined);
+	assert.equal(joined.goals[0]?.originalWords, "Save for a new laptop");
+});
+
+test("a saving title keeps the purpose short and skips filler", () => {
+	const cases: [string, string][] = [
+		["Save for something. for a trip, 300000 by summer", "Save for a trip"],
+		["save 300000 for a new laptop by june", "Save for a new laptop"],
+		["save for my kids' education 500000", "Save for my kids' education"],
+		["save for a trip to Rome in March, 200k", "Save for a trip"],
+		["Save for a rainy day, 100 000", "Save for a rainy day"],
+		["I want to save 200k", "Save money"],
+		["save 100000 for six months", "Save money"],
+		["save 300k for the next 3 months", "Save money"],
+		["Spórolni akarok 200 ezer forintot", "Save money"],
+		[
+			"save 1 000 000 for a really very long winding purpose here",
+			"Save money",
+		],
+	];
+	for (const [text, title] of cases) assert.equal(saveTitle(text), title, text);
 });
 
 test("model off: a follow-up without an amount or a period is not joined", async () => {
