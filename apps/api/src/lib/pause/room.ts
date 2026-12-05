@@ -10,6 +10,8 @@ export type Room = {
 	subject: string;
 	period: "day" | "week" | "month";
 	remaining: Money;
+	/** How far spending is past the limit; 0 when not past it. */
+	over: Money;
 	wouldExceed: boolean;
 	total: Money | null;
 };
@@ -42,12 +44,14 @@ export function roomFrom(
 			today <= x.periodEnd,
 	);
 	if (!c || c.type !== "limit") return null;
-	const left = Math.max(0, Number(c.cap.amount) - Number(c.spentSoFar.amount));
+	const gap = Number(c.cap.amount) - Number(c.spentSoFar.amount);
+	const left = Math.max(0, gap);
 	const sameCurrency = total && total.currency === c.cap.currency;
 	return {
 		subject: c.subject,
 		period: c.period,
 		remaining: { amount: left.toFixed(2), currency: c.cap.currency },
+		over: { amount: Math.max(0, -gap).toFixed(2), currency: c.cap.currency },
 		wouldExceed: !!sameCurrency && Number(total.amount) > left,
 		total: sameCurrency ? total : null,
 	};
@@ -56,6 +60,11 @@ export function roomFrom(
 export function roomLine(room: Room): string {
 	const left = formatMoney(room.remaining);
 	const word = `${PERIOD_WORD[room.period]} ${room.subject} limit`;
+	if (Number(room.remaining.amount) === 0) {
+		if (Number(room.over.amount) > 0)
+			return `You've used all of ${word}, and ${formatMoney(room.over)} beyond it.`;
+		return `You've used all of ${word}.`;
+	}
 	if (room.wouldExceed && room.total)
 		return `This ${formatMoney(room.total)} would take you over ${word}: ${left} left.`;
 	return `${left} left of ${word}.`;

@@ -552,6 +552,38 @@ test("room: only a check-in containing today counts, left is cap minus spent", (
 	assert.equal(keptLine(over as Room), null);
 });
 
+test("room line: at the cap, past the cap, with room left (#154)", () => {
+	const line = (spent: string) =>
+		roomLine(
+			roomFrom(
+				checkIn("week", "2026-12-01", "2026-12-07", spent),
+				delivery,
+				{ amount: "3500", currency: "HUF" },
+				"2026-12-05",
+			) as Room,
+		);
+	assert.equal(
+		line("11200"),
+		"You've used all of this week's food delivery limit, and 1 200 Ft beyond it.",
+	);
+	assert.equal(
+		line("10000"),
+		"You've used all of this week's food delivery limit.",
+	);
+	assert.equal(
+		line("7000"),
+		"This 3 500 Ft would take you over this week's food delivery limit: 3 000 Ft left.",
+	);
+	const at = roomFrom(
+		checkIn("week", "2026-12-01", "2026-12-07", "10000"),
+		delivery,
+		{ amount: "3500", currency: "HUF" },
+		"2026-12-05",
+	) as Room;
+	assert.equal(at.over.amount, "0.00");
+	assert.equal(keptLine(at), null);
+});
+
 test("room: today's review counts a purchase made today", () => {
 	const { b, add } = makeBuilder();
 	const today = "2026-12-05";
