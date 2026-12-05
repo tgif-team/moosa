@@ -30,6 +30,8 @@ const rowsOf = (userId: string, from: Reader = db) =>
 		orderBy: (h, { asc }) => [asc(h.position), asc(h.createdAt)],
 	});
 
+export const habitRows = (userId: string) => rowsOf(userId);
+
 const shown = (rows: Row[]) =>
 	rows.slice(0, NOTICED_HABIT_LIMITS.maxItems).map(toWire);
 
