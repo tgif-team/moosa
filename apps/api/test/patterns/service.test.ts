@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	createGoalSchema,
+	type Goal,
+	patternDraftResponseSchema,
+	patternGoalResponseSchema,
 	patternsResponseSchema,
 	patternVerdictResponseSchema,
 	type Transaction,
@@ -48,9 +51,15 @@ function setup(over: Partial<PatternDeps> = {}) {
 		bank: new Map<string, Transaction>(),
 	};
 	const store = memoryStore();
+	// Goals typed elsewhere, then the ones saved from a pattern.
+	const goals = (userId: string) => [
+		...state.raw.goals,
+		...store.goalsOf(userId),
+	];
 	const service = makePatternService({
 		store,
-		loadRaw: async () => state.raw,
+		loadRaw: async (userId) => ({ ...state.raw, goals: goals(userId) }),
+		goals: async (userId) => goals(userId),
 		purchases: async (_userId, ids) =>
 			ids.flatMap((id) =>
 				state.deleted.has(id) ? [] : (state.bank.get(id) ?? []),
@@ -127,7 +136,10 @@ test("ids and verdicts survive re-runs and disappearing", async () => {
 	const { service, change, store } = setup();
 	const [fast, cup] = (await service.list("a")).patterns;
 	assert.ok(fast && cup);
-	await service.verdict("a", fast.id, "yes");
+	await service.saveGoal("a", fast.id, {
+		verdict: "yes",
+		goal: swapDraft(fast),
+	});
 	await service.verdict("a", cup.id, "fine");
 
 	change([]);
@@ -146,29 +158,150 @@ test("ids and verdicts survive re-runs and disappearing", async () => {
 	);
 });
 
-test("yes and tweak draft a valid Swap goal; fine drafts nothing", async () => {
+test("a draft saves nothing; the answer is kept when its goal is saved", async () => {
+	const { service, store } = setup();
+	const id = (await service.list("a")).patterns[0]?.id as string;
+	const drafted = await service.draft("a", id);
+	assert.ok(drafted);
+	patternDraftResponseSchema.parse(drafted);
+	assert.deepEqual(drafted.draft, {
+		type: "swap",
+		originalWords: "On Tuesdays, I'd like to choose groceries over fast food.",
+		situation: "Tuesdays",
+		// In words, not the key: people read it on the Goals tab.
+		avoid: "fast food",
+		prefer: "groceries",
+	});
+	// Closing the editor without saving leaves the question open.
+	assert.equal(drafted.pattern.verdict, "none");
+	assert.equal((await service.list("a")).patterns[0]?.verdict, "none");
+	assert.deepEqual(store.goalsOf("a"), []);
+
+	const saved = await service.saveGoal("a", id, {
+		verdict: "tweak",
+		goal: drafted.draft,
+	});
+	assert.ok(saved);
+	patternGoalResponseSchema.parse(saved);
+	assert.equal(saved.pattern.verdict, "tweak");
+	assert.equal(saved.pattern.coveredByGoalId, saved.goal.id);
+	assert.deepEqual(store.goalsOf("a"), [saved.goal]);
+	const listed = (await service.list("a")).patterns[0];
+	assert.equal(listed?.coveredByGoalId, saved.goal.id);
+
+	// Someone else's pattern: no goal, no answer.
+	assert.equal(
+		await service.saveGoal("b", id, { verdict: "yes", goal: drafted.draft }),
+		null,
+	);
+	assert.deepEqual(store.goalsOf("b"), []);
+	assert.equal(await service.draft("b", id), null);
+});
+
+test("fine sets the category aside, and none takes it back", async () => {
 	const { service } = setup();
 	const id = (await service.list("a")).patterns[0]?.id as string;
-	for (const verdict of ["yes", "tweak"] as const) {
-		const result = await service.verdict("a", id, verdict);
-		assert.ok(result);
-		patternVerdictResponseSchema.parse(result);
-		assert.equal(result.pattern.verdict, verdict);
-		assert.deepEqual(result.draft, {
-			type: "swap",
-			originalWords:
-				"On Tuesdays, I'd like to choose groceries over fast food.",
-			situation: "Tuesdays",
-			avoid: "fast_food",
-			prefer: "groceries",
-		});
-	}
 	const fine = await service.verdict("a", id, "fine");
-	assert.equal(fine?.draft, null);
-	assert.equal(fine?.pattern.verdict, "fine");
+	assert.ok(fine);
+	patternVerdictResponseSchema.parse(fine);
+	assert.equal(fine.pattern.verdict, "fine");
 	assert.deepEqual(
 		(await service.list("a")).patterns.map((p) => p.category),
 		["coffee"],
+	);
+	const undone = await service.verdict("a", id, "none");
+	assert.equal(undone?.pattern.verdict, "none");
+	assert.deepEqual(
+		(await service.list("a")).patterns.map((p) => [p.category, p.verdict]),
+		[
+			["fast_food", "none"],
+			["coffee", "none"],
+		],
+	);
+});
+
+test("a goal covers a pattern the way the score reads its words", async () => {
+	const { state, service } = setup();
+	const covered = async (...goals: Goal[]) => {
+		state.raw = { ...state.raw, goals };
+		return Object.fromEntries(
+			(await service.list("a")).patterns.map((p) => [
+				p.category,
+				p.coveredByGoalId,
+			]),
+		);
+	};
+	const goal = (n: number, words: Partial<Goal>): Goal =>
+		({
+			id: `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`,
+			type: "limit",
+			originalWords: "x",
+			subject: "x",
+			cap: { amount: "5000", currency: "HUF" },
+			period: "week",
+			...words,
+		}) as Goal;
+	const junk = goal(1, { subject: "junk food" });
+	const kfc = goal(2, {
+		type: "swap",
+		situation: "any day",
+		avoid: "KFC",
+		prefer: "groceries",
+	} as Partial<Goal>);
+	const cafe = goal(3, { subject: "Starbucks" });
+	const groceries = goal(4, {
+		type: "swap",
+		situation: "any day",
+		avoid: "delivery",
+		prefer: "coffee",
+	} as Partial<Goal>);
+	const trip = goal(5, {
+		type: "save_toward",
+		target: { amount: "100000", currency: "HUF" },
+		by: "2027-03-01",
+	} as Partial<Goal>);
+
+	assert.deepEqual(await covered(), { fast_food: null, coffee: null });
+	// Synonyms and brands, as the score matches them.
+	assert.deepEqual(await covered(junk), { fast_food: junk.id, coffee: null });
+	assert.deepEqual(await covered(kfc, cafe), {
+		fast_food: kfc.id,
+		coffee: cafe.id,
+	});
+	// A swap's "prefer" side and a savings goal cover nothing.
+	assert.deepEqual(await covered(groceries, trip), {
+		fast_food: null,
+		coffee: null,
+	});
+	// The first goal that covers it wins.
+	assert.deepEqual(await covered(kfc, junk), {
+		fast_food: kfc.id,
+		coffee: null,
+	});
+});
+
+test("a goal on a merchant covers a pattern whose purchases are all there", async () => {
+	const { change, state, service } = setup();
+	const canteen = found({ key: "weekday:tue:canteen", category: "canteen" });
+	change([canteen]);
+	for (const e of canteen.evidence)
+		for (const t of e.transactions) t.merchantName = "McDonald's";
+	state.raw = {
+		...state.raw,
+		goals: [
+			{
+				id: "00000000-0000-4000-9000-000000000001",
+				type: "limit",
+				originalWords: "less fast food",
+				subject: "fast food",
+				cap: { amount: "5000", currency: "HUF" },
+				period: "week",
+			},
+		],
+	};
+	assert.equal(
+		(await service.list("a")).patterns[0]?.coveredByGoalId,
+		"00000000-0000-4000-9000-000000000001",
 	);
 });
 
@@ -214,7 +347,7 @@ test("model wording is cached until the numbers change", async () => {
 	assert.equal(state.asked.length, 2);
 	const id = first.patterns[0]?.id as string;
 	assert.equal(
-		(await service.verdict("a", id, "tweak"))?.pattern.sentence,
+		(await service.draft("a", id))?.pattern.sentence,
 		first.patterns[0]?.sentence,
 	);
 
@@ -324,6 +457,26 @@ test("deleted purchases are dropped and the counts taken again", async () => {
 	// 3 × 3900 Ft over 6 weeks.
 	assert.deepEqual(after?.weeklyCost, { amount: "1950", currency: "HUF" });
 	assert.match(after?.sentence ?? "", /^3 of your last 5/);
+});
+
+test("counts taken again never add two currencies together", async () => {
+	const { state, service, change } = setup();
+	const fast = found();
+	const [day] = fast.evidence;
+	const first = day?.transactions[0];
+	assert.ok(day && first);
+	day.transactions.push({
+		...first,
+		id: "00000000-0000-4000-8000-000000000999",
+		money: { amount: "12.5", currency: "EUR" },
+	});
+	change([fast]);
+	await service.list("a");
+	state.deleted.add(fast.evidence[1]?.transactions[0]?.id as string);
+	const after = (await service.list("a")).patterns[0];
+	// 3 × 3900 Ft over 6 weeks; the euros are not added in as forints.
+	assert.deepEqual(after?.weeklyCost, { amount: "1950", currency: "HUF" });
+	assert.deepEqual(after?.usualCost, { amount: "3900", currency: "HUF" });
 });
 
 test("a pattern that no longer meets the rule is not listed", async () => {

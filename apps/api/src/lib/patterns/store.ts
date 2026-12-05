@@ -1,5 +1,11 @@
-import { and, db, eq, patternRuns, patterns, sql } from "@moosa/db";
-import type { PatternVerdict, Transaction } from "@moosa/shared";
+import { and, db, eq, goals, patternRuns, patterns, sql } from "@moosa/db";
+import {
+	type CreateGoal,
+	type Goal,
+	goalSchema,
+	type PatternVerdict,
+	type Transaction,
+} from "@moosa/shared";
 import type { DetectedPattern, Detection } from "./types";
 
 export type Wording = {
@@ -54,6 +60,16 @@ export type PatternStore = {
 		id: string,
 		verdict: PatternVerdict,
 	): Promise<StoredPattern | null>;
+	/**
+	 * Saves the goal and the answer that led to it in one go. Null, and no
+	 * goal saved, when the user has no pattern with this id.
+	 */
+	saveGoal(
+		userId: string,
+		id: string,
+		verdict: "yes" | "tweak",
+		goal: CreateGoal,
+	): Promise<{ row: StoredPattern; goal: Goal } | null>;
 	saveWording(userId: string, id: string, wording: Wording): Promise<void>;
 };
 
@@ -145,6 +161,29 @@ export const dbPatternStore: PatternStore = {
 			.where(mine(userId, id))
 			.returning();
 		return row ? toStored(row) : null;
+	},
+
+	async saveGoal(userId, id, verdict, { type, originalWords, ...details }) {
+		return db.transaction(async (tx) => {
+			const [row] = await tx
+				.update(patterns)
+				.set({ verdict })
+				.where(mine(userId, id))
+				.returning();
+			if (!row) return null;
+			// As `routes/goals.ts` stores one: every other field in `details`.
+			const [saved] = await tx
+				.insert(goals)
+				.values({ userId, type, originalWords, details })
+				.returning();
+			const goal = goalSchema.parse({
+				...saved?.details,
+				id: saved?.id,
+				type,
+				originalWords,
+			});
+			return { row: toStored(row), goal };
+		});
 	},
 
 	async saveWording(userId, id, wording) {
