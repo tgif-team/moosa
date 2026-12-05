@@ -1,12 +1,15 @@
-import type {
-	ContextSnapshot,
-	ContributorKey,
-	CreateGoal,
-	GoalCheckIn,
-	Money,
-	PauseHistoryItem,
-	ScoreTier,
-	Transaction,
+import {
+	type ContextSnapshot,
+	type ContributorKey,
+	type CreateGoal,
+	categoryWords,
+	type GoalCheckIn,
+	type Money,
+	type PauseHistoryItem,
+	readableKeys,
+	type ScoreTier,
+	categoryLabel as sharedCategoryLabel,
+	type Transaction,
 } from "@moosa/shared";
 
 export type Tier = "good" | "okay" | "low";
@@ -83,8 +86,10 @@ export function formatDate(iso: string): string {
 	return `${day} ${MONTHS[(month ?? 1) - 1]} ${year}`;
 }
 
+/** Sentence case, with any category key in words: "fast_food" is "fast food". */
 function capitalise(text: string): string {
-	return text.charAt(0).toUpperCase() + text.slice(1);
+	const words = readableKeys(text);
+	return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** A goal as one short label and one plain sentence, for cards and lists. */
@@ -93,7 +98,7 @@ export function describeGoal(goal: CreateGoal): GoalText {
 		case "limit":
 			return {
 				kind: "Limit",
-				title: `Up to ${formatMoney(goal.cap)} a ${goal.period} on ${goal.subject}`,
+				title: `Up to ${formatMoney(goal.cap)} a ${goal.period} on ${categoryWords(goal.subject)}`,
 			};
 		case "swap":
 			return {
@@ -369,11 +374,14 @@ export function purchaseWhen(
 		: formatDateTime(occurredAt, timeZone);
 }
 
-/** "fast_food" as "Fast food". */
+/** "fast_food" as "Fast food", "delivery" as "Food delivery". */
 export function categoryLabel(category: string | null): string {
 	if (!category) return "No category yet";
-	return capitalise(category.replace(/_/g, " "));
+	return sharedCategoryLabel(category);
 }
+
+/** A goal's subject as a tag on a purchase: "fast_food" is "fast food". */
+export const subjectWords = (subject: string): string => categoryWords(subject);
 
 const SOURCE_LABELS: Record<Transaction["source"], string | null> = {
 	seed: null,
