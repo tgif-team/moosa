@@ -18,7 +18,7 @@ Status values: `todo`, `brainstorm`, `plan`, `build`, `review`, `committed` (bui
 | 2 | #122 | Goal chat reply: goal card, plain reply or question | yes (2 questions, built directly) | committed | none | none | API tests (543), mobile tests (215), type-check, lint and a real-model replay pass |
 | 3 | #123 | Tweaks like "make that 12000" applied in code | no | committed | none | none | API tests (546), type-check, lint and a real-model replay pass |
 | 4 | #124 | Gist line on the card, no canned sentence | yes (design in Decisions, built directly) | committed | none | none | API tests (543), mobile tests (214), type-check, lint and a real-model replay pass |
-| 5 | #128 | Goal chat gets its own rate limit | no | todo | | | |
+| 5 | #128 | Goal chat gets its own rate limit | no | committed | none | none | API tests (543), type-check and lint |
 | 6 | #125 | Ask Moosa gets structured goals | no | todo | | | |
 | 7 | #126 | Ask Moosa hands off to the goal chat | yes | todo | | | |
 | 8 | #129 | Loading states in both chats | no | todo | | | |
@@ -39,6 +39,7 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 | 5 Dec | Saving goals stay "amount by a date" for the demo; the gist line carries the purpose. | 4, #133 |
 | 5 Dec | A message with a change and a question gets the card plus a short model-written line above it (`goal_drafts` gains an optional `body`; it replaces the stock sentence when present). | 2, 4 |
 | 5 Dec | Only an amount is applied in code. A tweak with a period word and no amount ("monthly instead") is left to the model, which keeps the month figure the user first gave (40 000 a month, not 9 200 × 52 ÷ 12). | 3 |
+| 5 Dec | The goal chat allows 30 messages per 10 minutes (`GOAL_LIMIT`); Ask Moosa keeps 8. | 5 |
 | 5 Dec | A goal code can't use asks for the missing piece ("By when would you like to have 15 000 Ft saved?") instead of filling a default. With no date given, the model asks by when instead of inventing one. | 2 |
 
 ## Open questions
@@ -87,6 +88,13 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 - Other places that read `originalWords` now get the title: the pause question ("You wanted “Less food delivery”"), the score check-in label, pause theme tags, Ask Moosa and the review. Goals saved before this change keep their raw words.
 - Real-model replay: "I spend too much on food delivery" → "Less food delivery"; junk food on gym days → "Better food on gym days"; "Spórolni akarok 200 ezer forintot nyárig egy új telefonra" → "New phone by summer"; Márk's oil pump chat → "New oil pump" at 150 000, then "actually lets make that 180 since an oil change is also due" → 180 000, "Oil pump and oil change"; "what if i made it 10000…" → "Yes, 10 000 Ft per week…". In the first run, a prompt example leaked into a title ("Oil pump and oil change" before the oil change was mentioned). The example was changed, and three reruns were clean. In the first run, one plain delivery message also got a question of the model's own as `body`. It did not come back in three reruns; watch for it.
 - Commit: `c8ce977`.
+
+### Step 5 (#128)
+
+- Built in `apps/api/src/lib/goal-chat.ts`: `GOAL_LIMIT = 30` messages in the same 10-minute window, in place of Ask Moosa's `ASK_LIMIT` (8). Ask Moosa is unchanged. The test now checks the boundary at 30.
+- Verified: API tests (543), type-check, lint. No model replay: the limit is a count in code and makes no model call.
+- Not covered: 30 is a guess for a demo; each message is still one model call.
+- Commit: `30a4f60`.
 
 ## How to verify
 
