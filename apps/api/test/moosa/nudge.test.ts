@@ -114,16 +114,35 @@ test("gate fails without calling clef", async () => {
 	assert.equal(calls.length, 0);
 });
 
-test("force bypasses gate and clef", async () => {
+test("force gets past clef's verdict and the daily limit", async () => {
 	const calls: unknown[] = [];
 	const plan = await composeNudge(
-		weak,
+		{ ...now, nudgesToday: 2 },
 		{ force: true },
 		{ decide: fakeDecide(0.1, "g1", calls), ask },
 	);
 	assert.equal(calls.length, 1);
 	assert.ok(plan.send);
 	assert.equal(plan.decision.forced, true);
+});
+
+test("force does not get past goals, evidence or fine for me", async () => {
+	const calls: unknown[] = [];
+	for (const [blocked, reason] of [
+		[{ ...now, goals: [] }, "no_goals"],
+		[weak, "no_evidence"],
+		[{ ...weak, nudgesToday: 2 }, "no_evidence"],
+		[{ ...now, fine: ["food_delivery"] }, "marked_fine"],
+	] as const) {
+		const plan = await composeNudge(
+			blocked as NowContext,
+			{ force: true },
+			{ decide: fakeDecide(0.9, "g1", calls), ask },
+		);
+		assert.equal(plan.send, false, reason);
+		if (!plan.send) assert.equal(plan.reason, reason);
+	}
+	assert.equal(calls.length, 0);
 });
 
 test("clef down yields clef_said_no with speak 0", async () => {
