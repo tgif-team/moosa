@@ -70,6 +70,10 @@ test("actionFor picks the one next step that fits", () => {
 		kind: "retry",
 		label: "Try again",
 	});
+	assert.deepEqual(actionFor("goal"), {
+		kind: "goals",
+		label: "Open goal chat",
+	});
 	assert.equal(actionFor("off_topic"), null);
 	assert.equal(actionFor("answered"), null);
 	assert.equal(actionFor(undefined), null);

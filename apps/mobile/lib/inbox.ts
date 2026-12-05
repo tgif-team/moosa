@@ -22,7 +22,7 @@ export type ThreadItem = {
 	time?: string;
 };
 export type ThreadAction = {
-	kind: "settings" | "today" | "retry";
+	kind: "settings" | "today" | "retry" | "goals";
 	label: string;
 };
 
@@ -63,6 +63,7 @@ export function actionFor(
 	if (reason === "ai_off") return { kind: "settings", label: "Open Settings" };
 	if (reason === "today_pending") return { kind: "today", label: "Open Today" };
 	if (reason === "unavailable") return { kind: "retry", label: "Try again" };
+	if (reason === "goal") return { kind: "goals", label: "Open goal chat" };
 	return null;
 }
 

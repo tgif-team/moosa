@@ -10,6 +10,7 @@ import {
 	ASK_AI_OFF,
 	ASK_BUSY,
 	ASK_FALLBACK,
+	ASK_GOAL_LINES,
 	ASK_LIMIT,
 	ASK_NO_ADVICE,
 	ASK_NO_DATA,
@@ -439,6 +440,22 @@ test("Clef's topic decides before the model is asked", async () => {
 	assert.equal(advice.calls.asked.length, 0);
 	const unsure = fakes({ decide: topic("other", 0.2) });
 	assert.match((await askMoosa("u1", "hm?", unsure.deps)) ?? "", /4 890/);
+});
+
+test("a goal request hands off to the goal chat from Clef or the model", async () => {
+	const clef = fakes({ decide: topic("goal") });
+	await askMoosa("u1", "do you have any saving tips?", clef.deps, at);
+	assert.equal(clef.calls.asked.length, 0);
+	const fromClef = sent(clef.calls);
+	assert.equal(fromClef.reason, "goal");
+	assert.ok(ASK_GOAL_LINES.includes(fromClef.body));
+	assert.equal(fromClef.suggestions, undefined);
+	const model = fakes({
+		ask: async () => ({ kind: "goal", body: "Try saving 15 000 Ft." }),
+	});
+	await askMoosa("u1", "how much should I save each week?", model.deps, at);
+	assert.equal(sent(model.calls).reason, "goal");
+	assert.ok(ASK_GOAL_LINES.includes(sent(model.calls).body));
 });
 
 test("model off, a crash and a failed delivery all stay calm", async () => {

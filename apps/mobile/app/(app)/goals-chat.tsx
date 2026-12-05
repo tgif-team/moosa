@@ -1,3 +1,5 @@
+import { useLocalSearchParams } from "expo-router";
+import { useEffect } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { ChatComposer } from "@/components/goals/ChatComposer";
 import { GoalThread, useGoalChat } from "@/components/goals/GoalChat";
@@ -24,6 +26,11 @@ export default function GoalsChat() {
 function GoalsChatRoom({ room }: { room: string }) {
 	const { data } = useGoals();
 	const chat = useGoalChat(data ?? [], room);
+	const { text } = useLocalSearchParams<{ text?: string }>();
+	const { setInput } = chat;
+	useEffect(() => {
+		if (text) setInput(text);
+	}, [text, setInput]);
 	const clear = useClearGoalChat();
 	const empty = chat.items.length === 0;
 	const caption = clear.isError

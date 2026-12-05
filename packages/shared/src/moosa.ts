@@ -49,6 +49,7 @@ export const moosaAnswerReasonSchema = z.enum([
 	"advice",
 	"off_topic",
 	"no_data",
+	"goal",
 	"not_in_data",
 	"today_pending",
 	"unavailable",

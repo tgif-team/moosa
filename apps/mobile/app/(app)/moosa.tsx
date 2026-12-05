@@ -124,15 +124,19 @@ function Thread({ inbox }: { inbox: string }) {
 
 	const hint = typing ? null : hintItem(items);
 	const action = hint ? actionFor(hint.reason) : null;
-	const retryText =
-		hint && action?.kind === "retry" ? questionBefore(items, hint.seq) : null;
+	const asked = hint && action ? questionBefore(items, hint.seq) : null;
 	const now = new Date();
 
 	function runAction() {
 		if (!action) return;
 		if (action.kind === "settings") router.push("/settings");
 		else if (action.kind === "today") router.push("/");
-		else if (retryText) submit(retryText);
+		else if (action.kind === "goals")
+			router.push({
+				pathname: "/goals-chat",
+				params: asked ? { text: asked } : {},
+			});
+		else if (asked) submit(asked);
 	}
 
 	return (
@@ -205,7 +209,7 @@ function Thread({ inbox }: { inbox: string }) {
 									: null}
 								{item === hint &&
 								action &&
-								(action.kind !== "retry" || retryText) ? (
+								(action.kind !== "retry" || asked) ? (
 									<View style={styles.theirs}>
 										<Button label={action.label} onPress={runAction} />
 									</View>

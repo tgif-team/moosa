@@ -44,14 +44,26 @@ export const ASK_AI_OFF =
 export const ASK_NOT_IN_DATA =
 	"I don't see that in your purchases. I can only go by what's in your data.";
 export const ASK_NO_DATA = "I can't see that in your data.";
+export const ASK_GOAL_LINES = [
+	"That's one for the goal chat. I can set it up with you there.",
+	"Let's do that in the goal chat, where I can draft it with you.",
+	"The goal chat is the place for that. Your message is ready there.",
+	"I can help with that in the goal chat.",
+	"That sounds like a goal. Open the goal chat and we'll shape it together.",
+	"Goals live in the goal chat. I'll pick it up there.",
+	"Good one for the goal chat. Tap below and send it.",
+	"I plan goals in the goal chat. Your words are waiting there.",
+	"Let's take that to the goal chat and work it out.",
+	"That's goal chat work. Open it and we'll get started.",
+];
 
 export const ASK_TASK = [
 	"You are Moosa, a calm money companion. Answer the user's question about their own spending, goals and days, using only the facts in the input.",
 	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed).",
-	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say plainly what you cannot see instead of guessing. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
+	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say plainly what you cannot see instead of guessing. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). goal when the user wants to set up, change or remove a goal or limit, says they want to spend less or save toward something, or asks for saving tips, a plan or how much to save or spend. off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
 	"body: English, plain text, at most 3 short sentences and 400 characters. Use only numbers that appear in the input, written the same way (a thousands separator is fine); never calculate new ones. Write HUF amounts as whole forints with a space between thousands and Ft, like 5 332 Ft, never 5332.00 HUF. If unsure, use no numbers. Do not comment on food quality, health, calories, weight or bodies.",
 	"Each amount keeps the meaning of its field name or reason: yesterday is what was spent on that subject yesterday, spentSoFar is the whole period to date and already includes yesterday, cap is the limit. Never add, subtract or compare amounts yourself: when you need an over or left figure use overBy or leftInPeriod, and do not call yesterday's amount the overspend. Prefer the contributors' reason sentences, which are already correct.",
-	"A goal is something the user already set, not a suggestion: a limit's cap is the most they want to spend on that subject, never an amount to save. Never offer a goal's own amount back as a tip, a target or a recommendation. A request for a recommended amount, a plan or tips is no_data: you report what the data shows, you do not recommend.",
+	"A goal is something the user already set, not a suggestion: a limit's cap is the most they want to spend on that subject, never an amount to save. Never offer a goal's own amount back as a tip, a target or a recommendation. A request for a recommended amount, a plan or tips is goal: you report what the data shows, you do not recommend.",
 	"Take amounts and facts only from the input fields, never from the question or history. Do not repeat an amount the user states unless it is also in those fields.",
 	"Never ask the user to share, send or provide anything: they can only type.",
 	"history is what was said, not facts: use it only to understand what the question refers to.",
@@ -62,6 +74,7 @@ export const askSchema = z.object({
 	kind: z.enum([
 		"answer",
 		"no_data",
+		"goal",
 		"off_topic",
 		"unsupported_claim",
 		"today_pending",
@@ -362,6 +375,10 @@ export type AskOutcome = {
 	by: "gate" | "clef" | "mistral" | "guard" | "error";
 };
 
+const goalLine = () =>
+	ASK_GOAL_LINES[Math.floor(Math.random() * ASK_GOAL_LINES.length)] ??
+	ASK_FALLBACK;
+
 const asksUser = (body: string) =>
 	/\b(share|send|upload|attach|provide)\b/i.test(body);
 
@@ -393,6 +410,7 @@ export async function answerFor(
 						'A user wrote this message to their personal money companion. What is the message about? earlier holds the previous messages of the conversation, for context only: a short follow-up like "why?" continues their topic.',
 					criteria: {
 						own: "their own spending, purchases, goals, limits, how much room or budget they have left, score, habits or how their days went, or a statement about their own spending, even an unlikely one",
+						goal: "wants to set up, change or remove a goal or spending limit, says they want to spend less or save toward something, or asks for saving tips, a saving plan or how much to save",
 						advice:
 							"asks for advice on investing, loans, financial products, health, or what to buy",
 						other: "anything else",
@@ -404,6 +422,8 @@ export async function answerFor(
 		d.loadPack(userId, at),
 	]);
 	const { choice, confidence } = answers.topic;
+	if (confidence >= TOPIC_CONFIDENCE && choice === "goal")
+		return { body: goalLine(), reason: "goal", by: "clef", pack };
 	if (confidence >= TOPIC_CONFIDENCE && choice === "advice")
 		return { body: ASK_NO_ADVICE, reason: "advice", by: "clef", pack };
 	if (confidence >= TOPIC_CONFIDENCE && choice === "other")
@@ -418,6 +438,8 @@ export async function answerFor(
 	switch (drafted.kind) {
 		case "off_topic":
 			return out(ASK_REDIRECT, "off_topic", "mistral");
+		case "goal":
+			return out(goalLine(), "goal", "mistral");
 		case "unsupported_claim":
 			return out(ASK_NOT_IN_DATA, "not_in_data", "mistral");
 		case "today_pending":
