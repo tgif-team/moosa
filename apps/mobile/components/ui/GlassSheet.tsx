@@ -34,7 +34,7 @@ import {
 	useKeyboardHeight,
 } from "@/components/onboarding/keyboard";
 import { ScrollIntoViewContext } from "@/components/onboarding/ScrollContext";
-import { useReduceMotion } from "@/lib/motion";
+import { timing, useReduceMotion } from "@/lib/motion";
 import { colors, radius, space } from "@/lib/theme";
 import { DARK_GLASS, PANEL_GLASS } from "./glass";
 import { Icon } from "./Icon";
@@ -131,7 +131,7 @@ export function GlassSheet({
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once, on open
 	useEffect(() => {
-		shown.set(withTiming(1, { duration: 250, easing: EASE_OUT }));
+		shown.set(withTiming(1, { ...timing.fade, duration: 250 }));
 		if (!reduced) y.set(withSpring(0, { duration: 300, dampingRatio: 0.8 }));
 	}, []);
 
@@ -147,7 +147,7 @@ export function GlassSheet({
 		// The keyboard leaves together with the layer, not after it.
 		Keyboard.dismiss();
 		shown.set(
-			withTiming(0, { duration: 200, easing: EASE_OUT }, (done) => {
+			withTiming(0, timing.fade, (done) => {
 				if (done) scheduleOnRN(leave);
 			}),
 		);
@@ -179,7 +179,7 @@ export function GlassSheet({
 			// Where the flick was going decides, not only how far it got.
 			if (y.get() + project(e.velocityY) > size.get() * (full ? 0.25 : 0.4)) {
 				scheduleOnRN(hideKeyboard);
-				shown.set(withTiming(0, { duration: 200, easing: EASE_OUT }));
+				shown.set(withTiming(0, timing.fade));
 				y.set(
 					withSpring(
 						size.get() + lift.get(),
