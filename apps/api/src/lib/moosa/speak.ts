@@ -18,6 +18,7 @@ import { formatMoney } from "../money";
 import { getUserGoals } from "../pause/goals";
 import { keptLine, loadRoom } from "../pause/room";
 import { inferCategory, matchGoals } from "../pause/rules";
+import { isPendingDeletion } from "../pending-deletion";
 import { aiUsesPurchaseDetails } from "../settings";
 import type { Position } from "./alternatives";
 import { loadNow } from "./now";
@@ -378,8 +379,20 @@ export async function speak(
 	};
 }
 
-export function speakLater(userId: string, trigger: MoosaTrigger): void {
-	void speak(userId, trigger)
+export function speakLater(
+	userId: string,
+	trigger: MoosaTrigger,
+	pending: (userId: string) => Promise<boolean> = isPendingDeletion,
+	run: typeof speak = speak,
+): void {
+	// Nothing new for an account waiting to be deleted (#120).
+	void pending(userId)
+		.then(
+			(skip): Promise<SpeakResult> =>
+				skip
+					? Promise.resolve({ sent: false, reason: "deletion pending" })
+					: run(userId, trigger),
+		)
 		.then((r) => {
 			if (trigger.type === "open")
 				console.info(`[moosa] open ${r.sent ? "sent" : r.reason}`);

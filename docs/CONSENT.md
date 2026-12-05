@@ -53,7 +53,7 @@ Consequences for #46:
 | Ask Moosa (chat) | Your questions and Moosa's answers are stored by the chat service (dotwire). Only while "Let the AI read your purchase details" is on: the question text and the day's breakdown (score, goal amounts, week scores, confirmed habits; no merchant strings, calendar titles or Pause reasons) go to Mistral, and the question text to the second AI service (berget.ai, the Clef decision model). **Clear** on the Ask Moosa screen removes the stored messages from the chat service, Moosa's lines included, and blanks the text of Moosa's lines in our database (#119). A message the chat service is not allowed to remove stays, and the app says how many. |
 | Goal chat | What you write in "Change your goals" and the goals Moosa drafts are stored by the chat service (dotwire), with a note of which drafted goal you added. The new message and the few sent just before it go to Mistral, as goal text already does. **Clear** in the goal chat removes the stored messages from the chat service (#119) |
 | Retention | Nothing is deleted automatically. The Ask Moosa conversation and the goal chat can be cleared by hand (see the rows above) |
-| Delete the account | **Not possible** |
+| Delete the account | **Delete my data** in Settings (#120): ends every bank session and signs you out at once; the account and everything stored with it are deleted after 7 days, unless you sign in before then and keep it. See "Delete my data" below |
 
 ## The wording
 
@@ -117,11 +117,28 @@ Check before using it: removing a calendar is on the onboarding step; a screen f
 
 ## Delete my data
 
-Recommendation: **not needed for the demo, required before anyone outside the team puts in real data.**
+**Settings > Delete my data** (#120, `apps/api/src/routes/account.ts`, `apps/api/src/lib/account-deletion.ts`). The app asks first. It only ever acts on the signed-in user. Decided by Péter on 5 Dec: a **7-day grace period with undo**.
 
-- Every user table is removed with the user row, so account deletion is a small change.
-- It must first end each bank session (the existing disconnect does this), or Enable Banking's consent stays open.
-- Chat data held by the chat service is separate and needs its own check.
+**When you ask** (`POST /api/account/deletion`):
+
+1. **Bank:** every bank connection is disconnected as in "Disconnect" above: Moosa asks Enable Banking to end the session and deletes the purchases the connection added. If Enable Banking can't be reached, the rest still goes ahead, and the app says how many sessions it couldn't end and points to enablebanking.com/data-sharing-consents.
+2. **Pushes:** your push tokens are deleted, and while the deletion waits Moosa sends no nudges or pushes and the bank refresh skips you.
+3. **Sign-in:** every sign-in session ends (phone and browser extension), so you're signed out everywhere.
+4. Everything else stays for 7 days. The app shows the date.
+
+**Undo:** signing in during the 7 days shows "Your data will be deleted on [date]" with **Keep my account** (cancels the deletion) and **Sign out**. The bank stays disconnected after an undo, with the purchases it brought in; you can connect it again in Settings.
+
+**After 7 days** a check that runs every hour (`sweepDeletions`) deletes the account, so it happens within about an hour of the date shown, while the server is running:
+
+1. **Chats:** the Ask Moosa conversation and the goal chat are cleared as with **Clear** (#119), Moosa's lines included, and the text of Moosa's lines in our database is blanked. A message the chat service won't remove stays there.
+2. **Chat service (dotwire):** Moosa asks it to erase the user with `delete`: the messages you wrote (in every room) are deleted, not kept under another name, and your chat role and room memberships end at once. Only if it refuses `delete` does Moosa ask for `anonymize` (your messages kept, no longer linked to you). The erasure finishes in the chat service's own time: on the local server it was marked done about a minute later. Holds, a minimum keep period or write-once settings can keep it `waiting`.
+3. **Our database:** the user row is deleted, and everything stored with it goes too: all the tables with a user column cascade from it (26 checked on the local database on 5 Dec, plus the new `account_deletions`). That is goals, purchases, notes on purchases, scores, calendar sources and events, workouts, Pauses and reflections, patterns, habits, settings, onboarding answers, import records, Moosa's messages, push tokens, direct-message rooms, the password and the deletion request itself.
+
+If the chat service can't be reached, the account stays and the next hourly check tries again. Running it again is harmless.
+
+What it does **not** do: no confirmation email, no notice when the deletion has happened (you're signed out by then), nothing about backups of the database or of the chat service (not checked), and nothing at Mistral or berget.ai (what they keep of earlier requests was not checked).
+
+> **Lawyer should confirm: what we promise and how fast.** The app promises only "after 7 days" and the date, and that signing in before then keeps the account. The final deletion runs up to about an hour after that date, and the chat service's part can finish later or be held. Is that enough, does the grace period fit GDPR Art. 12(3) and 17 ("without undue delay"), and do we need a confirmation email or a rule for backups?
 
 ## Question to Enable Banking (to send)
 

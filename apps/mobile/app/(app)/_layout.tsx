@@ -3,7 +3,9 @@ import { Stack } from "expo-router";
 import { parseResponse } from "hono/client";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { DeletionPending } from "@/components/settings/DeletionPending";
 import { ErrorState, Loading } from "@/components/ui";
+import { useAccountDeletion } from "@/lib/account-deletion";
 import { api } from "@/lib/api";
 import { DOTWIRE_URL } from "@/lib/config";
 import { useGoals } from "@/lib/goals";
@@ -48,9 +50,15 @@ export default function AppLayout() {
 		if (anyGoals) void clearPendingGoal();
 	}, [anyGoals]);
 
-	usePushRegistration(anyGoals);
+	// "Delete my data" waiting (#120): its own screen, nothing else runs. A
+	// failed lookup lets the app open rather than lock everyone out.
+	const deletion = useAccountDeletion();
+	const pending = deletion.data?.deletion ?? null;
+	usePushRegistration(anyGoals && !pending && !deletion.isPending);
 
-	if (goals.data === undefined) {
+	if (pending) return <DeletionPending deletion={pending} />;
+
+	if (goals.data === undefined || deletion.isPending) {
 		return (
 			<View style={[base.screen, styles.center]}>
 				{failed ? (
