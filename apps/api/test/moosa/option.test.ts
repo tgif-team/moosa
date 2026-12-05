@@ -76,3 +76,35 @@ test("with a position, a place near the phone counts without campus purchases", 
 		null,
 	);
 });
+
+test("with a position and nothing fitting near it, the campus pick is used", () => {
+	const far = { lat: 47.54, lng: 19.04 };
+	const campus = optionFrom({
+		at,
+		category: "fast_food",
+		goals: [],
+		purchases,
+	});
+	assert.ok(campus);
+	assert.deepEqual(
+		optionFrom({
+			at,
+			category: "fast_food",
+			goals: [],
+			purchases,
+			position: far,
+		}),
+		campus,
+	);
+	// Something fitting near the phone still comes first.
+	const kalvin = { lat: 47.488936, lng: 19.06059 };
+	const near = optionFrom({
+		at,
+		category: "fast_food",
+		goals: [],
+		purchases,
+		position: kalvin,
+	});
+	assert.ok(near);
+	assert.match(near.line, /walk away\.$/);
+});
