@@ -14,6 +14,7 @@ import { posts } from "./routes/posts";
 import { profile } from "./routes/profile";
 import { purchaseCheck, reflections } from "./routes/purchase-check";
 import { review } from "./routes/review";
+import { settings } from "./routes/settings";
 import { transactions } from "./routes/transactions";
 import { users } from "./routes/users";
 
@@ -37,6 +38,7 @@ export const app = new Hono()
 	.route("/reflections", reflections)
 	.use("/review/*", refreshBankOnOpen)
 	.route("/review", review)
+	.route("/settings", settings)
 	.route("/users", users);
 
 export type AppType = typeof app;
