@@ -78,6 +78,7 @@ type Scroller = {
 	props: {
 		onLayout: (e: LayoutChangeEvent) => void;
 		onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+		onContentSizeChange: () => void;
 		scrollEventThrottle: number;
 	};
 	scrollIntoView: ScrollIntoView;
@@ -164,6 +165,13 @@ export function useFieldScroller(keyboardHeight: number): Scroller {
 			},
 			onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
 				offset.current = e.nativeEvent.contentOffset.y;
+			},
+			// New content can land after the reveal (a field mounted focused under
+			// a follow-up question while the keyboard is up): the scroll was cut
+			// short by the old, shorter content, so reveal the field again.
+			onContentSizeChange: () => {
+				const field = target.current;
+				if (open.current && field) requestAnimationFrame(() => reveal(field));
 			},
 			scrollEventThrottle: 16,
 		}),
