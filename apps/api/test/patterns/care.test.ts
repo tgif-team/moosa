@@ -599,7 +599,8 @@ test("the goal path drafts a Swap for training-day patterns", () => {
 	assert.equal(draft.type, "swap");
 	if (draft.type !== "swap") return;
 	assert.equal(draft.situation, "training days");
-	assert.equal(draft.avoid, "fast_food");
+	// In words since #94; the score matches them to the same category.
+	assert.equal(draft.avoid, "fast food");
 	assert.equal(
 		draft.originalWords,
 		"On training days, I'd like to choose groceries over fast food.",
