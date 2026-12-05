@@ -41,6 +41,11 @@ export default function Today() {
 	// today on every render.
 	const day = remapSelection(picked, today);
 	const query = useReviewToday();
+	const firstAnswer = useRef<number | null>(null);
+	if (query.isFetchedAfterMount && firstAnswer.current === null)
+		firstAnswer.current = query.dataUpdatedAt;
+	const settled =
+		firstAnswer.current !== null && query.dataUpdatedAt > firstAnswer.current;
 	const review = dayFrom(query.data, dateOf(day, today));
 	const router = useRouter();
 	const openWeek = () => router.push("/week");
@@ -166,8 +171,10 @@ export default function Today() {
 					<PausesLink />
 					<Section title="Purchases">
 						<Timeline
+							key={review.date}
 							timeline={review.timeline}
 							checkIns={review.goalCheckIns}
+							settled={settled}
 						/>
 					</Section>
 					<MoneyIn date={review.date} />

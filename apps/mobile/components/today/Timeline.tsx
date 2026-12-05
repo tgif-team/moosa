@@ -1,8 +1,11 @@
 import type { TodayResponse } from "@moosa/shared";
 import { useRouter } from "expo-router";
-import { Empty, ListRow, Tag } from "@/components/ui";
+import { useRef } from "react";
+import { Empty, ListRow, Tag, Unfold } from "@/components/ui";
 import { contextChips, formatTime, subjectWords } from "@/lib/display";
 import { moneyCopy } from "@/lib/money";
+import { space } from "@/lib/theme";
+import { type RowTrack, trackRows } from "@/lib/timeline-grow";
 import { rowTag } from "@/lib/today-copy";
 
 type Item = TodayResponse["timeline"][number];
@@ -38,11 +41,19 @@ function subtitle(item: Item, chips: number): string {
 export function Timeline({
 	timeline,
 	checkIns,
+	settled,
 }: {
 	timeline: TodayResponse["timeline"];
 	checkIns: TodayResponse["goalCheckIns"];
+	settled: boolean;
 }) {
 	const router = useRouter();
+	const track = useRef<RowTrack | null>(null);
+	track.current = trackRows(
+		track.current,
+		timeline.map((item) => item.id),
+		settled,
+	);
 	if (timeline.length === 0) {
 		return <Empty title="No purchases on this day." />;
 	}
@@ -51,7 +62,7 @@ export function Timeline({
 		<>
 			{[...timeline].reverse().map((item) => {
 				const tag = rowTag(item, tags.get(item.id));
-				return (
+				const row = (
 					<ListRow
 						key={item.id}
 						title={item.merchantName ?? item.merchantRaw}
@@ -67,6 +78,13 @@ export function Timeline({
 							tag ? <Tag label={tag.label} variant={tag.variant} /> : undefined
 						}
 					/>
+				);
+				return track.current?.grown.has(item.id) ? (
+					<Unfold key={item.id} open gap={space.sm}>
+						{row}
+					</Unfold>
+				) : (
+					row
 				);
 			})}
 		</>
