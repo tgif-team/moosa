@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { PersonPicker } from "@/components/money/PersonPicker";
 import { ContextPicker } from "@/components/today/ContextPicker";
+import { SavedContext } from "@/components/today/SavedContext";
 import {
 	BackButton,
 	BigNumber,
@@ -126,6 +127,15 @@ export default function TransactionDetail() {
 									transactionId={purchase.id}
 									saved={purchase.purchaseContext}
 									source="transaction"
+								/>
+							</Card>
+						</Section>
+					) : purchase.contextRemovable && purchase.purchaseContext ? (
+						<Section title={contextCopy.section}>
+							<Card style={styles.context}>
+								<SavedContext
+									transactionId={purchase.id}
+									saved={purchase.purchaseContext}
 								/>
 							</Card>
 						</Section>

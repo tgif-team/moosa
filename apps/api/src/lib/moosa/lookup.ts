@@ -2,6 +2,7 @@ import { CATEGORY_PRESETS } from "@moosa/shared";
 import { shopName } from "../habits/claims";
 import { localDay } from "../import/values";
 import { listChecks } from "../pause/store";
+import { CHAT_CONTEXT_WINDOW_DAYS } from "../purchase-context/rules";
 import { todayIn } from "../review/dates";
 import { insightInput } from "../review/insight";
 import { getReviewDays } from "../review/service";
@@ -13,6 +14,7 @@ import {
 	type PackPurchase,
 	type PurchaseRow,
 	packPurchase,
+	purchaseTitle,
 } from "./purchases";
 
 export const LOOKUP_MAX_ROWS = 30;
@@ -43,6 +45,84 @@ export function clampRange(
 	if (daysBetween(start, end) + 1 > LOOKUP_MAX_DAYS)
 		start = addDays(end, -(LOOKUP_MAX_DAYS - 1));
 	return { from: start, to: end };
+}
+
+const MONTHS = [
+	"january",
+	"february",
+	"march",
+	"april",
+	"may",
+	"june",
+	"july",
+	"august",
+	"september",
+	"october",
+	"november",
+	"december",
+];
+
+const monthEnd = (from: string) =>
+	addDays(`${addDays(from, 31).slice(0, 8)}01`, -1);
+
+/**
+ * #197: the range the question names in words, worked out in code so a
+ * missing or miscounted date from the model can't turn "last month" into the
+ * last 30 days. Null when the words name no range.
+ */
+export function rangeFromWords(
+	question: string,
+	today: string,
+): { from: string; to: string } | null {
+	const q = question.toLowerCase();
+	const thisMonth = `${today.slice(0, 8)}01`;
+	if (/\b(last|previous|past) month\b/.test(q)) {
+		const to = addDays(thisMonth, -1);
+		return { from: `${to.slice(0, 8)}01`, to };
+	}
+	if (/\bthis month\b/.test(q)) return { from: thisMonth, to: today };
+	const days = q.match(/\b(?:last|past) (\d{1,2}) days\b/);
+	if (days) return { from: addDays(today, -(Number(days[1]) - 1)), to: today };
+	const monday = addDays(
+		today,
+		-((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7),
+	);
+	if (/\b(last|previous|past) week\b/.test(q))
+		return { from: addDays(monday, -7), to: addDays(monday, -1) };
+	if (/\bthis week\b/.test(q)) return { from: monday, to: today };
+	if (/\byesterday\b/.test(q)) {
+		const y = addDays(today, -1);
+		return { from: y, to: y };
+	}
+	// "may" is mostly a verb: only "in May" names the month.
+	const named = MONTHS.map((m) =>
+		new RegExp(m === "may" ? "\\bin may\\b" : `\\b${m}\\b`).test(q),
+	).indexOf(true);
+	if (named >= 0) {
+		const month = String(named + 1).padStart(2, "0");
+		let from = `${today.slice(0, 4)}-${month}-01`;
+		if (from > today) from = `${Number(today.slice(0, 4)) - 1}-${month}-01`;
+		const end = monthEnd(from);
+		return { from, to: end > today ? today : end };
+	}
+	return null;
+}
+
+const rangeDay = new Intl.DateTimeFormat("en-GB", {
+	timeZone: "UTC",
+	day: "numeric",
+	month: "long",
+});
+
+/** "1–30 November", "28 October – 3 November", "4 December". */
+export function rangeWords(from: string, to: string): string {
+	const [a, b] = [from, to].map((d) =>
+		rangeDay.format(new Date(`${d}T12:00:00Z`)),
+	);
+	if (from === to) return a as string;
+	if (from.slice(0, 7) === to.slice(0, 7))
+		return `${Number(from.slice(8))}–${b}`;
+	return `${a} – ${b}`;
 }
 
 export type LookupDeps = {
@@ -88,9 +168,20 @@ function packRows(
 	const refOf = new Map(
 		[...refs.purchases].map(([ref, p]) => [p.id, ref] as const),
 	);
+	const open = addDays(today, -(CHAT_CONTEXT_WINDOW_DAYS - 1));
 	return rows.slice(0, LOOKUP_MAX_ROWS).map((r) => {
-		const ref = refOf.get(r.id);
-		return { ...(ref && { ref }), ...packPurchase(r, today) };
+		let ref = refOf.get(r.id);
+		if (!ref) {
+			// #197: an older purchase gets a ref too, so "that one was planned"
+			// can be told it has settled instead of "which purchase?".
+			ref = `o${refs.purchases.size + 1}`;
+			refs.purchases.set(ref, {
+				id: r.id,
+				title: purchaseTitle(r, today),
+				settled: localDay(r.occurredAt) < open,
+			});
+		}
+		return { ref, ...packPurchase(r, today) };
 	});
 }
 
@@ -132,6 +223,7 @@ async function purchasesFound(
 		what: "purchases",
 		from,
 		to,
+		range: rangeWords(from, to),
 		...(category && { category }),
 		...(merchant && { merchant }),
 		count: matches.length,

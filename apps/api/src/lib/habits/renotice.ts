@@ -4,6 +4,7 @@ import {
 	type MoosaMessage,
 	moosaMessageSchema,
 } from "@moosa/shared";
+import { deliverAsMoosa } from "../moosa/deliver";
 import { inboxMessages, redactInbox } from "../moosa/inbox";
 import { habitRows, noticedHabitsFor } from "./store";
 
@@ -66,12 +67,7 @@ const defaults: RenoticeDeps = {
 		return r?.n ?? 0;
 	},
 	build: (userId, refresh) => noticedHabitsFor(userId, { refresh }),
-	deliver: async (userId, content) => {
-		const { dotwire, inboxRoomId } = await import("../../dotwire");
-		const roomId = inboxRoomId(userId);
-		await dotwire.addRoomMembers(roomId, [userId, MOOSA_SENDER_ID]);
-		return dotwire.sendAsUser(roomId, MOOSA_SENDER_ID, content);
-	},
+	deliver: deliverAsMoosa,
 	now: () => new Date(),
 };
 

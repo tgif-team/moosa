@@ -39,12 +39,50 @@ export type ThreadAction = {
 	label: string;
 };
 
-export const SUGGESTIONS = [
-	"Why was yesterday red?",
-	"How much room do I have for delivery this week?",
-	"How did this week go?",
-	"Yesterday's delivery was planned",
-] as const;
+export const SUGGESTIONS_MAX = 3;
+
+export type EmptySuggestionState = {
+	/** Yesterday has a score to ask about (it is not still learning). */
+	yesterdayScored: boolean;
+	/** Words of a limit goal the user has, e.g. "food delivery"; null without one. */
+	limitSubject: string | null;
+	/** A purchase from today or yesterday; `day` reads as "today"/"yesterday". */
+	latestPurchase: { name: string; day: string } | null;
+};
+
+/**
+ * The chips on an empty thread, built from what is true for this user, at
+ * most three: yesterday, room, week, then a recent purchase.
+ */
+export function emptySuggestions(s: EmptySuggestionState): string[] {
+	const chips: string[] = [];
+	if (s.yesterdayScored) chips.push("Why did yesterday score the way it did?");
+	if (s.limitSubject)
+		chips.push(`How much room do I have left for ${s.limitSubject}?`);
+	chips.push("How did this week go?");
+	if (s.latestPurchase)
+		chips.push(`${s.latestPurchase.name} ${s.latestPurchase.day} was planned`);
+	return chips.slice(0, SUGGESTIONS_MAX);
+}
+
+/** How long after a confirm the touched screens are fetched again, in ms. */
+export const CONFIRM_REFRESH_MS = [3_000, 10_000] as const;
+
+/**
+ * Refreshes what a confirmed card changes even if the user has left Ask
+ * Moosa: the query client outlives the screen. Returns a cancel function.
+ */
+export function scheduleRefresh(
+	action: MoosaActionType,
+	invalidate: (key: "goals" | "review" | "transactions" | "patterns") => void,
+	delays: readonly number[] = CONFIRM_REFRESH_MS,
+	timer: (fn: () => void, ms: number) => unknown = setTimeout,
+): void {
+	for (const ms of delays)
+		timer(() => {
+			for (const k of touchedBy(action)) invalidate(k);
+		}, ms);
+}
 
 export const SEPARATOR_GAP_MS = 15 * 60_000;
 

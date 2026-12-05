@@ -403,7 +403,7 @@ test("two loads at once ask the model once per pattern", async () => {
 	assert.equal(calls, 2);
 });
 
-test("fine covers the category, whatever situation finds it next", async () => {
+test("fine covers the category in the score, whatever situation finds it next", async () => {
 	const { service, change, store } = setup();
 	const id = (await service.list("a")).patterns[0]?.id as string;
 	await service.verdict("a", id, "fine");
@@ -421,9 +421,14 @@ test("fine covers the category, whatever situation finds it next", async () => {
 		}),
 		coffee,
 	]);
+	// Only the answered pattern is hidden; the new one of the same category
+	// stays (#197).
 	assert.deepEqual(
-		(await service.list("a")).patterns.map((p) => p.category),
-		["coffee"],
+		(await service.list("a")).patterns.map((p) => [p.category, p.verdict]),
+		[
+			["fast_food", "none"],
+			["coffee", "none"],
+		],
 	);
 	assert.deepEqual((await fineOutcomes("a", store)).map((f) => f.key).sort(), [
 		"deadline:fast_food",
@@ -494,4 +499,50 @@ test("a pattern that no longer meets the rule is not listed", async () => {
 	const fine = await service.verdict("a", fast.id, "fine");
 	assert.equal(fine?.pattern.verdict, "fine");
 	assert.equal(fine?.pattern.evidence.length, 2);
+});
+
+test("a verdict on a row that no longer makes a wire pattern saves nothing", async () => {
+	const { service, store, change } = setup();
+	// matched below 3 is not a valid wire pattern (patternSchema).
+	change([found({ matched: 2 })]);
+	await service.list("a");
+	const [row] = await store.list("a");
+	assert.ok(row);
+	let saved = 0;
+	const setVerdict = store.setVerdict.bind(store);
+	store.setVerdict = async (...args) => {
+		saved++;
+		return setVerdict(...args);
+	};
+	assert.equal(await service.verdict("a", row.id, "fine"), null);
+	assert.equal(saved, 0);
+	assert.equal((await store.list("a"))[0]?.verdict, "none");
+});
+
+test("fine hides only the answered pattern, not the rest of its category", async () => {
+	const { service, change } = setup();
+	const deadline = found({
+		key: "deadline:fast_food",
+		situation: {
+			kind: "deadline",
+			weekday: null,
+			timeOfDay: null,
+			label: "deadline days",
+		},
+	});
+	change([found(), deadline, coffee]);
+	const all = (await service.list("a")).patterns;
+	const first = all.find(
+		(p) => p.situation.kind !== "deadline" && p.category === "fast_food",
+	);
+	assert.ok(first);
+	await service.verdict("a", first.id, "fine");
+	const left = (await service.list("a")).patterns;
+	assert.ok(!left.some((p) => p.id === first.id));
+	assert.ok(
+		left.some(
+			(p) => p.category === "fast_food" && p.situation.kind === "deadline",
+		),
+	);
+	assert.ok(left.some((p) => p.category === "coffee"));
 });

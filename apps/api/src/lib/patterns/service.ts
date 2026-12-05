@@ -31,7 +31,6 @@ import { enoughEvidence } from "./similar";
 import {
 	dbPatternStore,
 	dbPurchases,
-	fineCategoriesOf,
 	type PatternStore,
 	type StoredPattern,
 } from "./store";
@@ -270,8 +269,9 @@ export function makePatternService(
 				run = { fingerprint: print, learning: detection.learning };
 			}
 			const all = await deps.store.list(userId);
-			const fine = fineCategoriesOf(all);
-			const shown = all.filter((r) => r.active && !fine.has(r.data.category));
+			// #197: "Fine for me" hides the pattern it answered, as the score
+			// covers only that one; other patterns of the category stay.
+			const shown = all.filter((r) => r.active && r.verdict !== "fine");
 			const byId = await purchasesById(userId, shown);
 			const rows = shown
 				.flatMap((row) => {
@@ -302,6 +302,10 @@ export function makePatternService(
 			id: string,
 			verdict: PatternVerdictInput["verdict"],
 		): Promise<PatternVerdictResponse | null> {
+			// #197: check the row still makes a pattern before saving anything.
+			const before = (await deps.store.list(userId)).find((r) => r.id === id);
+			if (!before || !(await current(userId, { ...before, verdict })))
+				return null;
 			const row = await deps.store.setVerdict(userId, id, verdict);
 			if (!row) return null;
 			const pattern = await current(userId, row);

@@ -37,7 +37,13 @@ export function useTransaction(id: string) {
 				// but carry no timeline, so those are skipped.
 				const hit = review?.timeline?.find((t) => t.id === id);
 				// The answer (#65) arrives with the request; until then it is hidden.
-				if (hit) return { ...hit, purchaseContext: null, contextOpen: false };
+				if (hit)
+					return {
+						...hit,
+						purchaseContext: null,
+						contextOpen: false,
+						contextRemovable: false,
+					};
 			}
 			return undefined;
 		},

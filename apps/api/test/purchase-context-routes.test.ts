@@ -205,7 +205,10 @@ test("a quick answer moves yesterday's score in place and settles it", {
 	const old = (await (
 		await call("GET", `/api/transactions/${ids.old}`)
 	).json()) as { purchaseContext: unknown; contextOpen: boolean };
-	assert.deepEqual([old.purchaseContext, old.contextOpen], [null, false]);
+	assert.deepEqual(
+		[old.purchaseContext, old.contextOpen, old.contextRemovable],
+		[null, false, true],
+	);
 });
 
 test("delete removes the answer and the score goes back", {
@@ -241,8 +244,9 @@ test("purchases older than yesterday and other people's are refused calmly", {
 	const old = await put(ids.old, { kind: "needed" });
 	assert.equal(old.status, 400);
 	assert.equal(old.body.error, CONTEXT_CLOSED_MESSAGE);
+	// #197: a chat answer reaches 7 days back, so it can be removed as long.
 	const del = await call("DELETE", `/api/transactions/${ids.old}/context`);
-	assert.equal(del.status, 400);
+	assert.equal(del.status, 200);
 	assert.equal((await put(ids.other, { kind: "needed" })).status, 404);
 	assert.equal((await put("not-a-uuid", { kind: "needed" })).status, 404);
 	assert.equal((await put(ids.late, {})).status, 400);

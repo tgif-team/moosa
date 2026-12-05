@@ -28,6 +28,8 @@ export const contextCopy = {
 	noteLabel: "Add a few words (optional)",
 	saveNote: "Save",
 	forNow: "for now",
+	remove: "Remove",
+	removeFailed: "That didn't remove. Check your connection and try again.",
 	saveFailed: "That didn't save. Check your connection and try again.",
 	aiPicked: "Moosa picked this from your words. Tap another if it's off.",
 	noteOnly: "Your words are saved. Pick an answer too if one fits.",

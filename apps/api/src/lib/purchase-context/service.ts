@@ -193,8 +193,9 @@ export async function deletePurchaseContext(
 	const tx = await ownTransaction(userId, transactionId);
 	if (!tx) return { ok: false, status: 404, error: "Transaction not found" };
 	const now = (deps.now ?? (() => new Date()))();
-	if (!contextOpen(tx.occurredAt, now))
-		return { ok: false, status: 400, error: CONTEXT_CLOSED_MESSAGE };
+	// #197: a chat answer reaches 7 days back, so it can be removed as long.
+	if (!contextOpen(tx.occurredAt, now, CHAT_CONTEXT_WINDOW_DAYS))
+		return { ok: false, status: 400, error: CHAT_CONTEXT_CLOSED_MESSAGE };
 	await db
 		.delete(purchaseContext)
 		.where(

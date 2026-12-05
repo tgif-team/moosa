@@ -5,10 +5,12 @@ import {
 	awaitingAnswer,
 	clearedLine,
 	confirmKey,
+	emptySuggestions,
 	hintItem,
 	latestRefreshSeq,
 	questionBefore,
 	SEPARATOR_GAP_MS,
+	scheduleRefresh,
 	separatorKeys,
 	separatorLabel,
 	threadItems,
@@ -419,4 +421,51 @@ test("threadItems a noticed line is left out of the thread", () => {
 	});
 	const items = threadItems([{ seq: 3, senderId: "moosa", content }], "u1");
 	assert.deepEqual(items, []);
+});
+
+const base = {
+	yesterdayScored: true,
+	limitSubject: "food delivery",
+	latestPurchase: { name: "Wolt", day: "yesterday" },
+};
+
+test("emptySuggestions keeps three chips, preferring yesterday, room, week", () => {
+	assert.deepEqual(emptySuggestions(base), [
+		"Why did yesterday score the way it did?",
+		"How much room do I have left for food delivery?",
+		"How did this week go?",
+	]);
+});
+
+test("emptySuggestions drops what is not true for this user", () => {
+	assert.deepEqual(
+		emptySuggestions({ ...base, yesterdayScored: false, limitSubject: null }),
+		["How did this week go?", "Wolt yesterday was planned"],
+	);
+	assert.deepEqual(
+		emptySuggestions({
+			yesterdayScored: false,
+			limitSubject: null,
+			latestPurchase: null,
+		}),
+		["How did this week go?"],
+	);
+});
+
+test("scheduleRefresh invalidates the touched keys at each delay", () => {
+	const timers: [() => void, number][] = [];
+	const seen: string[] = [];
+	scheduleRefresh(
+		"pattern_answer",
+		(k) => seen.push(k),
+		[3, 10],
+		(fn, ms) => timers.push([fn, ms]),
+	);
+	assert.deepEqual(
+		timers.map(([, ms]) => ms),
+		[3, 10],
+	);
+	assert.deepEqual(seen, []);
+	for (const [fn] of timers) fn();
+	assert.deepEqual(seen, ["patterns", "review", "patterns", "review"]);
 });
