@@ -33,6 +33,7 @@ export type MoosaMessage = z.infer<typeof moosaMessageSchema>;
 export const demoNudgeSchema = z.object({
 	at: z.iso.datetime({ offset: true }).optional(),
 	force: z.boolean().optional(),
+	moment: z.literal("tuesday").optional(),
 });
 
 export const pushTokenSchema = z.object({

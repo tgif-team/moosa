@@ -43,6 +43,11 @@ test("demo nudge accepts an offset datetime", () => {
 	);
 });
 
+test("demo nudge accepts the tuesday moment only", () => {
+	assert.equal(demoNudgeSchema.safeParse({ moment: "tuesday" }).success, true);
+	assert.equal(demoNudgeSchema.safeParse({ moment: "friday" }).success, false);
+});
+
 test("an answer without a reason still parses", () => {
 	const a = moosaAnswerSchema.parse({ type: "answer", body: "Hi" });
 	assert.equal(a.reason, undefined);
