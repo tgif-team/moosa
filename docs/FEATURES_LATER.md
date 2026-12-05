@@ -45,6 +45,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | L22 Chat with the companion: ask about your own spending and get answers from your data | Issue #70 (Ask Moosa: thread in the inbox room, Clef checks the topic, Mistral answers from a privacy-safe pack) |
 | 5 Dec | Instead of a plain "planned" toggle, ask what was behind the purchases that pulled a day down (planned, needed, rough day, treat, impulse, plus a few words), with the score "for now" until answered | Issue #65 part 1 (`docs/SCORE.md` "Purchase context"); `source: "chat"` reserved for #70, check-in mood as a future `rough_day` input in #66 |
 | 5 Dec | Patterns tab polish: more distinction between patterns and between the parts of the screen, and analytics-style visuals for the numbers (occasions as segments, amounts as bars, time of day, weeks) | New issue #96 (after #68); the occasions view needs the skipped dates from the server (#94) |
+| 5 Dec | Today feels static: make it a loop with a score reveal, a one-tap settle card that ends the day, and a breakdown that opens (Máté) | New issues #101 (plan and order), split between the four: Márk #104 motion kit, #103 `expo-haptics` and phone check, #108 small motion; Máté #105 reveal, #107 day card; Péter #102 server (answer returns the score), #106 what shaped the score; Márton #110 the words; demo step on #18, screen order on #66 and #69. Found on the way: #109 (two sets of tier words). Later: L27, L28 below |
 
 ## Tier 1: makes the demo much stronger
 
@@ -58,6 +59,8 @@ This file is a running list. Any new idea goes through the same three questions:
 | L6 | Richer onboarding | A few prompted questions about your life and routine, not just one goal box. Goals stay editable later. | |
 | L7 | Pause: smarter context | The pause uses today's score, budget left, and recent reflections, and shows past reasons for similar purchases. | Builds on the MVP extension. |
 | L8 | Demo controls [D9] | Hidden menu: time travel, set location, reset to seed. | MVP has inject and reset only. |
+| L27 | Morning story | On the first open of the day, a full-screen sequence: the score reveal, settle the day, the check-in, done. Reuses the parts from #101. | Needs #105, #107 and #66. Considered and set aside in #101 as too large before the freeze. |
+| L28 | Settled days in the week strip | Each day of the 7-day line shows whether it was settled, with a count ("5 of 7 settled this week"), never a streak that breaks. | Needs #69 and a settled flag per day from the server (#102 explains why there is none). |
 | L26 | Ask a friend | When MoosPause stops a purchase at checkout, the user can tap to ask a friend whether to go ahead. | Needs friend accounts and a friend picker, which the app doesn't have; nice to have, not essential. Noted with #81 in the routing log. |
 
 ## Tier 2: real data instead of seeded
