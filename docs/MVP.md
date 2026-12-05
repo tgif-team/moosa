@@ -15,9 +15,20 @@ The MVP is the smallest loop that works end to end on seeded data. Everything el
 
 **MVP is done when** a fresh user can go through 1–4 in the iOS simulator and Chrome without anyone touching the database by hand.
 
+## Built after the MVP gate (on `main`, Sat 5 Dec)
+
+From the later list, these are merged. They are not part of the MVP loop above, and not in the demo script yet ([DEMO.md](DEMO.md)).
+
+| Feature | Later list | Issues |
+|---|---|---|
+| Pattern detection, with a Patterns tab: evidence days and Yes / Tweak / Fine | L3 | #67 (server), #68 (phone) |
+| Proactive nudges: Moosa's live line, live on Today and by push, at most 2 a day | L4, L5 | #57 (server), #58 (phone); the demo nudge button is #114 |
+| Nearby options: a nudge can name a cheaper place near campus, from a hand-made list | L13 | #72 (merged in #77); more places in #157 |
+| Weekly check-in (keep, adjust or drop) and the week's scores on Today | L15, L16 | #69 |
+
 ## Not in the MVP
 
-Pattern detection, proactive nudges, nearby alternatives, real bank-notification reading (dropped from the plan, see decision 15), Health and Moodle, weekly check-in, analytics, visual polish. All listed in [FEATURES_LATER.md](FEATURES_LATER.md).
+Real bank-notification reading (dropped from the plan, see decision 15), Health and Moodle, analytics, visual polish. All listed in [FEATURES_LATER.md](FEATURES_LATER.md).
 
 ## Decisions locked (Fri 4 Dec)
 
@@ -48,7 +59,7 @@ Pattern detection, proactive nudges, nearby alternatives, real bank-notification
 | User experience | 20% | Onboarding to first score in under a minute; one dominant number; works live. |
 | AI-native execution | 20% | AI structures goals, words the daily review, and asks the right question at checkout from the user's goals. |
 | Scope: real vs fake | 15% | Core loop is real (goals, scoring, Pause). Seeded transactions and context are disclosed as mocks. |
-| Judgement & trade-offs | 15% | Rules for scoring (predictable), AI for language. Seeded data over fragile notification reading. |
+| Judgement & trade-offs | 15% | Rules compute the score (predictable), AI for language. The AI makes a few yes/no calls the rules can't: whether an unclear purchase counts toward a goal, and whether a demanding day explains a quick get-through purchase, which then gets the same treatment as a "Rough day" answer. The user's own answer always wins. Seeded data over fragile notification reading. |
 | Originality | 10% | Context behind spending plus a conscious pause at checkout. |
 
 ## Lanes

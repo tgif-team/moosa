@@ -1,9 +1,7 @@
-import { useFocusEffect } from "expo-router";
 import {
 	type ComponentRef,
 	type ReactNode,
 	type RefObject,
-	useCallback,
 	useEffect,
 	useMemo,
 	useRef,
@@ -12,7 +10,6 @@ import {
 	Animated,
 	RefreshControl,
 	type ScrollView,
-	StatusBar,
 	StyleSheet,
 	View,
 } from "react-native";
@@ -20,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReduceMotion } from "@/lib/motion";
 import { base, colors, space, TAB_BAR_HEIGHT } from "@/lib/theme";
 import { HeroScroll } from "./Hero";
+import { useStatusBarStyle } from "./statusBar";
 
 export type ScreenProps = {
 	hero?: ReactNode;
@@ -45,13 +43,8 @@ export function Screen({
 }: ScreenProps) {
 	const insets = useSafeAreaInsets();
 	const hasHero = hero !== undefined && hero !== null;
-	// Set the bar style whenever this screen gains focus, so a light bar from
-	// a hero screen doesn't leak onto a pushed screen without one.
-	useFocusEffect(
-		useCallback(() => {
-			StatusBar.setBarStyle(hasHero ? "light-content" : "dark-content", true);
-		}, [hasHero]),
-	);
+	// Light text over the hero, dark on a screen without one.
+	useStatusBarStyle(hasHero ? "light" : "dark");
 	// The hero's glows slide as the page scrolls. The offset goes from the
 	// scroll view to the glows on the native side: React never hears about it.
 	const scrollY = useRef(

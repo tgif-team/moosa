@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { tierForScore } from "@moosa/shared";
 import {
+	biggestPull,
 	categoryLabel,
 	checkInCard,
 	contextChips,
@@ -45,10 +47,14 @@ test("scoreTier boundaries", () => {
 	assert.equal(scoreTier(Number.NaN), "low");
 });
 
-test("tierLabel gives the guilt-free word for each tier", () => {
-	assert.equal(tierLabel("good"), "on track");
-	assert.equal(tierLabel("okay"), "mindful");
-	assert.equal(tierLabel("low"), "heavier day");
+test("tierLabel gives the API's word for each tier", () => {
+	assert.equal(tierLabel("good"), "In rhythm");
+	assert.equal(tierLabel("okay"), "Steady");
+	assert.equal(tierLabel("low"), "Off rhythm");
+	// The same word the review sends for that score, at every boundary.
+	for (const s of [100, 67, 66, 40, 39, 0]) {
+		assert.equal(tierLabel(scoreTier(s)), tierForScore(s).label);
+	}
 });
 
 test("scoreFraction maps 0..100 to 0..1, clamped", () => {
@@ -224,6 +230,59 @@ test("contextChips only mentions what is in the snapshot", () => {
 	);
 });
 
+test("biggestPull: the one furthest below 60, weighted, gets the pull", () => {
+	// Goals is 30 below at 40%: -12. Rhythm is 40 below but only at 20%: -8.
+	assert.deepEqual(
+		biggestPull([
+			{ key: "goals", value: 30, weight: 0.4 },
+			{ key: "spending_rhythm", value: 20, weight: 0.2 },
+			{ key: "conscious_choices", value: 90, weight: 0.2 },
+			{ key: "day_fit", value: 55, weight: 0.2 },
+		]),
+		{ key: "goals", direction: "down" },
+	);
+	// The weight decides, not the raw distance.
+	assert.deepEqual(
+		biggestPull([
+			{ key: "goals", value: 50, weight: 0.4 },
+			{ key: "spending_rhythm", value: 20, weight: 0.2 },
+		]),
+		{ key: "spending_rhythm", direction: "down" },
+	);
+});
+
+test("biggestPull: with nothing below 60, the one furthest above carried it", () => {
+	assert.deepEqual(
+		biggestPull([
+			{ key: "goals", value: 80, weight: 0.4 },
+			{ key: "spending_rhythm", value: 95, weight: 0.2 },
+			{ key: "conscious_choices", value: 60, weight: 0.2 },
+			{ key: "day_fit", value: 70, weight: 0.2 },
+		]),
+		{ key: "goals", direction: "up" },
+	);
+});
+
+test("biggestPull: one left out never wins, a tie keeps the fixed order", () => {
+	assert.deepEqual(
+		biggestPull([
+			{ key: "goals", value: null, weight: 0 },
+			{ key: "spending_rhythm", value: 10, weight: 0 },
+			{ key: "conscious_choices", value: 50, weight: 0.5 },
+			{ key: "day_fit", value: 50, weight: 0.5 },
+		]),
+		{ key: "conscious_choices", direction: "down" },
+	);
+	assert.equal(
+		biggestPull([
+			{ key: "goals", value: 60, weight: 0.5 },
+			{ key: "day_fit", value: null, weight: 0 },
+		]),
+		null,
+	);
+	assert.equal(biggestPull([]), null);
+});
+
 test("contributorLabel names the four contributors", () => {
 	assert.equal(contributorLabel("goals"), "Goals");
 	assert.equal(contributorLabel("spending_rhythm"), "Spending rhythm");
@@ -306,7 +365,7 @@ test("checkInCard turns a limit goal into figures, not sentences", () => {
 	// Each pace has its own calm word and tone.
 	assert.deepEqual(
 		checkInCard({ ...limitCheckIn, status: "on_pace" }, "Today").status,
-		{ label: "Steady", tone: "good" },
+		{ label: "On pace", tone: "good" },
 	);
 	assert.deepEqual(
 		checkInCard({ ...limitCheckIn, status: "over_pace" }, "Today").status,

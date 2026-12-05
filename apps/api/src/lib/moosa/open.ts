@@ -13,7 +13,7 @@ export function nudgeOnOpen(
 	userId: string,
 	now = Date.now(),
 	run: (userId: string, position: Position | null) => void = (id, position) =>
-		speakLater(id, { type: "open" }, { position }),
+		speakLater(id, { type: "open" }, undefined, undefined, { position }),
 	position: Position | null = null,
 ): boolean {
 	const last = lastCheck.get(userId);

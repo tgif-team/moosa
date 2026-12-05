@@ -11,6 +11,7 @@ import { GoalCheckIns } from "@/components/today/GoalCheckIns";
 import { MoosaCard } from "@/components/today/MoosaCard";
 import { ScoreHero } from "@/components/today/ScoreHero";
 import { Timeline } from "@/components/today/Timeline";
+import { TrainedToday } from "@/components/today/TrainedToday";
 import { WeekColumns } from "@/components/today/WeekColumns";
 import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
@@ -129,6 +130,7 @@ export default function Today() {
 					onOpenWeek={openWeek}
 				/>
 			)}
+			{day === "Today" ? <TrainedToday /> : null}
 			{query.isError ? (
 				<ErrorState
 					message={
@@ -167,7 +169,11 @@ export default function Today() {
 							}}
 						>
 							<Section title="What shaped the score">
-								<Contributors contributors={review.contributors} />
+								<Contributors
+									contributors={review.contributors}
+									tier={review.tier}
+									day={day}
+								/>
 							</Section>
 						</View>
 					) : null}

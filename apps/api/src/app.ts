@@ -3,13 +3,16 @@ import { logger } from "hono/logger";
 import { auth } from "./auth";
 import { dotwire } from "./dotwire";
 import { refreshBankOnOpen } from "./lib/bank/refresh";
+import { account } from "./routes/account";
 import { bank } from "./routes/bank";
 import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
 import { demo } from "./routes/demo";
 import { goals } from "./routes/goals";
+import { gym } from "./routes/gym";
 import { habits } from "./routes/habits";
 import { importer } from "./routes/import";
+import { moospause } from "./routes/moospause";
 import { onboarding } from "./routes/onboarding";
 import { moosaOpen } from "./routes/open";
 import { patterns } from "./routes/patterns";
@@ -20,6 +23,7 @@ import { pushToken } from "./routes/push";
 import { review } from "./routes/review";
 import { settings } from "./routes/settings";
 import { transactions } from "./routes/transactions";
+import { workoutRoutes } from "./routes/workouts";
 
 export const app = new Hono()
 	.basePath("/api")
@@ -27,11 +31,14 @@ export const app = new Hono()
 	.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
 	.post("/dotwire/presend", (c) => dotwire.handlePresendWebhook(c.req.raw))
 	.post("/dotwire/postsend", (c) => dotwire.handlePostSendWebhook(c.req.raw))
+	.route("/account", account)
 	.route("/calendar", calendar)
 	.route("/bank", bank)
 	.route("/chat", chat)
 	.route("/demo", demo)
 	.route("/goals", goals)
+	.route("/moospause", moospause)
+	.route("/gym", gym)
 	.route("/habits", habits)
 	.route("/import", importer)
 	.route("/onboarding", onboarding)
@@ -45,6 +52,7 @@ export const app = new Hono()
 	.route("/reflections", reflections)
 	.use("/review/*", refreshBankOnOpen)
 	.route("/review", review)
-	.route("/settings", settings);
+	.route("/settings", settings)
+	.route("/workouts", workoutRoutes);
 
 export type AppType = typeof app;

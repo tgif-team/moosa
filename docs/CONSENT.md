@@ -51,13 +51,15 @@ Consequences for #46:
 | Calendar link | The private link itself and its events are stored; the server fetches it again |
 | Pause (MoosPause) | Shop site, page title, items, total, the question, your reason and decision are stored |
 | Account | Name, email, hashed password; sign-in sessions keep IP address and browser details |
-| AI (Mistral, only if the server has a key) | Goal text; goals, items and total at a Pause; score summaries with spending totals. With "Let the AI read your purchase details" on: purchases the rules can't place (merchant name or the statement text without numbers, and category; no amounts or dates) with the goal's words, to decide what counts toward a goal. Also with that switch on: **the note you write on a purchase** ("What was going on?", #65), with that purchase's merchant, amount, currency and category, the kinds of that day's calendar events (no titles) and your goals' words, so the AI picks the closest answer (planned, needed, rough day, treat or impulse); only the picked answer moves points, and with the switch off the note is kept without an answer. With "Let the AI read your calendar" on: **calendar event titles** the keyword list misses (no times or dates), to spot birthdays, trips and other special days. Only the decision is stored (the kind, with a hash of the title) |
+| AI (Mistral, only if the server has a key) | Goal text; goals, items and total at a Pause; score summaries with spending totals. With "Let the AI read your purchase details" on: purchases the rules can't place (merchant name or the statement text without numbers, and category; no amounts or dates) with the goal's words, to decide what counts toward a goal. Also with that switch on: **the note you write on a purchase** ("What was going on?", #65), with that purchase's merchant, amount, currency and category, the kinds of that day's calendar events (no titles) and your goals' words, so the AI picks the closest answer (planned, needed, rough day, treat or impulse); only the picked answer moves points, and with the switch off the note is kept without an answer. Also with that switch on: the next purchase after a nudge (merchant name and category, no amount) with that nudge's goal words, to word the line saying it fits your goal (#141). With "Let the AI read your calendar" on: **calendar event titles** the keyword list misses (no times or dates), to spot birthdays, trips and other special days. Only the decision is stored (the kind, with a hash of the title) |
 | Calendar titles to the AI | **Changed 5 Dec, decided by Péter for the hackathon (#65):** replaces the earlier rule that no calendar title goes to the AI (PRD §9.2, #57). A separate switch, on by default; the user picks it when connecting a calendar ("Connect and let Moosa understand my days" or "Connect without AI") and can change it in Settings |
-| Second AI service (berget.ai, the Clef decision model) | Only if the server has `DECISION_API_KEY`; the production compose file passes it since 5 Dec (#114), because without it Moosa never nudges. Before a nudge: the weekday, time of day, hours booked today, when your last event ended, whether you trained, hours since your last food purchase, whether a deadline is near, what you spent today, how many nudges you got today, how often this situation ended in which category, and your goals' words. For the next purchase after a nudge: its merchant name and category with that nudge's goal words. Also the merchant name from an injected notification |
+| Second AI service (berget.ai, the Clef decision model) | Only if the server has `DECISION_API_KEY`; the production compose file passes it since 5 Dec (#114), because without it Moosa never nudges. Before a nudge: the weekday, time of day, hours booked today, when your last event ended, whether you trained, hours since your last food purchase, whether a deadline is near, what you spent today, how many nudges you got today, how often this situation ended in which category, and your goals' words. Only while "Let the AI read your purchase details" is on: for the next purchase after a nudge, its merchant name and category with that nudge's goal words (#141; off, nothing about that purchase is sent and Moosa shows the plain purchase line), and the merchant text of an injected notification the rules can't place, to pick its category |
+| Hard-day decision (berget.ai, the Clef decision model, #145; on `feat/145-score-reads-the-day`, not on `main` yet) | Only if the server has `DECISION_API_KEY` **and** "Let the AI read your calendar" is on. For each purchase that cost points on a day demanding for you (quick food, coffee, delivery or a ride, not a big spend), once: how heavy the day was (0–1) and how sure that is; the day-load facts made from your calendar ("Booked until 19:00, 2½ hours later than you usually finish", a deadline due today or tomorrow; never event titles); the purchase's category and kind, its time of day and local time; its amount relative to your usual for that category ("1.1× your usual"), never the amount itself; your past answers in similar situations in your own words as you tapped them ("Rough day", "Just wanted it", …) with their category, time of day and heaviness, at most 8, no merchants and no notes; and the merchant name **only** with "Let the AI read your purchase details" on. With the calendar switch off **nothing is sent**: a rule on our server decides. Stored: the probability, the day's heaviness and confidence, and whether the model or the rule decided; never what was sent. **Lawyer should confirm** (see "For a lawyer", 8) |
 | Ask Moosa (chat) | Your questions and Moosa's answers are stored by the chat service (dotwire). Only while "Let the AI read your purchase details" is on: the question text and the day's breakdown (score, goal amounts, week scores, confirmed habits; no merchant strings, calendar titles or Pause reasons) go to Mistral, and the question text to the second AI service (berget.ai, the Clef decision model). **Clear** on the Ask Moosa screen removes the stored messages from the chat service, Moosa's lines included, and blanks the text of Moosa's lines in our database (#119). A message the chat service is not allowed to remove stays, and the app says how many. |
 | Goal chat | What you write in "Change your goals" and the goals Moosa drafts are stored by the chat service (dotwire), with a note of which drafted goal you added. The new message and the few sent just before it go to Mistral, as goal text already does. **Clear** in the goal chat removes the stored messages from the chat service (#119) |
+| Gym (#145) | A gym membership is read from your purchases (the merchant and the monthly amount), not stored separately. **Stored:** your "Trained today" taps (as a workout for that day) and your weekly answers to "Did you get to the gym this week?" ("A few times", "Once", "Not this week"), with when you were asked, when you answered and whether Moosa mentioned the membership's cost. The weekly answers go to no AI. A "Trained today" tap reaches the second AI service only as the yes or no "whether you trained" listed above |
 | Retention | Nothing is deleted automatically. The Ask Moosa conversation and the goal chat can be cleared by hand (see the rows above) |
-| Delete the account | **Not possible** |
+| Delete the account | **Delete my data** in Settings (#120): ends every bank session and signs you out at once; the account and everything stored with it are deleted after 7 days, unless you sign in before then and keep it. See "Delete my data" below |
 
 ## The wording
 
@@ -101,6 +103,18 @@ With the AI choice (#65), also:
 
 For a link, add: "Moosa also stores the link."
 
+Settings → Connections (#92) asks the same choice when the first calendar is connected there, with the sentence above, and the calendar sheet says which way it is now.
+
+### "Let the AI read your purchase details" turned off (changed 5 Dec, #92)
+
+Nudges don't follow this switch (`apps/api/src/lib/moosa/nudge.ts`, `speak.ts`): the decision model (berget.ai) and Mistral still get today's spending, hours since the last food purchase and the usual category in this situation. The next purchase after a nudge (its shop name) goes to them only with the switch on (#141, PR #160). The earlier lines "the AI doesn't see your purchases" and "No AI reads them" were not true, so they now say:
+
+> It's off: your habits, insights and Pause questions use simple rules, without the AI. Nudges still use the AI with your day's spending and usual spending categories, never shop names.
+
+> (Before the bank login, after "Connect without AI", "Where it goes":) Your purchases are stored on Moosa's server. Only nudges use the AI, with your day's spending and usual spending categories, never shop names. You can turn this on in Settings.
+
+**Lawyer should confirm:** whether nudges may keep using purchase-derived data while this switch is off, or whether the switch has to turn nudges off too.
+
 Check before using it: removing a calendar is on the onboarding step; a screen for later is #53.
 
 ### Statement import (replace the existing text)
@@ -109,11 +123,28 @@ Check before using it: removing a calendar is on the onboarding step; a screen f
 
 ## Delete my data
 
-Recommendation: **not needed for the demo, required before anyone outside the team puts in real data.**
+**Settings > Delete my data** (#120, `apps/api/src/routes/account.ts`, `apps/api/src/lib/account-deletion.ts`). The app asks first. It only ever acts on the signed-in user. Decided by Péter on 5 Dec: a **7-day grace period with undo**.
 
-- Every user table is removed with the user row, so account deletion is a small change.
-- It must first end each bank session (the existing disconnect does this), or Enable Banking's consent stays open.
-- Chat data held by the chat service is separate and needs its own check.
+**When you ask** (`POST /api/account/deletion`):
+
+1. **Bank:** every bank connection is disconnected as in "Disconnect" above: Moosa asks Enable Banking to end the session and deletes the purchases the connection added. If Enable Banking can't be reached, the rest still goes ahead, and the app says how many sessions it couldn't end and points to enablebanking.com/data-sharing-consents.
+2. **Pushes:** your push tokens are deleted, and while the deletion waits Moosa sends no nudges or pushes and the bank refresh skips you.
+3. **Sign-in:** every sign-in session ends (phone and browser extension), so you're signed out everywhere.
+4. Everything else stays for 7 days. The app shows the date.
+
+**Undo:** signing in during the 7 days shows "Your data will be deleted on [date]" with **Keep my account** (cancels the deletion) and **Sign out**. The bank stays disconnected after an undo, with the purchases it brought in; you can connect it again in Settings.
+
+**After 7 days** a check that runs every hour (`sweepDeletions`) deletes the account, so it happens within about an hour of the date shown, while the server is running:
+
+1. **Chats:** the Ask Moosa conversation and the goal chat are cleared as with **Clear** (#119), Moosa's lines included, and the text of Moosa's lines in our database is blanked. A message the chat service won't remove stays there.
+2. **Chat service (dotwire):** Moosa asks it to erase the user with `delete`: the messages you wrote (in every room) are deleted, not kept under another name, and your chat role and room memberships end at once. Only if it refuses `delete` does Moosa ask for `anonymize` (your messages kept, no longer linked to you). The erasure finishes in the chat service's own time: on the local server it was marked done about a minute later. Holds, a minimum keep period or write-once settings can keep it `waiting`.
+3. **Our database:** the user row is deleted, and everything stored with it goes too: all the tables with a user column cascade from it (26 checked on the local database on 5 Dec, plus the new `account_deletions`). That is goals, purchases, notes on purchases, scores, calendar sources and events, workouts, Pauses and reflections, patterns, habits, settings, onboarding answers, import records, Moosa's messages, push tokens, direct-message rooms, the password and the deletion request itself.
+
+If the chat service can't be reached, the account stays and the next hourly check tries again. Running it again is harmless.
+
+What it does **not** do: no confirmation email, no notice when the deletion has happened (you're signed out by then), nothing about backups of the database or of the chat service (not checked), and nothing at Mistral or berget.ai (what they keep of earlier requests was not checked).
+
+> **Lawyer should confirm: what we promise and how fast.** The app promises only "after 7 days" and the date, and that signing in before then keeps the account. The final deletion runs up to about an hour after that date, and the chat service's part can finish later or be held. Is that enough, does the grace period fit GDPR Art. 12(3) and 17 ("without undue delay"), and do we need a confirmation email or a rule for backups?
 
 ## Question to Enable Banking (to send)
 
@@ -134,6 +165,7 @@ Answer: not asked yet.
 5. How long may purchases be kept, and what about private people named in payment notes or calendar titles?
 6. Is a data protection impact assessment required before launch (likely, see [BUSINESS.md](BUSINESS.md))?
 7. Is a minimum age needed?
+8. The hard-day decision (#145): a second AI service judges from calendar-derived facts whether a purchase was about getting through a demanding day, and that judgement softens the score automatically. Is the calendar switch the right consent for it, does it count as automated decision-making or profiling, and must the user be told each time (the reason line and the timeline marker say so)?
 
 ## Found while checking (for the team)
 

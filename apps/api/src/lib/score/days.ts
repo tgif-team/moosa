@@ -28,8 +28,10 @@ export type Purchase = {
 	fixed: boolean;
 	/** Planned, needed or a treat on purpose (#65): the costs go, +6, conscious. */
 	planned: boolean;
-	/** What the user said was going on (#65), if anything. */
+	/** What the user said was going on (#65), if anything; "rough_day" for a hard-day excuse (#145). */
 	said: PurchaseContextKind | null;
+	/** #145: the day-load reason when `said` is an automatic hard-day excuse, else null. */
+	auto: string | null;
 	night: boolean;
 	goals: Map<string, MatchSide>;
 	/** A Pause reflection where the user continued to this purchase. */
@@ -58,6 +60,7 @@ export type DayData = {
 export type Prepared = {
 	date: string;
 	timeZone: string;
+	reviewIsToday: boolean;
 	currency: string;
 	goals: Goal[];
 	days: Map<string, DayData>;
@@ -133,6 +136,7 @@ export function prepare(input: ScoreInput): Prepared {
 	);
 	const planned = new Set(input.plannedTransactionIds ?? []);
 	const said = input.purchaseContext ?? {};
+	const hardDay = input.hardDay ?? {};
 	const phrases = goalPhrases(input.goals);
 
 	const sorted = [...input.transactions].sort(
@@ -150,7 +154,11 @@ export function prepare(input: ScoreInput): Prepared {
 			fixedIds.has(t.id) || (category !== null && fixedCats.has(category));
 		if (fixed) continue;
 		const context = contexts.get(t.id) ?? null;
-		const kind = said[t.id] ?? (planned.has(t.id) ? "planned" : undefined);
+		const userKind = said[t.id] ?? (planned.has(t.id) ? "planned" : undefined);
+		// #145: an automatic "Rough day" only where the user gave no kind.
+		const mark = hardDay[t.id];
+		const auto = !userKind && mark?.band === "excuse" ? mark.reason : null;
+		const kind = userKind ?? (auto !== null ? "rough_day" : undefined);
 		const night = context
 			? context.timeOfDay === "night"
 			: hour >= LATE_NIGHT_START || hour < LATE_NIGHT_END;
@@ -164,6 +172,7 @@ export function prepare(input: ScoreInput): Prepared {
 			fixed,
 			planned: plansLike(kind),
 			said: kind ?? null,
+			auto,
 			night,
 			goals: matchGoals(t, input.goals, phrases, input.goalMatches?.[t.id]),
 			reflection: null,
@@ -221,6 +230,7 @@ export function prepare(input: ScoreInput): Prepared {
 	return {
 		date: input.date,
 		timeZone,
+		reviewIsToday: input.reviewIsToday ?? false,
 		currency,
 		goals: input.goals,
 		days,

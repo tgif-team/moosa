@@ -12,6 +12,7 @@ import {
 import { formatMoney, localDate } from "../lib/display.ts";
 import {
 	answerLine,
+	autoAnswers,
 	checkInWeekStart,
 	columnFill,
 	columnLabel,
@@ -28,12 +29,10 @@ import {
 	serializeWeekAnswers,
 	shiftDate,
 	showWeekCard,
-	trendLine,
 	weekCard,
 	weekdayLetter,
 	weekdayName,
 	weekGoalCard,
-	weekHasScores,
 	weekRangeLabel,
 } from "../lib/week.ts";
 
@@ -90,24 +89,19 @@ test("a column's spoken label", () => {
 	);
 });
 
-test("a week with no scored day is calm, not a chart", () => {
-	const learning = lastSevenDays("2026-12-06").map((date) => ({
-		date,
-		stage: "learning" as const,
-		score: null,
-		tier: null,
-	}));
-	assert.equal(weekHasScores(learning), false);
+test("a score of 0 still draws the minimum fill", () => {
+	assert.equal(columnFill(0), MIN_COLUMN_FILL);
+});
+
+test("a scored day without a tier is read as its score alone", () => {
 	assert.equal(
-		weekHasScores([
-			{
-				...learning[0],
-				stage: "full",
-				score: 50,
-				tier: { key: "yellow", label: "Steady" },
-			},
-		]),
-		true,
+		columnLabel({
+			date: "2026-12-02",
+			stage: "full",
+			score: 41,
+			tier: null,
+		}),
+		"Wednesday, 41",
 	);
 });
 
@@ -204,6 +198,90 @@ test("Adjust counts only when the goal really changed", () => {
 	assert.equal(goalChanged(limit10k, limit10k), false);
 	assert.equal(goalChanged(limit10k, { ...limit10k, cap: huf("15000") }), true);
 	assert.equal(goalChanged(limit10k, undefined), false);
+});
+
+test("the same goal with its keys in another order is not a change", () => {
+	const reordered = {
+		period: limit10k.period,
+		cap: { currency: "HUF", amount: "10000" },
+		subject: limit10k.subject,
+		originalWords: limit10k.originalWords,
+		type: limit10k.type,
+		id: limit10k.id,
+	} as Goal;
+	assert.equal(goalChanged(limit10k, reordered), false);
+	assert.equal(
+		goalChanged(limit10k, { ...reordered, cap: huf("12000") } as Goal),
+		true,
+	);
+});
+
+const swapGoal: Goal = {
+	id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+	type: "swap",
+	originalWords: "cook more",
+	situation: "weeknight dinners",
+	avoid: "delivery",
+	prefer: "groceries",
+};
+
+test("autoAnswers: a goal edited in the editor is adjusted", () => {
+	const opened = [limit10k, swapGoal];
+	const edited = { ...limit10k, cap: huf("15000") };
+	assert.deepEqual(
+		autoAnswers([limit10k.id, swapGoal.id], {}, [edited, swapGoal], (id) =>
+			opened.find((g) => g.id === id),
+		),
+		{ [limit10k.id]: "adjust" },
+	);
+});
+
+test("autoAnswers: a goal removed in Settings is dropped", () => {
+	const opened = [limit10k, swapGoal];
+	assert.deepEqual(
+		autoAnswers([limit10k.id, swapGoal.id], {}, [swapGoal], (id) =>
+			opened.find((g) => g.id === id),
+		),
+		{ [limit10k.id]: "drop" },
+	);
+});
+
+test("autoAnswers: an answered goal is left as it is", () => {
+	const opened = [limit10k];
+	const edited = { ...limit10k, cap: huf("15000") };
+	assert.deepEqual(
+		autoAnswers([limit10k.id], { [limit10k.id]: "keep" }, [edited], (id) =>
+			opened.find((g) => g.id === id),
+		),
+		{},
+	);
+	assert.deepEqual(
+		autoAnswers([limit10k.id], { [limit10k.id]: "keep" }, [], (id) =>
+			opened.find((g) => g.id === id),
+		),
+		{},
+	);
+});
+
+test("autoAnswers: after Change, only a new edit counts as adjusting", () => {
+	// Edited once, then Change took the "Adjusted" back: the edited goal is
+	// the new baseline, so nothing is answered until it changes again.
+	const edited = { ...limit10k, cap: huf("15000") };
+	const baseline = new Map([[limit10k.id, edited]]);
+	const before = (id: string) =>
+		baseline.get(id) ?? (id === limit10k.id ? limit10k : undefined);
+	assert.deepEqual(autoAnswers([limit10k.id], {}, [edited], before), {});
+	const editedAgain = { ...limit10k, cap: huf("20000") };
+	assert.deepEqual(autoAnswers([limit10k.id], {}, [editedAgain], before), {
+		[limit10k.id]: "adjust",
+	});
+});
+
+test("autoAnswers: an untouched goal stays unanswered", () => {
+	assert.deepEqual(
+		autoAnswers([limit10k.id], {}, [limit10k], () => limit10k),
+		{},
+	);
 });
 
 test("the persona's delivery card", () => {
@@ -366,21 +444,7 @@ test("a saving goal says Moosa cannot see savings yet", () => {
 	assert.equal(card.line, "Moosa can't see your savings yet.");
 });
 
-test("trend and answer lines", () => {
-	const base = { previousAverage: 70 };
-	assert.equal(
-		trendLine({ ...base, delta: -3, direction: "down" }),
-		"3 points under your last three weeks",
-	);
-	assert.equal(
-		trendLine({ ...base, delta: 4, direction: "up" }),
-		"4 points above your last three weeks",
-	);
-	assert.equal(
-		trendLine({ ...base, delta: 0, direction: "level" }),
-		"Level with your last three weeks",
-	);
-	assert.equal(trendLine(null), null);
+test("answer lines", () => {
 	assert.equal(answerLine("keep"), "Kept");
 	assert.equal(answerLine("adjust"), "Adjusted");
 	assert.equal(answerLine("drop"), "Dropped");
@@ -444,6 +508,16 @@ test("weekCard: learning days are left out of the figures", () => {
 	);
 	assert.equal(card.average, 64);
 	assert.deepEqual(card.inRhythm, { count: 2, of: 5 });
+});
+
+test("weekCard: a score without a tier is not counted, as on the server", () => {
+	const days = rangeOf([...usualOf(58), 60, 60, 60, 60, 60, 60, 90]);
+	const last = days[days.length - 1];
+	days[days.length - 1] = { ...last, tier: null };
+	const card = weekCard(days);
+	assert.equal(card.average, 60);
+	assert.deepEqual(card.best, { day: "Mon", score: 60 });
+	assert.deepEqual(card.inRhythm, { count: 0, of: 6 });
 });
 
 test("weekCard: a learning week has no figures", () => {

@@ -7,6 +7,7 @@ import {
 	columnFill,
 	columnLabel,
 	lastSevenDays,
+	WEEK_AVERAGE_UNIT,
 	WEEK_LEARNING_LINE,
 	type WeekCard,
 	weekCard,
@@ -57,7 +58,7 @@ export function WeekColumns({
 						<BigNumber
 							size="figure"
 							value={String(card.average)}
-							unit="average"
+							unit={WEEK_AVERAGE_UNIT}
 						/>
 					</View>
 					{/* Tag aligns itself to the start, so the row aligns this wrapper

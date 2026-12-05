@@ -564,3 +564,26 @@ test("a limit on a category key reads in words, with the app's amounts (#65)", (
 	);
 	assert.equal(review(i).todaysRoom?.label, "fast food");
 });
+
+test("a quiet day past pace names the weekday, or says today for the current day (#154)", () => {
+	const wed = "2026-12-02";
+	const { b, add } = makeBuilder();
+	steadyHistory(add, HIST_FROM, wed);
+	add("2026-11-30", "19:00", 14000, "fast_food", "Burger King", null);
+	const reasonFor = (extra: Partial<ScoreInput>) =>
+		review(input(b, wed, { goals: [limitGoal], ...extra })).contributors.find(
+			(c) => c.key === "goals",
+		)?.reason;
+	assert.equal(
+		reasonFor({}),
+		"No fast food and delivery on Wednesday, though this week's limit is still past pace",
+	);
+	assert.equal(
+		reasonFor({ reviewIsToday: false }),
+		"No fast food and delivery on Wednesday, though this week's limit is still past pace",
+	);
+	assert.equal(
+		reasonFor({ reviewIsToday: true }),
+		"No fast food and delivery today, though this week's limit is still past pace",
+	);
+});

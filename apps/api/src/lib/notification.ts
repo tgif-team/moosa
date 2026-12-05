@@ -60,6 +60,21 @@ export async function categorize(merchantRaw: string) {
 	return category.confidence >= 0.3 ? category.choice : "other";
 }
 
+/**
+ * The category of an injected notification: the name rules first, then the
+ * decision model. The merchant text goes to it only while "Let the AI read
+ * your purchase details" is on (#141); off, a merchant the rules don't know
+ * stays without a category, like a bank purchase the rules can't place.
+ */
+export async function notificationCategory(
+	parsed: { merchantRaw: string; category: string | null },
+	aiOn: () => Promise<boolean>,
+	ask: typeof categorize = categorize,
+): Promise<string | null> {
+	if (parsed.category) return parsed.category;
+	return (await aiOn()) ? ask(parsed.merchantRaw) : null;
+}
+
 /** Returns null for anything that is not a recognised purchase notification. */
 export function parseNotification(text: string) {
 	for (const format of FORMATS) {

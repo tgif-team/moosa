@@ -3,6 +3,7 @@ import {
 	index,
 	pgTable,
 	primaryKey,
+	real,
 	text,
 	timestamp,
 	uuid,
@@ -71,4 +72,32 @@ export const calendarEventKinds = pgTable(
 		primaryKey({ columns: [t.eventId, t.titleHash] }),
 		index("calendar_event_kinds_user_idx").on(t.userId, t.titleHash),
 	],
+);
+
+/**
+ * `hard_day_decisions` (#145, docs/SCORE.md "Hard-day purchases"): the
+ * probability that a purchase was about getting through a demanding day,
+ * decided once per purchase by the decision model (`source: "model"`) or
+ * the rule estimate (`"fallback"`), with the day's heaviness and
+ * confidence it was decided on. First decision wins. What the model was
+ * shown is not stored.
+ */
+export const hardDayDecisions = pgTable(
+	"hard_day_decisions",
+	{
+		transactionId: uuid("transaction_id")
+			.primaryKey()
+			.references(() => transactions.id, { onDelete: "cascade" }),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		p: real("p").notNull(),
+		heaviness: real("heaviness").notNull(),
+		confidence: real("confidence").notNull(),
+		source: text("source", { enum: ["model", "fallback"] }).notNull(),
+		decidedAt: timestamp("decided_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+	},
+	(t) => [index("hard_day_decisions_user_idx").on(t.userId)],
 );

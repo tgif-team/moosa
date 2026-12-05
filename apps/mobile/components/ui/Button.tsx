@@ -66,7 +66,12 @@ const styles = StyleSheet.create({
 	label: { textAlign: "center" },
 	primary: { backgroundColor: colors.text },
 	primaryOnDark: { backgroundColor: colors.onDark },
-	secondary: { backgroundColor: colors.surface },
+	// The edge keeps it a button on a white card too (Adjust in the check-in).
+	secondary: {
+		backgroundColor: colors.surface,
+		borderWidth: 1,
+		borderColor: colors.line,
+	},
 	ghost: { backgroundColor: "transparent" },
 	pressed: { opacity: 0.8 },
 	disabled: { opacity: 0.5 },

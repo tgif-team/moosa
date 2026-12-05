@@ -39,12 +39,12 @@ Moosa's pitch is "money that fits your day, no guilt". The look has to feel calm
 
 | Tier | Label | Gradient (left → right) | White-text contrast |
 |---|---|---|---|
-| good | "on track", "good choice" | `#3D3BD4` → `#1F7F99` (indigo → deep teal) | 7.6 / 4.6 |
-| okay | "mindful" | `#6633D1` → `#9E3494` (violet → plum) | 7.1 / 6.2 |
-| low | "heavier day" | `#8A2A66` → `#B8432C` (berry → rust) | 8.1 / 5.4 |
+| good | "In rhythm" | `#3D3BD4` → `#1F7F99` (indigo → deep teal) | 7.6 / 4.6 |
+| okay | "Steady" | `#6633D1` → `#9E3494` (violet → plum) | 7.1 / 6.2 |
+| low | "Off rhythm" | `#8A2A66` → `#B8432C` (berry → rust) | 8.1 / 5.4 |
 | (none) | learning progress | `#5B47F0` → `#C9BDFF` (brand violet → lilac) | bar only, no text |
 
-The gradients fill tier `Tag`s (white text) and the `ScoreBar` fill. They're baked PNGs from `assets/source/bar-*.svg`, and `tierLabel()` in `lib/display.ts` gives the words.
+The gradients fill tier `Tag`s (white text) and the `ScoreBar` fill. They're baked PNGs from `assets/source/bar-*.svg`. The words are the API's (`SCORE_TIERS` in `@moosa/shared`, the same as `docs/SCORE.md`), and `tierLabel()` in `lib/display.ts` reads them from there, so a tier is named the same everywhere. Goal and purchase chips use the gradients with their own words (below), never a tier word.
 
 | Token | Hex | Use |
 |---|---|---|
@@ -104,7 +104,7 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | `PressScale` | A `Pressable` whose whole surface sinks to 0.97 under a finger and comes back on release; with Reduce Motion on it dims instead. For the chips and rows of Today's day card. `style` is the surface that sinks, `containerStyle` its place in the layout. Everything else keeps the opacity press |
 | `GlassSheet` | Layers over the screen you came from, which stays in sight behind, blurred (`expo-blur`). Layers stack, each blurring the one below. Opened as a `transparentModal` route; springs up, closes on a pull or flick down on its top part (Reanimated + Gesture Handler), and only fades with Reduce Motion on. Two variants. `panel`: a dark glass panel floating `sm` above the bottom, radius `lg`, for short pop-ups (each connection, Your usual month, What you do); a tap on the blur closes it. `Sheet` (`components/connections/Sheet.tsx`) is its icon, title and status header plus a line on what it does. `full`: the whole screen turns to dark glass in the Today hero's colours: night settling into ink, with the hero's indigo glowing in across the top and the faintest peach in the top right corner (`components/ui/glass.ts`; the panel uses the same glass), with a round 44pt glass close button top left and an optional centred title (Settings, Connections, Your goals, Change your goals). Inside either variant (`OnDark` context) text, `Group`, `Section`, chips, option rows, fields and the states draw white on translucent white, a primary button turns white, and errors use `dangerOnDark`; a `Card` stays white with ink text, so drafted goals stand out. An optional footer (the chat composer) stays pinned above the keyboard |
 | `Tag` | Pill, in sentence case whatever it is given. `tone` gives a tier gradient with white text; without a tone it's `solid` (white on ink, the default) or `soft` (ink on light grey) |
-| `Button` | `primary` black pill, `secondary` white pill, `ghost` text |
+| `Button` | `primary` black pill, `secondary` white pill with a 1pt `line` edge (so it still reads as a button on a white card), `ghost` text |
 | `PillTabs` | Segmented Today / Week / Month switcher |
 | `TabBar` | Floating black pill passed to expo-router `Tabs` (`tabBar` prop); the active tab is a white pill with ink text |
 | `TextField` | White field, radius `md`, label above |
@@ -134,14 +134,14 @@ The status `Tag` is ink (`solid`), or `soft` when there is nothing to judge yet.
 | Swap | How often the better choice won, "3 of 4" | Two-sided and always full: the preferred choice in the gradient, the other in ink | One count for each side, each under its own end of the bar |
 | Save toward | The target, "by 1 March 2027" | None: progress is not tracked yet, so the card states the plan | What a day needs, days left |
 
-Status words are calm and short: "Room to spare", "Steady", "Going fast", "Over the limit"; "On track", "Mixed", "No data yet"; "Saving".
+Status words are calm and short: "Room to spare", "On pace", "Going fast", "Over the limit"; "On track", "Mixed", "No data yet"; "Saving".
 
 ## Your week
 
 The first card under the Today hero (`WeekColumns`), fed 28 days from `GET /api/review/range`: the last seven are the week, the 21 before them its usual. Top to bottom:
 
 - **Title row:** "Your week" (plain, not pressable), and on the right "usual 58" in the muted label style when there is a usual (at least 7 scored days in the 21).
-- **Number row:** the week's average as a `figure` `BigNumber` with the unit "average", beside a soft `Tag` with the change against the usual: "+6 points", "−4 points" (a real minus) or "Level" when within 3 points. The chip sits on the number's baseline, and the figure keeps its width. No chip without a usual; no number row while learning; a soft placeholder while loading.
+- **Number row:** the week's average as a `figure` `BigNumber` with the unit "7-day average" (the card rolls over the last seven days while the check-in counts from Monday, so the two match only on Sundays; the unit says which window this is), beside a soft `Tag` with the change against the usual: "+6 points", "−4 points" (a real minus) or "Level" when within 3 points. The chip sits on the number's baseline, and the figure keeps its width. No chip without a usual; no number row while learning; a soft placeholder while loading.
 - **Bars,** the biggest thing on the card: seven `ScoreColumn`s 96 by 18, each in its day's tier gradient, the weekday letter under each. The whole cell is the tap target and shows that day on the screen. The selected day is at full strength with its letter in ink; the other six are at half opacity with muted letters. No numbers under the columns: the hero shows the selected day's. An older day is named above the hero title ("Wednesday 2 Dec") and no pill is selected.
 - **Inset box:** an `alt` `Card` inside the card with three `Stat`s: "Rhythm" (the tier of the average, for example "Steady"), "Best day" ("Thu 81") and "In rhythm" ("4 of 7 days", out of the scored days). Under a hairline, one row: "See how your goals went." and the link "Open check-in" in ink, which opens the weekly check-in. While learning the stats give way to one line, "Your week fills in as Moosa learns you."; while loading the tracks are empty and the box holds the link only.
 
@@ -149,7 +149,7 @@ From Sunday 18:00 through Monday (Budapest), while a current goal has no answer 
 
 ### Weekly check-in
 
-A `full` glass layer over Today, titled "Your week" (`app/(app)/week.tsx`). Under the title, the dates ("30 Nov to 6 Dec, so far"); then the average and best day as white `Stat`s, the trend line and Moosa's two sentences. A learning week has no stats, only one calm line. Each goal is a white `Card` on the glass (`components/week/WeekGoalCard.tsx`), drawn like the goal cards on Today: title and an ink status `Tag` (solid for held or slipped, soft for no data), the headline figure, the `ScoreBar` (brand gradient, the low tier only when slipped, a swap's other side in ink), and one plain line. Under it a row of three equal buttons: Keep (primary), Adjust (secondary), Drop (ghost). With one goal left Drop is disabled and a line says Moosa keeps at least one goal. An answered goal folds to one line, its title and "Kept", "Adjusted" or "Dropped", with a ghost "Change" that brings the buttons back; a dropped goal has no Change. The figures are the ones the layer first loaded, so changing a goal mid-check-in moves nothing; a closing muted line says changes count from now on.
+A `full` glass layer over Today, titled "Your week" (`app/(app)/week.tsx`). Under the title, the dates ("30 Nov to 6 Dec, so far"; on the Monday after, the week is finished and reads "30 Nov to 6 Dec", "Held", "Your week averaged"); then the average and best day as white `Stat`s and Moosa's two sentences, the first of which carries the trend against the last three weeks (no separate trend line, which only repeated it). A learning week has no stats, only one calm line. Each goal is a white `Card` on the glass (`components/week/WeekGoalCard.tsx`), drawn like the goal cards on Today: title and an ink status `Tag` (solid for held or slipped, soft for no data), the headline figure, the `ScoreBar` (brand gradient, the low tier only when slipped, a swap's other side in ink), and one plain line. Under it a row of three equal buttons: Keep (primary), Adjust (secondary), Drop (ghost). With one goal left Drop is disabled and a line says Moosa keeps at least one goal. An answered goal folds to one line, its title and "Kept", "Adjusted" or "Dropped", with a ghost "Change" that brings the buttons back; a dropped goal has no Change. The figures are the ones the layer first loaded, so changing a goal mid-check-in moves nothing; a closing muted line says changes count from now on.
 
 ## Motion
 
@@ -182,13 +182,13 @@ Reanimated is the motion tool. Anything that moves because the user did somethin
 ## States
 
 - **Learning period** (no score yet): the hero shows "Learning you" with the day ("day 2 of 7"), and `ScoreBar` shows the learning progress, with one small task for today under it. Never a fake number.
-- **Neutral day:** the "mindful" label and a calm insight. It must not look bad.
+- **Neutral day:** the "Steady" label and a calm insight. It must not look bad.
 - **Loading:** the hero keeps its glow while the number area shows a soft placeholder. No spinners on the hero.
 
 ## Voice
 
 - English, short sentences, second person. Say "you could", never "you should".
-- No guilt words: avoid fail, bad, overspent, warning. Say "mindful", "heavier day", "late order".
+- No guilt words: avoid fail, bad, overspent, warning. Say "Off rhythm", "Going fast", "Room to spare", "late night".
 - Amounts are formatted as `4 200 Ft`, with a non-breaking space for thousands and the unit after.
 - **Never use middle dots** (`·`) or dot bullets (`●`) as separators or markers. Use a comma, a line break or layout: "Bistro Fresh, after gym".
 - The insight is one line, then the reason: "Calm day. You picked a proper meal after the gym."

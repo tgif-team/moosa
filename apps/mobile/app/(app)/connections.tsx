@@ -11,12 +11,14 @@ import {
 	bankDetail,
 	calendarDetail,
 	historyLine,
+	pauseDetail,
 	showBank,
 } from "@/lib/connections";
 import {
 	useBankConnections,
 	useCalendarSources,
 	useHistory,
+	useMoosPause,
 } from "@/lib/connections-data";
 
 // Connections (#53), a full glass page over Settings: what Moosa is connected to.
@@ -26,6 +28,7 @@ export default function Connections() {
 	const bank = useBankConnections();
 	const calendar = useCalendarSources();
 	const history = useHistory();
+	const pause = useMoosPause();
 
 	const reload = () =>
 		Promise.all([bank.refetch(), calendar.refetch(), history.refetch()]);
@@ -81,9 +84,9 @@ export default function Connections() {
 						onPress={() => open("statement")}
 					/>
 					<GroupRow
-						tile={{ name: "pause.circle" }}
+						tile={{ name: "pause.circle", on: pause.data?.signedIn ?? false }}
 						title="MoosPause"
-						detail="Not connected yet"
+						detail={pauseDetail(pause.data) ?? undefined}
 						chevron
 						onPress={() => open("moospause")}
 					/>

@@ -19,6 +19,9 @@ export type GoalDraftResult =
 export const FOLLOW_UP =
 	"Tell me one thing you'd like to change about how you spend. For example: “less delivery” or “save 100000 Ft by summer”.";
 
+/** Saving was named but no amount: ask for the piece a goal needs. */
+export const SAVE_HOW_MUCH = "How much would you like to save, and by when?";
+
 export const STILL_THERE =
 	"That goal is still up there whenever you want to add it.";
 
@@ -90,6 +93,24 @@ const monthsAfter = (today: string, months: number) => {
 	return date.toISOString().slice(0, 10);
 };
 
+// "for a trip, 300000 by summer": what follows "for", up to the amount, the
+// date or the end of the clause.
+const PURPOSE =
+	/\bfor\s+((?:an?|the|my|our)\s+)?(\p{L}[\p{L}'’ -]*?)(?=\s*(?:[,.;:!?]|$)|\s+(?:by|until|before|in|within|next|this|of|with|and|so|because|to|that|when|i)\b|\s+\d)/giu;
+const NO_PURPOSE =
+	/^(?:something|anything|everything|stuff|things?|it|that|this|later|now|me|myself|us|future|next|(?:a few |one |two |three |six |twelve |several |some )?(?:days?|weeks?|months?|years?))$/;
+
+/** A short card title for a saving goal: "Save for a trip", else "Save money". */
+export function saveTitle(text: string): string {
+	for (const [, article = "", purpose = ""] of text.matchAll(PURPOSE)) {
+		const words = purpose.trim();
+		if (words.split(/\s+/).length > 4 || NO_PURPOSE.test(words.toLowerCase()))
+			continue;
+		return `Save for ${article.toLowerCase()}${words}`;
+	}
+	return "Save money";
+}
+
 /** Keyword rules, used when there is no AI key or the model fails. */
 export function ruleDraft(text: string, today: string): Reply {
 	const words = plain(text);
@@ -97,10 +118,11 @@ export function ruleDraft(text: string, today: string): Reply {
 	const money = (n: number) => ({ amount: String(n), currency: "HUF" });
 	const goals: CreateGoal[] = [];
 
-	if (/\bsav(e|ing)\b|sporol|felretenni|megtakarit/.test(words) && amount) {
+	const saving = /\bsav(e|ing)\b|sporol|felretenni|megtakarit/.test(words);
+	if (saving && amount) {
 		goals.push({
 			type: "save_toward",
-			originalWords: text,
+			originalWords: saveTitle(text),
 			target: money(amount),
 			by: monthsAfter(today, 6),
 		});
@@ -127,7 +149,12 @@ export function ruleDraft(text: string, today: string): Reply {
 			period: monthly ? "month" : "week",
 		});
 	}
-	return { goals, followUp: goals.length ? null : FOLLOW_UP };
+	// "Save for a trip" has no amount yet: ask for it rather than the generic
+	// prompt, which would come back however the trip is described.
+	return {
+		goals,
+		followUp: goals.length ? null : saving ? SAVE_HOW_MUCH : FOLLOW_UP,
+	};
 }
 
 type Draft = z.infer<typeof draftSchema>;
@@ -213,7 +240,7 @@ export function missingPiece(goal: CreateGoal, saidAmount: boolean): string {
 		Number(goal.target.amount) > 0
 	)
 		return `By when would you like to have ${formatMoney(Number(goal.target.amount), goal.target.currency)} saved?`;
-	return "How much would you like to save, and by when?";
+	return SAVE_HOW_MUCH;
 }
 
 const bare = ({ originalWords, ...rest }: CreateGoal) => rest;
@@ -267,13 +294,15 @@ function ruleDraftWithHistory(
 	const own = ruleDraft(text, today);
 	if (own.goals.length || !earlier || !refines(text)) return own;
 	const joined = ruleDraft(`${text} ${earlier}`, today);
+	// A saving goal already has its short title from both messages.
 	return joined.goals.length
 		? {
 				...joined,
-				goals: joined.goals.map((goal) => ({
-					...goal,
-					originalWords: earlier,
-				})),
+				goals: joined.goals.map((goal) =>
+					goal.type === "save_toward"
+						? goal
+						: { ...goal, originalWords: earlier },
+				),
 			}
 		: own;
 }
