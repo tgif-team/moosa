@@ -1,6 +1,6 @@
 # Moosa demo (draft)
 
-Owner: Márton (#18). Scope follows [MVP.md](MVP.md), the score follows [SCORE.md](SCORE.md). Patterns (the Patterns tab, #68) and Moosa's nudges (#57, #58, with nearby places from #77) are both on `main` now, but they are **not** in this script: whether they go into the three minutes is an open product decision (see Open points).
+Owner: Márton (#18). Scope follows [MVP.md](MVP.md), the score follows [SCORE.md](SCORE.md). Patterns (the Patterns tab, #68) and Moosa's nudges (#57, #58, with nearby places from #77) are both on `main` now, but they are **not** in this script: decided by Péter on 5 Dec, the live three minutes stay as they are, and patterns or a nudge are shown only if asked in Q&A.
 
 Names: the product is **Moosa**, the checkout feature is **Pause**, the Chrome extension that delivers it is **MoosPause**.
 
@@ -91,7 +91,7 @@ A short, separate step on its own account, not the persona's: in onboarding's he
 - [x] The persona's goal: the reset now replaces the account's goals with exactly limit, delivery, 10 000 Ft a week (#143)
 - [x] Red tier label: decided in #109, the app keeps the API words In rhythm / Steady / Off rhythm
 - [ ] Two simulators or one with an account switch: rehearse and keep what fits in 3 minutes
-- [ ] Patterns and nudges are both on `main`: whether either goes into the three minutes, and what it replaces, is a product decision
+- [x] Patterns and nudges stay out of the three minutes; show them in Q&A if asked (Péter, 5 Dec)
 
 ## Before going on stage
 
