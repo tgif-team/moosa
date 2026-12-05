@@ -1,9 +1,20 @@
 import { z } from "zod";
-import { dateTimeSchema, idSchema } from "./common";
+import { dateTimeSchema, idSchema, moneySchema } from "./common";
 
 export const MOOSA_SENDER_ID = "moosa";
 
 export const moosaKindSchema = z.enum(["pause", "purchase", "nudge"]);
+
+/** A real place to eat that a nudge can name (#72). */
+export const moosaOptionSchema = z.object({
+	placeId: z.string().min(1),
+	name: z.string().min(1),
+	price: moneySchema,
+	walkMinutes: z.number().int().nonnegative(),
+	line: z.string().min(1).max(300),
+});
+
+export type MoosaOption = z.infer<typeof moosaOptionSchema>;
 
 export const moosaMessageSchema = z.object({
 	v: z.literal(1),
@@ -12,6 +23,8 @@ export const moosaMessageSchema = z.object({
 	body: z.string().min(1).max(300),
 	goalWords: z.string().nullable(),
 	evidence: z.string().nullable(),
+	/** Absent or null when no place fits. */
+	option: moosaOptionSchema.nullish(),
 	createdAt: dateTimeSchema,
 });
 
