@@ -415,5 +415,5 @@ const styles = StyleSheet.create({
 	separator: { alignSelf: "center" },
 	mine: { alignSelf: "flex-end", maxWidth: "85%" },
 	theirs: { alignSelf: "flex-start", maxWidth: "85%" },
-	cardLine: { marginBottom: 8 },
+	cardLine: { marginBottom: space.sm },
 });

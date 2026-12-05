@@ -16,7 +16,7 @@ import {
 } from "@moosa/shared";
 import { z } from "zod";
 import { type Answer, decide } from "../decide";
-import { draftGoals, FOLLOW_UP } from "../goal-draft";
+import { draftGoals } from "../goal-draft";
 import { confirmedHabits } from "../habits/store";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
@@ -44,6 +44,7 @@ export const ASK_WINDOW_MS = 10 * 60_000;
 export const TOPIC_CONFIDENCE = 0.7;
 const MAX_ANSWER_CHARS = 500;
 
+export const ASK_GOAL_CLARIFY = "What would you like to change, and by when?";
 export const ASK_FALLBACK =
 	"I can't answer that right now. Your Today screen has the latest numbers.";
 export const ASK_REDIRECT =
@@ -675,8 +676,8 @@ export async function answerFor(
 		const result = await d.draft(question, localDate(at), history);
 		if ("followUp" in result) {
 			const said = result.followUp.trim();
-			if (!guardAnswer(said, pack) || asksUser(said))
-				return out(FOLLOW_UP, "answered", "guard");
+			if (!guardAnswer(said, { pack, question, history }) || asksUser(said))
+				return out(ASK_GOAL_CLARIFY, "clarify", "guard");
 			return out(said, /\?$/.test(said) ? "clarify" : "answered", "mistral");
 		}
 		const acted = goalCards(result.goals, userGoals);

@@ -8,11 +8,11 @@ import {
 	moosaProposalSchema,
 } from "@moosa/shared";
 import type { Answer } from "../../src/lib/decide";
-import { FOLLOW_UP } from "../../src/lib/goal-draft";
 import {
 	ASK_AI_OFF,
 	ASK_BUSY,
 	ASK_FALLBACK,
+	ASK_GOAL_CLARIFY,
 	ASK_LIMIT,
 	ASK_NO_ADVICE,
 	ASK_NO_DATA,
@@ -22,6 +22,7 @@ import {
 	ASK_WINDOW_MS,
 	type AskDeps,
 	type AskReply,
+	answerFor,
 	askMoosa,
 	buildPack,
 	guardAnswer,
@@ -525,9 +526,27 @@ test("a drafter follow-up is guarded before it is sent", async () => {
 	});
 	assert.equal(
 		await askMoosa("u1", "save some money", bad.deps, at),
-		FOLLOW_UP,
+		ASK_GOAL_CLARIFY,
 	);
-	assert.equal(sent(bad.calls).body, FOLLOW_UP);
+	assert.equal(sent(bad.calls).body, ASK_GOAL_CLARIFY);
+	assert.equal(sent(bad.calls).reason, "clarify");
+	const guarded = await answerFor("u1", "save some money", bad.deps, at);
+	assert.equal(guarded.by, "guard");
+	const echo = fakes({
+		ask: async () => goalAct(),
+		draft: async () => ({
+			followUp: "By when would you like to have 100 000 Ft saved?",
+		}),
+	});
+	await askMoosa("u1", "save 100 000 Ft for a trip", echo.deps, at);
+	assert.equal(sent(echo.calls).reason, "clarify");
+	const passed = await answerFor(
+		"u1",
+		"save 100 000 Ft for a trip",
+		echo.deps,
+		at,
+	);
+	assert.equal(passed.by, "mistral");
 	const own = fakes({
 		ask: async () => goalAct(),
 		draft: async () => ({
