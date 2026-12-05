@@ -138,6 +138,6 @@ test("display rounding: nearest 1 000 above 20 000, nearest 100 below", () => {
 	assert.equal(roundForDisplay(1249), 1200);
 	assert.equal(
 		foundSummary({ ...summary, usualMonthlyFlexible: 345187 }).usualMonthly,
-		"345 000 Ft",
+		"345\u00a0000\u00a0Ft",
 	);
 });
