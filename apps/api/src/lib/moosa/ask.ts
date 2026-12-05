@@ -588,7 +588,7 @@ async function patternsOrNone(userId: string) {
 		// #197: "Fine for me" hides the pattern it answered, as the score
 		// covers only that one; other patterns of the category stay.
 		return (await dbPatternStore.list(userId))
-			.filter((r) => r.active && r.verdict !== "fine")
+			.filter((r) => r.active && r.verdict !== "fine" && r.verdict !== "not_me")
 			.sort((a, b) => a.key.localeCompare(b.key))
 			.map((r, i) => ({
 				ref: `n${i + 1}`,

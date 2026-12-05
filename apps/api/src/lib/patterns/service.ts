@@ -26,6 +26,7 @@ import {
 	explainInput,
 	guardSentence,
 	ruleSentence,
+	usesOf,
 } from "./explain";
 import { enoughEvidence } from "./similar";
 import {
@@ -41,9 +42,9 @@ export { swapDraft };
 
 /**
  * Bump when the detector's rules or output change, to recompute stored
- * results. v6: the occasions (#204).
+ * results. v6: the occasions (#204). v7: life ↔ money situations (#239).
  */
-export const PATTERNS_VERSION = "patterns-v6";
+export const PATTERNS_VERSION = "patterns-v7";
 /** All model calls of one request together. */
 export const EXPLAIN_BUDGET_MS = 3000;
 /** The rest are worded on a later load. */
@@ -117,6 +118,7 @@ function toWire(
 		sentence,
 		verdict: row.verdict,
 		coveredByGoalId: coveringGoalId(row.data, goals),
+		uses: usesOf(row.data.situation),
 	});
 	return parsed.success ? parsed.data : null;
 }
@@ -286,7 +288,10 @@ export function makePatternService(
 			const all = await deps.store.list(userId);
 			// #197: "Fine for me" hides the pattern it answered, as the score
 			// covers only that one; other patterns of the category stay.
-			const shown = all.filter((r) => r.active && r.verdict !== "fine");
+			// #239: "Not me" hides the pattern for good.
+			const shown = all.filter(
+				(r) => r.active && r.verdict !== "fine" && r.verdict !== "not_me",
+			);
 			const byId = await purchasesById(userId, shown);
 			const rows = shown
 				.flatMap((row) => {
@@ -309,7 +314,7 @@ export function makePatternService(
 		},
 
 		/**
-		 * Saves "fine" or takes the answer back ("none"). Null when the user has
+		 * Saves "fine" or "not_me", or takes the answer back ("none"). Null when the user has
 		 * no such pattern.
 		 */
 		async verdict(

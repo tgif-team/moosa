@@ -43,6 +43,8 @@ const rounded = ({ amount, currency }: Money): Money => ({
 export function explainInput(p: Worded): ExplainInput | null {
 	// Care patterns (#145) have their own words (`careSentence`).
 	if (p.care) return null;
+	// "N of your last M workouts" reads wrong; the rule words it (#239).
+	if (p.situation.kind === "after_workout") return null;
 	if (!KNOWN_CATEGORIES.has(p.category)) return null;
 	return {
 		situation: p.situation.label,
@@ -54,10 +56,32 @@ export function explainInput(p: Worded): ExplainInput | null {
 }
 
 export function ruleSentence(p: Worded): string {
-	const count = `${p.matched} of your last ${p.of} ${p.situation.label} included ${categoryName(p.category)}.`;
+	const count =
+		p.situation.kind === "after_workout"
+			? `After ${p.matched} of your last ${p.of} workouts you bought ${categoryName(p.category)} within 2 hours.`
+			: `${p.matched} of your last ${p.of} ${p.situation.label} included ${categoryName(p.category)}.`;
 	const weekly = rounded(p.weeklyCost);
 	if (Number(weekly.amount) <= 0) return count;
 	return `${count} That is about ${formatMoney(Number(weekly.amount), weekly.currency)} a week.`;
+}
+
+/** Which connections a situation was read from (#239), besides purchases. */
+export function usesOf(
+	situation: Pick<DetectedPattern["situation"], "kind">,
+): ("calendar" | "workouts")[] {
+	switch (situation.kind) {
+		case "long_weekday":
+		case "long_day":
+		case "late_day":
+		case "deadline":
+		case "before_deadline":
+			return ["calendar"];
+		case "gym_day":
+		case "after_workout":
+			return ["workouts"];
+		default:
+			return [];
+	}
 }
 
 export const EXPLAIN_TASK = [
