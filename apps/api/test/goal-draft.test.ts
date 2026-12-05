@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { createGoalSchema } from "@moosa/shared";
-import { draftGoals, FOLLOW_UP } from "../src/lib/goal-draft";
+import { draftGoals, FOLLOW_UP, weekly } from "../src/lib/goal-draft";
 
 const realFetch = globalThis.fetch;
 const TODAY = "2026-12-05";
@@ -272,4 +272,32 @@ test("without history the request is what it was", async () => {
 		false,
 	);
 	assert.equal(body?.messages[0]?.content.includes("earlier"), false);
+});
+
+test("a monthly or yearly figure is broken down to a week", () => {
+	const limit = (amount: string, period: "month" | "year", text: string) =>
+		weekly(
+			{
+				type: "limit",
+				originalWords: "x",
+				subject: "other",
+				cap: { amount, currency: "HUF" },
+				period,
+			},
+			text,
+		);
+	assert.deepEqual(
+		[
+			limit("300000", "month", "budget 300k a month"),
+			limit("3600000", "year", "3.6 million a year"),
+			limit("12000", "month", "actually lets make that 12000"),
+			limit("8000", "month", "monthly instead"),
+		].map((g) => g.type === "limit" && [g.cap.amount, g.period]),
+		[
+			["69200", "week"],
+			["69200", "week"],
+			["12000", "month"],
+			["8000", "month"],
+		],
+	);
 });

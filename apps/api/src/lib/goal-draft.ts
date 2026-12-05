@@ -14,8 +14,15 @@ export type GoalDraftResult = { goals: CreateGoal[] } | { followUp: string };
 export const FOLLOW_UP =
 	"Tell me one thing you'd like to change about how you spend. For example: “less delivery” or “save 100000 Ft by summer”.";
 
+const [limitSchema, swapSchema, saveSchema] = createGoalSchema.options;
+const draftSchema = z.discriminatedUnion("type", [
+	limitSchema.extend({ period: z.enum(["day", "week", "month", "year"]) }),
+	swapSchema,
+	saveSchema,
+]);
+
 const replySchema = z.object({
-	goals: z.array(createGoalSchema).max(3),
+	goals: z.array(draftSchema).max(3),
 	followUp: z.string().nullable(),
 });
 
@@ -27,6 +34,7 @@ const TASK = [
 	`Write subject, situation, avoid and prefer in short English. Where one fits, use these categories for subject, avoid and prefer: ${CATEGORY_PRESETS.join(", ")}.`,
 	"A wish to change habits in a situation (for example on gym days) is a swap; wanting to spend less on something is a limit. One sentence can hold both.",
 	"Money is in HUF unless the user says otherwise. If no amount is given for a limit, suggest a realistic one.",
+	"For a limit, give cap and period exactly as the user states them (day, week, month or year; week when none is stated). Never convert an amount from one period to another, even when asked for a breakdown: the app does that.",
 	"Only create save_toward when the user gives an amount. `by` must be after `today`.",
 	"Copy the user's words into originalWords.",
 	"If the words are vague or not about money, return no goals and put one friendly question in English in followUp. Otherwise followUp is null.",
@@ -101,6 +109,38 @@ export function ruleDraft(text: string, today: string): Reply {
 	return { goals, followUp: goals.length ? null : FOLLOW_UP };
 }
 
+export function weekly(
+	goal: z.infer<typeof draftSchema>,
+	text: string,
+): CreateGoal {
+	if (goal.type !== "limit") return goal;
+	const { period, ...rest } = goal;
+	const words = plain(text);
+	const perYear =
+		period === "year"
+			? 1
+			: period === "month" &&
+					amountIn(words) !== null &&
+					/month|havi|honap/.test(words)
+				? 12
+				: 0;
+	if (period === "year" || perYear)
+		return {
+			...rest,
+			period: "week",
+			cap: {
+				...goal.cap,
+				amount: String(
+					Math.max(
+						100,
+						Math.round((Number(goal.cap.amount) * perYear) / 52 / 100) * 100,
+					),
+				),
+			},
+		};
+	return { ...rest, period };
+}
+
 // The schema allows a zero amount or a past date; neither is a usable goal.
 const usable = (goal: CreateGoal, today: string) => {
 	if (goal.type === "limit") return Number(goal.cap.amount) > 0;
@@ -169,7 +209,7 @@ export async function draftGoals(
 			});
 	const about = ruleDraft(text, today).goals.length ? [] : (reply.about ?? []);
 	const goals = reply.goals
-		.map((goal, i) => ({ goal, about: about[i] ?? 0 }))
+		.map((goal, i) => ({ goal: weekly(goal, text), about: about[i] ?? 0 }))
 		.filter(({ goal }) => usable(goal, today))
 		.map(({ goal, about }) => ({
 			...goal,
