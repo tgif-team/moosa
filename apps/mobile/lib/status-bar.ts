@@ -3,25 +3,34 @@
 // template's default), so React Native's imperative `StatusBar.setBarStyle`
 // does nothing there.
 //
-// The option goes to the outermost stack screen, not the nearest one. The
-// glass layers are transparent modals (UIModalPresentationOverFullScreen),
-// which iOS never asks about the status bar, and react-native-screens stops
-// looking deeper at the first screen that has a modal over it: the outermost
-// one. Setting every style there works the same with or without a modal up,
-// and each screen sets its style again when it is back in front.
+// Which native screen iOS asks depends on what is in front:
+// - Normally the innermost stack screen that has a style set.
+// - Under a glass layer (a transparent modal, which iOS never asks about the
+//   status bar) react-native-screens stops at the outermost stack screen,
+//   the one with the modal over it.
+// So the style goes to every stack screen around this one, from its own up
+// to the outermost. Each screen sets it again when it is back in front, so
+// closing a layer or leaving a screen gives the next one its own style back.
+// Left unset, a screen falls back to "auto", which follows the system theme
+// and showed dark text on dark screens.
 
 type Nav = {
+	getId(): string | undefined;
 	getState(): { type?: string } | undefined;
 	getParent(): Nav | undefined;
 };
 
-/** The outermost stack navigator at or above this navigator. */
-export function outermostStack<N extends Nav>(
-	nav: N | undefined,
-): N | undefined {
-	let found: Nav | undefined;
+// expo-router wraps the app's root layout in a navigator of its own, built on
+// the stack router but drawn in JavaScript: it has no native screen, so a
+// style set on it does nothing.
+const EXPO_ROUTER_ROOT = "__root";
+
+/** Every native stack screen at or above this navigator, innermost first. */
+export function stackScreens<N extends Nav>(nav: N | undefined): N[] {
+	const found: Nav[] = [];
 	for (let at: Nav | undefined = nav; at; at = at.getParent()) {
-		if (at.getState()?.type === "stack") found = at;
+		if (at.getState()?.type === "stack" && at.getId() !== EXPO_ROUTER_ROOT)
+			found.push(at);
 	}
-	return found as N | undefined;
+	return found as N[];
 }

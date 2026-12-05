@@ -1,6 +1,6 @@
 import { useFocusEffect, useNavigation } from "expo-router";
 import { useCallback } from "react";
-import { outermostStack } from "@/lib/status-bar";
+import { stackScreens } from "@/lib/status-bar";
 
 /**
  * Light text over a dark hero or glass, dark text on the light page. Set again
@@ -12,7 +12,8 @@ export function useStatusBarStyle(style: "light" | "dark") {
 	const navigation = useNavigation();
 	useFocusEffect(
 		useCallback(() => {
-			outermostStack(navigation)?.setOptions({ statusBarStyle: style });
+			for (const screen of stackScreens(navigation))
+				screen.setOptions({ statusBarStyle: style });
 		}, [navigation, style]),
 	);
 }
