@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { bankConsent } from "../lib/onboarding/bank-consent.ts";
+import { aiSwitchNote, settingsCopy } from "../lib/settings-copy.ts";
+
+test("the switch note says what off means, in both states", () => {
+	for (const on of [true, false]) {
+		const note = aiSwitchNote(on);
+		assert.match(note, /AI (won't|doesn't) see your purchases/);
+		assert.match(note, /simple rules/);
+		assert.ok(note.length <= 160, note);
+		assert.ok(!note.includes("·"), "no middle dots");
+	}
+	assert.match(aiSwitchNote(true), /^If you turn it off/);
+	assert.match(aiSwitchNote(false), /^It's off/);
+});
+
+test("the consent row and the Settings screen tell the same story", () => {
+	const where = bankConsent.rows.find((r) => r.title === "Where it goes");
+	assert.ok(where);
+	assert.match(where.body, /Mistral/);
+	assert.match(where.body, new RegExp(`in ${settingsCopy.title}\\.$`));
+	assert.match(settingsCopy.aiWhat, /Mistral/);
+	assert.equal(settingsCopy.aiSwitch, "Let the AI read your purchase details");
+});
