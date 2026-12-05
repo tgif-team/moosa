@@ -1,8 +1,0 @@
-*.pem
-*.key
-.env
-.venv/
-data/
-data-demo/
-__pycache__/
-node_modules/

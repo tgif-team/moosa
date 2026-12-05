@@ -91,13 +91,14 @@ Both run while the review loads (`apps/api/src/lib/review/ai-decide.ts`) and are
 - The rules always decide a **clear** pair: the purchase's category is the goal's, or a known brand names it (Burger King against "junk food").
 - A purchase–goal pair is **unclear**, and goes to the AI, when it is not clear and one of these holds (`goal-ai.ts`, `isCandidate`):
   1. the rules matched only on one of the goal's own words in the merchant name;
-  2. the purchase has no known category (none, "other", or not a preset, and no known brand);
+  2. the purchase has no known category (none, "other", or not one of the app's categories such as the presets or "canteen", and no known brand);
   3. the goal's words name no known category ("sugary snacks", "impulse buys");
-  4. the purchase's category is a close neighbour of the goal's: fast food, delivery and restaurants; restaurants with bars or coffee; bars, entertainment and shopping.
+  4. the purchase's category is a close neighbour of the goal's: fast food, delivery and restaurants; restaurants with bars or coffee; bars, entertainment and shopping; a canteen with restaurants or fast food. A canteen is never a neighbour of delivery, and the AI is told that a canteen or a meal eaten at the place is not delivery (#185).
 - Never sent: fixed costs (rent, bills), savings goals, pairs already decided for the goal's current words. At most 60 purchases per call, newest first; the rest are asked on a later load.
 - The AI gets the goal's type and words and, per purchase, the merchant name (or the statement text with every word holding a digit removed), the category and the goals to decide. No amounts, dates or ids. It returns, per purchase and goal, whether it counts and, for a swap, the side (avoid or prefer).
 - Its answer is checked strictly: a purchase is taken only when every goal asked for it has exactly one valid answer. Otherwise that purchase stays with the rules, is not stored, and is asked again next time.
 - The engine gets the result through `ScoreInput.goalMatches`. A purchase listed there keeps the rules' answer for the goals the AI did not decide.
+- A stored decision is used only while its pair is still unclear. When the rules have since become sure of a pair (#185: canteen purchases against a delivery goal), the rules' answer wins, so a wrong first answer does not stay for good.
 
 **Exception days** follow "Let the AI read your calendar" (on by default, chosen when connecting a calendar, changeable in Settings). Off: the keyword list only (`exceptions.ts`). On: the keyword list still runs first; the distinct titles it misses, except Moodle deadlines, go to the AI (titles only, no times or dates, at most 80 per call), which names a kind (birthday, party, trip, concert, wedding, celebration) or none. "Anna's 21st" becomes a birthday. The score's label stays the kind, never the title.
 
@@ -152,7 +153,7 @@ Context can only soften: Conscious choices never ends up lower than the day with
 
 **Fine for me.** When you mark a pattern "Fine for me", you have answered "A treat, on purpose" in advance for that pattern's purchases: the same category in the same situation. The off-goal and late-night costs go, the purchase earns the planned +6, a goal's cost is softened by its share, and Moosa does not ask about it. Your own answer on a purchase always wins. A purchase made after a Pause is scored as a Pause. The rule reaches as far as the goal a "Yes" would create: a long-weekday pattern covers that weekday, a deadline pattern the two days before a deadline, a time-of-day pattern that time on any day, and a long-gap pattern every day. It applies to your history too, so earlier days and your baseline are scored the same way. Taking the answer back in "What Moosa knows about you" undoes it. The weights do not move. A confirmed habit changes no points: your usual for a weekday already rises with a habit, because it is the median of your own days.
 
-When more than one answer exists for a purchase, the order is: your own answer, then a pattern marked "Fine for me", then any guess Moosa makes by itself.
+When more than one answer exists for a purchase, the order is: your own answer, then a pattern marked "Fine for me", then any guess Moosa makes by itself (#183). So a purchase a "Fine for me" pattern covers never shows Moosa's "Rough day", and Moosa's hard-day guess does not change which purchases a pattern covers.
 
 ## Day load (#145)
 
@@ -194,7 +195,7 @@ With "Let the AI read your calendar" off, nothing goes to the model (the facts c
 
 **A habit is not an excuse.** When fast food or delivery keeps coming on the same kind of hard day, it is a pattern, not a one-off (care patterns, below). A purchase that belongs to one of your hard-day patterns gets no automatic excuse and no "Rough day" suggestion: it costs and is asked about like any other penalised purchase, and the Patterns tab says so once, kindly, with a plan for those days. You can still answer "Rough day" yourself.
 
-**Stored.** Table `hard_day_decisions`: one row per purchase with the probability, the heaviness and confidence it was decided on, and the source (`model` or `fallback`). First decision wins; only the decision is kept, never what the model was shown. `GET /api/review` decides the undecided penalised purchases of the reviewed days while it loads (one model call per purchase, side by side, each within `decide()`'s 5-second budget); the fast answer after a context tap (`dayAfterAnswer`) reads stored decisions only, so both give the same score. `REVIEW_CACHE_VERSION` is `review-v8` (#154 took `review-v7` for its own copy change, so the two merged together get a version neither used alone).
+**Stored.** Table `hard_day_decisions`: one row per purchase with the probability, the heaviness and confidence it was decided on, and the source (`model` or `fallback`). First decision wins; only the decision is kept, never what the model was shown. `GET /api/review` decides the undecided penalised purchases of the reviewed days while it loads (one model call per purchase, side by side, each within `decide()`'s 5-second budget); the fast answer after a context tap (`dayAfterAnswer`) reads stored decisions only, so both give the same score. `REVIEW_CACHE_VERSION` is `review-v9` (#183 and #185; `review-v8` came after merging #154, which took `review-v7` for its own copy change, with #145).
 
 ## Care patterns: when a hard day keeps happening (#145)
 

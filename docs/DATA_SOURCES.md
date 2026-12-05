@@ -4,11 +4,7 @@ Researched 4 Dec 2026, updated 5 Dec. **Decision (5 Dec): the bank connection is
 
 ## Primary: bank connection in the product (#46)
 
-The API is on `main` (`apps/api/src/routes/bank.ts`, `apps/api/src/lib/bank/`): connect, return to the app, sync, refresh when the app opens and every 6 hours, pending payments, disconnect. It is off unless the server has the `EB_*` settings. **Checked against a faked bank only; the app does not use it yet.** Sandbox mode lets anyone connect a test bank; real banks are limited to allow-listed user ids, and without an agreement with Enable Banking that means the registered person's own accounts. Bank rows carry a date, not a time: the time is filled in only when a payment appears right after a sync or matches a Pause the user continued.
-
-## Stopgap: your own account through a local tool
-
-[tools/bank-sync](../tools/bank-sync/README.md) runs on your computer, downloads your own accounts and sends the purchases to Moosa's CSV import (#44). Checked with made-up data only. Own accounts and non-commercial use, dates without times, on demand rather than live.
+The API is on `main` (`apps/api/src/routes/bank.ts`, `apps/api/src/lib/bank/`): connect, return to the app, sync, refresh when the app opens and every 6 hours, pending payments, disconnect. It is off unless the server has the `EB_*` settings. The app connects a bank in onboarding (#80) and from Settings (#170). Sandbox mode lets anyone connect a test bank; real banks are limited to allow-listed user ids, and without an agreement with Enable Banking that means the registered person's own accounts. Bank rows carry a date, not a time: the time is filled in only when a payment appears right after a sync or matches a Pause the user continued.
 
 ## Finding
 
