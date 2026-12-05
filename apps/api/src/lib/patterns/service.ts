@@ -7,11 +7,13 @@ import {
 	type PatternVerdictInput,
 	type PatternVerdictResponse,
 	patternSchema,
+	type Transaction,
 } from "@moosa/shared";
 import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
 import { todayIn } from "../review/dates";
 import { loadRawWindow, type RawWindow } from "../review/load";
+import { median, sum, toMoney } from "../score/util";
 import {
 	type Explainer,
 	type ExplainInput,
@@ -20,11 +22,18 @@ import {
 	guardSentence,
 	ruleSentence,
 } from "./explain";
-import { dbPatternStore, type PatternStore, type StoredPattern } from "./store";
-import type { Detection } from "./types";
+import { enoughEvidence } from "./similar";
+import {
+	dbPatternStore,
+	dbPurchases,
+	fineCategoriesOf,
+	type PatternStore,
+	type StoredPattern,
+} from "./store";
+import type { DetectedPattern, Detection } from "./types";
 
 /** Bump when the detector's rules change, to recompute stored results. */
-export const PATTERNS_VERSION = "patterns-v1";
+export const PATTERNS_VERSION = "patterns-v2";
 /** All model calls of one request together. */
 export const EXPLAIN_BUDGET_MS = 3000;
 /** The rest are worded on a later load. */
@@ -35,6 +44,8 @@ const RETRY_AFTER_MS = 10 * 60_000;
 export type PatternDeps = {
 	store: PatternStore;
 	loadRaw: (userId: string, today: string) => Promise<RawWindow>;
+	/** The user's purchases among `ids` that still exist. */
+	purchases: (userId: string, ids: string[]) => Promise<Transaction[]>;
 	detect: (raw: RawWindow, now: Date) => Detection;
 	explainer: { write: Explainer; readonly isLive: boolean };
 	now: () => Date;
@@ -58,8 +69,11 @@ export function fingerprint(raw: RawWindow, today: string): string {
 
 const wordingHash = (input: ExplainInput) => sha([PATTERNS_VERSION, input]);
 
+/** A stored row with its purchases joined back in. */
+type Row = Omit<StoredPattern, "data"> & { data: DetectedPattern };
+
 /** The cached model sentence for the current numbers, else the rule's. */
-function storedSentence(row: StoredPattern): string {
+function storedSentence(row: Row): string {
 	const input = explainInput(row.data);
 	const cached =
 		input && row.wording?.hash === wordingHash(input)
@@ -68,7 +82,7 @@ function storedSentence(row: StoredPattern): string {
 	return cached ?? ruleSentence(row.data);
 }
 
-function toWire(row: StoredPattern, sentence: string): Pattern | null {
+function toWire(row: Row, sentence: string): Pattern | null {
 	// Parsing drops the detector's `key`; a row that no longer fits is skipped.
 	const parsed = patternSchema.safeParse({
 		...row.data,
@@ -79,29 +93,90 @@ function toWire(row: StoredPattern, sentence: string): Pattern | null {
 	return parsed.success ? parsed.data : null;
 }
 
+const WEEKDAY_PLURALS = {
+	mon: "Mondays",
+	tue: "Tuesdays",
+	wed: "Wednesdays",
+	thu: "Thursdays",
+	fri: "Fridays",
+	sat: "Saturdays",
+	sun: "Sundays",
+} as const;
+
 const FOOD_OUT = new Set(["fast_food", "delivery", "restaurant"]);
 
-/** A Swap goal for the editor. Nothing is saved here. */
+/**
+ * A Swap goal for the editor. Nothing is saved here. The `situation` is one the
+ * score engine reads (`score/match.ts`), and the words say what it counts,
+ * which is not always the whole pattern.
+ */
 export function swapDraft(
 	p: Pick<Pattern, "situation" | "category">,
 ): CreateGoal {
-	const { kind, label } = p.situation;
+	const { kind, label, weekday } = p.situation;
 	const prefer = FOOD_OUT.has(p.category)
 		? "groceries"
 		: "something I planned ahead";
-	const avoidWords = p.category.replace(/_/g, " ");
-	let when = `On ${label}`;
-	if (kind === "time_of_day")
-		when = label === "nights" ? "At night" : `In the ${label}`;
+	const choose = `I'd like to choose ${prefer} over ${p.category.replace(/_/g, " ")}`;
+	let situation = label;
+	let originalWords = `On ${label}, ${choose}.`;
+	if (kind === "long_weekday" && weekday) {
+		// The engine's "long day" is longer than the detector's, so the goal
+		// counts every such weekday.
+		situation = WEEKDAY_PLURALS[weekday];
+		originalWords = `On ${situation}, ${choose}.`;
+	} else if (kind === "long_day") {
+		originalWords = `On days with 7 or more booked hours, ${choose}.`;
+	} else if (kind === "deadline") {
+		// The engine counts the 48 hours before a deadline, not only its day.
+		originalWords = `When a deadline is within two days, ${choose}.`;
+	} else if (kind === "time_of_day") {
+		originalWords = `${label === "nights" ? "At night" : `In the ${label}`}, ${choose}.`;
+	} else if (kind === "long_since_food") {
+		// The engine has no "hours since food", so this one counts every day.
+		situation = "any day";
+		originalWords = `On any day, ${choose}.`;
+	}
 	return createGoalSchema.parse({
 		type: "swap",
-		originalWords: `${when}, I'd like to choose ${prefer} over ${avoidWords}.`,
-		// The score engine reads "long day", not "long Tuesdays"; without it the
-		// goal would count on every day.
-		situation: kind === "long_weekday" ? `${label} (long day)` : label,
+		originalWords,
+		situation,
 		avoid: p.category,
 		prefer,
 	});
+}
+
+/**
+ * The stored result with its purchases read back. One deleted since (a bank
+ * disconnect) is dropped and the counts are taken again from what is left;
+ * `holds` is false when that no longer meets the 3-and-60% rule.
+ */
+function joined(
+	row: StoredPattern,
+	byId: Map<string, Transaction>,
+): { data: DetectedPattern; holds: boolean } {
+	let missing = false;
+	const evidence = row.data.evidence.flatMap(({ date, transactionIds }) => {
+		const found = (transactionIds ?? []).flatMap((id) => byId.get(id) ?? []);
+		if (found.length !== transactionIds?.length) missing = true;
+		return found.length ? [{ date, transactions: found }] : [];
+	});
+	const data: DetectedPattern = { ...row.data, evidence };
+	const holds = enoughEvidence(evidence.length, data.of);
+	if (!missing || !holds) return { data, holds };
+	const { currency } = data.weeklyCost;
+	const perDay = evidence.map((e) =>
+		sum(e.transactions.map((t) => Number(t.money.amount))),
+	);
+	return {
+		data: {
+			...data,
+			matched: evidence.length,
+			usualCost: toMoney(median(perDay) ?? 0, currency),
+			weeklyCost: toMoney(sum(perDay) / (data.coveredDays / 7), currency),
+		},
+		holds,
+	};
 }
 
 export function makePatternService(
@@ -115,6 +190,7 @@ export function makePatternService(
 			await refreshStaleCalendars(userId, { fetcher: fetchCalendar });
 			return loadRawWindow(userId, today, today);
 		},
+		purchases: dbPurchases,
 		explainer,
 		now: () => new Date(),
 		budgetMs: EXPLAIN_BUDGET_MS,
@@ -139,7 +215,7 @@ export function makePatternService(
 	/** Sentences by pattern id, within one shared time budget. */
 	async function word(
 		userId: string,
-		rows: StoredPattern[],
+		rows: Row[],
 		now: Date,
 	): Promise<Map<string, string>> {
 		const out = new Map(rows.map((r) => [r.id, storedSentence(r)]));
@@ -186,6 +262,13 @@ export function makePatternService(
 		return out;
 	}
 
+	async function purchasesById(userId: string, rows: StoredPattern[]) {
+		const ids = rows.flatMap((r) =>
+			r.data.evidence.flatMap((e) => e.transactionIds ?? []),
+		);
+		return new Map((await deps.purchases(userId, ids)).map((t) => [t.id, t]));
+	}
+
 	return {
 		/** Detects again first when the stored result is stale. */
 		async list(userId: string): Promise<PatternsResponse> {
@@ -199,8 +282,15 @@ export function makePatternService(
 				await deps.store.saveRun(userId, print, detection, now);
 				run = { fingerprint: print, learning: detection.learning };
 			}
-			const rows = (await deps.store.list(userId))
-				.filter((r) => r.active && r.verdict !== "fine")
+			const all = await deps.store.list(userId);
+			const fine = fineCategoriesOf(all);
+			const shown = all.filter((r) => r.active && !fine.has(r.data.category));
+			const byId = await purchasesById(userId, shown);
+			const rows = shown
+				.flatMap((row) => {
+					const { data, holds } = joined(row, byId);
+					return holds ? [{ ...row, data }] : [];
+				})
 				.sort(
 					(a, b) =>
 						Number(b.data.weeklyCost.amount) -
@@ -223,7 +313,11 @@ export function makePatternService(
 			verdict: PatternVerdictInput["verdict"],
 		): Promise<PatternVerdictResponse | null> {
 			const row = await deps.store.setVerdict(userId, id, verdict);
-			const pattern = row && toWire(row, storedSentence(row));
+			if (!row) return null;
+			// Answered even if purchases are gone since: the verdict is kept.
+			const { data } = joined(row, await purchasesById(userId, [row]));
+			const answered = { ...row, data };
+			const pattern = toWire(answered, storedSentence(answered));
 			if (!pattern) return null;
 			return {
 				pattern,

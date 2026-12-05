@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { PatternStore, StoredPattern } from "../../src/lib/patterns/store";
+import {
+	type PatternStore,
+	type StoredPattern,
+	toStoredData,
+} from "../../src/lib/patterns/store";
 
 /** The database store's rules without a database. */
 export function memoryStore() {
@@ -32,7 +36,7 @@ export function memoryStore() {
 					key: data.key,
 					active: true,
 					verdict: old?.verdict ?? "none",
-					data: structuredClone(data),
+					data: toStoredData(data),
 					wording: old?.wording ?? null,
 				});
 			}

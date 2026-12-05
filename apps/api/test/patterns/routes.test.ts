@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { patternsResponseSchema } from "@moosa/shared";
 import { makePatternService } from "../../src/lib/patterns/service";
-import { emptyRaw, found } from "./fixtures";
+import { emptyRaw, found, purchasesOf } from "./fixtures";
 import { memoryStore } from "./memory-store";
 
 process.env.DOTWIRE_PRIVATE_KEY_PEM = generateKeyPairSync("slh-dsa-sha2-256s")
@@ -16,10 +16,12 @@ process.env.DOTWIRE_KEY_ID ??= "test";
 process.env.BETTER_AUTH_SECRET ??= "test-secret-test-secret-test-secret-00";
 const { patternsRoute } = await import("../../src/routes/patterns");
 
+const pattern = found();
 const service = makePatternService({
 	store: memoryStore(),
 	loadRaw: async () => emptyRaw(),
-	detect: () => ({ patterns: [found()], learning: false }),
+	purchases: async () => purchasesOf([pattern]),
+	detect: () => ({ patterns: [pattern], learning: false }),
 	explainer: { write: async () => null, isLive: false },
 });
 // The test's stand-in for the session: the header names the user.

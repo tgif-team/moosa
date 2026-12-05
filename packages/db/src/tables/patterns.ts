@@ -24,7 +24,7 @@ export const patterns = pgTable(
 		verdict: text("verdict", { enum: ["none", "yes", "tweak", "fine"] })
 			.default("none")
 			.notNull(),
-		// The detector's DetectedPattern, evidence included.
+		// The detector's result; evidence is transaction ids only.
 		data: jsonb("data").$type<Record<string, unknown>>().notNull(),
 		// The last answer asked of the model, so it is not asked again.
 		wording: jsonb("wording").$type<Record<string, unknown>>(),

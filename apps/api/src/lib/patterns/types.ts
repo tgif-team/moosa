@@ -9,6 +9,8 @@ export type DetectedPattern = Pick<
 	key: string;
 	usualCost: Money;
 	weeklyCost: Money;
+	/** Days of history `weeklyCost` is averaged over. */
+	coveredDays: number;
 };
 
 export type Detection = { patterns: DetectedPattern[]; learning: boolean };

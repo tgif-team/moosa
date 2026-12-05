@@ -1,10 +1,14 @@
 /**
- * "Days like this one": the evidence line shared by the Patterns detector and
- * Moosa's nudges (#57), so the two never show different numbers. Pure.
+ * "Days like this one": the one definition of which past days are similar,
+ * shared by Moosa's nudges (#57) and the Patterns detector (#67). Pure.
  *
- * Similar days are the days in the 42 days before `at`'s local day with the
- * same weekday and the same day type (long or not). Nothing at or after `at`
- * is looked at.
+ * Similar days are the days in the 42 days before the given local day with the
+ * same weekday and the same day type (long or not) that are on record: a class
+ * or deadline, or a purchase. Nothing at or after `at` is looked at.
+ *
+ * The two count differently on purpose: a nudge (`similarDays`) counts only
+ * purchases within WINDOW_MIN of the time now, the Patterns screen counts the
+ * whole day. The days are the same; `matched` can differ.
  */
 
 export const TIME_ZONE = "Europe/Budapest";
@@ -91,6 +95,46 @@ export function longDays(events: SimilarEvent[]): Set<string> {
 	);
 }
 
+/** Days with a class or deadline, or a purchase. The rest say nothing. */
+export function daysOnRecord(
+	transactions: { occurredAt: Date }[],
+	events: SimilarEvent[],
+): Set<string> {
+	return new Set([
+		...events
+			.filter((e) => e.kind !== "all_day")
+			.map((e) => localDay(e.startsAt)),
+		...transactions.map((t) => localDay(t.occurredAt)),
+	]);
+}
+
+/**
+ * The similar days before `today`, newest first. `transactions` must only hold
+ * purchases made before the moment asked about.
+ */
+export function similarDates(input: {
+	transactions: { occurredAt: Date }[];
+	events: SimilarEvent[];
+	today: string;
+	/** 0 = Sunday. */
+	weekday: number;
+	longDay: boolean;
+}): string[] {
+	const long = longDays(input.events);
+	const known = daysOnRecord(input.transactions, input.events);
+	const days: string[] = [];
+	for (let back = 1; back <= LOOKBACK_DAYS; back++) {
+		const date = shiftDay(input.today, -back);
+		if (
+			weekdayOf(date) === input.weekday &&
+			known.has(date) &&
+			long.has(date) === input.longDay
+		)
+			days.push(date);
+	}
+	return days;
+}
+
 export function similarDays(input: {
 	transactions: SimilarPurchase[];
 	events: SimilarEvent[];
@@ -98,25 +142,22 @@ export function similarDays(input: {
 }): Similar {
 	const { at } = input;
 	const today = localDay(at);
-	const long = longDays(input.events);
-	const longDay = long.has(today);
+	const longDay = longDays(input.events).has(today);
 	const past = input.transactions.filter((t) => t.occurredAt < at);
-	// A day before the first purchase on record says nothing either way.
-	const first = past.map((t) => localDay(t.occurredAt)).sort()[0];
-	const days: string[] = [];
-	for (let back = 1; back <= LOOKBACK_DAYS; back++) {
-		const date = shiftDay(today, -back);
-		if (!first || date < first) break;
-		if (weekdayOf(date) === weekdayOf(today) && long.has(date) === longDay)
-			days.push(date);
-	}
+	const days = similarDates({
+		transactions: past,
+		events: input.events,
+		today,
+		weekday: weekdayOf(today),
+		longDay,
+	});
 
 	const now = localMinutes(at);
 	const wanted = new Set(days);
 	const near = past.filter(
 		(t) =>
 			!t.dateOnly &&
-			t.category !== null &&
+			!!t.category &&
 			wanted.has(localDay(t.occurredAt)) &&
 			Math.abs(localMinutes(t.occurredAt) - now) <= WINDOW_MIN,
 	);

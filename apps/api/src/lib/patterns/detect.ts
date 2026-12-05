@@ -3,7 +3,8 @@
  * spending. Rules and counts only, no AI, no database. Pure.
  *
  * It looks at the 42 local days before today (never today), from the first
- * purchase on record. A day is a "case" of a situation; it is "matched" when a
+ * purchase on record; weekday situations take the days a nudge would
+ * (`similarDates`). A day is a "case" of a situation; it is "matched" when a
  * purchase of the category happened on it (for time-based situations, within
  * that time). A pattern needs, all at once:
  *
@@ -23,14 +24,15 @@ import { detectFixedCosts } from "../review/fixed-costs";
 import type { RawTransaction, RawWindow } from "../review/load";
 import { median, toMoney } from "../score/util";
 import {
+	daysOnRecord,
 	enoughEvidence,
 	LOOKBACK_DAYS,
 	localDay,
 	localMinutes,
 	longDays,
 	shiftDay,
+	similarDates,
 	TIME_ZONE,
-	weekdayOf,
 	weekdayPlural,
 } from "./similar";
 import type { DetectedPattern, Detection } from "./types";
@@ -41,10 +43,11 @@ export const LEARNING_DAYS = 21;
 export const MIN_LIFT = 2;
 /**
  * Highest accepted chance of at least this many matches if the situation made
- * no difference. Strict because many situations and categories are tried: a
- * coin-flip habit easily gives "4 of 6" on some weekday.
+ * no difference. Many situations and categories are tried, so it is well under
+ * the usual 0.05, but not so low that "4 of the last 5 long Tuesdays" is lost
+ * as soon as the category is also bought now and then on other days.
  */
-export const MAX_CHANCE = 0.002;
+export const MAX_CHANCE = 0.01;
 /**
  * Everyday habit: bought on at least this share of all school days, and still
  * on at least HABIT_ELSEWHERE_SHARE of the school days outside the situation.
@@ -102,6 +105,8 @@ type Candidate = {
 	situation: PatternSituation;
 	/** The days that are cases of the situation. */
 	days: Set<string>;
+	/** Compare only with days on record, as the cases are chosen. */
+	onRecordOnly?: boolean;
 	/** Which purchases on a case day count; all of them when absent. */
 	counts?: (p: Purchase) => boolean;
 };
@@ -194,6 +199,7 @@ function candidates(
 	days: string[],
 	/** From `foodGaps`: day → minute its long gap opened. */
 	opened: Map<string, number>,
+	today: string,
 ): Candidate[] {
 	const long = longDays(raw.events);
 	const deadlines = new Set(
@@ -207,7 +213,8 @@ function candidates(
 	const add = (
 		kind: Kind,
 		label: string,
-		match: (day: string) => boolean,
+		/** A test over `days`, or the case days themselves. */
+		match: ((day: string) => boolean) | string[],
 		extra: {
 			weekday?: Weekday;
 			timeOfDay?: TimeOfDay;
@@ -221,23 +228,25 @@ function candidates(
 				timeOfDay: extra.timeOfDay ?? null,
 				label,
 			},
-			days: new Set(days.filter(match)),
+			days: new Set(Array.isArray(match) ? match : days.filter(match)),
 			counts: extra.counts,
+			onRecordOnly: Array.isArray(match),
 		});
 
+	// The same days a nudge looks at (`similar.ts`), long or not.
+	const similar = (weekday: number, longDay: boolean) =>
+		similarDates({
+			transactions: raw.transactions,
+			events: raw.events,
+			today,
+			weekday,
+			longDay,
+		});
 	for (let wd = 0; wd < 7; wd++) {
 		const weekday = WEEKDAYS[wd];
 		const plural = weekdayPlural(wd);
-		add(
-			"long_weekday",
-			`long ${plural}`,
-			(d) => weekdayOf(d) === wd && long.has(d),
-			{ weekday },
-		);
-		// The other half, as in `similarDays`: that weekday when it is not long.
-		add("weekday", plural, (d) => weekdayOf(d) === wd && !long.has(d), {
-			weekday,
-		});
+		add("long_weekday", `long ${plural}`, similar(wd, true), { weekday });
+		add("weekday", plural, similar(wd, false), { weekday });
 	}
 	add("long_day", "long days", (d) => long.has(d));
 	add("deadline", "deadline days", (d) => deadlines.has(d));
@@ -318,7 +327,8 @@ export function detectPatterns(raw: RawWindow, now: Date): Detection {
 	);
 	const school = days.filter((d) => schoolDays.has(d));
 	const { opened, unsure } = foodGaps(purchases);
-	const situations = candidates(raw, days, opened);
+	const situations = candidates(raw, days, opened, today);
+	const onRecord = daysOnRecord(raw.transactions, raw.events);
 
 	const patterns: Found[] = [];
 	for (const [category, all] of byCategory) {
@@ -334,7 +344,8 @@ export function detectPatterns(raw: RawWindow, now: Date): Detection {
 		const schoolShare = shareOf(school, boughtOn);
 
 		let best: Found | null = null;
-		for (const { situation, days: cases, counts } of situations) {
+		for (const candidate of situations) {
+			const { situation, days: cases, counts, onRecordOnly } = candidate;
 			const timeOnly = situation.kind === "time_of_day";
 			if (timeOnly && ROUTINE_CATEGORIES.has(category)) continue;
 			const hits = own.filter(
@@ -361,6 +372,7 @@ export function detectPatterns(raw: RawWindow, now: Date): Detection {
 				const rest = days.filter(
 					(d) =>
 						!cases.has(d) &&
+						!(onRecordOnly && !onRecord.has(d)) &&
 						!(situation.kind === "long_since_food" && unsure.has(d)),
 				);
 				// Nothing to compare with, so no claim that the situation matters.
@@ -409,6 +421,7 @@ export function detectPatterns(raw: RawWindow, now: Date): Detection {
 					evidence,
 					usualCost: toMoney(median(perDay) ?? 0, currency),
 					weeklyCost: toMoney(total / (days.length / 7), currency),
+					coveredDays: days.length,
 				},
 			};
 			if (!best || stronger(found, best) < 0) best = found;

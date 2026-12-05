@@ -1,5 +1,5 @@
 import { and, db, eq, patternRuns, patterns, sql } from "@moosa/db";
-import type { PatternVerdict } from "@moosa/shared";
+import type { PatternVerdict, Transaction } from "@moosa/shared";
 import type { DetectedPattern, Detection } from "./types";
 
 export type Wording = {
@@ -10,12 +10,28 @@ export type Wording = {
 	askedAt: string;
 };
 
+/** Evidence is kept as ids and joined at read: no copy outlives a purchase. */
+export type StoredData = Omit<DetectedPattern, "evidence"> & {
+	evidence: { date: string; transactionIds: string[] }[];
+};
+
+export const toStoredData = ({
+	evidence,
+	...rest
+}: DetectedPattern): StoredData => ({
+	...rest,
+	evidence: evidence.map((e) => ({
+		date: e.date,
+		transactionIds: e.transactions.map((t) => t.id),
+	})),
+});
+
 export type StoredPattern = {
 	id: string;
 	key: string;
 	active: boolean;
 	verdict: PatternVerdict;
-	data: DetectedPattern;
+	data: StoredData;
 	wording: Wording | null;
 };
 
@@ -46,7 +62,7 @@ const toStored = (row: typeof patterns.$inferSelect): StoredPattern => ({
 	key: row.key,
 	active: row.active,
 	verdict: row.verdict,
-	data: row.data as unknown as DetectedPattern,
+	data: row.data as unknown as StoredData,
 	wording: row.wording as unknown as Wording | null,
 });
 
@@ -90,7 +106,7 @@ export const dbPatternStore: PatternStore = {
 						found.map((p) => ({
 							userId,
 							key: p.key,
-							data: p as unknown as Record<string, unknown>,
+							data: toStoredData(p) as unknown as Record<string, unknown>,
 							updatedAt: now,
 						})),
 					)
@@ -136,24 +152,60 @@ export const dbPatternStore: PatternStore = {
 	},
 };
 
+/** The user's purchases among `ids`; the deleted ones are simply missing. */
+export async function dbPurchases(
+	userId: string,
+	ids: string[],
+): Promise<Transaction[]> {
+	if (!ids.length) return [];
+	const rows = await db.query.transactions.findMany({
+		where: (t, { and, eq, inArray }) =>
+			and(eq(t.userId, userId), inArray(t.id, ids)),
+	});
+	return rows.map((r) => ({
+		id: r.id,
+		money: { amount: r.amount, currency: r.currency },
+		merchantRaw: r.merchantRaw,
+		merchantName: r.merchantName,
+		category: r.category,
+		occurredAt: r.occurredAt.toISOString(),
+		source: r.source,
+	}));
+}
+
 export type FineOutcome = Pick<
 	DetectedPattern,
 	"key" | "category" | "situation"
 >;
 
+/** "Fine for me" is about the spending, so it covers the whole category. */
+export const fineCategoriesOf = (rows: StoredPattern[]) =>
+	new Set(rows.filter((r) => r.verdict === "fine").map((r) => r.data.category));
+
 /**
- * What the user marked "fine for me", for the nudges (#57): never nudge about
- * these. Kept even after a pattern stops being detected.
+ * Every pattern of a category the user marked "fine for me", whatever the
+ * situation: never nudge about these. Kept even after a pattern stops being
+ * detected.
  */
 export async function fineOutcomes(
 	userId: string,
 	store: Pick<PatternStore, "list"> = dbPatternStore,
 ): Promise<FineOutcome[]> {
-	return (await store.list(userId))
-		.filter((p) => p.verdict === "fine")
+	const rows = await store.list(userId);
+	const fine = fineCategoriesOf(rows);
+	return rows
+		.filter((r) => fine.has(r.data.category))
 		.map(({ key, data }) => ({
 			key,
 			category: data.category,
 			situation: data.situation,
 		}));
+}
+
+/** The categories to stay quiet about, for the nudges (#57). */
+export async function fineCategories(
+	userId: string,
+	store: Pick<PatternStore, "list"> = dbPatternStore,
+): Promise<Set<string>> {
+	return fineCategoriesOf(await store.list(userId));
 }

@@ -353,7 +353,9 @@ test("learning while there is under three weeks of purchases", () => {
 	});
 });
 
-test("random spending rarely looks like a pattern", () => {
+// Measured at MAX_CHANCE 0.01: 21 of these 100 users get a pattern (7 at the
+// stricter 0.002, which also hid real ones). This guards against it growing.
+test("random spending looks like a pattern for at most one user in four", () => {
 	const persona = personaWindow(NOW);
 	let seed = 1;
 	// Park-Miller: deterministic, so this test cannot flake.
@@ -373,5 +375,26 @@ test("random spending rarely looks like a pattern", () => {
 		const w = { ...persona, transactions };
 		if (detect(w).patterns.length) withPattern++;
 	}
-	assert.ok(withPattern <= 10, `${withPattern} of 100`);
+	assert.ok(withPattern <= 25, `${withPattern} of 100`);
+});
+
+test("4 of the last 5 long Tuesdays survives buying it now and then", () => {
+	const longTuesdays = tuesdays.slice(0, 5);
+	const events = longTuesdays.map((d) => lesson(d, "08:00", "17:00"));
+	// 6 of the 37 other days: about one day in six.
+	const elsewhere = [2, 9, 16, 20, 27, 34].map(ago);
+	const [found] = detect(
+		window(
+			[
+				...[...longTuesdays.slice(0, 4), ...elsewhere].map((d) =>
+					buy(d, "fast_food"),
+				),
+				// Something every day, so that every day is on record.
+				...backs.map((b) => buy(ago(b), "canteen", "12:30")),
+			],
+			events,
+		),
+	).patterns;
+	assert.equal(found?.key, "long_weekday:tue:fast_food");
+	assert.deepEqual([found?.matched, found?.of], [4, 5]);
 });

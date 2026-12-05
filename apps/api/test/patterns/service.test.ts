@@ -4,6 +4,7 @@ import {
 	createGoalSchema,
 	patternsResponseSchema,
 	patternVerdictResponseSchema,
+	type Transaction,
 } from "@moosa/shared";
 import type { ExplainInput } from "../../src/lib/patterns/explain";
 import {
@@ -12,9 +13,9 @@ import {
 	type PatternDeps,
 	swapDraft,
 } from "../../src/lib/patterns/service";
-import { fineOutcomes } from "../../src/lib/patterns/store";
+import { fineCategories, fineOutcomes } from "../../src/lib/patterns/store";
 import type { Detection } from "../../src/lib/patterns/types";
-import { emptyRaw, found } from "./fixtures";
+import { emptyRaw, found, purchasesOf } from "./fixtures";
 import { memoryStore } from "./memory-store";
 
 const coffee = found({
@@ -42,12 +43,21 @@ function setup(over: Partial<PatternDeps> = {}) {
 		answer: (i: ExplainInput): string | null =>
 			`${i.matched} of your last ${i.of} ${i.situation} ended with ${i.category}.`,
 		live: false,
+		/** Ids of purchases deleted since the detection. */
+		deleted: new Set<string>(),
+		bank: new Map<string, Transaction>(),
 	};
 	const store = memoryStore();
 	const service = makePatternService({
 		store,
 		loadRaw: async () => state.raw,
+		purchases: async (_userId, ids) =>
+			ids.flatMap((id) =>
+				state.deleted.has(id) ? [] : (state.bank.get(id) ?? []),
+			),
 		detect: () => {
+			for (const t of purchasesOf(state.detection.patterns))
+				state.bank.set(t.id, t);
 			state.runs++;
 			return state.detection;
 		},
@@ -147,8 +157,8 @@ test("yes and tweak draft a valid Swap goal; fine drafts nothing", async () => {
 		assert.deepEqual(result.draft, {
 			type: "swap",
 			originalWords:
-				"On long Tuesdays, I'd like to choose groceries over fast food.",
-			situation: "long Tuesdays (long day)",
+				"On Tuesdays, I'd like to choose groceries over fast food.",
+			situation: "Tuesdays",
 			avoid: "fast_food",
 			prefer: "groceries",
 		});
@@ -258,4 +268,77 @@ test("two loads at once ask the model once per pattern", async () => {
 	});
 	await Promise.all([service.list("a"), service.list("a")]);
 	assert.equal(calls, 2);
+});
+
+test("fine covers the category, whatever situation finds it next", async () => {
+	const { service, change, store } = setup();
+	const id = (await service.list("a")).patterns[0]?.id as string;
+	await service.verdict("a", id, "fine");
+
+	// The same purchases, now explained by another situation.
+	change([
+		found({
+			key: "deadline:fast_food",
+			situation: {
+				kind: "deadline",
+				weekday: null,
+				timeOfDay: null,
+				label: "deadline days",
+			},
+		}),
+		coffee,
+	]);
+	assert.deepEqual(
+		(await service.list("a")).patterns.map((p) => p.category),
+		["coffee"],
+	);
+	assert.deepEqual((await fineOutcomes("a", store)).map((f) => f.key).sort(), [
+		"deadline:fast_food",
+		"long_weekday:tue:fast_food",
+	]);
+	assert.deepEqual([...(await fineCategories("a", store))], ["fast_food"]);
+});
+
+test("nothing stored is a copy of a purchase", async () => {
+	const { service, store } = setup();
+	const { patterns } = await service.list("a");
+	const stored = JSON.stringify(await store.list("a"));
+	assert.doesNotMatch(stored, /secret|merchant|3900.*occurredAt/i);
+	const first = patterns[0]?.evidence[0]?.transactions[0];
+	assert.equal(first?.merchantRaw, "SECRET BANK STRING 4411");
+	assert.ok(stored.includes(first.id));
+});
+
+test("deleted purchases are dropped and the counts taken again", async () => {
+	const { state, service } = setup();
+	const before = (await service.list("a")).patterns[0];
+	assert.ok(before);
+	const [gone] = before.evidence[0]?.transactions ?? [];
+	assert.ok(gone);
+	state.deleted.add(gone.id);
+
+	const after = (await service.list("a")).patterns[0];
+	assert.equal(after?.matched, 3);
+	assert.equal(after?.of, 5);
+	assert.equal(after?.evidence.length, 3);
+	// 3 × 3900 Ft over 6 weeks.
+	assert.deepEqual(after?.weeklyCost, { amount: "1950", currency: "HUF" });
+	assert.match(after?.sentence ?? "", /^3 of your last 5/);
+});
+
+test("a pattern that no longer meets the rule is not listed", async () => {
+	const { state, service } = setup();
+	const [fast] = (await service.list("a")).patterns;
+	assert.ok(fast);
+	for (const e of fast.evidence.slice(0, 2))
+		for (const t of e.transactions) state.deleted.add(t.id);
+
+	assert.deepEqual(
+		(await service.list("a")).patterns.map((p) => p.category),
+		["coffee"],
+	);
+	// A verdict from a screen still showing it is kept, with no stale purchase.
+	const fine = await service.verdict("a", fast.id, "fine");
+	assert.equal(fine?.pattern.verdict, "fine");
+	assert.equal(fine?.pattern.evidence.length, 2);
 });
