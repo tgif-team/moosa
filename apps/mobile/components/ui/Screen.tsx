@@ -1,6 +1,12 @@
 import { useFocusEffect } from "expo-router";
 import { type ReactNode, useCallback } from "react";
-import { ScrollView, StatusBar, StyleSheet, View } from "react-native";
+import {
+	RefreshControl,
+	ScrollView,
+	StatusBar,
+	StyleSheet,
+	View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { base, colors, space, TAB_BAR_HEIGHT } from "@/lib/theme";
 
@@ -9,6 +15,8 @@ export type ScreenProps = {
 	children: ReactNode;
 	scroll?: boolean;
 	tabBar?: boolean;
+	/** Pull to refresh. Only applies when the screen scrolls. */
+	refresh?: { refreshing: boolean; onRefresh: () => void };
 };
 
 export function Screen({
@@ -16,6 +24,7 @@ export function Screen({
 	children,
 	scroll = true,
 	tabBar = true,
+	refresh,
 }: ScreenProps) {
 	const insets = useSafeAreaInsets();
 	const hasHero = hero !== undefined && hero !== null;
@@ -44,6 +53,16 @@ export function Screen({
 		<ScrollView
 			style={base.screen}
 			contentContainerStyle={{ paddingTop, paddingBottom }}
+			refreshControl={
+				refresh ? (
+					<RefreshControl
+						refreshing={refresh.refreshing}
+						onRefresh={refresh.onRefresh}
+						// The spinner sits on the ink above a hero, on the page otherwise.
+						tintColor={hasHero ? colors.onDark : colors.textMuted}
+					/>
+				) : undefined
+			}
 		>
 			{hasHero ? <View style={styles.overscroll} /> : null}
 			{hero}
