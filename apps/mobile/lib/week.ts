@@ -183,6 +183,20 @@ export function dateOf(selection: DaySelection, today: string): string {
 	return selection;
 }
 
+/**
+ * A picked day as it reads today. The screen can stay open past midnight: a
+ * date that has left the seven columns goes back to Yesterday, and one that
+ * is yesterday or today lights its pill.
+ */
+export function remapSelection(
+	selection: DaySelection,
+	today: string,
+): DaySelection {
+	if (isReviewDay(selection)) return selection;
+	if (!lastSevenDays(today).includes(selection)) return "Yesterday";
+	return selectionFor(selection, today);
+}
+
 export function dayLabel(selection: DaySelection): string {
 	return isReviewDay(selection) ? selection : weekdayName(selection);
 }
