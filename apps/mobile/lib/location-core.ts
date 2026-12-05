@@ -56,7 +56,7 @@ export async function readPosition(
 /** Wording for the switch in Settings, Privacy. Voice: docs/DESIGN.md. */
 export const locationCopy = {
 	label: "Use your location when Moosa speaks up",
-	what: "When this is on, Moosa checks where your phone is at the moment it speaks up and names a cheaper place a short walk away. Your location goes to Moosa's server for that one pick and is never stored.",
+	what: "When this is on, Moosa checks where your phone is when you open the app, so if it speaks up it can name a cheaper place a short walk away. Your location goes to Moosa's server only for that pick and is never stored.",
 	denied:
 		"Moosa can't use your location yet. You can allow it in iOS Settings, under Moosa, then turn this on again.",
 } as const;

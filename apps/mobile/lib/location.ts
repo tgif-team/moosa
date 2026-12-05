@@ -10,7 +10,8 @@ import {
 } from "./location-core";
 
 // The location switch (#147): off by default, kept on this phone only.
-// Foreground permission only; the position is read when Moosa speaks up.
+// Foreground permission only; the position is read when the app opens or
+// comes to the front (moosa-open.ts) and for the demo nudge (demo.ts).
 
 async function readSwitch(): Promise<boolean> {
 	try {

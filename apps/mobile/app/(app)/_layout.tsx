@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { DOTWIRE_URL } from "@/lib/config";
 import { useGoals } from "@/lib/goals";
 import { usePushRegistration } from "@/lib/moosa";
+import { useMoosaOpen } from "@/lib/moosa-open";
 import { clearPendingGoal } from "@/lib/onboarding/pending-store";
 import { base, colors, space } from "@/lib/theme";
 
@@ -47,6 +48,7 @@ export default function AppLayout() {
 	useEffect(() => {
 		if (anyGoals) void clearPendingGoal();
 	}, [anyGoals]);
+	useMoosaOpen(anyGoals);
 
 	usePushRegistration(anyGoals);
 
