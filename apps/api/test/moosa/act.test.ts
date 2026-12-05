@@ -226,6 +226,32 @@ test("a draft about something the user already has a goal for changes it; otherw
 	assert.ok("cards" in two && two.cards.length === 1);
 });
 
+test("a goal change keeps the goal's own words and takes cap and period from the draft", () => {
+	const mine = { ...delivery, originalWords: "spend less on delivery" } as Goal;
+	const changed = goalCards(
+		[
+			{
+				...limit("delivery", "8000", "month"),
+				originalWords: "Delivery limit",
+			},
+		],
+		[mine, gym],
+	);
+	assert.ok("cards" in changed);
+	assert.equal(
+		changed.cards[0]?.title,
+		"At most 8 000 Ft a month on food delivery",
+	);
+	assert.deepEqual(changed.cards[0]?.action, {
+		type: "goal_update",
+		goalId: delivery.id,
+		goal: {
+			...limit("delivery", "8000", "month"),
+			originalWords: "spend less on delivery",
+		},
+	});
+});
+
 test("removing asks which, refuses the last, or offers a card", () => {
 	assert.deepEqual(act({ type: "goal_remove", ref: null }), {
 		line: ASK_WHICH_GOAL,

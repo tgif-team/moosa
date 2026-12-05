@@ -75,7 +75,11 @@ export function goalCards(drafts: CreateGoal[], goals: Goal[]): Acted {
 				title: goalLine(draft),
 				detail: `replaces: ${goalLine(target)}`,
 				confirm: "Change it",
-				action: { type: "goal_update", goalId: target.id, goal: draft },
+				action: {
+					type: "goal_update",
+					goalId: target.id,
+					goal: { ...draft, originalWords: target.originalWords },
+				},
 			});
 		else if (goals.length + adds < MAX_GOALS) {
 			adds++;
