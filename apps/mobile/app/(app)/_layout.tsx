@@ -22,6 +22,17 @@ const stackOptions = {
 	contentStyle: { backgroundColor: colors.bg },
 };
 
+// A connection's details slide up over the Settings list as a native
+// sheet with a grabber, as tall as its content.
+// The Settings pop-ups draw their own glass panel and blur (connections/Sheet):
+// the screen underneath stays rendered, and the sheet animates itself in.
+const sheetOptions = {
+	presentation: "transparentModal",
+	animation: "none",
+	gestureEnabled: false,
+	contentStyle: { backgroundColor: "transparent" },
+} as const;
+
 // The signed-in shell. A user with no goals only sees onboarding; once they
 // have one they only see the tabs. Both follow the goals query, so saving the
 // first goal (and invalidating `goalsKey`) is all onboarding has to do.
@@ -64,7 +75,12 @@ export default function AppLayout() {
 					<Stack.Screen name="transaction/[id]" />
 					<Stack.Screen name="pauses" />
 					<Stack.Screen name="demo" />
-					<Stack.Screen name="settings" />
+					<Stack.Screen name="settings" options={sheetOptions} />
+					<Stack.Screen name="connections" options={sheetOptions} />
+					<Stack.Screen name="connection/[source]" options={sheetOptions} />
+					<Stack.Screen name="profile/[section]" options={sheetOptions} />
+					<Stack.Screen name="goals-chat" options={sheetOptions} />
+					<Stack.Screen name="goals-settings" options={sheetOptions} />
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />

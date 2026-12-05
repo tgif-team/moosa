@@ -37,6 +37,8 @@ This file is a running list. Any new idea goes through the same three questions:
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
 | 5 Dec | A screen to look back on saved Pause reasons, including the times you left it (demo step 2:35) | New issue #51 |
 | 5 Dec | Today design pass: hero gradient that reacts to the phone's tilt, goal cards with more distinction, readable hero text, all text checked with the design skills | New issue #52 |
+| 5 Dec | One settings structure: profile avatar on every tab, a Settings page with your profile on top, goals and onboarding answers editable later, Connections as a sub-page | New issue #73 (builds on #53). Profile photo upload is Tier 3 L25 |
+| 5 Dec | Change goals after onboarding by chatting with Moosa: it answers with goal cards to add or swap in | Issue #73 (its own glass layer, opened from a "Change goals with Moosa" card on the Goals tab, on the existing goal draft endpoint; the gear by "Your goals" opens a layer to edit or remove a goal). A Moosa that remembers the conversation and sees your current goals needs a new AI endpoint: raise it with #70 (Ask Moosa) |
 | 5 Dec | Real bank accounts (own Revolut via Expo Go) next to the sandbox test bank; Mistral training off first | Issue #74 |
 | 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count. Nudges fire on app open (dotwire token, 30 min cooldown) and from the demo button |
 
@@ -78,6 +80,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L21 | Privacy controls [§9.2] | Per-source off switch, one-tap delete my profile. |
 | L22 | Chat with the companion | Ask about your spending. |
 | L23 | Pattern decay [P5] | |
+| L25 | Profile photo | Upload your own picture for the Settings avatar. Needs an upload endpoint, storage and an image picker. Initials until then (#73). |
 
 Moved into the MVP on 5 Dec: CSV import of spending history [D8], as the onboarding head start.
 

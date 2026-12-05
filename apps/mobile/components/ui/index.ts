@@ -1,8 +1,12 @@
+export { Avatar } from "./Avatar";
 export { BackButton } from "./BackButton";
 export { BigNumber } from "./BigNumber";
 export { Button } from "./Button";
 export { Card } from "./Card";
+export { GlassSheet } from "./GlassSheet";
+export { Group, GroupRow, IconTile, RowAction } from "./Group";
 export { Hero } from "./Hero";
+export { Icon, type IconName } from "./Icon";
 export { ListRow } from "./ListRow";
 export { Logo } from "./Logo";
 export { PillTabs } from "./PillTabs";
@@ -15,3 +19,4 @@ export { TabBar, type TabBarProps } from "./TabBar";
 export { Tag } from "./Tag";
 export { Text } from "./Text";
 export { TextField } from "./TextField";
+export { OnDark, useOnDark } from "./tone";

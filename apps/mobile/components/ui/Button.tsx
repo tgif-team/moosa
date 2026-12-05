@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet } from "react-native";
 import { base, colors, space } from "@/lib/theme";
 import { Text } from "./Text";
+import { useOnDark } from "./tone";
 
 export type ButtonProps = {
 	label: string;
@@ -24,6 +25,9 @@ export function Button({
 	loading = false,
 }: ButtonProps) {
 	const inactive = disabled || loading;
+	// On dark glass the ink button would disappear: it turns white instead.
+	const flip = useOnDark() && variant === "primary";
+	const color = flip ? colors.text : fg[variant];
 	return (
 		<Pressable
 			accessibilityRole="button"
@@ -34,14 +38,15 @@ export function Button({
 				base.pill,
 				styles.button,
 				styles[variant],
+				flip && styles.primaryOnDark,
 				pressed && styles.pressed,
 				disabled && styles.disabled,
 			]}
 		>
 			{loading ? (
-				<ActivityIndicator color={fg[variant]} />
+				<ActivityIndicator color={color} />
 			) : (
-				<Text variant="amount" style={{ color: fg[variant] }}>
+				<Text variant="amount" style={{ color }}>
 					{label}
 				</Text>
 			)}
@@ -57,6 +62,7 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 	},
 	primary: { backgroundColor: colors.text },
+	primaryOnDark: { backgroundColor: colors.onDark },
 	secondary: { backgroundColor: colors.surface },
 	ghost: { backgroundColor: "transparent" },
 	pressed: { opacity: 0.8 },
