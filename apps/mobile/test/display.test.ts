@@ -10,12 +10,15 @@ import {
 	formatDateTime,
 	formatMoney,
 	formatTime,
+	injectedLine,
 	learningFraction,
 	localDate,
 	matchPause,
 	momentChips,
 	momentLine,
 	previousDate,
+	resetLine,
+	SAMPLE_NOTIFICATIONS,
 	scoreFraction,
 	scoreTier,
 	sourceLabel,
@@ -484,5 +487,53 @@ test("matchPause pairs a purchase with the pause that led to it", () => {
 			pause,
 		])?.checkId,
 		"c1",
+	);
+});
+
+// The shape of a real OTP purchase notification, as the API's parser reads it
+// (apps/api/src/lib/notification.ts).
+const OTP_PURCHASE =
+	/^-\d{1,3}( \d{3})* Ft értékben sikeresen vásároltál a(\(z\))? .+ (kereskedőnél|webshopjában)\.$/;
+
+test("the sample notifications are ones the API can read", () => {
+	assert.ok(SAMPLE_NOTIFICATIONS.length >= 2);
+	const merchants = new Set(SAMPLE_NOTIFICATIONS.map((n) => n.merchant));
+	assert.equal(merchants.size, SAMPLE_NOTIFICATIONS.length);
+	for (const sample of SAMPLE_NOTIFICATIONS) {
+		assert.match(sample.text, OTP_PURCHASE);
+		assert.ok(sample.text.length <= 500);
+		// The row shows a merchant and an amount: both must be what the
+		// notification itself says, or the preview would not match the purchase.
+		const amount = /^-([\d ]+) Ft/.exec(sample.text)?.[1]?.replace(/ /g, "");
+		assert.equal(amount, sample.money.amount);
+		assert.equal(sample.money.currency, "HUF");
+		assert.ok(sample.text.includes(sample.merchant.toUpperCase()));
+	}
+});
+
+test("injectedLine names the purchase that was added", () => {
+	assert.equal(
+		injectedLine({ ...purchase, source: "injected" }),
+		"Wolt, 4\u00A0200\u00A0Ft is on Today now.",
+	);
+	assert.equal(
+		injectedLine({ ...purchase, merchantName: null, source: "injected" }),
+		"WOLT*BUDAPEST, 4\u00A0200\u00A0Ft is on Today now.",
+	);
+	// Sending the same sample again must still look like something happened.
+	assert.equal(
+		injectedLine({ ...purchase, source: "injected" }, 3),
+		"Wolt, 4\u00A0200\u00A0Ft is on Today now. 3 sent so far.",
+	);
+});
+
+test("resetLine counts what the seed put back", () => {
+	assert.equal(
+		resetLine({ transactions: 212, calendarEvents: 80, workouts: 31 }),
+		"Back to the seeded state: 212 purchases, 80 calendar events and 31 workouts.",
+	);
+	assert.equal(
+		resetLine({ transactions: 1, calendarEvents: 1, workouts: 1 }),
+		"Back to the seeded state: 1 purchase, 1 calendar event and 1 workout.",
 	);
 });
