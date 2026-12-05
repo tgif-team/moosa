@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "../client";
 import { calendarEvents, workouts } from "../tables/activity";
+import { gymCheckins } from "../tables/gym";
 import { patternRuns, patterns } from "../tables/patterns";
 import { dailyScores } from "../tables/scores";
 import { transactions } from "../tables/transactions";
-import { buildPersona } from "./persona";
+import { buildGymMembership, buildPersona } from "./persona";
 
-export { buildPersona, localDate } from "./persona";
+export { buildGymMembership, buildPersona, localDate } from "./persona";
 
 /** Seed ids are global, so scope them to the user. */
 function scoped(userId: string, id: string) {
@@ -16,11 +17,13 @@ function scoped(userId: string, id: string) {
 }
 
 /**
- * Replaces the user's transactions, calendar, workouts, scores and found
- * patterns (with their verdicts) with the demo persona. Goals are left alone: they are what the user typed.
+ * Replaces the user's transactions (with a gym membership), calendar,
+ * workouts, scores, found patterns (with their verdicts) and gym answers with the demo persona. Goals are left alone: they are what the user typed.
  */
 export async function seedUser(userId: string, now = new Date()) {
 	const persona = buildPersona(now);
+	// The gym membership rides along with the purchases (#145).
+	const purchases = [...persona.transactions, ...buildGymMembership(now)];
 	await db.transaction(async (tx) => {
 		for (const table of [
 			transactions,
@@ -29,11 +32,12 @@ export async function seedUser(userId: string, now = new Date()) {
 			dailyScores,
 			patterns,
 			patternRuns,
+			gymCheckins,
 		]) {
 			await tx.delete(table).where(eq(table.userId, userId));
 		}
 		await tx.insert(transactions).values(
-			persona.transactions.map(({ money, ...t }) => ({
+			purchases.map(({ money, ...t }) => ({
 				...t,
 				id: scoped(userId, t.id),
 				userId,
@@ -62,7 +66,7 @@ export async function seedUser(userId: string, now = new Date()) {
 		);
 	});
 	return {
-		transactions: persona.transactions.length,
+		transactions: purchases.length,
 		calendarEvents: persona.calendarEvents.length,
 		workouts: persona.workouts.length,
 	};

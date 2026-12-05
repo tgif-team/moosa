@@ -302,3 +302,30 @@ export function buildPersona(now: Date = new Date()) {
 function weekday(date: string) {
 	return new Date(`${date}T12:00:00Z`).getUTCDay();
 }
+
+/**
+ * The persona's gym membership (#145): a monthly payment on the same day of
+ * the month, the last one 5 days ago, so the 42 days always hold two. Kept
+ * out of `buildPersona`, whose days the score and pattern tests read, and
+ * added by `seedUser`. A "subscription", so the score leaves it out as a
+ * fixed cost.
+ */
+export function buildGymMembership(now: Date = new Date()): SeedTransaction[] {
+	const last = addDays(localDate(now), -5);
+	const [y, m, d] = last.split("-").map(Number) as [number, number, number];
+	const day = Math.min(d, 28);
+	const pad = (n: number) => String(n).padStart(2, "0");
+	const previous = m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
+	return [`${previous}-${pad(day)}`, `${y}-${pad(m)}-${pad(day)}`].map(
+		(date) => ({
+			id: seedId(`gym-membership-${date}`),
+			money: { amount: "12990", currency: "HUF" },
+			merchantRaw: "CORVIN FITNESS BUDAPEST",
+			merchantName: "Corvin Fitness",
+			category: "subscription",
+			occurredAt: at(date, "07:00"),
+			locationType: "gym",
+			source: "seed",
+		}),
+	);
+}
