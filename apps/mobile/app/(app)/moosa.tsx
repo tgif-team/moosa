@@ -1,5 +1,6 @@
 import { useRoom } from "@dotwire/react";
 import { MOOSA_QUESTION_MAX } from "@moosa/shared";
+import { useRouter } from "expo-router";
 import { type ElementRef, useEffect, useMemo, useRef, useState } from "react";
 import {
 	KeyboardAvoidingView,
@@ -20,13 +21,20 @@ import {
 	TextField,
 } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
-import { awaitingAnswer, SUGGESTIONS, threadItems } from "@/lib/inbox";
+import {
+	actionFor,
+	awaitingAnswer,
+	questionBefore,
+	SUGGESTIONS,
+	threadItems,
+} from "@/lib/inbox";
 import { useInboxId } from "@/lib/moosa";
 import { HERO_HEIGHT, space } from "@/lib/theme";
 
 const TYPING_MS = 20_000;
 
 function Thread({ inbox }: { inbox: string }) {
+	const router = useRouter();
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
 	const { messages, send } = useRoom(inbox, { history: 50 });
@@ -66,6 +74,19 @@ function Thread({ inbox }: { inbox: string }) {
 		}
 	}
 
+	const last = items[items.length - 1];
+	const showNext = !typing && last?.from === "moosa";
+	const action = showNext ? actionFor(last.reason) : null;
+	const retryText =
+		action?.kind === "retry" ? questionBefore(items, last.seq) : null;
+
+	function runAction() {
+		if (!action) return;
+		if (action.kind === "settings") router.push("/settings");
+		else if (action.kind === "today") router.push("/");
+		else if (retryText) submit(retryText);
+	}
+
 	return (
 		<View style={styles.thread}>
 			<ScrollView
@@ -97,6 +118,25 @@ function Thread({ inbox }: { inbox: string }) {
 								<Text variant="body">{item.body}</Text>
 							</Card>
 						))}
+				{showNext
+					? last.suggestions?.map((s) => (
+							<Pressable
+								key={s}
+								accessibilityRole="button"
+								onPress={() => submit(s)}
+								style={styles.theirs}
+							>
+								<Card variant="alt">
+									<Text variant="body">{s}</Text>
+								</Card>
+							</Pressable>
+						))
+					: null}
+				{action && (action.kind !== "retry" || retryText) ? (
+					<View style={styles.theirs}>
+						<Button label={action.label} onPress={runAction} />
+					</View>
+				) : null}
 				{typing ? <Text variant="caption">Moosa is typing…</Text> : null}
 			</ScrollView>
 			<View style={styles.input}>
