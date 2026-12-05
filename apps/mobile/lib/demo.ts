@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { currentPosition } from "./location";
 import { clearRevealed } from "./reveal-store";
 import { reviewKey } from "./review";
 import { clearWeekAnswers } from "./week-store";
@@ -42,10 +43,20 @@ export function useResetToSeed() {
 	});
 }
 
-/** Asks the API for a Moosa nudge as if it were the most recent Tuesday 17:15. */
+/**
+ * Asks the API for a Moosa nudge as if it were the most recent Tuesday 17:15.
+ * With the location switch on, the phone's position goes along for this one
+ * pick (#147); without it, or if it takes too long, the nudge goes without.
+ */
 export function useDemoNudge() {
 	return useMutation({
-		mutationFn: () =>
-			parseResponse(api.api.demo.nudge.$post({ json: { moment: "tuesday" } })),
+		mutationFn: async () => {
+			const position = await currentPosition();
+			return parseResponse(
+				api.api.demo.nudge.$post({
+					json: { moment: "tuesday", ...(position ? { position } : {}) },
+				}),
+			);
+		},
 	});
 }
