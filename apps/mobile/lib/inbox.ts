@@ -106,7 +106,9 @@ export function threadItems(
 	return items;
 }
 
-export function separatorKeys(items: ThreadItem[]): Set<string> {
+export function separatorKeys(
+	items: { key: string; time?: string }[],
+): Set<string> {
 	const keys = new Set<string>();
 	let prev: number | null = null;
 	for (const i of items) {
