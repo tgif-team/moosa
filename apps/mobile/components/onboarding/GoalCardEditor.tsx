@@ -18,7 +18,8 @@ import { Field } from "./Field";
 export type GoalCardEditorProps = {
 	card: CreateGoal;
 	onChange: (card: CreateGoal) => void;
-	onRemove: () => void;
+	/** Leave out to hide the Remove link. */
+	onRemove?: () => void;
 	open: boolean;
 	onToggleOpen: () => void;
 	today: string;
@@ -66,11 +67,13 @@ export function GoalCardEditor({
 					onPress={onToggleOpen}
 					hint={`${open ? "Close" : "Edit"} the goal: ${title}`}
 				/>
-				<CardLink
-					label="Remove"
-					onPress={onRemove}
-					hint={`Remove the goal: ${title}`}
-				/>
+				{onRemove ? (
+					<CardLink
+						label="Remove"
+						onPress={onRemove}
+						hint={`Remove the goal: ${title}`}
+					/>
+				) : null}
 			</View>
 		</Card>
 	);

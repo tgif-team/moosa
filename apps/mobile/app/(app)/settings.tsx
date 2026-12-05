@@ -1,110 +1,135 @@
-import { StyleSheet, Switch, View } from "react-native";
+import { useRouter } from "expo-router";
+import { StyleSheet, View } from "react-native";
+import { PrivacyGroup } from "@/components/settings/PrivacyGroup";
+import { Avatar, GlassSheet, Group, GroupRow, Text } from "@/components/ui";
+import { authClient } from "@/lib/auth-client";
+import { showBank } from "@/lib/connections";
+import { useBankConnections, useCalendarSources } from "@/lib/connections-data";
+import { useActivities, useOnboardingState } from "@/lib/settings-data";
 import {
-	BackButton,
-	Card,
-	ErrorState,
-	Hero,
-	Loading,
-	Screen,
-	Section,
-	Text,
-} from "@/components/ui";
-import { usePrivacySettings, useSavePrivacySettings } from "@/lib/settings";
-import {
-	aiSwitchNote,
-	calendarSwitchNote,
-	settingsCopy,
-} from "@/lib/settings-copy";
-import { colors, HERO_HEIGHT, space } from "@/lib/theme";
+	activitiesDetail,
+	connectionsDetail,
+	initials,
+	usualMonthDetail,
+} from "@/lib/settings-hub";
+import { space } from "@/lib/theme";
 
-// Two switches, both on by default: whether the AI may read the user's
-// purchases (off: habits, insights, Pause questions and goal matching by
-// rules) and their calendar titles (off: special days from a word list).
+// Settings (#73), a full-height dark glass page like a Revolut profile: a
+// large centered avatar, name and email, then translucent groups of bare white
+// icon rows, and the privacy switch. Rows fill in as data arrives (each query refetches when the
+// page opens), so there is no page-wide spinner.
 export default function Settings() {
-	const query = usePrivacySettings();
-	const save = useSavePrivacySettings();
-	const on = query.data?.aiUsesPurchaseDetails;
-	const calendarOn = query.data?.aiUsesCalendar;
+	const router = useRouter();
+	const { data: session } = authClient.useSession();
+	const onboarding = useOnboardingState();
+	const activities = useActivities();
+	const bank = useBankConnections();
+	const calendar = useCalendarSources();
+
+	const spending = onboarding.data?.typicalSpending ?? null;
+	const leftOver = onboarding.data?.leftOver ?? null;
+	const chips = activities.data?.chips ?? [];
+	const note = activities.data?.note ?? "";
+	const bankShown = bank.data && showBank(bank.data) ? bank.data : null;
+	const connection = {
+		bank: bankShown?.connections ?? null,
+		calendars: calendar.data?.sources.length ?? 0,
+		pause: false,
+	};
+
+	// Nothing is claimed while a row loads; a failed load says so.
+	const failed = "Didn't load. Close and open Settings to try again.";
+	const detailFor = (
+		q: { isPending: boolean; isError: boolean },
+		text: () => string,
+	) => (q.isError ? failed : q.isPending ? undefined : text());
+	// Connections wait for the calendar; the bank only adds to it.
+	const connectionsDetailText = detailFor(calendar, () =>
+		connectionsDetail(connection),
+	);
+
+	const name = session?.user.name;
+	const email = session?.user.email;
 
 	return (
-		<Screen
-			tabBar={false}
-			hero={
-				<Hero height={HERO_HEIGHT * 0.3}>
-					<BackButton onDark />
+		<GlassSheet
+			variant="full"
+			header={
+				<View style={styles.profile}>
+					<Avatar initials={initials(name, email)} size={88} />
 					<Text
-						variant="title"
+						variant="figure"
 						tone="onDark"
+						style={styles.center}
 						accessibilityRole="header"
-						style={styles.title}
 					>
-						{settingsCopy.title}
+						{name || "Your account"}
 					</Text>
-				</Hero>
-			}
-		>
-			{on !== undefined && calendarOn !== undefined ? (
-				<Section title={settingsCopy.privacySection}>
-					<Card style={styles.card}>
-						<View style={styles.row}>
-							<Text variant="title" style={styles.label}>
-								{settingsCopy.aiSwitch}
-							</Text>
-							<Switch
-								accessibilityLabel={settingsCopy.aiSwitch}
-								value={on}
-								onValueChange={(next) =>
-									save.mutate({ aiUsesPurchaseDetails: next })
-								}
-								trackColor={{ false: colors.line, true: colors.violet }}
-								ios_backgroundColor={colors.line}
-							/>
-						</View>
-						<Text variant="body">{settingsCopy.aiWhat}</Text>
-						<Text variant="body" tone="muted">
-							{aiSwitchNote(on)}
-						</Text>
-					</Card>
-					<Card style={styles.card}>
-						<View style={styles.row}>
-							<Text variant="title" style={styles.label}>
-								{settingsCopy.calendarSwitch}
-							</Text>
-							<Switch
-								accessibilityLabel={settingsCopy.calendarSwitch}
-								value={calendarOn}
-								onValueChange={(next) => save.mutate({ aiUsesCalendar: next })}
-								trackColor={{ false: colors.line, true: colors.violet }}
-								ios_backgroundColor={colors.line}
-							/>
-						</View>
-						<Text variant="body">{settingsCopy.calendarWhat}</Text>
-						<Text variant="body" tone="muted">
-							{calendarSwitchNote(calendarOn)}
-						</Text>
-					</Card>
-					{save.isError ? (
-						<Text variant="label" tone="danger" accessibilityRole="alert">
-							{settingsCopy.saveFailed}
+					{email ? (
+						<Text variant="body" tone="onDarkMuted" style={styles.center}>
+							{email}
 						</Text>
 					) : null}
-				</Section>
-			) : query.isError ? (
-				<ErrorState
-					message={settingsCopy.loadFailed}
-					onRetry={() => query.refetch()}
-					retrying={query.isFetching}
+				</View>
+			}
+		>
+			<Group>
+				<GroupRow
+					icon="calendar.badge.clock"
+					title="Your usual month"
+					detail={detailFor(onboarding, () =>
+						usualMonthDetail(spending, leftOver),
+					)}
+					chevron
+					onPress={() =>
+						router.push({
+							pathname: "/profile/[section]",
+							params: { section: "month" },
+						})
+					}
 				/>
-			) : (
-				<Loading delay={400} />
-			)}
-		</Screen>
+				<GroupRow
+					icon="figure.walk"
+					title="What you do"
+					detail={detailFor(activities, () => activitiesDetail(chips, note))}
+					chevron
+					onPress={() =>
+						router.push({
+							pathname: "/profile/[section]",
+							params: { section: "activities" },
+						})
+					}
+				/>
+			</Group>
+
+			<Group>
+				<GroupRow
+					icon="link"
+					title="Connections"
+					detail={connectionsDetailText}
+					chevron
+					onPress={() => router.push("/connections")}
+				/>
+			</Group>
+
+			<PrivacyGroup />
+
+			<Group>
+				<GroupRow
+					icon="rectangle.portrait.and.arrow.right"
+					title="Log out"
+					onPress={() => authClient.signOut().catch(() => {})}
+				/>
+			</Group>
+		</GlassSheet>
 	);
 }
 
 const styles = StyleSheet.create({
-	title: { marginTop: space.xl },
-	card: { gap: space.md },
-	row: { flexDirection: "row", alignItems: "center", gap: space.lg },
-	label: { flex: 1 },
+	profile: {
+		alignItems: "center",
+		gap: space.sm,
+		marginBottom: space.sm,
+	},
+	center: { textAlign: "center" },
 });

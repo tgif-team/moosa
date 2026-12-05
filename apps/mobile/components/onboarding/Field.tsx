@@ -1,6 +1,6 @@
 import { type ComponentRef, type Ref, useRef } from "react";
 import { StyleSheet, TextInput, type TextInputProps, View } from "react-native";
-import { Text } from "@/components/ui";
+import { Text, useOnDark } from "@/components/ui";
 import { colors, radius, space, type } from "@/lib/theme";
 import { useScrollIntoView, type ViewHandle } from "./ScrollContext";
 
@@ -43,19 +43,23 @@ export function Field({
 	const focused = useRef(false);
 	const scrollIntoView = useScrollIntoView();
 	const multiline = lines !== undefined;
+	const dark = useOnDark();
 	return (
 		<View ref={wrap} collapsable={false} style={styles.wrap}>
 			<Text variant="label">{label}</Text>
 			<TextInput
 				ref={inputRef}
 				accessibilityLabel={label}
-				placeholderTextColor={colors.textFaint}
+				placeholderTextColor={dark ? colors.onDarkFaint : colors.textFaint}
+				keyboardAppearance={dark ? "dark" : undefined}
+				selectionColor={dark ? colors.onDark : undefined}
 				multiline={multiline}
 				textAlignVertical={multiline ? "top" : undefined}
 				style={[
 					styles.input,
 					onCard && styles.onCard,
-					error ? styles.error : null,
+					dark && styles.dark,
+					error ? (dark ? styles.errorDark : styles.error) : null,
 					multiline && {
 						minHeight: lineHeight * lines + PADDING * 2,
 						maxHeight: lineHeight * maxLines + PADDING * 2,
@@ -100,4 +104,12 @@ const styles = StyleSheet.create({
 	},
 	onCard: { backgroundColor: colors.bg, borderColor: colors.line },
 	error: { borderColor: colors.danger },
+	// On dark glass: translucent white with a hairline, white text.
+	dark: {
+		color: colors.onDark,
+		backgroundColor: colors.onDarkTrack,
+		borderColor: colors.onDarkLine,
+		borderWidth: StyleSheet.hairlineWidth,
+	},
+	errorDark: { borderColor: colors.dangerOnDark, borderWidth: 1 },
 });
