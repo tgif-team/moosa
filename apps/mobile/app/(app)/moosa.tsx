@@ -257,17 +257,24 @@ function Thread({ inbox }: { inbox: string }) {
 								style={item.from === "me" ? styles.mine : styles.theirs}
 							>
 								{item.card ? (
-									<ActionCard
-										title={item.card.title}
-										detail={item.card.detail}
-										confirm={item.card.confirm}
-										state={item.card.state}
-										busy={
-											busy.has(item.seq) &&
-											busy.get(item.seq) === item.card.results
-										}
-										onConfirm={() => confirm(item.seq, item.card?.results ?? 0)}
-									/>
+									<>
+										<Card variant="highlight" style={styles.cardLine}>
+											<RevealText text={item.body} reveal={item.seq > fresh} />
+										</Card>
+										<ActionCard
+											title={item.card.title}
+											detail={item.card.detail}
+											confirm={item.card.confirm}
+											state={item.card.state}
+											busy={
+												busy.has(item.seq) &&
+												busy.get(item.seq) === item.card.results
+											}
+											onConfirm={() =>
+												confirm(item.seq, item.card?.results ?? 0)
+											}
+										/>
+									</>
 								) : (
 									<Card variant={item.from === "moosa" ? "highlight" : "alt"}>
 										<RevealText
@@ -408,4 +415,5 @@ const styles = StyleSheet.create({
 	separator: { alignSelf: "center" },
 	mine: { alignSelf: "flex-end", maxWidth: "85%" },
 	theirs: { alignSelf: "flex-start", maxWidth: "85%" },
+	cardLine: { marginBottom: 8 },
 });
