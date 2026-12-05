@@ -1,9 +1,4 @@
-import {
-	ImageBackground,
-	StyleSheet,
-	View,
-	type ViewProps,
-} from "react-native";
+import { Image, StyleSheet, View, type ViewProps } from "react-native";
 import { base, colors, radius } from "@/lib/theme";
 import { OnDark } from "./tone";
 
@@ -23,16 +18,22 @@ export function Card({
 }: CardProps) {
 	const inside = <OnDark.Provider value={false}>{children}</OnDark.Provider>;
 	if (variant === "highlight") {
+		// The picture sits behind the content, pinned to the card's edges.
+		// (ImageBackground did the same and is deprecated.)
 		return (
-			<ImageBackground
-				source={highlight}
-				resizeMode="cover"
+			<View
+				accessibilityIgnoresInvertColors
 				style={[base.card, styles.clip, style]}
-				imageStyle={styles.image}
 				{...rest}
 			>
+				<Image
+					source={highlight}
+					resizeMode="cover"
+					style={styles.image}
+					accessible={false}
+				/>
 				{inside}
-			</ImageBackground>
+			</View>
 		);
 	}
 	return (
@@ -45,5 +46,12 @@ export function Card({
 const styles = StyleSheet.create({
 	alt: { backgroundColor: colors.surfaceAlt },
 	clip: { overflow: "hidden" },
-	image: { borderRadius: radius.md },
+	image: {
+		position: "absolute",
+		top: 0,
+		right: 0,
+		bottom: 0,
+		left: 0,
+		borderRadius: radius.md,
+	},
 });
