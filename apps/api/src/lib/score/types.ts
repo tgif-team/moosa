@@ -62,6 +62,7 @@ export type ScoreInput = {
 	 * only soften a purchase's cost, never add one.
 	 */
 	purchaseContext?: Record<string, PurchaseContextKind>;
+	fineLabels?: Record<string, string>;
 	/** Planned exception days over the same window. */
 	exceptionDays?: ExceptionDay[];
 	/** Rent, bills and other fixed costs, left out of flexible spending. */

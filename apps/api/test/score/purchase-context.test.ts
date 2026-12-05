@@ -185,3 +185,18 @@ test("ask about: the costliest penalised purchases first, at most 3 in all, skip
 	});
 	assert.ok(!paused.some((a) => a.transactionId === ids.both));
 });
+
+test("a fine pattern's purchase scores as a treat and says why", () => {
+	const { i, id } = lateBurger();
+	const fine = {
+		...said(i, { [id]: "treat" }),
+		fineLabels: { [id]: "gym days" },
+	};
+	assert.equal(choices(fine), choices(said(i, { [id]: "treat" })));
+	const reason =
+		explainScore(fine).raw.contributors.find(
+			(c) => c.key === "conscious_choices",
+		)?.reason ?? "";
+	assert.match(reason, /^Fine for you \(gym days\): fast food \(4 500 Ft\)/);
+	assert.deepEqual(askAboutFor(fine), []);
+});

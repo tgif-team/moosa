@@ -90,7 +90,10 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 			),
 			evidence: p.active ? `${p.matched} of your last ${p.of}` : null,
 			source: "Your answer about this pattern.",
-			effect: p.verdict === "fine" ? "Moosa doesn't nudge about it." : null,
+			effect:
+				p.verdict === "fine"
+					? "Counts as a treat on purpose in your score. Moosa doesn't nudge about it."
+					: null,
 			remove: { type: "pattern", id: p.id },
 			link: "patterns",
 		});

@@ -30,6 +30,7 @@ export type Purchase = {
 	planned: boolean;
 	/** What the user said was going on (#65), if anything. */
 	said: PurchaseContextKind | null;
+	fine: string | null;
 	night: boolean;
 	goals: Map<string, MatchSide>;
 	/** A Pause reflection where the user continued to this purchase. */
@@ -164,6 +165,7 @@ export function prepare(input: ScoreInput): Prepared {
 			fixed,
 			planned: plansLike(kind),
 			said: kind ?? null,
+			fine: input.fineLabels?.[t.id] ?? null,
 			night,
 			goals: matchGoals(t, input.goals, phrases, input.goalMatches?.[t.id]),
 			reflection: null,
