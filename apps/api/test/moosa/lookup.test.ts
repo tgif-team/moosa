@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NO_LOOKUP, NO_REFS } from "../../src/lib/moosa/ask";
-import { clampRange, runLookup } from "../../src/lib/moosa/lookup";
+import {
+	clampRange,
+	rangeFromWords,
+	rangeWords,
+	runLookup,
+} from "../../src/lib/moosa/lookup";
 import type { PurchaseRow } from "../../src/lib/moosa/purchases";
 
 const today = "2026-12-06";
@@ -149,8 +154,118 @@ test("a looked-up row keeps its ref when it is in the window", async () => {
 		{ purchases: async () => [row({ id: "a" }), row({ id: "z" })] },
 	);
 	const rows = found.rows as { ref?: string }[];
-	assert.equal(rows[0].ref ?? rows[1].ref, "p3");
-	assert.equal(rows.filter((r) => r.ref).length, 1);
+	assert.equal(rows[0].ref, "p3");
+	assert.notEqual(rows[1].ref, "p3");
+	assert.match(rows[1].ref ?? "", /^o\d+$/);
+});
+
+const D = "2026-12-05"; // a Saturday
+
+test("rangeFromWords works dates out from the words", () => {
+	const r = (q: string, t = D) => rangeFromWords(q, t);
+	assert.deepEqual(r("what did I spend on delivery last month?"), {
+		from: "2026-11-01",
+		to: "2026-11-30",
+	});
+	assert.deepEqual(r("how much this month"), {
+		from: "2026-12-01",
+		to: "2026-12-05",
+	});
+	assert.deepEqual(r("spend last week"), {
+		from: "2026-11-23",
+		to: "2026-11-29",
+	});
+	assert.deepEqual(r("spend this week"), {
+		from: "2026-11-30",
+		to: "2026-12-05",
+	});
+	assert.deepEqual(r("in the last 10 days"), {
+		from: "2026-11-26",
+		to: "2026-12-05",
+	});
+	assert.deepEqual(r("what about yesterday"), {
+		from: "2026-12-04",
+		to: "2026-12-04",
+	});
+	assert.deepEqual(r("coffee in November"), {
+		from: "2026-11-01",
+		to: "2026-11-30",
+	});
+	assert.deepEqual(r("coffee in March"), {
+		from: "2026-03-01",
+		to: "2026-03-31",
+	});
+	assert.deepEqual(r("january"), { from: "2026-01-01", to: "2026-01-31" });
+	assert.deepEqual(r("in December"), { from: "2026-12-01", to: "2026-12-05" });
+	assert.deepEqual(r("last month", "2026-03-01"), {
+		from: "2026-02-01",
+		to: "2026-02-28",
+	});
+	assert.deepEqual(r("last month", "2026-01-15"), {
+		from: "2025-12-01",
+		to: "2025-12-31",
+	});
+});
+
+test("rangeFromWords is null when the words name no range", () => {
+	assert.equal(rangeFromWords("may I see my purchases", D), null);
+	assert.equal(rangeFromWords("how much on coffee", D), null);
+});
+
+test("a month later in the year than today means last year's", () => {
+	assert.deepEqual(rangeFromWords("in December", "2026-11-10"), {
+		from: "2025-12-01",
+		to: "2025-12-31",
+	});
+});
+
+test("rangeWords reads a range the way a person says it", () => {
+	assert.equal(rangeWords("2026-11-01", "2026-11-30"), "1\u201330 November");
+	assert.equal(
+		rangeWords("2026-10-28", "2026-11-03"),
+		"28 October \u2013 3 November",
+	);
+	assert.equal(rangeWords("2026-12-04", "2026-12-04"), "4 December");
+});
+
+test("a purchases lookup says its range and settles older rows", async () => {
+	const refs = {
+		purchases: new Map<
+			string,
+			{ id: string; title: string; settled?: boolean }
+		>([["p1", { id: "in", title: "t" }]]),
+		goals: new Map(),
+		patterns: new Map(),
+	};
+	const found = await runLookup(
+		"u1",
+		{
+			what: "purchases",
+			from: "2026-11-01",
+			to: "2026-11-30",
+			merchant: null,
+			category: null,
+		},
+		at,
+		refs,
+		{
+			purchases: async () => [
+				row({ id: "in", occurredAt: new Date("2026-12-05T12:00:00+01:00") }),
+				row({ id: "edge", occurredAt: new Date("2026-11-30T12:00:00+01:00") }),
+				row({ id: "old", occurredAt: new Date("2026-11-29T12:00:00+01:00") }),
+			],
+		},
+	);
+	assert.equal(found.range, "1\u201330 November");
+	const rows = found.rows as { ref: string }[];
+	assert.equal(rows[0]?.ref, "p1");
+	const edge = refs.purchases.get(rows[1]?.ref as string);
+	const old = refs.purchases.get(rows[2]?.ref as string);
+	assert.equal(edge?.id, "edge");
+	assert.equal(edge?.settled, false);
+	assert.equal(old?.id, "old");
+	assert.equal(old?.settled, true);
+	assert.equal(refs.purchases.get("p1")?.settled, undefined);
 });
 
 test("pauses are newest first and bounded", async () => {
