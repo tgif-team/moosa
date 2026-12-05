@@ -213,6 +213,83 @@ test("the model's title is the goal's words, and earlier turns go as they are", 
 	});
 });
 
+const GYM_TEXT =
+	"I waste money on junk food and I want to eat better on gym days";
+
+test("a gym-day swap in free words gets category words and its limit", async () => {
+	modelReplies({
+		goals: [
+			{
+				type: "swap",
+				originalWords: "Better food on gym days",
+				situation: "on gym days",
+				avoid: "junk food",
+				prefer: "better food",
+			},
+		],
+		followUp: null,
+	});
+	const result = await draftGoals(GYM_TEXT, TODAY);
+	assert.ok("goals" in result);
+	assert.deepEqual(result.goals, [
+		{
+			type: "swap",
+			originalWords: "Better food on gym days",
+			situation: "gym day",
+			avoid: "fast_food",
+			prefer: "groceries",
+		},
+		{
+			type: "limit",
+			originalWords: "Less fast food",
+			subject: "fast_food",
+			cap: { amount: "8000", currency: "HUF" },
+			period: "week",
+		},
+	]);
+});
+
+test("a complete gym-day reply is left alone", async () => {
+	const limit = {
+		type: "limit",
+		originalWords: "x",
+		subject: "fast_food",
+		cap: { amount: "6000", currency: "HUF" },
+		period: "week",
+	};
+	modelReplies({ goals: [swap, limit], followUp: null });
+	const result = await draftGoals(GYM_TEXT, TODAY);
+	assert.ok("goals" in result);
+	assert.equal(result.goals.length, 2);
+	const [, second] = result.goals;
+	assert.ok(second?.type === "limit");
+	assert.equal(second.cap.amount, "6000");
+});
+
+test("free words are left alone without a gym day", async () => {
+	modelReplies({
+		goals: [
+			{
+				type: "swap",
+				originalWords: "x",
+				situation: "in the morning",
+				avoid: "coffee shop coffee",
+				prefer: "home coffee",
+			},
+		],
+		followUp: null,
+	});
+	const result = await draftGoals("I spend too much on coffee", TODAY);
+	assert.ok("goals" in result);
+	assert.equal(result.goals.length, 1);
+	const [goal] = result.goals;
+	assert.ok(goal?.type === "swap");
+	assert.deepEqual(
+		[goal.situation, goal.avoid, goal.prefer],
+		["in the morning", "coffee shop coffee", "home coffee"],
+	);
+});
+
 test("model on but invalid output: the history fallback drafts instead", async () => {
 	const bodies = modelReplies({ nonsense: true });
 	const result = await draftGoals("make it 8000", TODAY, before);

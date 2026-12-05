@@ -278,6 +278,38 @@ function ruleDraftWithHistory(
 		: own;
 }
 
+const isPreset = (word: string) =>
+	(CATEGORY_PRESETS as readonly string[]).includes(word);
+
+function completed(goals: Draft[], text: string, today: string): Draft[] {
+	const rule = ruleDraft(text, today).goals;
+	const ruleSwap = rule.find((goal) => goal.type === "swap");
+	const ruleLimit = rule.find((goal) => goal.type === "limit");
+	const first = goals.findIndex((goal) => goal.type === "swap");
+	if (!ruleSwap || !ruleLimit || first < 0) return goals;
+	const done = goals.map((goal, i): Draft => {
+		if (goal.type === "swap" && i === first)
+			return {
+				...goal,
+				situation: "gym day",
+				avoid: isPreset(goal.avoid) ? goal.avoid : ruleSwap.avoid,
+				prefer: isPreset(goal.prefer) ? goal.prefer : ruleSwap.prefer,
+			};
+		if (goal.type === "limit" && !isPreset(goal.subject))
+			return { ...goal, subject: ruleLimit.subject };
+		return goal;
+	});
+	if (done.some((goal) => goal.type === "limit") || done.length >= 3)
+		return done;
+	return [
+		...done,
+		{
+			...ruleLimit,
+			originalWords: `Less ${categoryWords(ruleLimit.subject)}`,
+		},
+	];
+}
+
 export async function draftGoals(
 	text: string,
 	today: string,
@@ -302,7 +334,7 @@ export async function draftGoals(
 			});
 	const before = history.flatMap(goalsIn);
 	const last = lastDraft(history);
-	const drafted = reply.goals.map((goal) =>
+	const drafted = completed(reply.goals, text, today).map((goal) =>
 		ahead(weekly(tweaked(goal, text, last), text), today),
 	);
 	const fresh = drafted.filter(
