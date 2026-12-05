@@ -42,7 +42,7 @@ useMoosaContext({ screen: "purchase", label: "Lidl · 3 450 Ft", transactionId: 
 
   `screen` is one of `today`, `money`, `goals`, `days`, `purchase`, `pauses`, `week`, `day`; `label` is the short chip text the user sees ("This week", "Lidl · 3 450 Ft"); optional `transactionId` (a purchase) and `date` (`YYYY-MM-DD`, a day). Tabs set a default; a screen that shows one item should set its own. The user can remove the chip before asking.
 
-- To open Moosa from your own button (e.g. "Ask Moosa about this"): `openMoosa(router, context?)` from `@/lib/moosa-context`.
+- To open Moosa from your own button (e.g. "Ask Moosa about this"): `openMoosa(context?, text?)` from `@/lib/moosa-context`.
 - Suggested questions only show in an empty thread, picked for the screen, and only ones Moosa can answer.
 
 ## Later (not built here)

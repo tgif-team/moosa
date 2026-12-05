@@ -6,7 +6,6 @@ import { BudgetCard } from "@/components/money/BudgetCard";
 import { MoneyIn } from "@/components/money/MoneyIn";
 import { WhoIsThis } from "@/components/money/WhoIsThis";
 import { PausesLink } from "@/components/pauses/PausesLink";
-import { AskMoosaLink } from "@/components/today/AskMoosaLink";
 import { CheckIn } from "@/components/today/CheckIn";
 import { Contributors } from "@/components/today/Contributors";
 import { DayCard } from "@/components/today/DayCard";
@@ -21,6 +20,7 @@ import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
 import { tipLabel } from "@/lib/checkin-copy";
 import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
+import { useMoosaContext } from "@/lib/moosa-context";
 import { fadeIn } from "@/lib/motion";
 import { dayFrom, useReviewToday } from "@/lib/review";
 import { space } from "@/lib/theme";
@@ -28,6 +28,7 @@ import {
 	checkInWeekStart,
 	type DaySelection,
 	dateOf,
+	dayHeading,
 	dayLabel,
 	isReviewDay,
 	remapSelection,
@@ -78,6 +79,13 @@ export default function Today() {
 		}, [refetch]),
 	);
 	const insight = review ? splitInsight(review.insight) : null;
+	// Moosa, opened from here, is about the day on screen (#236).
+	const shown = dateOf(day, today);
+	useMoosaContext({
+		screen: "day",
+		label: isReviewDay(day) ? day : dayHeading(shown),
+		date: shown,
+	});
 
 	return (
 		<Screen
@@ -199,7 +207,6 @@ export default function Today() {
 					<PausesLink />
 				</>
 			)}
-			<AskMoosaLink />
 		</Screen>
 	);
 }

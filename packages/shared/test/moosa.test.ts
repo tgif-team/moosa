@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	askEnvelope,
 	demoNudgeSchema,
 	moosaAnswerSchema,
 	moosaMessageSchema,
 	PURCHASE_CONTEXT_KINDS,
 	PURCHASE_CONTEXT_LABELS,
 	parseMoosaCard,
+	parseUserMessage,
 	pushTokenSchema,
 } from "../src/index";
 
@@ -124,4 +126,35 @@ test("clarify is a reason, and the labels cover every kind", () => {
 		[...PURCHASE_CONTEXT_KINDS].sort(),
 	);
 	assert.equal(PURCHASE_CONTEXT_LABELS.treat, "A treat, on purpose");
+});
+
+test("an ask envelope round-trips, anything else is plain text", () => {
+	const viewing = {
+		screen: "purchase" as const,
+		label: "Wolt · 4 890 Ft",
+		transactionId: "11111111-1111-4111-8111-111111111111",
+		date: "2026-12-04",
+	};
+	const env = askEnvelope("was this planned?", viewing);
+	assert.deepEqual(parseUserMessage(env), {
+		text: "was this planned?",
+		viewing,
+	});
+	assert.equal(parseMoosaCard(env), null);
+	for (const content of [
+		"why was yesterday red?",
+		"{",
+		"null",
+		"42",
+		'{"type":"confirm","seq":3}',
+		'{"type":"ask","text":"hi"}',
+		'{"type":"ask","text":"hi","viewing":{"screen":"nowhere","label":"x"}}',
+		'{"type":"ask","text":"hi","viewing":{"screen":"day","label":"x","date":"5 Dec"}}',
+		'{"type":"ask","text":"hi","viewing":{"screen":"purchase","label":"x","transactionId":"nope"}}',
+		'{"type":"ask","text":"hi","viewing":{"screen":"today","label":"  "}}',
+	])
+		assert.deepEqual(parseUserMessage(content), {
+			text: content,
+			viewing: null,
+		});
 });

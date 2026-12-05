@@ -74,10 +74,8 @@ test("actionFor picks the one next step that fits", () => {
 		kind: "retry",
 		label: "Try again",
 	});
-	assert.deepEqual(actionFor("goal"), {
-		kind: "goals",
-		label: "Open goal chat",
-	});
+	// One Moosa (#236): goal changes happen in the same conversation.
+	assert.equal(actionFor("goal"), null);
 	assert.equal(actionFor("off_topic"), null);
 	assert.equal(actionFor("answered"), null);
 	assert.equal(actionFor(undefined), null);
@@ -468,4 +466,31 @@ test("scheduleRefresh invalidates the touched keys at each delay", () => {
 	assert.deepEqual(seen, []);
 	for (const [fn] of timers) fn();
 	assert.deepEqual(seen, ["patterns", "review", "patterns", "review"]);
+});
+
+test("threadItems shows the text of an ask envelope and what was open", () => {
+	const content = JSON.stringify({
+		type: "ask",
+		text: "was this planned?",
+		viewing: { screen: "purchase", label: "Wolt \u00b7 4 890 Ft" },
+	});
+	const items = threadItems(
+		[
+			{ seq: 1, senderId: "u1", content },
+			{ seq: 2, senderId: "u1", content: "plain" },
+		],
+		"u1",
+	);
+	assert.deepEqual(items, [
+		{
+			key: "1",
+			seq: 1,
+			from: "me",
+			kind: "message",
+			body: "was this planned?",
+			viewing: "Wolt \u00b7 4 890 Ft",
+		},
+		{ key: "2", seq: 2, from: "me", kind: "message", body: "plain" },
+	]);
+	assert.equal(questionBefore(items, 2), "was this planned?");
 });
