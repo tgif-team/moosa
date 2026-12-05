@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { alpha, colors, HERO_HEIGHT, radius, space } from "@/lib/theme";
 import { tilt, useTiltWhileFocused } from "@/lib/tilt";
 import { glow } from "./glass";
+import { useStatusBarStyle } from "./statusBar";
 
 const grain = require("../../assets/images/grain.png");
 
@@ -136,6 +137,8 @@ export function Hero({
 	height?: number;
 }) {
 	const insets = useSafeAreaInsets();
+	// White status bar text over the night sky, on every screen with a hero.
+	useStatusBarStyle("light");
 	useTiltWhileFocused();
 	// Travel is a share of the hero, so it is measured first. Until then the
 	// glows sit still in their resting place.

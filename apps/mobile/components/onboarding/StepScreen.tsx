@@ -1,10 +1,8 @@
-import { useFocusEffect } from "expo-router";
-import { type ReactNode, useCallback } from "react";
+import type { ReactNode } from "react";
 import {
 	Keyboard,
 	Pressable,
 	ScrollView,
-	StatusBar,
 	StyleSheet,
 	View,
 } from "react-native";
@@ -63,11 +61,6 @@ export function StepScreen({
 	children,
 }: StepScreenProps) {
 	const insets = useSafeAreaInsets();
-	useFocusEffect(
-		useCallback(() => {
-			StatusBar.setBarStyle("light-content", true);
-		}, []),
-	);
 	const keyboard = useKeyboardHeight();
 	const typing = keyboard > 0;
 	const scroller = useFieldScroller(keyboard);
