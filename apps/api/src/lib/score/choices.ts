@@ -1,4 +1,5 @@
-import type { PurchaseContextKind } from "@moosa/shared";
+import { categoryWords, type PurchaseContextKind } from "@moosa/shared";
+import { formatMoney } from "../money";
 import {
 	CONSCIOUS_COST_FACTOR,
 	IMPULSE_CATEGORIES,
@@ -19,11 +20,11 @@ import {
 	type Purchase,
 } from "./days";
 import type { ContributorResult } from "./types-internal";
-import { clamp, fmtMoney, sum } from "./util";
+import { clamp, sum } from "./util";
 
 type Event = { points: number; reason: string; ids: string[] };
 
-const pretty = (c: string | null) => (c ? c.replace(/_/g, " ") : "a purchase");
+const pretty = (c: string | null) => (c ? categoryWords(c) : "a purchase");
 
 /**
  * Conscious choices (20%): how the day's decisions were made.
@@ -81,7 +82,7 @@ export function consciousChoices(
 
 	for (const r of day.reflections) {
 		const total = r.total
-			? ` (${fmtMoney(Number(r.total.amount), p.currency)})`
+			? ` (${formatMoney(Number(r.total.amount), p.currency)})`
 			: "";
 		if (r.decision === "left") {
 			if (cancelled.has(r)) {
@@ -183,7 +184,7 @@ function purchaseEvents(
 	x: Purchase,
 	said: PurchaseContextKind | null,
 ): Event[] {
-	const amount = fmtMoney(x.amount, p.currency);
+	const amount = formatMoney(x.amount, p.currency);
 	const what = `${pretty(x.category)} (${amount})`;
 	const planned = said !== null && PLANNED_KINDS.includes(said);
 	if (planned)

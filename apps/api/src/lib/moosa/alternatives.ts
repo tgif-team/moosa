@@ -11,6 +11,7 @@ import {
 	moneySchema,
 } from "@moosa/shared";
 import { z } from "zod";
+import { formatMoney } from "../money";
 import data from "./places.json" with { type: "json" };
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -274,13 +275,13 @@ function fitsSwap(place: Place, category: string, goals: Goal[]): boolean {
 }
 
 function toAlternative(place: Place): Alternative {
-	const amount = Number(place.price.amount).toLocaleString("en-US");
+	const amount = formatMoney(Number(place.price.amount), place.price.currency);
 	return {
 		placeId: place.id,
 		name: place.name,
 		price: { ...place.price },
 		walkMinutes: place.walkMinutes,
-		line: `${place.name} near campus has ${place.priceItem} for about ${amount} Ft, around ${place.walkMinutes} minutes' walk from campus.`,
+		line: `${place.name} near campus has ${place.priceItem} for about ${amount}, around ${place.walkMinutes} minutes' walk from campus.`,
 	};
 }
 

@@ -97,7 +97,7 @@ test("persona: the Pause where the user left delivery lifts that deadline night"
 	const left = reviews.find((x) => x.date === "2026-11-24");
 	const c = left?.contributors.find((x) => x.key === "conscious_choices");
 	assert.ok((c?.value ?? 0) > NEUTRAL);
-	assert.match(c?.reason ?? "", /Left delivery/);
+	assert.match(c?.reason ?? "", /Left food delivery/);
 	assert.ok((left?.score ?? 0) >= 60);
 });
 

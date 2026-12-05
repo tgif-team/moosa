@@ -90,13 +90,6 @@ export function hasWords(text: string, phrase: string): boolean {
 	return ` ${text} `.includes(` ${phrase} `);
 }
 
-/** "12,400 Ft" for HUF, "12.5 EUR" otherwise; for reasons and the placeholder insight. */
-export function fmtMoney(amount: number, currency: string): string {
-	if (currency === "HUF")
-		return `${Math.round(amount).toLocaleString("en-US")} Ft`;
-	return `${(Math.round(amount * 100) / 100).toLocaleString("en-US")} ${currency}`;
-}
-
 export const WEEKDAY_NAMES = [
 	"Monday",
 	"Tuesday",

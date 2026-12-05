@@ -14,6 +14,7 @@ import { MOOSA_SENDER_ID, type MoosaMessage } from "@moosa/shared";
 import { z } from "zod";
 import { type Answer, decide } from "../decide";
 import { askOrNull } from "../llm-seam";
+import { formatMoney } from "../money";
 import { loadNow } from "./now";
 import { composeNudge, guardNudge } from "./nudge";
 import { loadOption } from "./option";
@@ -87,7 +88,7 @@ export const purchaseBody = (t: {
 	currency: string;
 	merchantName: string | null;
 }) =>
-	`${t.merchantName ?? "A purchase"} · ${Math.abs(Number(t.amount)).toLocaleString("en-US")} ${t.currency}`;
+	`${t.merchantName ?? "A purchase"} · ${formatMoney(Math.abs(Number(t.amount)), t.currency)}`;
 
 const defaults: SpeakDeps = {
 	loadNow,

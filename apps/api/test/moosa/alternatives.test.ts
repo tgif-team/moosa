@@ -80,7 +80,7 @@ describe("demo moment", () => {
 		const [first] = pickAlternatives(demo);
 		assert.equal(
 			first.line,
-			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1,389 Ft, around 5 minutes' walk from campus.",
+			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1 389 Ft, around 5 minutes' walk from campus.",
 		);
 		for (const p of PLACES) {
 			const [pick] = pickAlternatives({
@@ -91,7 +91,7 @@ describe("demo moment", () => {
 			});
 			assert.match(
 				pick.line,
-				/near campus.*about [\d,]+ Ft.*walk from campus\.$/,
+				/near campus.*about [\d ]+ Ft.*walk from campus\.$/,
 			);
 			assert.doesNotMatch(pick.line, /from you|health|calori|diet|\bfit\b/i);
 		}

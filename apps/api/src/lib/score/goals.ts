@@ -1,4 +1,5 @@
-import type { Goal } from "@moosa/shared";
+import { categoryWords, type Goal, sentenceCase } from "@moosa/shared";
+import { formatMoney } from "../money";
 import {
 	CONSCIOUS_COST_FACTOR,
 	LIMIT_HELD_OVER_PACE,
@@ -19,7 +20,6 @@ import {
 	clamp,
 	daysBetween,
 	daysInMonth,
-	fmtMoney,
 	sum,
 	weekdayIndex,
 } from "./util";
@@ -88,15 +88,17 @@ function limitPart(p: Prepared, day: DayData, g: LimitGoal): GoalPart | null {
 		week: "this week's",
 		month: "this month's",
 	}[g.period];
-	const money = (n: number) => fmtMoney(n, p.currency);
+	const money = (n: number) => formatMoney(n, p.currency);
+	// "fast_food" reads as "fast food"; a reason starts with a capital.
+	const subject = categoryWords(g.subject);
 	if (today.length === 0) {
 		if (day.purchases.length === 0) return null;
 		const under = spent <= evenPace;
 		return {
 			value: under ? LIMIT_HELD_UNDER_PACE : LIMIT_HELD_OVER_PACE,
 			reason: under
-				? `No ${g.subject}; ${periodWord} limit is on pace`
-				: `No ${g.subject} today, though ${periodWord} limit is still past pace`,
+				? `No ${subject}; ${periodWord} limit is on pace`
+				: `No ${subject} today, though ${periodWord} limit is still past pace`,
 			ids: [],
 			offGoal: [],
 		};
@@ -112,10 +114,11 @@ function limitPart(p: Prepared, day: DayData, g: LimitGoal): GoalPart | null {
 	const used = `${money(spent)} of ${money(cap)}`;
 	let reason: string;
 	if (spent > cap)
-		reason = `${g.subject} went over ${periodWord} limit (${used})`;
+		reason = `${sentenceCase(subject)} went over ${periodWord} limit (${used})`;
 	else if (position > 1)
-		reason = `${g.subject} pushed ${periodWord} limit past pace (${used})`;
-	else reason = `${g.subject} stayed within ${periodWord} pace (${used})`;
+		reason = `${sentenceCase(subject)} pushed ${periodWord} limit past pace (${used})`;
+	else
+		reason = `${sentenceCase(subject)} stayed within ${periodWord} pace (${used})`;
 	return { value, reason, ids, offGoal: position > 1 ? ids : [] };
 }
 

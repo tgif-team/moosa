@@ -1,3 +1,4 @@
+import { formatMoney } from "../money";
 import {
 	BASELINE_MAX_DAYS,
 	DAY_FIT_MIN_SIMILAR_DAYS,
@@ -11,7 +12,7 @@ import {
 import { type DayData, type DayFeatures, dayOf, type Prepared } from "./days";
 import { expectedSpend, topPurchaseIds } from "./rhythm";
 import type { ContributorResult } from "./types-internal";
-import { addDays, fmtMoney, median, ratioValue } from "./util";
+import { addDays, median, ratioValue } from "./util";
 
 const FEATURE_KEYS = ["longDay", "deadline", "workout"] as const;
 const FEATURE_WORDS: Record<(typeof FEATURE_KEYS)[number], string> = {
@@ -79,7 +80,7 @@ export function dayFit(p: Prepared, day: DayData): ContributorResult {
 		underFullAt: RHYTHM_UNDER_FULL_AT,
 	});
 	const what = describeDay(day.features);
-	const typ = fmtMoney(typical, p.currency);
+	const typ = formatMoney(typical, p.currency);
 	let reason: string;
 	if (ratio > DEAD_ZONE_HIGH)
 		reason = `With ${what}, spending ran ${ratio.toFixed(1)}× your similar days (${typ})`;
