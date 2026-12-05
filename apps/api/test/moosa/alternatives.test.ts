@@ -644,3 +644,51 @@ describe("menu price ranges", () => {
 		assert.equal(placeSchema.safeParse(lone).success, false);
 	});
 });
+
+describe("clothes after a Pause (#147)", () => {
+	const shops = [place("humana-ferenc-korut"), place("pepco-karoly-korut")];
+	const pause: PickInput = {
+		at: dec(6, "21:30"), // Sunday night: both shops are closed
+		usualCategory: "shopping",
+		usualCost: huf("15990"),
+		placeType: null,
+		goals: [],
+		recentMerchants: [],
+		places: [...PLACES],
+		kinds: ["clothes"],
+		later: true,
+	};
+
+	it("names a cheaper clothes shop near campus even when it is closed now", () => {
+		const picks = pickAlternatives(pause);
+		assert.ok(picks.length > 0);
+		for (const pick of picks) {
+			assert.equal(place(pick.placeId).kind, "clothes");
+			assert.match(
+				pick.line,
+				/^If you still need something, .+ near campus has .+ minutes' walk from campus\.$/,
+			);
+		}
+	});
+
+	it("still needs the shop to be open now without `later`", () => {
+		assert.deepEqual(
+			pickAlternatives({ ...pause, places: shops, later: false }),
+			[],
+		);
+	});
+
+	it("works on a public holiday, since it is for another day", () => {
+		assert.ok(
+			pickAlternatives({ ...pause, places: shops, at: dec(25, "12:00") })
+				.length > 0,
+		);
+	});
+
+	it("is never offered for a basket that is cheaper already", () => {
+		assert.deepEqual(
+			pickAlternatives({ ...pause, places: shops, usualCost: huf("1000") }),
+			[],
+		);
+	});
+});
