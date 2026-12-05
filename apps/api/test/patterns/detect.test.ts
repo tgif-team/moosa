@@ -172,7 +172,7 @@ test("persona on Sun 6 Dec (the demo): the care patterns, credit first", () => {
 	assert.deepEqual(care, [
 		"You trained on 5 days in the last 6 weeks and ordered food delivery on 4 of them. Going counts. For next time, you could pack something to eat for after training.",
 		"Your last 4 deadlines all ended in food delivery. For next time, you could pack something for those days, or keep an easy meal ready at home.",
-		"Most of your long days end in fast food: 6 of the last 8. For next time, Tesco Expressz Kálvin tér near campus has a ready baguette for about 1 389 Ft, around 5 minutes' walk from campus.",
+		"Most of your long days end in fast food: 6 of the last 8. For next time, Tesco Expressz Kálvin tér near campus has a ready baguette for about 1 199 Ft, around 5 minutes' walk from campus.",
 	]);
 });
 
