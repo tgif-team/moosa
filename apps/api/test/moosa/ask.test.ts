@@ -1388,3 +1388,22 @@ test("a goal follow-up may write the amount in full when the question said 100k"
 	assert.equal(out.body, "By when would you like to save 100 000 Ft?");
 	assert.ok(guardAnswer("Save 100 000 Ft.", { question: "save 100k" }));
 });
+
+test("calendar switch off: no calendar facts in the pack", () => {
+	const off = buildPack(now, null, [], [], [], {
+		at: new Date(now.at),
+		recent: [],
+		patterns: [],
+		calendar: false,
+	});
+	for (const key of [
+		"hoursBookedToday",
+		"deadlineSoon",
+		"longDay",
+		"usuallyNow",
+		"usuallyNowEvidence",
+	])
+		assert.equal(key in off.now, false, key);
+	assert.equal(off.now.weekday, now.context.weekday);
+	assert.equal("longDay" in buildPack(now, null, [], []).now, true);
+});
