@@ -41,9 +41,31 @@ export const pushTokenSchema = z.object({
 
 export const MOOSA_QUESTION_MAX = 300;
 
+export const moosaAnswerReasonSchema = z.enum([
+	"answered",
+	"busy",
+	"too_long",
+	"ai_off",
+	"advice",
+	"off_topic",
+	"no_data",
+	"not_in_data",
+	"today_pending",
+	"unavailable",
+	"blocked",
+]);
+
+export type MoosaAnswerReason = z.infer<typeof moosaAnswerReasonSchema>;
+
 export const moosaAnswerSchema = z.object({
 	type: z.literal("answer"),
 	body: z.string().min(1).max(600),
+	reason: moosaAnswerReasonSchema.optional().catch(undefined),
+	suggestions: z
+		.array(z.string().min(1).max(MOOSA_QUESTION_MAX))
+		.max(3)
+		.optional()
+		.catch(undefined),
 });
 
 export type MoosaAnswer = z.infer<typeof moosaAnswerSchema>;
