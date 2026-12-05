@@ -3,7 +3,7 @@ import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
 import { reviewKey } from "./review";
-import { clearWeekAnswers } from "./week-store";
+import { weekStore } from "./week-data";
 
 // Both wait for the refetch they start, so "pending" ends when the screens
 // underneath already show the new state.
@@ -31,7 +31,7 @@ export function useResetToSeed() {
 		// weekly answers go too, so every rehearsal starts clean; they are
 		// cleared before the refetch, which covers `weekAnswersKey`, reads them.
 		onSuccess: async () => {
-			if (userId !== undefined) await clearWeekAnswers(userId);
+			if (userId !== undefined) await weekStore.clear(userId);
 			return queryClient.invalidateQueries();
 		},
 	});

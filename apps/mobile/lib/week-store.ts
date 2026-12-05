@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import type * as SecureStore from "expo-secure-store";
 import {
 	parseWeekAnswers,
 	serializeWeekAnswers,
@@ -6,38 +6,58 @@ import {
 	weekAnswersStoreKey,
 } from "./week";
 
-// Device storage for the weekly check-in answers (see week.ts). Every call
+// Device storage for the weekly check-in answers (see week.ts). The store is
+// passed in (expo-secure-store in the app, a stand-in in tests). Every call
 // swallows errors: losing the answers only means the card asks again.
 
-export async function readWeekAnswers(
-	userId: string,
-	start: string,
-): Promise<WeekAnswers> {
-	try {
-		return parseWeekAnswers(
-			await SecureStore.getItemAsync(weekAnswersStoreKey(userId)),
-			start,
-		);
-	} catch {
-		return {};
+export type KeyStore = Pick<
+	typeof SecureStore,
+	"getItemAsync" | "setItemAsync" | "deleteItemAsync"
+>;
+
+export type WeekStore = {
+	read: (userId: string, start: string) => Promise<WeekAnswers>;
+	write: (userId: string, start: string, answers: WeekAnswers) => Promise<void>;
+	clear: (userId: string) => Promise<void>;
+};
+
+export function createWeekStore(store: KeyStore): WeekStore {
+	// One queue for every call, so a read never overtakes an earlier write
+	// (a refresh during a save would read the older answers back) and writes
+	// land in the order they were made.
+	let last: Promise<unknown> = Promise.resolve();
+	function inOrder<T>(task: () => Promise<T>): Promise<T> {
+		const run = last.then(task, task);
+		last = run.catch(() => {});
+		return run;
 	}
-}
 
-export async function writeWeekAnswers(
-	userId: string,
-	start: string,
-	answers: WeekAnswers,
-): Promise<void> {
-	try {
-		await SecureStore.setItemAsync(
-			weekAnswersStoreKey(userId),
-			serializeWeekAnswers(start, answers),
-		);
-	} catch {}
-}
-
-export async function clearWeekAnswers(userId: string): Promise<void> {
-	try {
-		await SecureStore.deleteItemAsync(weekAnswersStoreKey(userId));
-	} catch {}
+	return {
+		read: (userId, start) =>
+			inOrder(async () => {
+				try {
+					return parseWeekAnswers(
+						await store.getItemAsync(weekAnswersStoreKey(userId)),
+						start,
+					);
+				} catch {
+					return {};
+				}
+			}),
+		write: (userId, start, answers) =>
+			inOrder(async () => {
+				try {
+					await store.setItemAsync(
+						weekAnswersStoreKey(userId),
+						serializeWeekAnswers(start, answers),
+					);
+				} catch {}
+			}),
+		clear: (userId) =>
+			inOrder(async () => {
+				try {
+					await store.deleteItemAsync(weekAnswersStoreKey(userId));
+				} catch {}
+			}),
+	};
 }
