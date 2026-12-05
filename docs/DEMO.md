@@ -78,8 +78,8 @@ A short, separate step on its own account, not the persona's: in onboarding's he
 ## Open points
 
 - [ ] Sample CSV: the one in the tests ends on 29 Nov. The demo file must run up to the day before the demo, or the first score has an empty "yesterday"
-- [ ] "Show the saved reflection" (2:35) needs the saved pauses screen (#51), which needs MoosPause signed in (#21)
-- [ ] Bank step: where it goes in the three minutes, and a sandbox application with the server settings in place (#46)
+- [x] "Show the saved reflection" (2:35): the Your pauses screen (#51), reached from Today by the "Your pauses" row under the purchases
+- [ ] Bank step: where it goes in the three minutes (#46). The sandbox application and the server settings are in place
 - [ ] Goal drafting has not been run against the real Mistral model (on #18's checklist)
 - [ ] The seed does not create the persona's goal, and reset keeps goals: save it once during setup, by hand rather than from an AI draft, so the cap is exact
 - [ ] Red tier label: `SCORE.md` says "Off rhythm", the design note on #12 says "heavier day". Pick one
@@ -93,3 +93,20 @@ A short, separate step on its own account, not the persona's: in onboarding's he
 - [ ] Two clean run-throughs by someone who did not build that part
 - [ ] `pnpm typecheck` and `pnpm lint` pass
 - [ ] Backup screen recording made
+
+## Backup recording: shot list
+
+**Not recorded yet** (#23): it needs the full loop running. Record after the Saturday integration, on the same seeded data as the live demo. Screen capture only, no voice; one take per shot, joined into one video of about 2 minutes.
+
+| # | Screen | Shot | Length |
+| --- | --- | --- | --- |
+| 1 | A: onboarding | Type the delivery goal, save, the goal cards appear, change one number | 20 s |
+| 2 | A: head start | Pick the sample CSV (or connect the sandbox test bank, if #46 is in), the summary, land on the first score | 20 s |
+| 3 | B: Today | The score with its tier, then the goal check-in | 15 s |
+| 4 | B: breakdown | The four contributors with their reasons | 15 s |
+| 5 | B: transaction detail | The late delivery with its context chips | 10 s |
+| 6 | Chrome | Product page, click to checkout, MoosPause opens | 15 s |
+| 7 | Pause | Read the question, type one sentence, choose **Leave it** | 15 s |
+| 8 | B: app | The saved reflection (needs #51; skip if not built) | 10 s |
+
+Rules: a caption on the first frame, "Demo data: invented persona, test bank"; no real names, emails or bank details on screen; hide the simulator's status bar notifications; check the persona shows the same score as on the demo day. Keep the file on the presenting laptop, outside the repo.
