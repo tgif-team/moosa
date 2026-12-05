@@ -118,8 +118,7 @@ test("acceptance: protein powder with a fitness goal is aligned", () => {
 	const r = ask("myprotein.hu", ["Impact Whey Protein 1kg"], [fitness]);
 	assert.equal(r.alignment, "aligned");
 	assert.equal(r.goalWords, fitness.originalWords);
-	assert.match(r.question, /fits your goal/);
-	assert.match(r.question, /budget/);
+	assert.match(r.question, /Nice pick/);
 	assert.match(r.question, /habit/);
 });
 
@@ -134,7 +133,7 @@ test("acceptance: McDonald's delivery with a relevant goal is off goal", () => {
 		const r = ask("wolt.com", ["McDonald's Big Mac menü"], [goal]);
 		assert.equal(r.alignment, "off_goal", goal.originalWords);
 		assert.equal(r.goalWords, goal.originalWords);
-		assert.match(r.question, /something you really want/);
+		assert.match(r.question, /want this right now/);
 	}
 	const direct = ask("mcdonalds.hu", ["Big Mac"], [delivery]);
 	assert.equal(direct.alignment, "off_goal");
@@ -144,7 +143,7 @@ test("a couch while saving is off goal and asks if it can wait", () => {
 	const r = ask("ikea.com", ["KIVIK sofa"], [saving]);
 	assert.equal(r.alignment, "off_goal");
 	assert.match(r.question, /saving toward “Save 300k for Lisbon in summer”/);
-	assert.match(r.question, /can it wait/);
+	assert.match(r.question, /can this wait/i);
 });
 
 test("groceries while saving stay neutral", () => {

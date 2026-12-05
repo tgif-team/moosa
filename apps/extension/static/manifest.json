@@ -1,5 +1,6 @@
 {
 	"manifest_version": 3,
+	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwTmO7epptdY7V0eD0P8GsJ3s/uk/eQR33BZ/vPxrYY77h/LjqvDNuG30ptwgNyG2n1uUukpRvdIr0EmWlxlCEZkaYzPQW1QKR2HDvEM+BY4knpdngOKaMHOSwvZwcGdwgQXuST6kJBIIky9maFSA08NFeYlcXI6pMPHn/kDvrr3cH+xi95BwuK9wvJA9EqiUyieI7WCRdekq9iX1FNBEXCmH20h0E4/FTy0AURQfOp86oF+Gi1ahUkQeJ/wCtH83oNlE4O1bRnnhWEciGbZ0dle3i0KEe6Bcxn75g2rHHcNIop9HzHMo2e1D5YPNBZ8zZBFI8hcCav61VPh0CtW2wwIDAQAB",
 	"name": "MoosPause",
 	"short_name": "MoosPause",
 	"version": "0.1.0",
@@ -25,7 +26,7 @@
 	"background": {
 		"service_worker": "background.js"
 	},
-	"permissions": ["storage"],
+	"permissions": ["storage", "alarms"],
 	"host_permissions": [
 		"https://aibuilders.pasztormark.dev/*",
 		"http://localhost/*",

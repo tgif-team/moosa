@@ -3,20 +3,121 @@
 // not subject to the shop's CORS or mixed-content rules.
 
 import { API_TIMEOUT_MS } from "../config";
+import {
+	clearSession,
+	getSession,
+	type Session,
+	saveSession,
+} from "../session";
 import type { Settings } from "../settings";
 import type {
 	Alignment,
+	CreateGoal,
+	Goal,
 	PurchaseCheckRequest,
 	PurchaseCheckResponse,
 	Reflection,
 } from "./types";
 
-/**
- * AUTH: returns the headers that authenticate the user against the Moosa API.
- * Empty for now; wire the real session/token in here and nowhere else.
- */
-export async function getAuthHeaders(): Promise<Record<string, string>> {
-	return {};
+export class ApiError extends Error {
+	constructor(
+		public status: number,
+		message = `Moosa API ${status}`,
+	) {
+		super(message);
+	}
+}
+
+export async function getAuthHeaders(
+	settings: Settings,
+): Promise<Record<string, string>> {
+	const session = await getSession();
+	return session && session.apiBaseUrl === settings.apiBaseUrl
+		? { authorization: `Bearer ${session.token}` }
+		: {};
+}
+
+type AuthResponse = { token?: string; user: { email: string; name: string } };
+
+async function authenticate(
+	settings: Settings,
+	path: string,
+	body: unknown,
+): Promise<Session> {
+	const res = await fetch(new URL(path, settings.apiBaseUrl), {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(body),
+		signal: AbortSignal.timeout(API_TIMEOUT_MS),
+	});
+	const json = (await res.json().catch(() => ({}))) as Partial<AuthResponse> & {
+		message?: string;
+	};
+	if (!res.ok) {
+		throw new ApiError(res.status, json.message ?? `Moosa API ${res.status}`);
+	}
+	const token = res.headers.get("set-auth-token") ?? json.token;
+	if (!token || !json.user) throw new Error("Unexpected sign-in response");
+	const session = {
+		token,
+		email: json.user.email,
+		name: json.user.name,
+		apiBaseUrl: settings.apiBaseUrl,
+	};
+	await saveSession(session);
+	return session;
+}
+
+export const signIn = (settings: Settings, email: string, password: string) =>
+	authenticate(settings, "/api/auth/sign-in/email", { email, password });
+
+export const signUp = (
+	settings: Settings,
+	name: string,
+	email: string,
+	password: string,
+) =>
+	authenticate(settings, "/api/auth/sign-up/email", { name, email, password });
+
+export async function signOut(settings: Settings): Promise<void> {
+	try {
+		await request(settings, "POST", "/api/auth/sign-out", {});
+	} catch {}
+	await clearSession();
+}
+
+export async function getGoals(settings: Settings): Promise<Goal[]> {
+	const res = await request(settings, "GET", "/api/goals");
+	return (await res.json()) as Goal[];
+}
+
+export async function draftGoals(
+	settings: Settings,
+	text: string,
+): Promise<{ goals: CreateGoal[] } | { followUp: string }> {
+	const res = await request(settings, "POST", "/api/goals/draft", { text });
+	return (await res.json()) as { goals: CreateGoal[] } | { followUp: string };
+}
+
+export async function saveGoal(
+	settings: Settings,
+	goal: CreateGoal,
+): Promise<Goal> {
+	const res = await request(settings, "POST", "/api/goals", goal);
+	return (await res.json()) as Goal;
+}
+
+export async function deleteGoal(
+	settings: Settings,
+	id: string,
+): Promise<void> {
+	await request(settings, "DELETE", `/api/goals/${encodeURIComponent(id)}`);
+}
+
+async function requireSession(settings: Settings): Promise<void> {
+	if (!("authorization" in (await getAuthHeaders(settings)))) {
+		throw new ApiError(401, "signed out");
+	}
 }
 
 export async function createPurchaseCheck(
@@ -24,7 +125,8 @@ export async function createPurchaseCheck(
 	body: PurchaseCheckRequest,
 ): Promise<PurchaseCheckResponse> {
 	if (settings.mockMode) return mockPurchaseCheck(body);
-	const res = await post(settings, "/api/purchase-check", body);
+	await requireSession(settings);
+	const res = await request(settings, "POST", "/api/purchase-check", body);
 	const data = (await res.json()) as PurchaseCheckResponse;
 	if (
 		!data ||
@@ -44,29 +146,32 @@ export async function sendReflection(
 		console.debug("[MoosPause] demo mode, reflection not sent", body);
 		return;
 	}
-	await post(
+	await requireSession(settings);
+	await request(
 		settings,
+		"POST",
 		`/api/purchase-check/${encodeURIComponent(body.checkId)}/reflection`,
 		body,
 	);
 }
 
-async function post(
+async function request(
 	settings: Settings,
+	method: string,
 	path: string,
-	body: unknown,
+	body?: unknown,
 ): Promise<Response> {
-	const url = new URL(path, settings.apiBaseUrl).toString();
-	const res = await fetch(url, {
-		method: "POST",
+	const res = await fetch(new URL(path, settings.apiBaseUrl).toString(), {
+		method,
 		headers: {
-			"content-type": "application/json",
-			...(await getAuthHeaders()),
+			...(body === undefined ? {} : { "content-type": "application/json" }),
+			...(await getAuthHeaders(settings)),
 		},
-		body: JSON.stringify(body),
+		body: body === undefined ? undefined : JSON.stringify(body),
 		signal: AbortSignal.timeout(API_TIMEOUT_MS),
 	});
-	if (!res.ok) throw new Error(`Moosa API ${res.status} on ${path}`);
+	if (res.status === 401) await clearSession();
+	if (!res.ok) throw new ApiError(res.status);
 	return res;
 }
 
@@ -98,15 +203,13 @@ const MOCK_RULES: MockRule[] = [
 		],
 		alignment: "aligned",
 		goalWords: "your fitness goal",
-		question:
-			"Nice, this fits your fitness goal. Is it within your budget, and will you stick with the habit?",
+		question: "Nice pick. Will you stick with the habit?",
 	},
 	{
 		words: ["book", "könyv", "course", "tanfolyam", "notebook", "füzet"],
 		alignment: "aligned",
 		goalWords: "your learning goal",
-		question:
-			"This fits your learning goal. Is it within your budget, and when will you start using it?",
+		question: "Good one. When will you start?",
 	},
 	{
 		words: [
@@ -123,8 +226,7 @@ const MOCK_RULES: MockRule[] = [
 			"fotel",
 		],
 		alignment: "off_goal",
-		question:
-			"Is this something you really want right now? If it is, go for it. If not, it can wait.",
+		question: "Do you want this right now? If so, go for it.",
 	},
 ];
 

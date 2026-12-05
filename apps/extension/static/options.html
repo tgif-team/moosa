@@ -7,15 +7,14 @@
 		<link rel="stylesheet" href="options.css" />
 	</head>
 	<body>
+		<header class="hero">
+			<div class="hero-inner">
+				<img class="mark" src="icons/logo-mark.png" width="40" height="40" alt="" />
+				<h1>MoosPause</h1>
+				<p class="lede">A short, kind pause before you check out.</p>
+			</div>
+		</header>
 		<main>
-			<header>
-				<span class="dot" aria-hidden="true"></span>
-				<div>
-					<h1>MoosPause</h1>
-					<p class="lede">A short, kind pause before you check out.</p>
-				</div>
-			</header>
-
 			<section class="group">
 				<label class="row">
 					<span>
@@ -41,13 +40,55 @@
 				</form>
 			</section>
 
+			<section class="group">
+				<form class="row column" id="auth-form" hidden>
+					<h2 class="title">Account</h2>
+					<div class="field">
+						<label for="auth-email">Email</label>
+						<input type="email" id="auth-email" autocomplete="email" placeholder="you@example.com" required spellcheck="false" />
+					</div>
+					<div class="field">
+						<label for="auth-password">Password</label>
+						<input type="password" id="auth-password" autocomplete="current-password" required />
+					</div>
+					<div class="field" id="auth-name-field" hidden>
+						<label for="auth-name">Name</label>
+						<input type="text" id="auth-name" autocomplete="name" />
+					</div>
+					<button type="submit" id="auth-submit">Sign in</button>
+					<button type="button" class="link" id="auth-toggle">Create an account</button>
+					<small id="auth-error" aria-live="polite"></small>
+				</form>
+
+				<div class="row column" id="signed-in" hidden>
+					<div class="between">
+						<p id="who"></p>
+						<button type="button" class="secondary" id="sign-out">Sign out</button>
+					</div>
+					<div class="card" id="finish-card" hidden>
+						<h3>Finish setting up your profile</h3>
+						<div class="field">
+							<label for="goal-text">What are you working towards right now?</label>
+							<textarea id="goal-text" rows="3" maxlength="1000"></textarea>
+						</div>
+						<button type="button" id="goal-submit">Set goals</button>
+					</div>
+					<div class="card" id="goals-card" hidden>
+						<h3>Your goals</h3>
+						<ul class="goals" id="goal-list"></ul>
+						<small>You can edit these in the Moosa app.</small>
+					</div>
+					<small id="account-status" aria-live="polite"></small>
+				</div>
+			</section>
+
 			<section class="about">
 				<h2>What MoosPause reads</h2>
 				<p>Only on shop pages, and only when you click through to checkout: the site name, the page title, and the items and total shown in your cart.</p>
 				<h2>What it never reads</h2>
 				<p>What you type on websites, form fields, passwords, payment details, cookies or your browsing history.</p>
 				<h2>What it saves</h2>
-				<p>Your one-sentence reason and your choice, to your Moosa profile. The decision is always yours.</p>
+				<p>Your one-sentence reason and your choice, also when you leave it, to your Moosa profile. Only while you're signed in. The decision is always yours.</p>
 			</section>
 		</main>
 		<script src="options.js"></script>

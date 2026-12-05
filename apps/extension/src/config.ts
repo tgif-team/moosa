@@ -28,7 +28,7 @@ export const TRIGGER_STAGES: Record<Stage, boolean> = {
 export const COOLDOWN_MS = 10 * 60 * 1000;
 
 /** Length of the breathing moment; Continue unlocks after it. */
-export const BREATH_MS = 4000;
+export const BREATH_MS = 6000;
 
 /** Minimum length of the "why" sentence before Continue unlocks. */
 export const MIN_REASON_LENGTH = 8;
@@ -37,7 +37,7 @@ export const MIN_REASON_LENGTH = 8;
 export const MAX_REASON_LENGTH = 500;
 
 /** API requests slower than this fall back to the built-in question. */
-export const API_TIMEOUT_MS = 3000;
+export const API_TIMEOUT_MS = 8000;
 
 /** Used when the API fails or is slower than API_TIMEOUT_MS. */
 export const FALLBACK_QUESTION = "Is this something you really want right now?";

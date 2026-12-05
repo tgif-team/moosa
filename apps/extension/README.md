@@ -2,7 +2,7 @@
 
 MoosPause is Moosa's Chrome extension for the **Pause** feature: when you click through to checkout on a web shop, it puts a short, kind pause in front of the purchase.
 
-1. **Take a breath.** A 4-second breathing circle. Continue is locked until it finishes.
+1. **Take a breath.** A 6-second breathing circle. Continue is locked until it finishes.
 2. **A goal-aware question** from the Moosa API (aligned: "Nice, this fits your fitness goal…"; off-goal: "Is this something you really want right now?…").
 3. **One sentence** on why you want this (required for Continue, at least 8 characters).
 4. **Continue** lets the original click go through. **Leave it** (or Esc) closes the overlay, keeps you on the page and shows a kind confirmation.
@@ -28,7 +28,7 @@ pnpm --filter @moosa/extension watch          # rebuild on save
 
 In Chrome: `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick `apps/extension/dist`. After a rebuild, press the reload icon on the extension card.
 
-**Demo mode** is on by default: questions come from built-in keyword rules, so the whole flow works without the server. Turn it off in the settings (toolbar icon → MoosPause) once `POST /api/purchase-check` is live, and set the server address (default: the team's deployed server, `https://aibuilders.pasztormark.dev`; use `http://localhost:3001` for a local API).
+**Demo mode** is off by default, so the server is used. Turn it on in the settings (toolbar icon → MoosPause) to answer from built-in keyword rules instead, so the whole flow works without the server. Set the server address there too (default: the team's deployed server, `https://aibuilders.pasztormark.dev`; use `http://localhost:3001` for a local API). The server is only used while you are signed in (see [Signing in](#signing-in)).
 
 ### Demo shop
 
@@ -75,13 +75,24 @@ It never reads form values, keystrokes, cookies, storage or browsing history. Re
 - `POST /api/purchase-check` `{ site, pageTitle, items: [{ name, price: { amount, currency } | null }], total }` → `{ checkId, alignment, question, goalWords }`
 - `POST /api/purchase-check/:checkId/reflection` `{ checkId, reason, decision }`
 
-API calls go through the background service worker (`src/api/client.ts`, the only file that talks to the server). Auth goes in `getAuthHeaders()` there (returns `{}` for now). If the API fails or takes longer than 3 seconds, a built-in question is shown instead; the user never sees an error.
+API calls go through the background service worker (`src/api/client.ts`, the only file that talks to the server). Requests carry the sign-in token from `getAuthHeaders()` there, and only when the session belongs to the server address in settings. If the API fails or takes longer than 3 seconds, a built-in question is shown instead; the user never sees an error.
+
+## Signing in
+
+Sign in from the toolbar popup (the settings page has the same form): create an account or sign in with your email and password, then set your goals in the same popup. The popup shows who is signed in.
+
+- **Token storage.** The sign-in token is kept in the extension's own storage (`chrome.storage.local`). Where the browser supports it, that storage is restricted to the extension's own pages, so shop pages can't read it. Signing out clears it.
+- **What is sent.** Only while signed in does the extension send a Pause's check and reflection to the server address in settings, with the token in an `authorization` header. Signed out, a checkout click shows the built-in question, and nothing is sent or stored, including Continue and Leave it.
+- **Offline outbox.** If the server can't be reached or answers with a server error, the check or reflection is kept in an outbox (`chrome.storage.local`) and sent later: every 5 minutes, after each Pause, and when the extension starts. The outbox holds up to 50 items and drops items older than 7 days. Items are sent oldest first. A client error other than 401 drops the item instead of retrying; a 401 drops the outbox items for that server and account. Signing out keeps the outbox, but it is sent only when you sign in again to the same server and the same account (another account never sends it); otherwise it is dropped after 7 days.
+- **Leave it.** Saved even without a reason, with an empty reason. Continue still needs one.
+- **Timestamps and questions.** A queued reflection is saved when it is sent, not when the Pause happened, so it is dated the day it is saved. A queued check is created on the server when it is sent, so its question is the server's, not the built-in one the user saw.
+- **Extension id.** An unpacked build has the fixed id `hlgmmndcjegkkmlldpcoajglcikjoekn`, set by the `key` in `apps/extension/static/manifest.json`. The server trusts that origin in `trustedOrigins` (`apps/api/src/auth.ts`). A Web Store build gets a different id, which has to be added to `trustedOrigins` before it can sign in.
 
 ## Permissions
 
 | Permission | Why |
 | --- | --- |
-| `storage` | Settings (on/off, demo mode, server address) in `chrome.storage.sync`; the per-tab cooldown in `chrome.storage.session` (cleared when the browser closes). |
+| `storage` | Settings (on/off, demo mode, server address) in `chrome.storage.sync`; the sign-in token and the offline outbox in `chrome.storage.local`; the per-tab cooldown in `chrome.storage.session` (cleared when the browser closes). |
 | `host_permissions`: `https://aibuilders.pasztormark.dev/*`, `http://localhost/*`, `http://127.0.0.1/*` | Lets the background worker call the team's deployed Moosa API, or a local one, without CORS problems. |
 | `optional_host_permissions`: `http://*/*`, `https://*/*` | Never granted up front. Only when you save a non-local server address does Chrome ask for access to **that one origin**. |
 | Content script on `http://*/*`, `https://*/*` | The Pause has to work on any shop, and shops aren't known in advance. The script only listens for clicks; it reads nothing until a checkout click on a shop page. |
@@ -94,7 +105,7 @@ No `tabs`, `history`, `cookies`, `webRequest` or `scripting` permission.
 pnpm --filter @moosa/extension test:e2e        # HEADED=1 to watch
 ```
 
-Builds `dist-test/` (identical to `dist/` except the overlay's shadow root is `open` so Playwright can reach it; the real build uses a `closed` one) and runs 36 checks in real Chromium against the demo shop and a recording fake API: trigger/no-trigger per stage, breathing lock, reason required, Continue replay (form submit, JS button, link), cooldown, Leave it / Esc, non-shop page, API down and API slow fallbacks, payload shape, focus trap, reduced motion, 360 px viewport, switched-off state, settings page. It also regenerates the screenshots in `docs/screenshots/`.
+Builds `dist-test/` (identical to `dist/` except the overlay's shadow root is `open` so Playwright can reach it; the real build uses a `closed` one) and runs 42 checks in real Chromium against the demo shop and a recording fake API: trigger/no-trigger per stage, breathing lock, reason required, Continue replay (form submit, JS button, link), cooldown, Leave it / Esc, non-shop page, API down and API slow fallbacks, payload shape, focus trap, reduced motion, 360 px viewport, switched-off state, settings page. It also regenerates the screenshots in `docs/screenshots/`.
 
 ## Tested on real shops
 
@@ -115,5 +126,5 @@ Clicked through to the checkout button without logging in or buying (demo mode, 
 - Item extraction is best effort; when nothing is found, the page title is sent as the single item.
 - Item names can come out in capitals when the shop styles them that way (visible text is read).
 - The shop's own scripts could, in theory, observe keystrokes typed into the overlay (same as any in-page widget). An extension-page iframe would close that gap.
-- If "Leave it" is chosen without writing a reason, no reflection is sent (the API requires a non-empty reason).
-- With the 4 s breath and a 3 s API timeout, the loading state is rarely visible; the breath covers the wait.
+- If "Leave it" is chosen without writing a reason, the reflection is saved with an empty reason.
+- With the 6 s breath and an 8 s API timeout, the loading state shows only when the server takes longer than the breath.

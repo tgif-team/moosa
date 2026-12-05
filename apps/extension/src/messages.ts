@@ -1,14 +1,21 @@
 // Messages between the content script (shop page) and the background worker.
 
 import type {
+	Decision,
 	PurchaseCheckRequest,
 	PurchaseCheckResponse,
-	Reflection,
 } from "./api/types";
+
+export type PauseOutcome = {
+	checkId?: string;
+	check?: PurchaseCheckRequest;
+	reason: string;
+	decision: Decision;
+};
 
 export type Message =
 	| { type: "purchase-check"; body: PurchaseCheckRequest }
-	| { type: "reflection"; body: Reflection }
+	| { type: "reflection"; body: PauseOutcome }
 	| { type: "cooldown-get" }
 	| { type: "cooldown-start" };
 
