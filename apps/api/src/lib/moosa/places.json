@@ -1,5 +1,5 @@
 {
-	"note": "Hand-made list, not live data. No partnership with or endorsement by any place. Walking minutes are estimates from the address, measured from Fővám tér.",
+	"note": "Hand-made list, not live data. No partnership with or endorsement by any place. Walking minutes are estimates from the address, measured from Fővám tér. lat/lng are geocoded from the address (map listings and OpenStreetMap), not surveyed.",
 	"places": [
 		{
 			"id": "tesco-expressz-kalvin-ter",
@@ -8,7 +8,7 @@
 			"address": "Kálvin tér 7, 1091 Budapest",
 			"kind": "grocery",
 			"price": {
-				"amount": "1389",
+				"amount": "1199",
 				"currency": "HUF"
 			},
 			"priceItem": "a ready baguette",
@@ -46,15 +46,17 @@
 			"replaces": ["fast_food", "delivery"],
 			"goalTypes": ["limit", "swap", "save_toward"],
 			"priceSource": {
-				"url": "https://wolt.com/hu/hun/budapest/venue/tesco-expressz-bp-kalvin-ter/items/szendvics-bagett-166",
-				"type": "delivery_listing"
+				"url": "https://bevasarlas.tesco.hu/shop/hu-HU/products/2005105006947",
+				"type": "official"
 			},
 			"hoursSource": {
 				"url": "https://www.tesco.hu/aruhazak/budapest/kalvin-ter-7.",
 				"type": "official"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Price is the delivery listing's and may differ in the shop. The listing gives postcode 1092."
+			"note": "Price is Tesco's own online-shop price for its ham and cheese baguette (199 g); the shelf price in this Expressz shop was not checked and may differ.",
+			"lat": 47.488335,
+			"lng": 19.06077
 		},
 		{
 			"id": "manna-abc-vamhaz-korut",
@@ -62,11 +64,6 @@
 			"merchantNames": ["Manna ABC", "Manna"],
 			"address": "Vámház krt. 16, 1053 Budapest",
 			"kind": "grocery",
-			"price": {
-				"amount": "1499",
-				"currency": "HUF"
-			},
-			"priceItem": "a ready sandwich",
 			"walkMinutes": 5,
 			"hours": {
 				"mon": {
@@ -100,16 +97,14 @@
 			},
 			"replaces": ["fast_food", "delivery"],
 			"goalTypes": ["limit", "swap", "save_toward"],
-			"priceSource": {
-				"url": "https://wolt.com/hu/hun/budapest/venue/manna-abc-vamhaz-korut/items/szendvicsek-30",
-				"type": "delivery_listing"
-			},
 			"hoursSource": {
 				"url": "https://mannaabc.hu/boltok/vamhaz-krt/",
 				"type": "official"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Price is the delivery listing's and likely higher than in the shop. Sandwiches listed from 1199 to 1699."
+			"note": "No price: the only one found was a delivery listing's, which may not be reused, and the shop's own site shows none. Never offered until one is found.",
+			"lat": 47.488604,
+			"lng": 19.060024
 		},
 		{
 			"id": "bageri-raday",
@@ -117,11 +112,6 @@
 			"merchantNames": ["Bageri"],
 			"address": "Ráday u. 9, 1092 Budapest",
 			"kind": "bakery",
-			"price": {
-				"amount": "2500",
-				"currency": "HUF"
-			},
-			"priceItem": "a sandwich",
 			"walkMinutes": 6,
 			"hours": {
 				"mon": {
@@ -155,16 +145,14 @@
 			},
 			"replaces": ["fast_food", "delivery"],
 			"goalTypes": ["limit", "swap", "save_toward"],
-			"priceSource": {
-				"url": "https://wolt.com/hu/hun/budapest/restaurant/bageri-budapest/items/szendvicsek-4",
-				"type": "delivery_listing"
-			},
 			"hoursSource": {
 				"url": "https://wolt.com/hu/hun/budapest/restaurant/bageri-budapest/items/szendvicsek-4",
 				"type": "delivery_listing"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Delivery hours and prices. Likely higher than in the shop."
+			"note": "No price, and hours are the delivery listing's: the bakery has no site of its own with prices. Never offered until a price is found.",
+			"lat": 47.48762,
+			"lng": 19.062729
 		},
 		{
 			"id": "burger-project-kalvin",
@@ -172,11 +160,6 @@
 			"merchantNames": ["The Burger Project", "Burger Project"],
 			"address": "Királyi Pál utca 20, 1053 Budapest",
 			"kind": "fast_food",
-			"price": {
-				"amount": "2990",
-				"currency": "HUF"
-			},
-			"priceItem": "a single burger",
 			"walkMinutes": 6,
 			"hours": {
 				"mon": {
@@ -210,16 +193,26 @@
 			},
 			"replaces": ["fast_food", "delivery", "restaurant"],
 			"goalTypes": ["limit", "swap", "save_toward"],
-			"priceSource": {
-				"url": "https://burgerproject.hu/etlap/",
-				"type": "official"
-			},
 			"hoursSource": {
 				"url": "https://burgerproject.hu/",
 				"type": "official"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Price is the single California burger on the restaurant's menu. The delivery listing is dearer and closes at 20:30."
+			"note": "Range is every burger on the restaurant's own menu, single California 2990 to triple Beast 5490. The delivery listing is dearer and closes at 20:30.",
+			"lat": 47.48878,
+			"lng": 19.060177,
+			"priceRange": {
+				"min": 2990,
+				"max": 5490,
+				"currency": "HUF",
+				"per": "main_dish",
+				"label": "burgers",
+				"source": {
+					"url": "https://burgerproject.hu/etlap/",
+					"type": "official_menu",
+					"checkedOn": "2026-12-05"
+				}
+			}
 		},
 		{
 			"id": "hali-burger-raday",
@@ -227,11 +220,6 @@
 			"merchantNames": ["Hali Burger", "Hali"],
 			"address": "Ráday u. 31, 1092 Budapest",
 			"kind": "fast_food",
-			"price": {
-				"amount": "3990",
-				"currency": "HUF"
-			},
-			"priceItem": "a fish burger",
 			"walkMinutes": 8,
 			"hours": {
 				"mon": {
@@ -265,16 +253,26 @@
 			},
 			"replaces": ["fast_food", "delivery", "restaurant"],
 			"goalTypes": ["limit", "swap", "save_toward"],
-			"priceSource": {
-				"url": "https://haliburger.hu/etlap",
-				"type": "official"
-			},
 			"hoursSource": {
 				"url": "https://haliburger.hu/",
 				"type": "official"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Fish burger. Open until 22:00; closing here is 21:30, when the kitchen closes."
+			"note": "Range is the fish burgers, rice bowls and dip boxes on the restaurant's own menu. Open until 22:00; closing here is 21:30, when the kitchen closes.",
+			"lat": 47.485531,
+			"lng": 19.064355,
+			"priceRange": {
+				"min": 3790,
+				"max": 4290,
+				"currency": "HUF",
+				"per": "main_dish",
+				"label": "mains",
+				"source": {
+					"url": "https://haliburger.hu/etlap",
+					"type": "official_menu",
+					"checkedOn": "2026-12-05"
+				}
+			}
 		},
 		{
 			"id": "annapurna-raday",
@@ -282,11 +280,6 @@
 			"merchantNames": ["Annapurna"],
 			"address": "Ráday u. 29, 1092 Budapest",
 			"kind": "restaurant",
-			"price": {
-				"amount": "2990",
-				"currency": "HUF"
-			},
-			"priceItem": "a vegetarian thukpa",
 			"walkMinutes": 7,
 			"hours": {
 				"mon": null,
@@ -317,16 +310,26 @@
 			},
 			"replaces": ["restaurant", "delivery", "fast_food"],
 			"goalTypes": ["limit", "swap", "save_toward"],
-			"priceSource": {
-				"url": "https://www.annapurnaetterem.hu/en",
-				"type": "official"
-			},
 			"hoursSource": {
 				"url": "https://wolt.com/hu/hun/budapest/restaurant/annapurna-nepali-restaurant",
 				"type": "delivery_listing"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Hours are the delivery listing's (12-21), inside the longer hours on the restaurant's site. The listing's prices are higher."
+			"note": "Range is the Main Courses section of the restaurant's own menu (soups from 2990). Hours are the delivery listing's (12-21), inside the longer hours on the restaurant's site.",
+			"lat": 47.4858,
+			"lng": 19.064095,
+			"priceRange": {
+				"min": 3990,
+				"max": 7990,
+				"currency": "HUF",
+				"per": "main_dish",
+				"label": "mains",
+				"source": {
+					"url": "https://www.annapurnaetterem.hu/en/menu",
+					"type": "official_menu",
+					"checkedOn": "2026-12-05"
+				}
+			}
 		},
 		{
 			"id": "bistro-38-raday",
@@ -334,11 +337,6 @@
 			"merchantNames": ["Bistro 38"],
 			"address": "Ráday u. 14, 1092 Budapest",
 			"kind": "restaurant",
-			"price": {
-				"amount": "4590",
-				"currency": "HUF"
-			},
-			"priceItem": "a wok or pad thai menu with a drink",
 			"walkMinutes": 7,
 			"hours": {
 				"mon": {
@@ -372,16 +370,14 @@
 			},
 			"replaces": ["restaurant", "delivery", "fast_food"],
 			"goalTypes": ["limit", "swap", "save_toward"],
-			"priceSource": {
-				"url": "https://wolt.com/hu/hun/budapest/restaurant/bistro-38",
-				"type": "delivery_listing"
-			},
 			"hoursSource": {
 				"url": "https://wolt.com/hu/hun/budapest/restaurant/bistro-38",
 				"type": "delivery_listing"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Delivery hours and prices, plus a 50 HUF deposit. Likely higher than in the shop."
+			"note": "No price: the only ones found were a delivery listing's and a copy of it; the restaurant has no site of its own. Hours are the delivery listing's. Never offered until a price is found.",
+			"lat": 47.487795,
+			"lng": 19.063531
 		},
 		{
 			"id": "ren-ze-raday",
@@ -389,54 +385,47 @@
 			"merchantNames": ["Ren Ze"],
 			"address": "Ráday u. 5, 1092 Budapest",
 			"kind": "restaurant",
-			"price": {
-				"amount": "5380",
-				"currency": "HUF"
-			},
-			"priceItem": "a rice bowl",
 			"walkMinutes": 6,
 			"hours": {
 				"mon": {
 					"open": "11:00",
-					"close": "21:45"
+					"close": "22:00"
 				},
 				"tue": {
 					"open": "11:00",
-					"close": "21:45"
+					"close": "22:00"
 				},
 				"wed": {
 					"open": "11:00",
-					"close": "21:45"
+					"close": "22:00"
 				},
 				"thu": {
 					"open": "11:00",
-					"close": "21:45"
+					"close": "22:00"
 				},
 				"fri": {
 					"open": "11:00",
-					"close": "21:45"
+					"close": "22:00"
 				},
 				"sat": {
 					"open": "11:00",
-					"close": "21:45"
+					"close": "22:00"
 				},
 				"sun": {
 					"open": "11:00",
-					"close": "21:45"
+					"close": "22:00"
 				}
 			},
 			"replaces": ["restaurant", "delivery", "fast_food"],
 			"goalTypes": ["limit", "swap", "save_toward"],
-			"priceSource": {
-				"url": "https://wolt.com/hu/hun/budapest/restaurant/ren-ze-kinai-etterem/items/rizstal-3",
-				"type": "delivery_listing"
-			},
 			"hoursSource": {
-				"url": "https://wolt.com/hu/hun/budapest/restaurant/ren-ze-kinai-etterem/items/rizstal-3",
-				"type": "delivery_listing"
+				"url": "https://renzerestaurant.hu/",
+				"type": "official"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Delivery hours and prices. The restaurant's site (renzerestaurant.hu) says 11-22. Price likely higher than in the restaurant."
+			"note": "No price: the restaurant's own digital menu (renze.menumaster.hu) is a set of pictures from February 2025 and was not read in full. Hours from the restaurant's site. Never offered until a price is found.",
+			"lat": 47.487934,
+			"lng": 19.062503
 		},
 		{
 			"id": "indonesian-culinary-raday",
@@ -444,11 +433,6 @@
 			"merchantNames": ["Indonesian Culinary", "Indonesia Culinary"],
 			"address": "Ráday u. 9, 1092 Budapest",
 			"kind": "restaurant",
-			"price": {
-				"amount": "4500",
-				"currency": "HUF"
-			},
-			"priceItem": "a nasi goreng",
 			"walkMinutes": 6,
 			"hours": {
 				"mon": {
@@ -479,16 +463,428 @@
 			},
 			"replaces": ["restaurant", "delivery", "fast_food"],
 			"goalTypes": ["limit", "swap", "save_toward"],
-			"priceSource": {
-				"url": "https://www.indonesianculinaryrestaurant.com/menu",
-				"type": "official"
-			},
 			"hoursSource": {
 				"url": "https://www.indonesianculinaryrestaurant.com/",
 				"type": "official"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Hours as printed on the restaurant's site (Sun-Fri 12-22). Takeaway box 200 HUF extra."
+			"note": "Range is the Mains section of the restaurant's own menu (Indomie 2000 to rendang 5500). Hours as printed on the restaurant's site (Sun-Fri 12-22). Takeaway box 200 HUF extra.",
+			"lat": 47.487598,
+			"lng": 19.062752,
+			"priceRange": {
+				"min": 2000,
+				"max": 5500,
+				"currency": "HUF",
+				"per": "main_dish",
+				"label": "mains",
+				"source": {
+					"url": "https://www.indonesianculinaryrestaurant.com/menu",
+					"type": "official_menu",
+					"checkedOn": "2026-12-05"
+				}
+			}
+		},
+		{
+			"id": "freyja-csarnok-ter",
+			"name": "Freyja",
+			"merchantNames": ["Freyja", "Freyja Bakery"],
+			"address": "Csarnok tér 6, 1093 Budapest",
+			"kind": "bakery",
+			"price": {
+				"amount": "1090",
+				"currency": "HUF"
+			},
+			"priceItem": "a butter croissant",
+			"walkMinutes": 3,
+			"lat": 47.486898,
+			"lng": 19.059802,
+			"hours": {
+				"mon": {
+					"open": "07:00",
+					"close": "17:00"
+				},
+				"tue": {
+					"open": "07:00",
+					"close": "17:00"
+				},
+				"wed": {
+					"open": "07:00",
+					"close": "17:00"
+				},
+				"thu": {
+					"open": "07:00",
+					"close": "17:00"
+				},
+				"fri": {
+					"open": "07:00",
+					"close": "17:00"
+				},
+				"sat": {
+					"open": "07:00",
+					"close": "17:00"
+				},
+				"sun": {
+					"open": "07:00",
+					"close": "17:00"
+				}
+			},
+			"replaces": ["fast_food", "delivery"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://freyjabakery.hu/",
+				"type": "official"
+			},
+			"hoursSource": {
+				"url": "https://freyjabakery.hu/",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Price from the bakery's own list (990 for registered customers). The site says it may close on some days without naming them."
+		},
+		{
+			"id": "budapest-bagel-kalvin",
+			"name": "Budapest Bagel Kálvin",
+			"merchantNames": ["Budapest Bagel"],
+			"address": "Baross u. 4, 1085 Budapest",
+			"kind": "bakery",
+			"price": {
+				"amount": "1850",
+				"currency": "HUF"
+			},
+			"priceItem": "a bagel with cream cheese and cucumber",
+			"walkMinutes": 9,
+			"lat": 47.489608,
+			"lng": 19.063141,
+			"hours": {
+				"mon": {
+					"open": "08:30",
+					"close": "17:00"
+				},
+				"tue": {
+					"open": "08:30",
+					"close": "17:00"
+				},
+				"wed": {
+					"open": "08:30",
+					"close": "17:00"
+				},
+				"thu": {
+					"open": "08:30",
+					"close": "17:00"
+				},
+				"fri": {
+					"open": "08:30",
+					"close": "17:00"
+				},
+				"sat": {
+					"open": "08:30",
+					"close": "17:00"
+				},
+				"sun": {
+					"open": "09:00",
+					"close": "17:00"
+				}
+			},
+			"replaces": ["fast_food", "delivery"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://cdn.prod.website-files.com/667c1341a35b293175979a87/6afc3858b235414772ad6334_kalvin_menu_a4_2026_NOV.pdf",
+				"type": "official"
+			},
+			"hoursSource": {
+				"url": "https://www.google.com/maps/place/?q=place_id:ChIJ4_QFAVvcQUcRTTQRhux7hAk",
+				"type": "third_party"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Price from the shop's November menu. Hours are the map listing's; the shop's site gives none."
+		},
+		{
+			"id": "leves-vamhaz-korut",
+			"name": "LEVES.",
+			"merchantNames": ["Leves Pont", "Levespont"],
+			"address": "Vámház krt. 14, 1056 Budapest",
+			"kind": "fast_food",
+			"price": {
+				"amount": "1890",
+				"currency": "HUF"
+			},
+			"priceItem": "a soup",
+			"walkMinutes": 5,
+			"lat": 47.488411,
+			"lng": 19.059786,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"sat": null,
+				"sun": null
+			},
+			"replaces": ["fast_food", "delivery"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://www.instagram.com/p/Df2ts18qsP3/",
+				"type": "official"
+			},
+			"hoursSource": {
+				"url": "https://www.instagram.com/p/Df2ts18qsP3/",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Price and weekday hours from the shop's own weekly menu post (soups from 1890, panini 890). Closed at weekends per the map listing."
+		},
+		{
+			"id": "zing-burger-kalvin",
+			"name": "Zing Burger Kálvin",
+			"merchantNames": ["Zing Burger", "Zing"],
+			"address": "Kálvin tér 5, 1053 Budapest",
+			"kind": "fast_food",
+			"walkMinutes": 6,
+			"lat": 47.488936,
+			"lng": 19.06059,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "23:00"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "23:00"
+				},
+				"sat": {
+					"open": "11:00",
+					"close": "23:00"
+				},
+				"sun": {
+					"open": "11:00",
+					"close": "22:00"
+				}
+			},
+			"replaces": ["fast_food", "delivery", "restaurant"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"hoursSource": {
+				"url": "https://www.zingburger.hu/ettermek/",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Range is the eight burgers on the chain's own menu (Lil Cheese 1990 to Guitar Hero 3990).",
+			"priceRange": {
+				"min": 1990,
+				"max": 3990,
+				"currency": "HUF",
+				"per": "main_dish",
+				"label": "burgers",
+				"source": {
+					"url": "https://www.zingburger.hu/",
+					"type": "official_menu",
+					"checkedOn": "2026-12-05"
+				}
+			}
+		},
+		{
+			"id": "kaiserin-raday",
+			"name": "Kaiserin",
+			"merchantNames": ["Kaiserin"],
+			"address": "Ráday u. 5, 1092 Budapest",
+			"kind": "restaurant",
+			"walkMinutes": 7,
+			"lat": 47.488028,
+			"lng": 19.062599,
+			"hours": {
+				"mon": {
+					"open": "11:30",
+					"close": "20:00"
+				},
+				"tue": {
+					"open": "11:30",
+					"close": "20:00"
+				},
+				"wed": {
+					"open": "11:30",
+					"close": "20:00"
+				},
+				"thu": {
+					"open": "11:30",
+					"close": "20:00"
+				},
+				"fri": {
+					"open": "11:30",
+					"close": "21:00"
+				},
+				"sat": {
+					"open": "12:00",
+					"close": "21:00"
+				},
+				"sun": {
+					"open": "12:00",
+					"close": "21:00"
+				}
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"hoursSource": {
+				"url": "https://www.kaiserin.hu/",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"priceRange": {
+				"min": 2990,
+				"max": 3450,
+				"currency": "HUF",
+				"per": "item",
+				"label": "Kaiserschmarrn",
+				"source": {
+					"url": "https://kaiserin.hu/menu/",
+					"type": "official_menu",
+					"checkedOn": "2026-12-05"
+				}
+			},
+			"note": "Range is the ready-made Kaiserschmarrn on the restaurant's own menu; a build-your-own base starts at 1790."
+		},
+		{
+			"id": "goodbar-kecskemeti",
+			"name": "GoodBar GoodBurger",
+			"merchantNames": ["GoodBar", "Good Bar"],
+			"address": "Kecskeméti u. 6, 1053 Budapest",
+			"kind": "fast_food",
+			"walkMinutes": 9,
+			"lat": 47.490682,
+			"lng": 19.059808,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"sat": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"sun": {
+					"open": "11:00",
+					"close": "22:00"
+				}
+			},
+			"replaces": ["fast_food", "delivery", "restaurant"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"hoursSource": {
+				"url": "https://goodbar.hu/hu",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Range is the burgers on the restaurant's own menu. Open until 23:00; closing here is 22:00, when the kitchen closes.",
+			"priceRange": {
+				"min": 4250,
+				"max": 5650,
+				"currency": "HUF",
+				"per": "main_dish",
+				"label": "burgers",
+				"source": {
+					"url": "https://goodbar.hu/hu/etlap-itallap-goodfood",
+					"type": "official_menu",
+					"checkedOn": "2026-12-05"
+				}
+			}
+		},
+		{
+			"id": "nice-meeting-you-raday",
+			"name": "Nice Meeting You",
+			"merchantNames": ["Nice Meeting You"],
+			"address": "Ráday u. 22, 1092 Budapest",
+			"kind": "restaurant",
+			"price": {
+				"amount": "5980",
+				"currency": "HUF"
+			},
+			"priceItem": "stir-fried beef with chilli",
+			"walkMinutes": 8,
+			"lat": 47.486491,
+			"lng": 19.063941,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"sat": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"sun": {
+					"open": "11:00",
+					"close": "22:00"
+				}
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://nicemeetingyoubp.com/",
+				"type": "official"
+			},
+			"hoursSource": {
+				"url": "https://nicemeetingyoubp.com/",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Price is the cheapest dish shown on the restaurant's site."
 		}
 	]
 }
