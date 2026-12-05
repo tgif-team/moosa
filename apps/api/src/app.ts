@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { auth } from "./auth";
 import { dotwire } from "./dotwire";
+import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
 import { demo } from "./routes/demo";
 import { goals } from "./routes/goals";
@@ -17,6 +18,7 @@ export const app = new Hono()
 	.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
 	.post("/dotwire/presend", (c) => dotwire.handlePresendWebhook(c.req.raw))
 	.post("/dotwire/postsend", (c) => dotwire.handlePostSendWebhook(c.req.raw))
+	.route("/calendar", calendar)
 	.route("/chat", chat)
 	.route("/demo", demo)
 	.route("/goals", goals)
