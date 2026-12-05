@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inboxRefreshSchema } from "@moosa/shared";
-import { REFRESH_CONTENT, refreshLater } from "../../src/lib/moosa/refresh";
+import {
+	REFRESH_CONTENT,
+	refreshLater,
+	staleRefreshSeqs,
+} from "../../src/lib/moosa/refresh";
 
 test("refreshLater delivers the refresh marker to the user", () => {
 	assert.equal(REFRESH_CONTENT, '{"type":"refresh"}');
@@ -33,4 +37,25 @@ test("refreshLater swallows a throwing or rejecting deliver", async () => {
 	} finally {
 		process.off("unhandledRejection", onRejection);
 	}
+});
+
+test("staleRefreshSeqs picks only older system refresh markers", () => {
+	const msg = (seq: number, senderId: string, content: string) => ({
+		seq,
+		senderId,
+		content,
+	});
+	const out = staleRefreshSeqs(
+		[
+			msg(1, "system", REFRESH_CONTENT),
+			msg(2, "system", '{"roomId":"x","senderId":"y","seq":1}'),
+			msg(3, "u1", REFRESH_CONTENT),
+			msg(4, "moosa", REFRESH_CONTENT),
+			msg(5, "system", "not json"),
+			msg(6, "system", REFRESH_CONTENT),
+			msg(7, "system", REFRESH_CONTENT),
+		],
+		7,
+	);
+	assert.deepEqual(out, [1, 6]);
 });
