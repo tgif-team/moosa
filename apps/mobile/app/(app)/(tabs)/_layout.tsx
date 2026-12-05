@@ -1,6 +1,6 @@
 import { Tabs } from "expo-router";
-import { useReducedMotion } from "react-native-reanimated";
 import { TabBar } from "@/components/ui";
+import { useReduceMotion } from "@/lib/motion";
 import { colors } from "@/lib/theme";
 
 const screenOptions = {
@@ -9,7 +9,7 @@ const screenOptions = {
 };
 
 export default function TabsLayout() {
-	const reduced = useReducedMotion();
+	const reduced = useReduceMotion();
 	return (
 		<Tabs
 			screenOptions={{

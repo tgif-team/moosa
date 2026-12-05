@@ -23,7 +23,6 @@ import Animated, {
 	Extrapolation,
 	interpolate,
 	useAnimatedStyle,
-	useReducedMotion,
 	useSharedValue,
 	withSpring,
 	withTiming,
@@ -35,6 +34,7 @@ import {
 	useKeyboardHeight,
 } from "@/components/onboarding/keyboard";
 import { ScrollIntoViewContext } from "@/components/onboarding/ScrollContext";
+import { useReduceMotion } from "@/lib/motion";
 import { colors, radius, space } from "@/lib/theme";
 import { DARK_GLASS, PANEL_GLASS } from "./glass";
 import { Icon } from "./Icon";
@@ -98,7 +98,7 @@ export function GlassSheet({
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
 	const { height: screen } = useWindowDimensions();
-	const reduced = useReducedMotion();
+	const reduced = useReduceMotion();
 	const keyboard = useKeyboardHeight();
 	const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 	// Panel: keeps a focused field inside the part of the body you can see.

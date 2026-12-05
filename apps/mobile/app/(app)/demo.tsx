@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet } from "react-native";
 import {
@@ -22,6 +23,7 @@ import { colors, HERO_HEIGHT, space } from "@/lib/theme";
 // Hidden controls for running the demo without a laptop: long-press the logo
 // on Today to get here. Not part of the product, and labelled that way.
 export default function DemoControls() {
+	const router = useRouter();
 	const inject = useInjectNotification();
 	const reset = useResetToSeed();
 	const nudge = useDemoNudge();
@@ -156,6 +158,19 @@ export default function DemoControls() {
 						The reset didn't go through. Check your connection and try again.
 					</Text>
 				) : null}
+			</Section>
+			<Section title="Design preview">
+				<Card style={styles.reset}>
+					<Text variant="body">
+						Every component on one page, with the motion parts at the top. Swipe
+						from the left edge to come back.
+					</Text>
+					<Button
+						variant="secondary"
+						label="Open the preview"
+						onPress={() => router.push("/ui")}
+					/>
+				</Card>
 			</Section>
 		</Screen>
 	);
