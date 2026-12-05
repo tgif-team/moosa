@@ -7,5 +7,10 @@ export const auth = betterAuth({
 	database: drizzleAdapter(db, { provider: "pg" }),
 	emailAndPassword: { enabled: true },
 	plugins: [expo()],
-	trustedOrigins: ["moosa://"],
+	trustedOrigins: [
+		"moosa://",
+		...(process.env.NODE_ENV === "development"
+			? ["exp://", "exp://**", "exp://192.168.*.*:*/**"]
+			: []),
+	],
 });

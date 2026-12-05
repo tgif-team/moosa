@@ -22,6 +22,10 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Onboarding asks about everyday life and spending; income later, in ranges | Issue #12 |
 | 5 Dec | Import spending history (CSV), calendar and activities to skip the learning period | New issue #24, UI in issue #12 |
 | 5 Dec | How the extension signs in and records events | New issue #21 |
+| 5 Dec | Onboarding must cover how real purchases arrive; claim only what works now | Issue #12 ("Your purchases" step: statement import now, live purchases marked coming soon); new issue #39 to add the Shortcut setup once #6 is tested |
+| 5 Dec | Always-on integrations so Moosa sees the user's real day (calendar now; more sources later); connecting is encouraged, skipping leaves a basic tracker | New issue #40 (phone calendar sync and calendar link), "Connect your day" step in #12. More sources (health, tasks, MCP-style connectors) stay in Tier 2 |
+| 5 Dec | Sign-up after the user has seen value | Issue #12 (welcome before sign-up); research on exact placement running |
+| 5 Dec | Predictive model: foresee the next purchase from history, calendar and location, and push a better or cheaper nearby option before it happens | Tier 1 L4 (predictive nudges) and Tier 2 L13 (better options nearby), both rewritten with the examples; builds on L3 patterns. No issue yet: becomes one when someone picks it up after the MVP gate |
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
 
 ## Tier 1: makes the demo much stronger
@@ -31,7 +35,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L1 | Morning review of yesterday | When you open the app in the morning, you review yesterday: score, what you spent, what went well, what to try differently. Guilt-free. | MVP shows the score for a day; this makes it a daily ritual. |
 | L2 | Daily check-in input | Tell the AI how your day was (text or voice). It becomes context for the score and the insights. | New context source next to transactions and calendar. |
 | L3 | Pattern detection [P1–P4] | Rules find situations that repeat before a kind of spending ("4 of your last 5 long Tuesdays"). Patterns screen with evidence and Yes / Tweak / Fine. | Deterministic rules; AI only words the explanation. |
-| L4 | Pre-decision nudges [N1, N4, N5] | When a problem pattern is about to repeat, a notification arrives before the decision. Max 2 a day. | Needs L3. |
+| L4 | Predictive nudges [N1, N4, N5] | Moosa predicts the next purchase from your history and your calendar, and speaks up before it happens. Example: on Tuesdays around 17:00 between classes you usually buy a hot dog or sandwich at the same corner shop, so a push arrives a little earlier: "Hungry? Here are some better options nearby you haven't tried." Each prediction comes from a pattern with its evidence (time, weekday, calendar gap, place, usual item and cost) and a confidence; nothing is sent below a threshold. Max 2 a day, never when the pattern is marked "fine for me". | Needs L3. Push notifications need a device token and the user's OK. |
 | L5 | Companion persona | One consistent, friendly voice across onboarding, review, Pause and nudges, with tone rules (no shame, no diet talk). | Shared prompt file used by every AI call. |
 | L6 | Richer onboarding | A few prompted questions about your life and routine, not just one goal box. Goals stay editable later. | |
 | L7 | Pause: smarter context | The pause uses today's score, budget left, and recent reflections, and shows past reasons for similar purchases. | Builds on the MVP extension. |
@@ -45,7 +49,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L10 | Real calendar [D4] | Device calendar and Moodle iCal URL. | |
 | L11 | Workouts [D5] | Health workouts, or a gym geofence. | |
 | L12 | Location and place matching [D3] | Where the purchase happened, shown on a map. | |
-| L13 | Alternatives nearby [N2, N3] | A concrete nearby option that fits the goal. Curated list of ~20 places for the demo. | Needs L12. |
+| L13 | Better options nearby [N2, N3] | Paired with L4: the nudge names a concrete alternative close to where you are right now. Two kinds: something that fits your goal better ("a proper meal 4 minutes away"), or the same kind of thing for less ("Planning on the burger place again? Here is a more affordable option nearby that also fits your goal"). Prefers places you have not tried. Curated list of about 20 places for the demo; real places data later. | Needs L12 (current location, with permission) and L4. |
 | L14 | Pause on Safari and mobile | Safari extension, or an in-app/Shortcuts version for phone checkouts. | |
 
 ## Tier 3: nice to have
