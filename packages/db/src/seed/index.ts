@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "../client";
 import { calendarEvents, workouts } from "../tables/activity";
+import { patternRuns, patterns } from "../tables/patterns";
 import { dailyScores } from "../tables/scores";
 import { transactions } from "../tables/transactions";
 import { buildPersona } from "./persona";
@@ -15,13 +16,20 @@ function scoped(userId: string, id: string) {
 }
 
 /**
- * Replaces the user's transactions, calendar, workouts and scores with the demo
- * persona. Goals are left alone: they are what the user typed.
+ * Replaces the user's transactions, calendar, workouts, scores and found
+ * patterns (with their verdicts) with the demo persona. Goals are left alone: they are what the user typed.
  */
 export async function seedUser(userId: string, now = new Date()) {
 	const persona = buildPersona(now);
 	await db.transaction(async (tx) => {
-		for (const table of [transactions, calendarEvents, workouts, dailyScores]) {
+		for (const table of [
+			transactions,
+			calendarEvents,
+			workouts,
+			dailyScores,
+			patterns,
+			patternRuns,
+		]) {
 			await tx.delete(table).where(eq(table.userId, userId));
 		}
 		await tx.insert(transactions).values(

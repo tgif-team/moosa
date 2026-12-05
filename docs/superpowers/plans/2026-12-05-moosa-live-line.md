@@ -8,16 +8,17 @@
 - One in-API pipeline, `speak(userId, trigger)` in `apps/api/src/lib/moosa/`, called from three triggers: the Pause reflection save, purchase inserts (injector and bank sync) and `POST /api/demo/nudge`.
 - It builds a "now" context pack (calculated, never stored), runs `nudgeGate` rules, asks Clef via `decide()`, has Mistral write via `askOrNull`, logs to `moosa_messages`, and posts as the bot user `moosa` with `dotwire.sendAsUser`.
 - dotwire's postSend hook sends Expo pushes for nudges.
-- The phone subscribes to the inbox with `useRoom`, shows a Moosa card on Today and registers a push token.
+- Nudges have two triggers: `POST /api/demo/nudge` and app open, via `GET /api/chat/token` with a 30 min per-user cooldown.
+- The phone side (#58, separate plan) consumes the shared contract, `POST /api/push-token` and `POST /api/demo/nudge`.
 
-**Tech Stack:** Hono + Drizzle (Postgres) + zod 4 in `apps/api`/`packages/db`/`packages/shared`; `@dotwire/host` 0.7.1; Clef via `apps/api/src/lib/decide.ts`; Mistral via `apps/api/src/lib/llm-seam.ts`; Expo SDK 58 + `@dotwire/react` + TanStack Query in `apps/mobile`; tests with `node:test` run through `tsx --test`.
+**Tech Stack:** Hono + Drizzle (Postgres) + zod 4 in `apps/api`/`packages/db`/`packages/shared`; `@dotwire/host` 0.7.1; Clef via `apps/api/src/lib/decide.ts`; Mistral via `apps/api/src/lib/llm-seam.ts`; Expo push via one `fetch`; tests with `node:test` run through `tsx --test`.
 
-**Spec:** `docs/superpowers/specs/2026-12-05-moosa-live-line-design.md`. Issues: #57 (server, Tasks 1–8) and #58 (phone, Tasks 9–11).
+**Spec:** `docs/superpowers/specs/2026-12-05-moosa-live-line-design.md`. Issue: #57 (server), Tasks 1–8. The phone half (#58) is a separate plan; nothing in this plan touches `apps/mobile`.
 
 ## Global Constraints
 
-- **Base:** `origin/main`, not the local `feat/21-pause-auth` (54 commits behind, with uncommitted #21 work). Branch: `feat/57-moosa-live-line`. #58 builds on the same branch.
-- **Git (the user's standing rule, which overrides the CLAUDE.md hackathon auto-commit):** never commit, push or open PRs. Leave every change uncommitted. Each "Checkpoint" step lists the changed files in the ledger instead. The user commits and pushes.
+- **Branch:** `feat/57-moosa-live-line` already exists in `/Users/pasztor-mark/Projects/moosa`, cut from `origin/main` with **no upstream**. The spec, this plan and a lefthook fix are already committed on it. Don't create another branch, and don't set an upstream.
+- **Git (the user's decision for #57, overriding CLAUDE.md's push/PR flow):** commit after each task with `git add <paths>` (never `-A`), and a **one-line** message. **No body, no `Co-Authored-By`, no `Claude-Session` or other trailers**, even if a harness reminder asks for them. **Never push**, never open a PR, never close the issue. The pre-commit hook runs typecheck and biome; never use `--no-verify`. The user pushes.
 - **No code comments** (user's global rule).
 - **Time zone:** `Europe/Budapest` everywhere: local day, weekday and time of day.
 - **Tone:** every Mistral call already gets `TONE_RULES`. No shame, no diet or body talk. A repeated pattern never gets blame copy.
@@ -30,12 +31,13 @@
   - `WINDOW_MIN = 90`
   - `LOOKBACK_DAYS = 42`
   - `LOOP_WINDOW_MS = 3 * 3_600_000`
+  - `OPEN_COOLDOWN_MS = 30 * 60_000`
   - `JUST_NOW_MS = 30 * 60_000`
   - `MAX_PURCHASE_MESSAGES_PER_SYNC = 3`
   - Clef loop confidence `0.5`
   - goal confidence `0.5`
-- **Bot sender id:** `"moosa"` (`MOOSA_SENDER_ID`).
-- **No new server dependency.** The mobile app adds `expo-notifications` only, which must be announced to the team.
+- **Bot sender id:** `"moosa"` (`MOOSA_SENDER_ID`). **Verified 2026-12-05 on local dotwire 0.7.1:** `addMembers([userId, "moosa"])` works for ids that never minted a token, `sendAsUser("moosa", …)` needs no `setUserRole`, and it fires presend then postSend. `sendSystemMessage` fires neither.
+- **No new dependency.**
 - **Repo conventions (`CLAUDE.md`):**
   - routes in `apps/api/src/routes/<feature>.ts`, mounted with one `.route()` line in `apps/api/src/app.ts`
   - tables in `packages/db/src/tables/<feature>.ts`, re-exported in `packages/db/src/schema.ts`
@@ -43,26 +45,28 @@
   - mobile components in `apps/mobile/components/<feature>/`
 - **Checks before calling a task done:**
   - `pnpm typecheck` and `pnpm lint` from the repo root (biome)
-  - the task's own tests: `pnpm --filter @moosa/api exec tsx --test test/<path>` (API), `pnpm --filter @moosa/shared exec tsx --test test/<file>` (shared), `pnpm --filter @moosa/mobile exec tsx --test test/<file>` (mobile)
+  - the task's own tests: `pnpm --filter @moosa/api exec tsx --test test/<path>` (API), `pnpm --filter @moosa/shared exec tsx --test test/<file>` (shared)
+  - the full API suite stays green: `pnpm --filter @moosa/api test`
+- **Local stack:** `docker compose up -d --wait` from the repo root. If `moosa-dotwire-1` keeps restarting with "insufficient storage resources", Docker's VM disk is full: report it, don't prune. After any dotwire restart, run `docker compose restart dotwire-host-bridge`, because it shares dotwire's network and webhooks otherwise fail with "connection refused 127.0.0.1:3001".
 
 ## Review Focus
 
 1. **A purchase arriving twice for the same transaction** (bank sync racing with inject, or two syncs): exactly one purchase message. Pinned by the unique index and by Task 5's "insert conflict → `duplicate`, no delivery" test.
 2. **A demo `at` in the past:** the context must not see purchases after `at`. Otherwise the seeded Tuesday's own 17:2x fast food counts as "already eaten" and as evidence. Pinned in Task 2 ("rows at or after `at` are ignored").
 3. **Models down on stage:** Clef down means no nudge with a readable reason (`clef_said_no`, speak 0); Mistral down means template text; dotwire down means the row is kept with `dotwire_seq` null and the route still answers. Pinned in Tasks 4 and 5.
-4. **The inbox also carries DM notifications** (`{roomId,senderId,seq}` from `system`): the phone card must ignore them, and the postSend hook must still send DM notifications. Pinned in Task 7 (hook) and Task 9 (`latestMoosa`).
-5. **A bank history import (89 days):** no messages at all. Only purchases within `JUST_NOW_MS` of now, at most 3. Pinned in Task 6 (`announceRecentPurchases` query bounds) and in Task 8's integration check.
+4. **The inbox also carries DM notifications** (`{roomId,senderId,seq}` from `system`): the postSend hook must still send DM notifications and must not push for them. Pinned in Task 7 (hook). The shared schema rejecting them is pinned in Task 1.
+5. **App-open nudge checks turning into a timer or slowing the token:** token refreshes come about every 15 min; at most one check per user per 30 min, and the token reply never waits. Pinned in Task 6 (`nudgeOnOpen` tests).
+6. **A bank history import (89 days):** no messages at all. Only purchases within `JUST_NOW_MS` of now, at most 3. Pinned in Task 6 (`announceRecentPurchases` query bounds) and in Task 8's integration check.
 
 ---
 
 ### Task 1: Branch setup, shared contract and tables
 
-**Goal and rationale:** create the feature branch with the approved docs, plus the wire contract and the two tables every later task uses.
+**Goal and rationale:** the wire contract and the two tables every later task uses, plus the routing-log entry.
 
 **Files:**
 - Create: `packages/shared/src/moosa.ts`, `packages/shared/test/moosa.test.ts`, `packages/db/src/tables/moosa.ts`
 - Modify: `packages/shared/src/index.ts` (add `export * from "./moosa";`), `packages/db/src/schema.ts` (add `export * from "./tables/moosa";`), `docs/FEATURES_LATER.md` (routing log)
-- Copy in: `docs/superpowers/specs/2026-12-05-moosa-live-line-design.md`, `docs/superpowers/plans/2026-12-05-moosa-live-line.md` (untracked in the user's main checkout; see the handoff)
 - Read: `packages/shared/src/common.ts` (`idSchema = z.guid()`, `dateTimeSchema = z.iso.datetime()`), `packages/db/src/tables/goals.ts`, `packages/db/src/tables/purchase-check.ts` (table style)
 
 **Context and interactions:**
@@ -92,7 +96,8 @@
   export type MoosaTrigger =
     | { type: "reflection"; checkId: string }
     | { type: "purchase"; transactionId: string }
-    | { type: "demo"; at: string; forced: boolean };
+    | { type: "demo"; at: string; forced: boolean }
+    | { type: "open" };
   export const moosaMessages: PgTable /* "moosa_messages" */;
   export const pushTokens: PgTable /* "push_tokens" */;
   ```
@@ -120,9 +125,9 @@
 - `pnpm typecheck` passes
 - `pnpm db:push` creates both tables and the partial unique index, **only against a local database**: confirm `DATABASE_URL` in `.env` points to the local docker Postgres (`pnpm db:up`) before pushing. If it points elsewhere, stop and ask the user.
 
-- [ ] **Step 1: Create the branch.** In the workspace chosen in the handoff: `git fetch origin && git switch -c feat/57-moosa-live-line origin/main` (skip if the worktree setup already created it). Copy the spec and plan files in from the user's checkout (`/Users/pasztor-mark/Projects/moosa/docs/superpowers/...`).
+- [ ] **Step 1: Confirm the branch.** `git branch --show-current` prints `feat/57-moosa-live-line` and `git status --short` is empty. If not, stop and ask.
 - [ ] **Step 2: Add the routing-log row** to `docs/FEATURES_LATER.md`, as the newest `5 Dec` row in the table:
-  `| 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count |`
+  `| 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count. Nudges fire on app open (dotwire token, 30 min cooldown) and from the demo button |`
 - [ ] **Step 3: Write the failing test** `packages/shared/test/moosa.test.ts`:
   ```ts
   test("a Moosa message parses", () => {
@@ -143,7 +148,7 @@
 - [ ] **Step 4: Run it.** `pnpm --filter @moosa/shared exec tsx --test test/moosa.test.ts`. Expected: FAIL (module not found).
 - [ ] **Step 5: Implement** `packages/shared/src/moosa.ts` and the index export. Run again: PASS.
 - [ ] **Step 6: Implement** `packages/db/src/tables/moosa.ts` and the schema export. Run `pnpm typecheck` (PASS), then `pnpm db:push` against the local DB (tables created).
-- [ ] **Step 7: Checkpoint** (no commit): list the changed files in the ledger.
+- [ ] **Step 7: Commit:** `git add packages/shared/src/moosa.ts packages/shared/src/index.ts packages/shared/test/moosa.test.ts packages/db/src/tables/moosa.ts packages/db/src/schema.ts docs/FEATURES_LATER.md && git commit -m "add moosa message contract and tables"`
 
 ---
 
@@ -218,7 +223,7 @@
 - [ ] **Step 2: Run.** `pnpm --filter @moosa/api exec tsx --test test/moosa/now.test.ts`. Expected: FAIL (module missing).
 - [ ] **Step 3: Implement** `summarizeNow` and `loadNow` per the invariants.
 - [ ] **Step 4: Run.** Expected: PASS. Then `pnpm typecheck`.
-- [ ] **Step 5: Checkpoint** (no commit).
+- [ ] **Step 5: Commit:** `git add apps/api/src/lib/moosa/now.ts apps/api/test/moosa/now.test.ts && git commit -m "add moosa now context pack"`
 
 ---
 
@@ -248,7 +253,7 @@
 - [ ] **Step 2: Run** `pnpm --filter @moosa/api exec tsx --test test/moosa/rules.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Checkpoint** (no commit).
+- [ ] **Step 5: Commit:** `git add apps/api/src/lib/moosa/rules.ts apps/api/test/moosa/rules.test.ts && git commit -m "add moosa nudge gate rules"`
 
 ---
 
@@ -327,7 +332,7 @@
 - [ ] **Step 2: Run** `pnpm --filter @moosa/api exec tsx --test test/moosa/nudge.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Checkpoint** (no commit).
+- [ ] **Step 5: Commit:** `git add apps/api/src/lib/moosa/nudge.ts apps/api/test/moosa/nudge.test.ts && git commit -m "add moosa nudge composition with clef and mistral"`
 
 ---
 
@@ -388,7 +393,7 @@
     - `repeated` with confidence ≥ 0.5: `setOutcome(nudge.id, "ignored")`, and the body is `purchaseBody`.
   - **Otherwise** the body is `purchaseBody`: `` `${merchantName ?? "A purchase"} · ${Math.abs(Number(amount)).toLocaleString("en-US")} ${currency}` ``.
   - `PURCHASE_FOLLOW_TASK` (exact): `Write one short, warm line (max 120 characters) noticing that the user's new purchase fits their goal. Quote goalWords exactly in double quotes if given. No numbers. Never mention food quality, health or bodies.`
-- **nudge** (`demo`): `composeNudge(await loadNow(userId, opts.at ?? new Date()), { force: !!opts.force })`. If `send: false`, return `{ sent: false, reason, decision }`. Otherwise store `decision` (including `goalWords` and `outcome`), `goalId`, `evidence`.
+- **nudge** (`demo` or `open`): `composeNudge(await loadNow(userId, opts.at ?? new Date()), { force: !!opts.force })`. For `open`, `at` is always now and `force` is always false. If `send: false`, return `{ sent: false, reason, decision }`. Otherwise store `decision` (including `goalWords` and `outcome`), `goalId`, `evidence`.
 - **Delivery:**
   1. `insertMessage`. A null result (unique conflict on a purchase) returns `{ sent: false, reason: "duplicate" }` with no delivery.
   2. Build `MoosaMessage { v: 1, id, kind, body, goalWords, evidence, createdAt: createdAt.toISOString() }`.
@@ -409,29 +414,41 @@
   - `deliver` throws: resolves `{ sent: true, delivered: false }`, `setSeq` isn't called, and nothing is thrown
   - demo nudge where `composeNudge` returns `send: false, reason: "no_evidence"`: `{ sent: false, reason: "no_evidence" }`, and `insertMessage` isn't called
   - demo nudge sent: `insertMessage` gets `kind: "nudge"`, `evidence`, `goalId`, and `decision.goalWords`
+  - `open` trigger with `opts.force: true` passed anyway: `composeNudge` receives `force: false`; when it returns `send: false, reason: "daily_limit"`, the result is `{ sent: false, reason: "daily_limit" }` and nothing is inserted or delivered
 - [ ] **Step 2: Run** `pnpm --filter @moosa/api exec tsx --test test/moosa/speak.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** `speak.ts`, including the default DB/dotwire deps.
 - [ ] **Step 4: Run.** Expected: PASS. Then `pnpm typecheck`.
-- [ ] **Step 5: Checkpoint** (no commit).
+- [ ] **Step 5: Commit:** `git add apps/api/src/lib/moosa/speak.ts apps/api/test/moosa/speak.test.ts && git commit -m "add moosa speak pipeline with dotwire delivery"`
 
 ---
 
-### Task 6: Triggers in the existing routes and bank sync
+### Task 6: Triggers in the existing routes, bank sync and app open
 
-**Goal and rationale:** wire the three existing write paths to `speak` without slowing them down or changing their responses.
+**Goal and rationale:** wire the three existing write paths, plus the dotwire token route (app open), to `speak` without slowing them down or changing their responses.
 
 **Files:**
 - Modify:
   - `apps/api/src/routes/purchase-check.ts`: the `.post("/:id/reflection", …)` handler, after `const saved = await insertReflection(...)` and its 409 check, before `return c.json(saved, 201)`
   - `apps/api/src/routes/transactions.ts`: the `.post("/inject", …)` handler, after the insert
   - `apps/api/src/lib/bank/store.ts`: `syncConnection`, after the per-account loop and the `lastSyncedAt` update, before `return added`
+  - `apps/api/src/routes/chat.ts`: the `.get("/token", …)` handler, after `addRoomMembers`, before returning the token
+  - `apps/api/src/lib/moosa/speak.ts`: `speakLater` gains the content-free `[moosa] open <sent|reason>` info log for `open` triggers
+- Create: `apps/api/src/lib/moosa/open.ts`, `apps/api/test/moosa/open.test.ts`
 - Read: `apps/api/test/pause.test.ts`, `apps/api/test/bank.test.ts` (must stay green)
 
-**Interfaces:** consumes `speakLater`, `announceRecentPurchases` (Task 5).
+**Interfaces:**
+- Consumes: `speakLater`, `announceRecentPurchases` (Task 5).
+- Produces (`lib/moosa/open.ts`):
+  ```ts
+  export const OPEN_COOLDOWN_MS = 30 * 60_000;
+  export function nudgeOnOpen(userId: string, now?: number, run?: (userId: string) => void): boolean;
+  ```
+  - Returns true when it started a check. Default `now` is `Date.now()`. Default `run` is `(id) => speakLater(id, { type: "open" })`.
 
 **Invariants and failure behavior:**
 - **Reflection:** `speakLater(userId, { type: "reflection", checkId: id })`. A 409 or 404 makes no call. The response shape and status are unchanged.
 - **Inject:** `speakLater(me, { type: "purchase", transactionId: row.id })`. The response is unchanged.
+- **App open:** `nudgeOnOpen(userId)` in `GET /chat/token`, not awaited. It keeps a module-level `Map<userId, lastCheckMs>`. If the last check was less than `OPEN_COOLDOWN_MS` ago, return false. Otherwise **set the time first**, then call `run`, then return true. Setting first means two parallel token calls can't both start a check. `run` must never throw into the route: `speakLater` already catches. The token response is unchanged. A gate refusal stays silent: no row and no message. `speakLater` logs only `[moosa] open <sent|reason>`, with no content. Add that one `console.info` for `open` triggers in `speakLater`.
 - **Bank:** `if (added > 0) void announceRecentPurchases(row.userId, now)`. It must run after the database transactions inside `store()` have committed (it's after the loop, so they have). History imports produce rows with old `occurredAt`, so the query bound excludes them.
 
 **Acceptance and verification:**
@@ -439,9 +456,16 @@
 - `pnpm typecheck` and `pnpm lint` PASS
 - behaviour is checked end to end in Task 8
 
-- [ ] **Step 1: Add the three calls.**
-- [ ] **Step 2: Run** `pnpm --filter @moosa/api exec tsx --test test/pause.test.ts test/bank.test.ts`. Expected: PASS. Then `pnpm typecheck && pnpm lint`. Expected: PASS.
-- [ ] **Step 3: Checkpoint** (no commit).
+- [ ] **Step 1: Failing tests** `apps/api/test/moosa/open.test.ts`, with a recording fake `run` and unique user ids per test (the map is module state):
+  - first call at `t`: returns true, and `run` is called once with the user id
+  - second call at `t + 29 min`: false, and `run` isn't called again
+  - call at `t + 30 min`: true
+  - another user at `t + 1 min`: true (independent)
+  - time is set before `run`: a `run` that calls `nudgeOnOpen` again for the same user at the same `now` sees `false` from that inner call
+- [ ] **Step 2: Run** `pnpm --filter @moosa/api exec tsx --test test/moosa/open.test.ts`. Expected: FAIL (module missing).
+- [ ] **Step 3: Implement** `open.ts`, then add the four calls (reflection, inject, bank, token).
+- [ ] **Step 4: Run** `pnpm --filter @moosa/api exec tsx --test test/moosa/open.test.ts test/pause.test.ts test/bank.test.ts`. Expected: PASS. Then `pnpm typecheck && pnpm lint`. Expected: PASS.
+- [ ] **Step 5: Commit:** `git add apps/api/src/lib/moosa/open.ts apps/api/test/moosa/open.test.ts apps/api/src/lib/moosa/speak.ts apps/api/src/routes/purchase-check.ts apps/api/src/routes/transactions.ts apps/api/src/lib/bank/store.ts apps/api/src/routes/chat.ts && git commit -m "trigger moosa on pause, purchase, bank sync and app open"`
 
 ---
 
@@ -476,7 +500,7 @@
 - **`dotwire.ts` `postSend`:** first line `if (senderUserId === MOOSA_SENDER_ID) return moosaPostSend(ctx);`. The DM branch is otherwise unchanged.
 - **Route:** session via `auth.api.getSession` as in `review.ts`. Upsert `pushTokens` with `onConflictDoUpdate({ target: pushTokens.token, set: { userId, updatedAt: new Date() } })`, so a token moves to the new user.
 
-**To verify first (higher-capability tester):** whether `postSend` fires for `sendAsUser`. The SDK only says presend does. Check on the running stack in Task 8 with a temporary `console.log` in `moosaPostSend`, removed afterwards. **If it doesn't fire**, move the push call into `speak`'s default `deliver` path: after a successful `sendAsUser` for `kind === "nudge"`, `void pushNudge(userId, message)`. Record which one shipped in the ledger.
+**Already verified:** `postSend` fires for `sendAsUser` on local dotwire 0.7.1 (see Global Constraints). The push therefore lives in the hook only; there is no fallback push in `speak`. Task 8 re-confirms on the running stack.
 
 - [ ] **Step 1: Failing tests:**
   - `pushNudge` with two tokens and a fake fetch returning `[{status:"ok"},{status:"error",details:{error:"DeviceNotRegistered"}}]`: one request, body length 2, `title === "Moosa"`, `dropToken` called once with token 2
@@ -486,7 +510,7 @@
 - [ ] **Step 2: Run** `pnpm --filter @moosa/api exec tsx --test test/moosa/push.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** `push.ts`, the route, the hook line and the app mount.
 - [ ] **Step 4: Run.** Expected: PASS. Then `pnpm typecheck && pnpm lint`.
-- [ ] **Step 5: Checkpoint** (no commit).
+- [ ] **Step 5: Commit:** `git add apps/api/src/lib/moosa/push.ts apps/api/src/routes/push.ts apps/api/test/moosa/push.test.ts apps/api/src/dotwire.ts apps/api/src/app.ts && git commit -m "add moosa push via dotwire postsend and push-token route"`
 
 ---
 
@@ -499,7 +523,7 @@
 
 **Interfaces:**
 - Consumes: `speak` (Task 5), `demoNudgeSchema` (Task 1).
-- Produces: `POST /api/demo/nudge` with `{ at?: string, force?: boolean }` → 200 with the `SpeakResult` JSON; 401 without a session. Consumed by Task 10's `useDemoNudge`.
+- Produces: `POST /api/demo/nudge` with `{ at?: string, force?: boolean }` → 200 with the `SpeakResult` JSON; 401 without a session. Consumed later by #58's demo button.
 
 **Invariants:**
 - `at = body.at ? new Date(body.at) : new Date()`
@@ -510,7 +534,7 @@
 
 - [ ] **Step 1: Implement the route.** Then `pnpm typecheck && pnpm lint`. Expected: PASS.
 - [ ] **Step 2: Integration (tester).**
-  1. `pnpm db:up`; confirm `DATABASE_URL` is local; `pnpm db:push`; `pnpm --filter @moosa/api dev`. The API is on `:3001` and uses the `.env` Clef, Mistral and dotwire settings.
+  1. `pnpm db:up`; confirm `DATABASE_URL` is local; `pnpm db:push`. **If the user's own `pnpm dev` is already on `:3001`, use it** (`tsx watch` reloads on change) and don't start a second one; otherwise `pnpm --filter @moosa/api dev`. The API is on `:3001` and uses the `.env` Clef, Mistral and dotwire settings.
   2. Sign up a user (`POST /api/auth/sign-up/email`, keep the cookie).
   3. `POST /api/goals` with `{ "type": "limit", "originalWords": "spend less on delivery", "subject": "delivery", "cap": { "amount": "10000", "currency": "HUF" }, "period": "week" }`.
   4. `POST /api/demo/reset`.
@@ -522,137 +546,24 @@
   6. `POST /api/demo/nudge { at: <last Saturday 11:00> }`. Expected: `sent: false`, `reason: "no_evidence"`.
   7. `POST /api/transactions/inject` with a supported notification text (see `lib/notification.ts` `FORMATS`, or the mobile demo samples). Expected: a `purchase` row within about 2 s. If the step 5 nudge was sent, also check that its `outcome` was set or stayed null, and report which.
   8. Re-run the step 7 insert's `speak` for the same id (call `speak` from a tsx one-off). Expected: `duplicate`.
-  9. postSend check (Task 7): did `moosaPostSend` fire for the nudge? Record yes or no, and apply the fallback if no.
+  9. postSend check: `docker logs --since 2m moosa-dotwire-1 | rg 'postsend'` shows a `POST …/api/dotwire/postsend` with status 200 after the step 5 nudge. Register a fake token first (`POST /api/push-token { token: "ExponentPushToken[test]" }`) and expect either `[moosa] push failed` in the API log or the token row deleted after a `DeviceNotRegistered` ticket. Either proves the hook reached `pushNudge`. Delete the fake token row afterwards if it's still there.
+  9b. App open: `GET /api/chat/token` twice in a row. Expected: exactly one `[moosa] open <reason>` log line (today is not a long Tuesday, so the reason is likely `no_evidence`), no new `moosa_messages` row, and both token replies 200.
   10. Grep the API log for `[moosa]` lines. They must contain no message bodies.
-- [ ] **Step 3: Checkpoint** (no commit). The ledger records the integration results and the postSend finding.
-
----
-
-### Task 9: Phone: inbox listener and Moosa card on Today
-
-**Goal and rationale:** the jury moment. A Pause on the laptop appears on the phone with no pull, and Today refreshes.
-
-**Files:**
-- Create: `apps/mobile/lib/moosa.ts`, `apps/mobile/components/moosa/MoosaCard.tsx`, `apps/mobile/test/moosa.test.ts`
-- Modify: `apps/mobile/app/(app)/(tabs)/index.tsx` (render `<MoosaCard />` as the first child inside `<Screen>`, above the error state)
-- Read:
-  - `apps/mobile/app/(app)/_layout.tsx` (`DotwireProvider` and `getAccessToken` via `/api/chat/token`, which also adds the user to the inbox)
-  - `apps/mobile/lib/review.ts` (`reviewKey`)
-  - `apps/mobile/lib/transactions.ts` (`transactionsKey`, `reflectionsKey`)
-  - `apps/mobile/lib/display.ts` (`formatTime(iso)`)
-  - `components/ui` (`Card` variant `"highlight"`, `Text` variants `"body"` and `"caption"`)
-  - the `@dotwire/react` README in `node_modules` (`useRoom(roomId, { history })` → `{ messages, status }`)
-
-**Interfaces:**
-- Consumes: `moosaMessageSchema`, `MOOSA_SENDER_ID`, `MoosaMessage` (Task 1); `GET /api/chat/rooms` → `{ lobby, inbox, dms }`.
-- Produces:
-  ```ts
-  export function latestMoosa(messages: { seq: number; senderId: string; content: string }[]): (MoosaMessage & { seq: number }) | null;
-  export function useInboxId(): string | null;
-  export function MoosaCard(): JSX.Element | null;
-  ```
-
-**Invariants and failure behavior:**
-- **`latestMoosa`:** keeps `senderId === MOOSA_SENDER_ID` whose `JSON.parse(content)` parses with `moosaMessageSchema`, and returns the highest `seq`. Bad JSON is skipped and never throws.
-- **`useInboxId`:** `useQuery` on `["chat-rooms", userId]` calling `parseResponse(api.api.chat.rooms.$get())`, returning `inbox`. It's null while loading or on error.
-- **`MoosaCard`:**
-  - renders nothing until the inbox id is known
-  - the inner component calls `useRoom(inbox, { history: 5 })`, because `useRoom` needs a room id at mount
-  - when `latest.seq` changes after mount, it invalidates `reviewKey`, `transactionsKey` and `reflectionsKey`
-- **Card content:**
-  - `● Moosa · ${formatTime(createdAt)}`
-  - `body`
-  - then a caption line `You said: "${goalWords}"` when present
-  - then a caption with `evidence` when present
-- **Dismiss:** a `Pressable` "✕" with `accessibilityLabel="Dismiss Moosa message"`. It hides that `seq` until a higher one arrives (local state).
-- If dotwire can't connect, the card stays hidden; Today's existing refetch-on-focus behavior is unchanged.
-
-- [ ] **Step 1: Failing tests** `apps/mobile/test/moosa.test.ts` for `latestMoosa`:
-  - picks the highest-seq Moosa message
-  - ignores a DM notification from `system`
-  - ignores a `moosa` message with invalid JSON
-  - returns null for `[]`
-- [ ] **Step 2: Run** `pnpm --filter @moosa/mobile exec tsx --test test/moosa.test.ts`. Expected: FAIL. If that command form fails, use the same form `display.test.ts` uses.
-- [ ] **Step 3: Implement** `lib/moosa.ts`, `MoosaCard.tsx`, and the Today insert.
-- [ ] **Step 4: Run.** Expected: PASS. Then `pnpm typecheck && pnpm lint`.
-- [ ] **Step 5: Checkpoint** (no commit).
-
----
-
-### Task 10: Phone: push registration and the demo nudge button
-
-**Goal and rationale:** nudges arrive as a banner when the app is in the background, and the presenter has a one-tap trigger showing Clef's number.
-
-**Files:**
-- Create: `apps/mobile/lib/push.ts`, `apps/mobile/lib/demo-time.ts`, `apps/mobile/test/demo-time.test.ts`
-- Modify:
-  - `apps/mobile/package.json` and `pnpm-lock.yaml` (`pnpm --filter @moosa/mobile exec expo install expo-notifications`)
-  - `apps/mobile/app.json` (add `"expo-notifications"` to `plugins`)
-  - `apps/mobile/app/(app)/_layout.tsx` (call `usePushRegistration(goals.data !== undefined && goals.data.length > 0)` at the top of `AppLayout`, before any early return)
-  - `apps/mobile/lib/demo.ts` (add `useDemoNudge`)
-  - `apps/mobile/app/(app)/demo.tsx` (new `Section` "Moosa nudge" with one `Button`)
-
-**Interfaces:**
-- Consumes: `POST /api/push-token` (Task 7), `POST /api/demo/nudge` (Task 8).
-- Produces:
-  ```ts
-  export function usePushRegistration(enabled: boolean): void;
-  export function lastTuesdayAt(now: Date, time?: string /* "17:15" */): string; // ISO with Budapest offset, e.g. "2026-12-01T17:15:00+01:00"
-  export function useDemoNudge(): UseMutationResult<unknown, Error, void>;
-  ```
-
-**Invariants and failure behavior:**
-- **Module level in `push.ts`:** `Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false }) })`. In the foreground, the card covers it.
-- **`usePushRegistration`, once per mount when `enabled`:**
-  1. Get permissions; request them if they're undetermined.
-  2. If granted: `projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId`. If it's missing, `console.warn("[push] no EAS projectId")` and stop.
-  3. `token = (await Notifications.getExpoPushTokenAsync({ projectId })).data`, then `api.api["push-token"].$post({ json: { token } })`.
-  4. All errors are swallowed with a warning.
-- **`lastTuesdayAt`:** the most recent Tuesday **strictly before** `now`'s Budapest local day, because the seed covers only the days before today. Offset from `Intl.DateTimeFormat("en", { timeZone: "Europe/Budapest", timeZoneName: "longOffset" })` (`GMT+01:00` → `+01:00`; `GMT` → `+00:00`).
-- **`useDemoNudge`:** posts `{ at: lastTuesdayAt(new Date()) }` and invalidates `reviewKey` on success.
-- **Button title:** "Nudge me (last Tuesday 17:15)". On success, show an `Alert`: `sent ? \`Sent · Clef ${decision.speak}\` : \`Not sent: ${reason}${decision?.speak != null ? \` · Clef ${decision.speak}\` : ""}\``.
-
-**Setup that only the user can do (flag it, don't block on it):** the app has no EAS project ID. The user runs `! npx eas-cli init` from `apps/mobile` (interactive Expo login), which writes `extra.eas.projectId` to the app config. Remote push also needs a **physical iPhone**. Whether Expo Go on SDK 58 delivers remote push is unverified; if not, the demo needs a development build.
-
-- [ ] **Step 1: Failing tests** `apps/mobile/test/demo-time.test.ts`:
-  - `lastTuesdayAt(new Date("2026-12-06T09:00:00+01:00"))` (Sunday) === `"2026-12-01T17:15:00+01:00"`
-  - from Tuesday `2026-12-08T20:00:00+01:00` === `"2026-12-01T17:15:00+01:00"` (strictly before today)
-  - from Wednesday `2026-12-09T08:00:00+01:00` === `"2026-12-08T17:15:00+01:00"`
-  - a summer date gets `+02:00`
-- [ ] **Step 2: Run** `pnpm --filter @moosa/mobile exec tsx --test test/demo-time.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement** `demo-time.ts`. Run: PASS.
-- [ ] **Step 4: Install** `expo-notifications` via `expo install`, add the plugin, implement `push.ts`, the layout call, `useDemoNudge` and the demo section. Then `pnpm typecheck && pnpm lint`. Expected: PASS.
-- [ ] **Step 5: Checkpoint** (no commit). The ledger notes "new dependency expo-notifications: announce to the team".
-
----
-
-### Task 11: Device end-to-end check (tester)
-
-**Goal and rationale:** the three demo moments work on real hardware against the local or deployed API. Tests can't prove this.
-
-**Files:** none (verification only).
-
-- [ ] **Step 1:** Run the app on a physical iPhone pointed at the API that has this branch (local via `EXPO_PUBLIC_API_URL` / `EXPO_PUBLIC_DOTWIRE_URL`, see `apps/mobile/lib/config.ts`). Sign in as the Task 8 user.
-- [ ] **Step 2: Pause.** Pause in Chrome with MoosPause signed in as the same user and pick "Leave it". The card appears in under 2 s with no pull, and Today refreshes. **Precondition:** the extension's sign-in (#21) is available in that environment. If it isn't, post the reflection with curl and the same session, and say so.
-- [ ] **Step 3: Nudge.** With the app in the foreground, tap "Nudge me": the card plus an alert with Clef's number. With the app in the background, trigger it via curl: a banner within about 5 s, if the EAS project ID is set up; otherwise report it as blocked by setup.
-- [ ] **Step 4: Purchase.** Inject a purchase from the demo screen: a card with `Merchant · amount`.
-- [ ] **Step 5:** Report the results, including anything skipped and why. No commit.
+- [ ] **Step 3: Commit** the route after Step 1 passes: `git add apps/api/src/routes/demo.ts && git commit -m "add demo nudge endpoint"`. The ledger records the integration results. Remove any temporary logging before committing.
 
 ---
 
 ## Self-review notes (planner)
 
-- **Spec coverage:**
-  - contract and tables (T1)
+- **Spec coverage (#57 server rows of the handoff table):**
+  - contract and tables, `open` trigger type (T1)
   - "now" pack and as-of rule (T2)
   - gate (T3)
   - Clef + Mistral + guard + template (T4)
-  - pause, purchase loop, logging, delivery, dedupe, bank "just now" (T5, T6)
-  - push, postSend and token route (T7)
-  - demo endpoint and integration (T8)
-  - phone card (T9)
-  - push registration and demo button (T10)
-  - device check (T11)
+  - pause, purchase loop, logging, delivery, dedupe, `open` nudges (T5)
+  - reflection, inject, bank "just now" and app-open triggers with cooldown (T6)
+  - push, postSend hook and token route (T7)
+  - demo endpoint and integration, incl. postSend and app-open checks (T8)
   - routing log (T1)
-  - The #21 spec's "live update" line was already updated in the user's checkout during planning.
-- **Not run during planning:** none of the new code exists. Only the Clef probe ran (`speak 0.6261` / `0.0538`). The seed's 4-of-5 is a reading of `persona.ts`, confirmed only when Task 8 runs.
+- **Out of this plan:** every `apps/mobile` row (#58). The pause-connection spec's "live update" line already points to this design on main.
+- **Revised 2026-12-05:** app-open trigger added (T1, T5, T6, T8); `setUserRole` dropped and the postSend fallback removed (verified); git rule changed to one-line local commits with no trailers and no push; phone Tasks 9–11 removed.
