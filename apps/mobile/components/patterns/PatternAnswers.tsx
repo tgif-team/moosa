@@ -28,8 +28,10 @@ export type PatternAnswersProps = {
 // two ink pills of the same size, side by side, so neither is the lesser
 // answer (a white pill all but disappears on the page); Tweak is Yes with the
 // goal's fields open, so it is a quiet link. A pattern one of your goals
-// already covers shows that goal and asks nothing. Every state keeps the same
-// shape: one line in the title style, then what you can do about it.
+// already covers shows that goal and keeps only Fine (#182): Yes would make a
+// second goal, while Fine still changes how those purchases are scored. Every
+// state keeps the same shape: one line in the title style, then what you can
+// do about it.
 export function PatternAnswers({
 	pattern,
 	state,
@@ -39,6 +41,13 @@ export function PatternAnswers({
 	saving,
 }: PatternAnswersProps) {
 	const router = useRouter();
+
+	// It covers the whole category, so it says so first. Undo comes after.
+	const askFine = () =>
+		Alert.alert("Fine for you?", fineMessage(pattern.category), [
+			{ text: "Not now", style: "cancel" },
+			{ text: "Fine for me", onPress: onFine },
+		]);
 
 	if (state === "covered" && goal) {
 		const { kind, title } = describeGoal(goal);
@@ -59,6 +68,7 @@ export function PatternAnswers({
 						<Text variant="amount">{title}</Text>
 					</Card>
 				</Pressable>
+				<Button label="Fine for me" onPress={askFine} loading={saving} />
 			</View>
 		);
 	}
@@ -70,13 +80,6 @@ export function PatternAnswers({
 			params: { id: pattern.id, mode },
 		});
 	};
-
-	// It covers the whole category, so it says so first. Undo comes after.
-	const askFine = () =>
-		Alert.alert("Fine for you?", fineMessage(pattern.category), [
-			{ text: "Not now", style: "cancel" },
-			{ text: "Fine for me", onPress: onFine },
-		]);
 
 	return (
 		<View style={styles.block}>

@@ -4,6 +4,7 @@ import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
 import { goalsKey } from "./goals";
+import { knowsKey } from "./knows";
 import { reviewKey } from "./review";
 
 // Data for the Patterns tab (#68). Every patterns query starts with this
@@ -48,7 +49,9 @@ export function usePatternDraft(id: string) {
 /**
  * "Fine for me" takes the whole category off the list; "none" takes that
  * answer back. The list refreshes either way, and the mutation stays busy
- * until it has, so the pattern has left (or come back) when it settles.
+ * until it has, so the pattern has left (or come back) when it settles. The
+ * answer also changes the score (#144) and what Moosa knows, so those refresh
+ * too.
  */
 export function usePatternVerdict() {
 	const queryClient = useQueryClient();
@@ -66,7 +69,11 @@ export function usePatternVerdict() {
 					json: { verdict },
 				}),
 			),
-		onSettled: () => queryClient.invalidateQueries({ queryKey: patternsKey }),
+		onSettled: () => {
+			void queryClient.invalidateQueries({ queryKey: reviewKey });
+			void queryClient.invalidateQueries({ queryKey: knowsKey });
+			return queryClient.invalidateQueries({ queryKey: patternsKey });
+		},
 	});
 }
 
