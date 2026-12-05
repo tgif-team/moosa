@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	type DailyReview,
+	type Goal,
 	MOOSA_QUESTION_MAX,
 	moosaAnswerSchema,
 } from "@moosa/shared";
@@ -24,6 +25,7 @@ import {
 	guardAnswer,
 	HISTORY_GAP_MS,
 	HISTORY_MAX_TURNS,
+	NO_REFS,
 	recentHistory,
 	recentQuestions,
 	suggestionsFor,
@@ -104,7 +106,7 @@ function fakes(over: Partial<AskDeps> = {}) {
 		thread: async () => [],
 		aiOn: async () => true,
 		decide: topic("own"),
-		loadPack: async () => pack,
+		loadPack: async () => ({ pack, refs: NO_REFS }),
 		ask: async (input) => {
 			calls.asked.push(input);
 			return {
@@ -234,7 +236,7 @@ test("a thread that cannot be read still gets an answer", async () => {
 	assert.deepEqual(calls.asked[0].history, []);
 });
 
-test("the pack holds the day's amounts and no dates or private text", () => {
+test("the pack holds the day's amounts and no ids or private text", () => {
 	assert.ok(pack.yesterday);
 	const limit = (pack.yesterday.goalCheckIns as Record<string, unknown>[])[0];
 	assert.equal(limit.yesterday, "4890.00");
@@ -311,7 +313,14 @@ test("the pack holds the day's amounts and no dates or private text", () => {
 	);
 	assert.equal(pack.now.usuallyNowEvidence, "3 of your last 4 long Saturdays");
 	const json = JSON.stringify(pack);
-	assert.ok(!/\d{4}-\d{2}-\d{2}/.test(json));
+	assert.ok(!/[0-9a-f]{8}-[0-9a-f]{4}-/.test(json));
+	assert.deepEqual(
+		pack.week.map((d) => [d.day, d.date, d.score]),
+		[
+			["Thursday", "2026-12-03", 72],
+			["Friday", "2026-12-04", 41],
+		],
+	);
 	assert.ok(!json.includes("insight"));
 	assert.equal(buildPack(now, null, [], []).yesterday, null);
 });
@@ -351,6 +360,7 @@ test("goals reach the model as their parts, not one sentence", () => {
 	).goals;
 	assert.deepEqual(goals, [
 		{
+			ref: "g1",
 			title: "car maintenance, 15000 less per week",
 			type: "limit",
 			subject: "car maintenance",
@@ -359,6 +369,7 @@ test("goals reach the model as their parts, not one sentence", () => {
 			period: "week",
 		},
 		{
+			ref: "g2",
 			title: "Better food on gym days",
 			type: "swap",
 			situation: "after training",
@@ -366,6 +377,7 @@ test("goals reach the model as their parts, not one sentence", () => {
 			prefer: "a cooked meal",
 		},
 		{
+			ref: "g3",
 			title: "New phone by summer",
 			type: "save_toward",
 			target: "200000.00",
@@ -683,7 +695,10 @@ test("a refusal with no chips leaves the suggestions key out", async () => {
 		[],
 		[],
 	);
-	const off = fakes({ decide: topic("other"), loadPack: async () => bare });
+	const off = fakes({
+		decide: topic("other"),
+		loadPack: async () => ({ pack: bare, refs: NO_REFS }),
+	});
 	await askMoosa("u1", "Tell me a joke", off.deps, at);
 	assert.ok(!("suggestions" in JSON.parse(off.calls.sent[0])));
 });
@@ -698,4 +713,60 @@ test("history can be built with another room's turn mapper", () => {
 			m.content === "skip me" ? null : { from: "moosa", text: m.content },
 	);
 	assert.deepEqual(turns, [{ from: "moosa", text: "keep me" }]);
+});
+
+test("the pack gives today's dates, recent purchases and goal refs in id order", () => {
+	const money = (amount: string) => ({ amount, currency: "HUF" as const });
+	const first = {
+		id: "g1",
+		type: "limit",
+		originalWords: "Delivery less",
+		subject: "delivery",
+		cap: money("10000.00"),
+		period: "week",
+	} as unknown as Goal;
+	const second = {
+		id: "g2",
+		type: "save_toward",
+		originalWords: "New phone",
+		target: money("200000.00"),
+		by: "2027-06-21",
+	} as unknown as Goal;
+	const recent = [
+		{
+			ref: "p1",
+			day: "yesterday",
+			time: "23:20",
+			merchant: "Wolt",
+			category: "food delivery",
+			amount: "4890.00",
+			currency: "HUF",
+			said: null,
+		},
+	];
+	const shaped = buildPack(now, review, week, [], [second, first], {
+		at: new Date("2026-12-06T10:00:00+01:00"),
+		recent,
+		patterns: [],
+	});
+	assert.deepEqual(shaped.today, {
+		date: "2026-12-06",
+		weekday: "Sunday",
+		weekAgo: "2026-11-29",
+		monthAgo: "2026-11-06",
+		thisMonthFrom: "2026-12-01",
+		lastMonthFrom: "2026-11-01",
+		lastMonthTo: "2026-11-30",
+	});
+	assert.deepEqual(shaped.recent, recent);
+	assert.deepEqual(
+		shaped.goals.map((g) => [g.ref, g.title]),
+		[
+			["g1", "Delivery less"],
+			["g2", "New phone"],
+		],
+	);
+	const bare = buildPack(now, review, week, []);
+	assert.deepEqual(bare.recent, []);
+	assert.deepEqual(bare.patterns, []);
 });

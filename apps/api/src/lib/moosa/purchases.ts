@@ -1,0 +1,141 @@
+import { db, eq, sql, transactionFlags, transactions } from "@moosa/db";
+import { categoryWords, type PurchaseContextKind } from "@moosa/shared";
+import { shopName } from "../habits/claims";
+import type { HabitRow } from "../habits/facts";
+import { FIXED_CATEGORIES } from "../import/normalise";
+import { localDay, localTime } from "../import/values";
+import { formatMoney } from "../money";
+import { addDays, daysBetween } from "../score/util";
+
+export const RECENT_MAX = 40;
+
+export type PurchaseRow = HabitRow & { id: string };
+export type SaidKinds = Map<string, PurchaseContextKind | null>;
+
+export type PackPurchase = {
+	ref?: string;
+	day: string;
+	time: string | null;
+	merchant: string | null;
+	category: string | null;
+	amount: string;
+	currency: string;
+	said?: PurchaseContextKind | null;
+};
+
+const dayName = new Intl.DateTimeFormat("en-US", {
+	timeZone: "UTC",
+	weekday: "long",
+});
+const shortDay = new Intl.DateTimeFormat("en-GB", {
+	timeZone: "UTC",
+	weekday: "short",
+	day: "numeric",
+	month: "short",
+});
+const noon = (date: string) => new Date(`${date}T12:00:00Z`);
+
+export function dayLabel(date: string, today: string): string {
+	const ago = daysBetween(date, today);
+	if (ago === 0) return "today";
+	if (ago === 1) return "yesterday";
+	if (ago >= 2 && ago <= 6) return dayName.format(noon(date));
+	return shortDay.format(noon(date));
+}
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function purchaseTitle(row: PurchaseRow, today: string): string {
+	const p = packPurchase(row, today);
+	const lead =
+		p.merchant ?? (p.category ? capitalise(p.category) : "A purchase");
+	return `${lead} · ${formatMoney(Number(p.amount), p.currency)} · ${p.day}`;
+}
+
+export function packPurchase(row: PurchaseRow, today: string): PackPurchase {
+	return {
+		day: dayLabel(localDay(row.occurredAt), today),
+		time: row.dateOnly ? null : localTime(row.occurredAt),
+		merchant: shopName(row),
+		category: row.category ? categoryWords(row.category) : null,
+		amount: row.amount,
+		currency: row.currency,
+	};
+}
+
+export function recentFor(
+	rows: PurchaseRow[],
+	said: SaidKinds,
+	today: string,
+): {
+	recent: PackPurchase[];
+	purchases: Map<string, { id: string; title: string }>;
+} {
+	const recent: PackPurchase[] = [];
+	const purchases = new Map<string, { id: string; title: string }>();
+	rows
+		.filter((r) => !r.fixedCost)
+		.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())
+		.slice(0, RECENT_MAX)
+		.forEach((row, i) => {
+			const ref = `p${i + 1}`;
+			recent.push({
+				ref,
+				...packPurchase(row, today),
+				said: said.get(row.id) ?? null,
+			});
+			purchases.set(ref, { id: row.id, title: purchaseTitle(row, today) });
+		});
+	return { recent, purchases };
+}
+
+export async function loadPurchases(
+	userId: string,
+	from: string,
+	to: string,
+): Promise<PurchaseRow[]> {
+	const rows = await db
+		.select({
+			id: transactions.id,
+			amount: transactions.amount,
+			currency: transactions.currency,
+			merchantRaw: transactions.merchantRaw,
+			merchantName: transactions.merchantName,
+			category: transactions.category,
+			occurredAt: transactions.occurredAt,
+			fixedCost: transactionFlags.fixedCost,
+			dateOnly: transactionFlags.dateOnly,
+		})
+		.from(transactions)
+		.leftJoin(
+			transactionFlags,
+			eq(transactionFlags.transactionId, transactions.id),
+		)
+		.where(
+			sql`${transactions.userId} = ${userId} and ${transactions.occurredAt} >= ${new Date(`${addDays(from, -1)}T00:00:00Z`)} and ${transactions.occurredAt} < ${new Date(`${addDays(to, 2)}T00:00:00Z`)}`,
+		)
+		.orderBy(sql`${transactions.occurredAt} desc`);
+	return rows
+		.filter((r) => {
+			const day = localDay(r.occurredAt);
+			return day >= from && day <= to;
+		})
+		.map((r) => ({
+			...r,
+			fixedCost:
+				(r.fixedCost ?? false) || FIXED_CATEGORIES.has(r.category ?? ""),
+			dateOnly: r.dateOnly ?? false,
+		}));
+}
+
+export async function loadSaid(
+	userId: string,
+	ids: string[],
+): Promise<SaidKinds> {
+	if (ids.length === 0) return new Map();
+	const rows = await db.query.purchaseContext.findMany({
+		where: (c, { and, eq, inArray }) =>
+			and(eq(c.userId, userId), inArray(c.transactionId, ids)),
+	});
+	return new Map(rows.map((r) => [r.transactionId, r.kind]));
+}

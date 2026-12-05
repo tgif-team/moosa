@@ -15,13 +15,21 @@ import { type Answer, decide } from "../decide";
 import { confirmedHabits } from "../habits/store";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
+import { dbPatternStore, fineCategoriesOf } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
-import { defaultReviewDate } from "../review/dates";
+import { CHAT_CONTEXT_WINDOW_DAYS } from "../purchase-context/rules";
+import { defaultReviewDate, todayIn } from "../review/dates";
 import { BANNED_WORDS, insightInput, numbersIn } from "../review/insight";
 import { getReviewRange } from "../review/service";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
 import { loadNow, type NowContext } from "./now";
+import {
+	loadPurchases,
+	loadSaid,
+	type PackPurchase,
+	recentFor,
+} from "./purchases";
 
 export const ASK_LIMIT = 8;
 export const ASK_MODEL = "mistral-medium-latest";
@@ -101,9 +109,48 @@ export type AskPack = {
 	};
 	goals: Record<string, string>[];
 	yesterday: Record<string, unknown> | null;
-	week: { day: string; score: number | null; tier: string | null }[];
+	week: {
+		day: string;
+		date: string;
+		score: number | null;
+		tier: string | null;
+	}[];
 	habits: string[];
+	today: TodayFacts;
+	recent: PackPurchase[];
+	patterns: PatternLine[];
 };
+
+type TodayFacts = {
+	date: string;
+	weekday: string;
+	weekAgo: string;
+	monthAgo: string;
+	thisMonthFrom: string;
+	lastMonthFrom: string;
+	lastMonthTo: string;
+};
+
+type PatternLine = { ref: string; what: string; seen: string; answer: string };
+
+type More = { at: Date; recent: PackPurchase[]; patterns: PatternLine[] };
+
+function todayFacts(date: string): TodayFacts {
+	const thisMonthFrom = `${date.slice(0, 8)}01`;
+	const lastMonthTo = addDays(thisMonthFrom, -1);
+	return {
+		date,
+		weekday: weekdayFmt.format(new Date(`${date}T12:00:00Z`)),
+		weekAgo: addDays(date, -7),
+		monthAgo: addDays(date, -30),
+		thisMonthFrom,
+		lastMonthFrom: `${lastMonthTo.slice(0, 8)}01`,
+		lastMonthTo,
+	};
+}
+
+const byId = (goals: Goal[]) =>
+	[...goals].sort((a, b) => a.id.localeCompare(b.id));
 
 export function buildPack(
 	now: NowContext,
@@ -111,8 +158,10 @@ export function buildPack(
 	week: ReviewRangeItem[],
 	habits: string[],
 	goals: Goal[] = [],
+	more?: More,
 ): AskPack {
 	const input = review ? insightInput(review) : null;
+	const at = more?.at ?? new Date(now.at);
 	const today = review ? addDays(review.date, 1) : "";
 	const inPeriod = (i: number) => {
 		const c = review?.goalCheckIns[i];
@@ -130,7 +179,7 @@ export function buildPack(
 			usuallyNow: now.similar.outcome,
 			usuallyNowEvidence: now.similar.label,
 		},
-		goals: goals.map(goalFact),
+		goals: byId(goals).map((g, i) => goalFact(g, `g${i + 1}`)),
 		yesterday: input && {
 			...input,
 			goalCheckIns: input.goalCheckIns.map((g, i) =>
@@ -152,16 +201,21 @@ export function buildPack(
 		},
 		week: week.map((d) => ({
 			day: weekdayFmt.format(new Date(`${d.date}T12:00:00Z`)),
+			date: d.date,
 			score: d.score,
 			tier: d.tier?.label ?? null,
 		})),
 		habits,
+		today: todayFacts(todayIn(at)),
+		recent: more?.recent ?? [],
+		patterns: more?.patterns ?? [],
 	};
 }
 
-function goalFact(g: Goal): Record<string, string> {
+function goalFact(g: Goal, ref: string): Record<string, string> {
 	if (g.type === "limit")
 		return {
+			ref,
 			title: g.originalWords,
 			type: g.type,
 			subject: categoryWords(g.subject),
@@ -171,6 +225,7 @@ function goalFact(g: Goal): Record<string, string> {
 		};
 	if (g.type === "swap")
 		return {
+			ref,
 			title: g.originalWords,
 			type: g.type,
 			situation: g.situation,
@@ -178,6 +233,7 @@ function goalFact(g: Goal): Record<string, string> {
 			prefer: g.prefer,
 		};
 	return {
+		ref,
 		title: g.originalWords,
 		type: g.type,
 		target: g.target.amount,
@@ -319,37 +375,122 @@ export async function fetchThread(
 	}
 }
 
+export type AskRefs = {
+	purchases: Map<string, { id: string; title: string }>;
+	goals: Map<string, Goal>;
+	patterns: Map<string, { id: string; what: string }>;
+};
+
+export const NO_REFS: AskRefs = {
+	purchases: new Map(),
+	goals: new Map(),
+	patterns: new Map(),
+};
+
+export type Loaded = { pack: AskPack; refs: AskRefs };
+
 export type AskDeps = {
 	thread: (userId: string) => Promise<ThreadMessage[]>;
 	aiOn: (userId: string) => Promise<boolean>;
 	decide: typeof decide;
-	loadPack: (userId: string, at: Date) => Promise<AskPack>;
+	loadPack: (userId: string, at: Date) => Promise<Loaded>;
 	ask: (
 		input: Record<string, unknown>,
 	) => Promise<z.infer<typeof askSchema> | null>;
 	deliver: (userId: string, content: string) => Promise<unknown>;
 };
 
-async function loadPack(userId: string, at: Date): Promise<AskPack> {
+async function recentOrNone(userId: string, today: string) {
+	try {
+		const rows = await loadPurchases(
+			userId,
+			addDays(today, -(CHAT_CONTEXT_WINDOW_DAYS - 1)),
+			today,
+		);
+		return recentFor(
+			rows,
+			await loadSaid(
+				userId,
+				rows.map((r) => r.id),
+			),
+			today,
+		);
+	} catch {
+		console.warn("[moosa] purchases not read");
+		return {
+			recent: [] as PackPurchase[],
+			purchases: new Map<string, { id: string; title: string }>(),
+		};
+	}
+}
+
+async function patternsOrNone(userId: string) {
+	try {
+		const rows = await dbPatternStore.list(userId);
+		const fine = fineCategoriesOf(rows);
+		return rows
+			.filter((r) => r.active && !fine.has(r.data.category))
+			.sort((a, b) => a.key.localeCompare(b.key))
+			.map((r, i) => ({
+				ref: `n${i + 1}`,
+				id: r.id,
+				what: `${categoryWords(r.data.category)} on ${r.data.situation.label}`,
+				seen: `${r.data.matched} of your last ${r.data.of} ${r.data.situation.label}`,
+				answer: r.verdict,
+			}));
+	} catch {
+		console.warn("[moosa] patterns not read");
+		return [];
+	}
+}
+
+async function loadPack(userId: string, at: Date): Promise<Loaded> {
 	const date = defaultReviewDate(at);
-	const [now, range, habits, goals] = await Promise.all([
+	const [now, range, habits, goals, recent, patterns] = await Promise.all([
 		loadNow(userId, at),
 		getReviewRange(userId, addDays(date, -6), date),
 		confirmedHabits(userId),
 		getUserGoals(userId),
+		recentOrNone(userId, todayIn(at)),
+		patternsOrNone(userId),
 	]);
 	const [row] = await db
 		.select({ review: reviewCache.review })
 		.from(reviewCache)
 		.where(and(eq(reviewCache.userId, userId), eq(reviewCache.date, date)))
 		.limit(1);
-	return buildPack(
+	const pack = buildPack(
 		now,
 		row ? (row.review as unknown as DailyReview) : null,
 		range.days,
 		habits,
 		goals,
+		{
+			at,
+			recent: recent.recent,
+			patterns: patterns.map(({ ref, what, seen, answer }) => ({
+				ref,
+				what,
+				seen,
+				answer,
+			})),
+		},
 	);
+	return {
+		pack,
+		refs: {
+			purchases: recent.purchases,
+			goals: new Map(
+				byId(goals).map((g, i): [string, Goal] => [`g${i + 1}`, g]),
+			),
+			patterns: new Map(
+				patterns.map((p): [string, { id: string; what: string }] => [
+					p.ref,
+					{ id: p.id, what: p.what },
+				]),
+			),
+		},
+	};
 }
 
 const defaults: AskDeps = {
@@ -399,7 +540,7 @@ export async function answerFor(
 	if (!(await d.aiOn(userId)))
 		return { body: ASK_AI_OFF, reason: "ai_off", by: "gate" };
 	const history = recentHistory(thread, userId, at, seq);
-	const [answers, pack] = await Promise.all([
+	const [answers, { pack }] = await Promise.all([
 		d.decide({
 			state: {
 				message: question,
