@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { awaitingAnswer, latestRefreshSeq, threadItems } from "../lib/inbox.ts";
+import {
+	actionFor,
+	awaitingAnswer,
+	hintItem,
+	latestRefreshSeq,
+	questionBefore,
+	SEPARATOR_GAP_MS,
+	separatorKeys,
+	separatorLabel,
+	threadItems,
+} from "../lib/inbox.ts";
 
 const answer = (seq: number, body = "Hi") => ({
 	seq,
@@ -12,6 +22,71 @@ test("threadItems turns an answer into a moosa item", () => {
 	assert.deepEqual(threadItems([answer(4)], "u1"), [
 		{ key: "4", seq: 4, from: "moosa", kind: "answer", body: "Hi" },
 	]);
+});
+
+test("threadItems carries the reason and suggestions of an answer", () => {
+	const content = JSON.stringify({
+		type: "answer",
+		body: "No.",
+		reason: "off_topic",
+		suggestions: ["How did this week go?"],
+	});
+	assert.deepEqual(
+		threadItems([{ seq: 2, senderId: "moosa", content }], "u1"),
+		[
+			{
+				key: "2",
+				seq: 2,
+				from: "moosa",
+				kind: "answer",
+				body: "No.",
+				reason: "off_topic",
+				suggestions: ["How did this week go?"],
+			},
+		],
+	);
+	const unknown = JSON.stringify({
+		type: "answer",
+		body: "Hm.",
+		reason: "brand_new",
+	});
+	assert.deepEqual(
+		threadItems([{ seq: 3, senderId: "moosa", content: unknown }], "u1"),
+		[{ key: "3", seq: 3, from: "moosa", kind: "answer", body: "Hm." }],
+	);
+});
+
+test("actionFor picks the one next step that fits", () => {
+	assert.deepEqual(actionFor("ai_off"), {
+		kind: "settings",
+		label: "Open Settings",
+	});
+	assert.deepEqual(actionFor("today_pending"), {
+		kind: "today",
+		label: "Open Today",
+	});
+	assert.deepEqual(actionFor("unavailable"), {
+		kind: "retry",
+		label: "Try again",
+	});
+	assert.equal(actionFor("off_topic"), null);
+	assert.equal(actionFor("answered"), null);
+	assert.equal(actionFor(undefined), null);
+});
+
+test("questionBefore finds what to send again", () => {
+	const items = threadItems(
+		[
+			{ seq: 1, senderId: "u1", content: "first" },
+			answer(2),
+			{ seq: 3, senderId: "u1", content: "second" },
+			answer(4),
+		],
+		"u1",
+	);
+	assert.equal(questionBefore(items, 4), "second");
+	assert.equal(questionBefore(items, 2), "first");
+	assert.equal(questionBefore(items, 1), null);
 });
 
 test("threadItems shows the body of a moosa message", () => {
@@ -105,4 +180,114 @@ test("latestRefreshSeq ignores system notices and invalid json", () => {
 
 test("latestRefreshSeq is null for no messages", () => {
 	assert.equal(latestRefreshSeq([]), null);
+});
+
+const at = (seq: number, ms: number) => ({
+	...answer(seq),
+	time: new Date(ms).toISOString(),
+});
+const T0 = Date.UTC(2026, 11, 5, 10, 0, 0);
+
+test("threadItems carries the time only when the message has one", () => {
+	const items = threadItems([at(1, T0), answer(2)], "u1");
+	assert.equal(items[0]?.time, new Date(T0).toISOString());
+	assert.equal(Object.hasOwn(items[1] ?? {}, "time"), false);
+});
+
+test("separatorKeys marks the first item and every gap of the constant", () => {
+	const items = threadItems(
+		[
+			at(1, T0),
+			at(2, T0 + SEPARATOR_GAP_MS - 1),
+			at(3, T0 + 2 * SEPARATOR_GAP_MS - 1),
+			at(4, T0 + 2 * SEPARATOR_GAP_MS),
+		],
+		"u1",
+	);
+	assert.deepEqual([...separatorKeys(items)], ["1", "3"]);
+	assert.deepEqual([...separatorKeys([])], []);
+});
+
+test("separatorKeys skips items without a readable time", () => {
+	const items = threadItems(
+		[answer(1), { ...answer(2), time: "nope" }, at(3, T0), at(4, T0 + 1000)],
+		"u1",
+	);
+	assert.deepEqual([...separatorKeys(items)], ["3"]);
+});
+
+test("separatorLabel names today, yesterday and older days", () => {
+	const now = new Date(2026, 11, 5, 18, 30);
+	const clock = (d: Date) =>
+		d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+	const day = (d: Date, year = false) =>
+		d.toLocaleDateString(undefined, {
+			month: "short",
+			day: "numeric",
+			...(year && { year: "numeric" }),
+		});
+	const today = new Date(2026, 11, 5, 0, 5);
+	const yesterday = new Date(2026, 11, 4, 23, 55);
+	const older = new Date(2026, 11, 3, 14, 5);
+	const lastYear = new Date(2025, 11, 3, 14, 5);
+	assert.equal(separatorLabel(today.toISOString(), now), clock(today));
+	assert.equal(
+		separatorLabel(yesterday.toISOString(), now),
+		`Yesterday ${clock(yesterday)}`,
+	);
+	assert.equal(
+		separatorLabel(older.toISOString(), now),
+		`${day(older)}, ${clock(older)}`,
+	);
+	assert.equal(
+		separatorLabel(lastYear.toISOString(), now),
+		`${day(lastYear, true)}, ${clock(lastYear)}`,
+	);
+	assert.match(separatorLabel(older.toISOString(), now), /3/);
+});
+
+test("hintItem keeps the hints of the newest answer until the user writes", () => {
+	const refusal = {
+		seq: 2,
+		senderId: "moosa",
+		content: JSON.stringify({
+			type: "answer",
+			body: "No.",
+			reason: "off_topic",
+			suggestions: ["How did this week go?"],
+		}),
+	};
+	const retry = {
+		seq: 2,
+		senderId: "moosa",
+		content: JSON.stringify({
+			type: "answer",
+			body: "Later.",
+			reason: "unavailable",
+		}),
+	};
+	const nudge = {
+		seq: 3,
+		senderId: "moosa",
+		content: JSON.stringify({
+			v: 1,
+			id: "00000000-0000-4000-8000-000000000001",
+			kind: "nudge",
+			body: "Long day?",
+			goalWords: null,
+			evidence: null,
+			createdAt: "2026-12-05T10:00:00.000Z",
+		}),
+	};
+	const mine = (seq: number) => ({ seq, senderId: "u1", content: "Why?" });
+	const hint = (m: Parameters<typeof threadItems>[0]) =>
+		hintItem(threadItems(m, "u1"))?.seq ?? null;
+	assert.equal(hint([mine(1), refusal]), 2);
+	assert.equal(hint([mine(1), retry]), 2);
+	assert.equal(hint([mine(1), refusal, nudge]), 2);
+	assert.equal(hint([mine(1), refusal, nudge, mine(4)]), null);
+	assert.equal(hint([mine(1), refusal, answer(5)]), null);
+	assert.equal(hint([mine(1), answer(2)]), null);
+	assert.equal(hint([nudge]), null);
+	assert.equal(hint([]), null);
 });

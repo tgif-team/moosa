@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	demoNudgeSchema,
+	moosaAnswerSchema,
 	moosaMessageSchema,
 	pushTokenSchema,
 } from "../src/index";
@@ -40,4 +41,33 @@ test("demo nudge accepts an offset datetime", () => {
 		demoNudgeSchema.safeParse({ at: "2026-12-01T17:15:00+01:00" }).success,
 		true,
 	);
+});
+
+test("an answer without a reason still parses", () => {
+	const a = moosaAnswerSchema.parse({ type: "answer", body: "Hi" });
+	assert.equal(a.reason, undefined);
+	assert.equal(a.suggestions, undefined);
+});
+
+test("a reason and suggestions come through", () => {
+	const a = moosaAnswerSchema.parse({
+		type: "answer",
+		body: "Hi",
+		reason: "off_topic",
+		suggestions: ["How did this week go?"],
+	});
+	assert.equal(a.reason, "off_topic");
+	assert.deepEqual(a.suggestions, ["How did this week go?"]);
+});
+
+test("an unknown reason or bad suggestions never hide the body", () => {
+	const a = moosaAnswerSchema.parse({
+		type: "answer",
+		body: "Hi",
+		reason: "something_new",
+		suggestions: ["a", "b", "c", "d"],
+	});
+	assert.equal(a.body, "Hi");
+	assert.equal(a.reason, undefined);
+	assert.equal(a.suggestions, undefined);
 });

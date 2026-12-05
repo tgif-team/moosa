@@ -1,16 +1,29 @@
 import {
 	inboxRefreshSchema,
+	type MoosaAnswerReason,
 	moosaAnswerSchema,
 	moosaMessageSchema,
 } from "@moosa/shared";
 
-export type InboxMessage = { seq: number; senderId: string; content: string };
+export type InboxMessage = {
+	seq: number;
+	senderId: string;
+	content: string;
+	time?: string;
+};
 export type ThreadItem = {
 	key: string;
 	seq: number;
 	from: "moosa" | "me";
 	kind: "answer" | "message";
 	body: string;
+	reason?: MoosaAnswerReason;
+	suggestions?: string[];
+	time?: string;
+};
+export type ThreadAction = {
+	kind: "settings" | "today" | "retry";
+	label: string;
 };
 
 export const SUGGESTIONS = [
@@ -19,7 +32,11 @@ export const SUGGESTIONS = [
 	"How did this week go?",
 ] as const;
 
-function moosaBody(content: string): Pick<ThreadItem, "kind" | "body"> | null {
+export const SEPARATOR_GAP_MS = 15 * 60_000;
+
+function moosaBody(
+	content: string,
+): Pick<ThreadItem, "kind" | "body" | "reason" | "suggestions"> | null {
 	let json: unknown;
 	try {
 		json = JSON.parse(content);
@@ -27,9 +44,37 @@ function moosaBody(content: string): Pick<ThreadItem, "kind" | "body"> | null {
 		return null;
 	}
 	const answer = moosaAnswerSchema.safeParse(json);
-	if (answer.success) return { kind: "answer", body: answer.data.body };
+	if (answer.success) {
+		const { body, reason, suggestions } = answer.data;
+		return {
+			kind: "answer",
+			body,
+			...(reason && { reason }),
+			...(suggestions && { suggestions }),
+		};
+	}
 	const message = moosaMessageSchema.safeParse(json);
 	return message.success ? { kind: "message", body: message.data.body } : null;
+}
+
+export function actionFor(
+	reason: MoosaAnswerReason | undefined,
+): ThreadAction | null {
+	if (reason === "ai_off") return { kind: "settings", label: "Open Settings" };
+	if (reason === "today_pending") return { kind: "today", label: "Open Today" };
+	if (reason === "unavailable") return { kind: "retry", label: "Try again" };
+	return null;
+}
+
+export function questionBefore(
+	items: ThreadItem[],
+	seq: number,
+): string | null {
+	let best: ThreadItem | undefined;
+	for (const i of items) {
+		if (i.from === "me" && i.seq < seq && (!best || i.seq > best.seq)) best = i;
+	}
+	return best?.body ?? null;
 }
 
 export function threadItems(
@@ -55,9 +100,53 @@ export function threadItems(
 				body: m.content,
 			};
 		}
-		if (item) items.push(item);
+		if (item)
+			items.push(m.time === undefined ? item : { ...item, time: m.time });
 	}
 	return items;
+}
+
+export function separatorKeys(items: ThreadItem[]): Set<string> {
+	const keys = new Set<string>();
+	let prev: number | null = null;
+	for (const i of items) {
+		const at = i.time === undefined ? Number.NaN : Date.parse(i.time);
+		if (Number.isNaN(at)) continue;
+		if (prev === null || at - prev >= SEPARATOR_GAP_MS) keys.add(i.key);
+		prev = at;
+	}
+	return keys;
+}
+
+export function separatorLabel(time: string, now: Date): string {
+	const d = new Date(time);
+	const clock = d.toLocaleTimeString(undefined, {
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+	const days = Math.round(
+		(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
+			new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) /
+			86_400_000,
+	);
+	if (days <= 0) return clock;
+	if (days === 1) return `Yesterday ${clock}`;
+	const date = d.toLocaleDateString(undefined, {
+		month: "short",
+		day: "numeric",
+		...(d.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+	});
+	return `${date}, ${clock}`;
+}
+
+export function hintItem(items: ThreadItem[]): ThreadItem | null {
+	for (let n = items.length - 1; n >= 0; n--) {
+		const i = items[n];
+		if (i === undefined || i.from === "me") return null;
+		if (i.kind === "answer")
+			return i.suggestions?.length || actionFor(i.reason) ? i : null;
+	}
+	return null;
 }
 
 export function awaitingAnswer(

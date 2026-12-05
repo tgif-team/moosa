@@ -23,6 +23,7 @@ export async function generateStructured<T>(opts: {
 	schema: ZodType<T>;
 	fallback: T;
 	temperature?: number;
+	model?: string;
 }): Promise<T> {
 	const key = process.env.MISTRAL_API_KEY;
 	if (!key) {
@@ -53,7 +54,7 @@ export async function generateStructured<T>(opts: {
 						"Content-Type": "application/json",
 					},
 					body: JSON.stringify({
-						model: MODEL,
+						model: opts.model ?? MODEL,
 						temperature: opts.temperature ?? 0,
 						response_format: {
 							type: "json_schema",

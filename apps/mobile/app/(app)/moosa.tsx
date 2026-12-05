@@ -1,6 +1,15 @@
 import { useRoom } from "@dotwire/react";
 import { MOOSA_QUESTION_MAX } from "@moosa/shared";
-import { type ElementRef, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "expo-router";
+import {
+	type ElementRef,
+	Fragment,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	KeyboardAvoidingView,
 	Platform,
@@ -20,25 +29,65 @@ import {
 	TextField,
 } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
-import { awaitingAnswer, SUGGESTIONS, threadItems } from "@/lib/inbox";
+import {
+	actionFor,
+	awaitingAnswer,
+	hintItem,
+	questionBefore,
+	SUGGESTIONS,
+	separatorKeys,
+	separatorLabel,
+	threadItems,
+} from "@/lib/inbox";
 import { useInboxId } from "@/lib/moosa";
 import { HERO_HEIGHT, space } from "@/lib/theme";
 
 const TYPING_MS = 20_000;
+const LOAD_OLDER_PX = 200;
+const FILL_ITEMS = 12;
+const RETRY_OLDER_MS = 5_000;
 
 function Thread({ inbox }: { inbox: string }) {
+	const router = useRouter();
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
-	const { messages, send } = useRoom(inbox, { history: 50 });
+	const { messages, send, hasMore, loadOlder } = useRoom(inbox, {
+		history: 50,
+	});
 	const items = useMemo(
 		() => threadItems(messages, userId),
 		[messages, userId],
 	);
+	const separators = useMemo(() => separatorKeys(items), [items]);
 	const [text, setText] = useState("");
 	const [failed, setFailed] = useState(false);
 	const [ackSeq, setAckSeq] = useState<number | null>(null);
 	const scroller = useRef<ElementRef<typeof ScrollView>>(null);
 	const sending = useRef(false);
+	const loading = useRef(false);
+	const tried = useRef<{ seq: number; at: number } | null>(null);
+	const [stuck, setStuck] = useState<number | null>(null);
+	const held = useRef(false);
+	const bottom = useRef<number | null>(null);
+	const oldest = messages[0]?.seq;
+
+	const older = useCallback(() => {
+		if (!hasMore || oldest === undefined || loading.current) return;
+		const t = tried.current;
+		if (t?.seq === oldest && Date.now() - t.at < RETRY_OLDER_MS) return;
+		loading.current = true;
+		loadOlder()
+			.catch((e) => console.warn("ask moosa history failed", e))
+			.finally(() => {
+				loading.current = false;
+				tried.current = { seq: oldest, at: Date.now() };
+				setStuck(oldest);
+			});
+	}, [hasMore, oldest, loadOlder]);
+
+	useEffect(() => {
+		if (items.length < FILL_ITEMS) older();
+	}, [items.length, older]);
 
 	useEffect(() => {
 		if (ackSeq === null) return;
@@ -52,6 +101,7 @@ function Thread({ inbox }: { inbox: string }) {
 		const t = raw.trim();
 		if (!t || sending.current) return;
 		sending.current = true;
+		held.current = false;
 		setText("");
 		setFailed(false);
 		try {
@@ -66,16 +116,45 @@ function Thread({ inbox }: { inbox: string }) {
 		}
 	}
 
+	const hint = typing ? null : hintItem(items);
+	const action = hint ? actionFor(hint.reason) : null;
+	const retryText =
+		hint && action?.kind === "retry" ? questionBefore(items, hint.seq) : null;
+	const now = new Date();
+
+	function runAction() {
+		if (!action) return;
+		if (action.kind === "settings") router.push("/settings");
+		else if (action.kind === "today") router.push("/");
+		else if (retryText) submit(retryText);
+	}
+
 	return (
 		<View style={styles.thread}>
 			<ScrollView
 				ref={scroller}
 				style={styles.fill}
 				contentContainerStyle={styles.list}
-				onContentSizeChange={() =>
-					scroller.current?.scrollToEnd({ animated: true })
-				}
+				maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+				scrollEventThrottle={16}
+				onScroll={(e) => {
+					if (e.nativeEvent.contentOffset.y >= LOAD_OLDER_PX) return;
+					held.current = true;
+					older();
+				}}
+				onContentSizeChange={() => {
+					const last = items[items.length - 1]?.seq ?? null;
+					if (last !== bottom.current) held.current = false;
+					const animated = bottom.current !== null;
+					bottom.current = last;
+					if (!held.current) scroller.current?.scrollToEnd({ animated });
+				}}
 			>
+				{hasMore && stuck !== null && stuck === oldest ? (
+					<Text variant="caption" style={styles.separator}>
+						Couldn't load earlier messages. Scroll up to try again.
+					</Text>
+				) : null}
 				{items.length === 0
 					? SUGGESTIONS.map((s) => (
 							<Pressable
@@ -89,13 +168,40 @@ function Thread({ inbox }: { inbox: string }) {
 							</Pressable>
 						))
 					: items.map((item) => (
-							<Card
-								key={item.key}
-								variant={item.from === "moosa" ? "highlight" : "alt"}
-								style={item.from === "me" ? styles.mine : styles.theirs}
-							>
-								<Text variant="body">{item.body}</Text>
-							</Card>
+							<Fragment key={item.key}>
+								{item.time && separators.has(item.key) ? (
+									<Text variant="caption" style={styles.separator}>
+										{separatorLabel(item.time, now)}
+									</Text>
+								) : null}
+								<Card
+									variant={item.from === "moosa" ? "highlight" : "alt"}
+									style={item.from === "me" ? styles.mine : styles.theirs}
+								>
+									<Text variant="body">{item.body}</Text>
+								</Card>
+								{item === hint
+									? hint.suggestions?.map((s) => (
+											<Pressable
+												key={s}
+												accessibilityRole="button"
+												onPress={() => submit(s)}
+												style={styles.theirs}
+											>
+												<Card variant="alt">
+													<Text variant="body">{s}</Text>
+												</Card>
+											</Pressable>
+										))
+									: null}
+								{item === hint &&
+								action &&
+								(action.kind !== "retry" || retryText) ? (
+									<View style={styles.theirs}>
+										<Button label={action.label} onPress={runAction} />
+									</View>
+								) : null}
+							</Fragment>
 						))}
 				{typing ? <Text variant="caption">Moosa is typing…</Text> : null}
 			</ScrollView>
@@ -154,6 +260,7 @@ const styles = StyleSheet.create({
 	thread: { flex: 1, gap: space.lg },
 	input: { gap: space.md },
 	list: { gap: space.rowGap },
+	separator: { alignSelf: "center" },
 	mine: { alignSelf: "flex-end", maxWidth: "85%" },
 	theirs: { alignSelf: "flex-start", maxWidth: "85%" },
 });
