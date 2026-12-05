@@ -9,7 +9,7 @@ The MVP is the smallest loop that works end to end on seeded data. Everything el
 ## What the MVP does
 
 1. **Set a goal in your own words.** The AI turns it into 1–3 editable goal cards.
-2. **See your day.** Transactions from a seeded persona (plus a fake bank-notification injector), each with context: how long the day was, whether you trained, time since the last food purchase.
+2. **See your day.** Transactions from a seeded persona (plus a fake bank-notification injector) for the demo; a user's own purchases come from a bank statement import and, once #46 is finished, a bank connection. Each has context: how long the day was, whether you trained, time since the last food purchase.
 3. **Get a daily score with reasons.** A 0–100 money-smartness score with signed line items and a short, friendly insight. Rules compute the score; the AI words it.
 4. **Pause.** Our Chrome extension, MoosPause, pauses you at checkout, asks a goal-aware question, and asks for one sentence on why you want this purchase. Your reason and decision are saved to your profile.
 
@@ -17,7 +17,7 @@ The MVP is the smallest loop that works end to end on seeded data. Everything el
 
 ## Not in the MVP
 
-Pattern detection, proactive nudges, nearby alternatives, real bank-notification reading, real Calendar/Health/Moodle, weekly check-in, analytics, visual polish. All listed in [FEATURES_LATER.md](FEATURES_LATER.md).
+Pattern detection, proactive nudges, nearby alternatives, real bank-notification reading (dropped from the plan, see decision 15), Health and Moodle, weekly check-in, analytics, visual polish. All listed in [FEATURES_LATER.md](FEATURES_LATER.md).
 
 ## Decisions locked (Fri 4 Dec)
 
@@ -36,7 +36,9 @@ Pattern detection, proactive nudges, nearby alternatives, real bank-notification
 | 11 | App and AI wording are in English. |
 | 12 | Calendar event titles and times are stored on the server when a user connects a calendar (PRD §9.2 updated). |
 | 13 | Onboarding order: welcome, the goal in your own words, sign-up as "Save your goal", then the AI goal cards. |
-| 14 | Real purchases: open banking is planned as the primary way to connect a bank; statement import stays; the iOS Shortcut route is a later, secondary option (#39). |
+| 14 | Real purchases: a bank connection through open banking (Enable Banking) is the primary way; statement import stays as the fallback. The API is on `main` (#49); the app side and the server settings are #46. |
+| 15 | (Sat 5 Dec) The iOS notification and Shortcut route is not pursued in the hackathon: #6 and #39 are closed, the idea stays as L9 in [FEATURES_LATER.md](FEATURES_LATER.md). This replaces the spike in decision 3; the injector stays as a demo tool only. |
+| 16 | (Sat 5 Dec) The demo shows the bank connection as a short, separate step on its own account with the sandbox test bank, and says it is a test bank. The seeded persona stays the main story. |
 
 ## Judging criteria and how the MVP answers them
 
