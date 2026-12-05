@@ -43,6 +43,7 @@ const now = {
 } as unknown as NowContext;
 
 const review = {
+	date: "2026-12-04",
 	score: 41,
 	tier: { label: "Off track" },
 	stage: "calibrated",
@@ -132,6 +133,52 @@ test("the pack holds the day's amounts and no dates or private text", () => {
 		over.yesterday.goalCheckIns as Record<string, unknown>[]
 	)[0];
 	assert.equal(overLimit.overBy, "1530.00");
+	const drift = buildPack(
+		now,
+		{
+			...review,
+			goalCheckIns: [
+				{
+					...review.goalCheckIns[0],
+					spentSoFar: { amount: "5110.00" },
+					todayRoom: { amount: "698.57" },
+					daysLeft: 7,
+					periodEnd: "2026-12-13",
+				},
+			],
+		} as unknown as DailyReview,
+		[],
+		[],
+	);
+	assert.equal(
+		(
+			drift.yesterday?.goalCheckIns as Record<string, unknown>[] | undefined
+		)?.[0]?.leftInPeriod,
+		"4890.00",
+	);
+	const fresh = buildPack(
+		now,
+		{
+			...review,
+			date: "2026-12-06",
+			goalCheckIns: [
+				{
+					...review.goalCheckIns[0],
+					spentSoFar: { amount: "11530.00" },
+					todayRoom: { amount: "1428.57" },
+					daysLeft: 7,
+				},
+			],
+		} as unknown as DailyReview,
+		[],
+		[],
+	);
+	assert.equal(
+		(
+			fresh.yesterday?.goalCheckIns as Record<string, unknown>[] | undefined
+		)?.[0]?.leftInPeriod,
+		"10000.00",
+	);
 	assert.deepEqual(
 		pack.week.map((d) => [d.day, d.score]),
 		[

@@ -78,6 +78,11 @@ export function buildPack(
 	habits: string[],
 ): AskPack {
 	const input = review ? insightInput(review) : null;
+	const today = review ? addDays(review.date, 1) : "";
+	const inPeriod = (i: number) => {
+		const c = review?.goalCheckIns[i];
+		return c?.type === "limit" && today <= c.periodEnd;
+	};
 	return {
 		now: {
 			weekday: now.context.weekday,
@@ -93,13 +98,15 @@ export function buildPack(
 		goals: now.goals.map((g) => g.words),
 		yesterday: input && {
 			...input,
-			goalCheckIns: input.goalCheckIns.map((g) =>
+			goalCheckIns: input.goalCheckIns.map((g, i) =>
 				g.type === "limit"
 					? {
 							...g,
 							leftInPeriod: Math.max(
 								0,
-								Number(g.todayRoom) * Number(g.daysLeft),
+								inPeriod(i)
+									? Number(g.cap) - Number(g.spentSoFar)
+									: Number(g.cap),
 							).toFixed(2),
 							...(Number(g.spentSoFar) > Number(g.cap) && {
 								overBy: (Number(g.spentSoFar) - Number(g.cap)).toFixed(2),
