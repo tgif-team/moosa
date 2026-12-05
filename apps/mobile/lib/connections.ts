@@ -1,5 +1,10 @@
-import type { BankConnection, BankConnectionsResponse } from "@moosa/shared";
+import type {
+	BankConnection,
+	BankConnectionsResponse,
+	MoosPauseStatus,
+} from "@moosa/shared";
 import { formatDate, formatTime, localDate } from "./display";
+import { type BankOutcome, problemText } from "./onboarding/bank";
 
 // Pure helpers for the Connections screen (#53): what each card says.
 
@@ -76,4 +81,52 @@ export function calendarDetail(
 	return only?.kind === "device"
 		? "This phone's calendar"
 		: (only?.label ?? "");
+}
+
+/** The line after connecting a bank from Settings, and whether it went wrong. */
+export function bankConnectedNote(
+	outcome: BankOutcome,
+	bank: string | null,
+): { text: string; error: boolean } {
+	// Cancelling at the bank is the user's choice, not something going wrong.
+	if (outcome.kind === "problem")
+		return {
+			text: problemText(outcome.problem, bank),
+			error: outcome.problem !== "cancelled",
+		};
+	if (outcome.kind === "later")
+		return {
+			text: "Your bank is connected. Your purchases will come in shortly.",
+			error: false,
+		};
+	return {
+		text: "Your bank is connected and your purchases are in.",
+		error: false,
+	};
+}
+
+// ---- MoosPause (#142) ----
+
+/** The MoosPause row's status: null while it loads. */
+export function pauseDetail(
+	status: MoosPauseStatus | undefined,
+): string | null {
+	if (!status) return null;
+	return status.signedIn ? "Signed in" : "Not signed in";
+}
+
+/** How to link the extension: sign in from its popup with this account. */
+export function pauseHowTo(email: string | null | undefined): string {
+	const who = email?.trim()
+		? `${email.trim()} and your Moosa password`
+		: "the same email and password you use here";
+	return `To link it, open the MoosPause popup in Chrome and sign in with ${who}.`;
+}
+
+/** When the extension last paused a checkout. */
+export function lastPauseLine(at: string | null, now = new Date()): string {
+	if (!at) return "No pauses yet. It steps in at your next checkout.";
+	const day = localDate(new Date(at));
+	const when = day === localDate(now) ? "today" : `on ${formatDate(day)}`;
+	return `Last pause ${when} at ${formatTime(at)}`;
 }

@@ -29,6 +29,6 @@ test("without AI, only Where it goes changes, and it names no AI reading", () =>
 	});
 	assert.equal(
 		WHERE_IT_GOES_NO_AI,
-		"Your purchases are stored on Moosa's server. No AI reads them. You can turn this on in Settings.",
+		"Your purchases are stored on Moosa's server. Only nudges use the AI, with your day's spending and usual spending categories, never shop names. You can turn this on in Settings.",
 	);
 });

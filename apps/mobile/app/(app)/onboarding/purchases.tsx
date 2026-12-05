@@ -7,51 +7,38 @@ import type {
 } from "@moosa/shared";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import * as Linking from "expo-linking";
 import { useNavigation } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { BankLogo, BankRow } from "@/components/onboarding/BankRow";
-import { Field } from "@/components/onboarding/Field";
+import {
+	BankList,
+	type BanksLoad,
+	BeforeYouGo,
+} from "@/components/onboarding/BankPicker";
+import { BankLogo } from "@/components/onboarding/BankRow";
 import { HabitCard } from "@/components/onboarding/HabitCard";
 import {
 	StepScreen,
 	type StepScreenProps,
 } from "@/components/onboarding/StepScreen";
-import {
-	Button,
-	Card,
-	Empty,
-	ErrorState,
-	Loading,
-	Text,
-} from "@/components/ui";
+import { Button, Card, Loading, Text } from "@/components/ui";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	type AuthReturn,
 	accountLine,
 	activeConnection,
-	authOutcome,
 	type BankOutcome,
-	type BankProblem,
 	bankProblem,
-	filterBanks,
 	linkedLine,
-	problemText,
-	resolveComplete,
 } from "@/lib/onboarding/bank";
+import { bankAiSetting, bankConsent } from "@/lib/onboarding/bank-consent";
 import {
-	bankAiSetting,
-	bankConsent,
-	beforeRows,
-} from "@/lib/onboarding/bank-consent";
-import {
-	finishOnce,
-	markHandled,
-	onReturn,
-	takeReturn,
-} from "@/lib/onboarding/bank-return";
+	type BankLoginHooks,
+	bankLoginOpen,
+	finishBankLogin,
+	loginToBank,
+} from "@/lib/onboarding/bank-login";
+import { onReturn, takeReturn } from "@/lib/onboarding/bank-return";
 import {
 	foundSummary,
 	importErrorText,
@@ -78,14 +65,6 @@ const HEAD_START_WHY =
 const CHOICE_FAILED =
 	"Moosa couldn't connect just now. You could try again later.";
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-type BanksLoad =
-	| { status: "idle" }
-	| { status: "loading" }
-	| { status: "error"; problem: BankProblem }
-	| { status: "ready"; banks: BankListItem[] };
-
 // "Your purchases" (#12, #46): connect a bank (primary) or upload a statement
 // file, confirm what was found, then the habits Moosa noticed. All of it is
 // one step; the phases and their transitions live in purchases-flow.ts.
@@ -106,8 +85,6 @@ export default function PurchasesStep() {
 	// The bank button whose AI choice is being saved, and a failed save.
 	const [choosing, setChoosing] = useState<boolean | null>(null);
 	const [choiceError, setChoiceError] = useState<string | null>(null);
-	// The bank login window is open: a return through the link waits for it.
-	const inFlight = useRef(false);
 	const live = useRef(true);
 	useEffect(() => {
 		live.current = true;
@@ -246,27 +223,17 @@ export default function PurchasesStep() {
 		dispatch({ type: "open_banks", ai });
 	}
 
-	function finishLogin(code: string, loginState: string): Promise<BankOutcome> {
-		return finishOnce(loginState, async () =>
-			resolveComplete(await onboardingApi.completeBank(code, loginState), {
-				connections: onboardingApi.bankConnections,
-				summary: onboardingApi.importSummary,
-				sleep,
-				cancelled: () => !live.current,
-				onSyncing: () => dispatch({ type: "reading_slow" }),
-			}),
-		);
+	/** The calls around one login, shared with Settings (bank-login.ts). */
+	function loginHooks(bank: string | null): BankLoginHooks {
+		return {
+			cancelled: () => !live.current,
+			onReading: () => dispatch({ type: "reading", bank: bank ?? "" }),
+			onSlow: () => dispatch({ type: "reading_slow" }),
+		};
 	}
 
-	async function handleReturn(r: AuthReturn, bank: string | null) {
-		markHandled(r.state);
-		if (r.kind === "problem") {
-			dispatch({ type: "bank_problem", problem: r.problem, bank });
-			return;
-		}
-		dispatch({ type: "reading", bank: bank ?? "" });
-		const outcome = await finishLogin(r.code, r.state);
-		if (!live.current) return;
+	function show(outcome: BankOutcome | null, bank: string | null) {
+		if (!outcome || !live.current) return;
 		if (outcome.kind === "problem")
 			dispatch({ type: "bank_problem", problem: outcome.problem, bank });
 		else if (outcome.kind === "later") {
@@ -278,15 +245,19 @@ export default function PurchasesStep() {
 		}
 	}
 
+	async function handleReturn(r: AuthReturn) {
+		show(await finishBankLogin(r, loginHooks(null)), null);
+	}
+
 	// A login that came back through moosa://bank (app/bank.tsx), including
 	// after the app was reopened by it.
 	const handleRef = useRef(handleReturn);
 	handleRef.current = handleReturn;
 	useEffect(() => {
 		const check = () => {
-			if (inFlight.current) return;
+			if (bankLoginOpen()) return;
 			const r = takeReturn();
-			if (r) void handleRef.current(r, null);
+			if (r) void handleRef.current(r);
 		};
 		check();
 		return onReturn(check);
@@ -294,40 +265,7 @@ export default function PurchasesStep() {
 
 	async function connect(bank: BankListItem) {
 		dispatch({ type: "connect_start" });
-		// moosa://bank in a build, exp://…/--/bank in Expo Go.
-		const returnUrl = Linking.createURL("bank");
-		const res = await onboardingApi.connectBank({
-			bank: bank.name,
-			country: bank.country,
-			returnUrl,
-		});
-		if (!live.current) return;
-		if (!res.ok) {
-			dispatch({
-				type: "bank_problem",
-				problem: bankProblem(res.status, res.body),
-				bank: bank.name,
-			});
-			return;
-		}
-		inFlight.current = true;
-		let outcome: AuthReturn;
-		try {
-			const result = await WebBrowser.openAuthSessionAsync(
-				res.data.url,
-				returnUrl,
-				// No shared cookies with the browser, and no "wants to use … to sign in" prompt on iOS.
-				{ preferEphemeralSession: true },
-			);
-			outcome = authOutcome(result);
-		} catch {
-			outcome = { kind: "problem", problem: "failed", state: null };
-		}
-		inFlight.current = false;
-		// On some phones the link reaches the app and the window only closes.
-		const viaLink = takeReturn();
-		if (viaLink && outcome.kind === "problem") outcome = viaLink;
-		await handleReturn(outcome, bank.name);
+		show(await loginToBank(bank, loginHooks(bank.name)), bank.name);
 	}
 
 	async function removeConnection(connection: BankConnection) {
@@ -755,93 +693,6 @@ function FileHowTo() {
 	);
 }
 
-function BankList({
-	load,
-	query,
-	onQuery,
-	onRetry,
-	onPick,
-	onFile,
-}: {
-	load: BanksLoad;
-	query: string;
-	onQuery: (q: string) => void;
-	onRetry: () => void;
-	onPick: (bank: BankListItem) => void;
-	onFile: () => void;
-}) {
-	if (load.status === "idle" || load.status === "loading")
-		return <Loading label="Finding banks…" delay={300} />;
-	if (load.status === "error")
-		return <ErrorState message={problemText(load.problem)} onRetry={onRetry} />;
-	if (load.banks.length === 0)
-		return (
-			<Empty
-				title="No banks are available right now. You could upload a statement file instead."
-				action={{ label: "Upload a statement file", onPress: onFile }}
-			/>
-		);
-	const shown = filterBanks(load.banks, query);
-	return (
-		<>
-			<Field
-				label="Find your bank"
-				placeholder="Bank name"
-				value={query}
-				onChangeText={onQuery}
-				autoCorrect={false}
-				autoCapitalize="none"
-				returnKeyType="search"
-				clearButtonMode="while-editing"
-			/>
-			{shown.length === 0 ? (
-				<Empty
-					title={`No bank matches “${query.trim()}”. You could check the spelling.`}
-				/>
-			) : (
-				<View style={styles.list}>
-					{shown.map((bank) => (
-						<BankRow
-							key={`${bank.country}:${bank.name}`}
-							bank={bank}
-							onPress={() => onPick(bank)}
-						/>
-					))}
-				</View>
-			)}
-		</>
-	);
-}
-
-function BeforeYouGo({ bank, ai }: { bank: BankListItem; ai: boolean | null }) {
-	return (
-		<>
-			<Card style={[styles.row, styles.gapMd]}>
-				<BankLogo bank={bank} />
-				<Text variant="amount" style={styles.flex}>
-					{bank.name}
-				</Text>
-			</Card>
-			<Card style={styles.gapLg}>
-				{beforeRows(ai).map((row) => (
-					<View key={row.title} style={styles.gapXs}>
-						<Text variant="amount">{row.title}</Text>
-						<Text variant="body" tone="muted">
-							{row.body}
-						</Text>
-					</View>
-				))}
-			</Card>
-			{bank.sandbox ? (
-				<Card variant="alt">
-					<Text variant="body">{bankConsent.testBankNote}</Text>
-				</Card>
-			) : null}
-			<Text variant="label">{bankConsent.footnote}</Text>
-		</>
-	);
-}
-
 function AccountCard({ connection }: { connection: BankConnection }) {
 	return (
 		<Card style={[styles.row, styles.gapMd]}>
@@ -878,12 +729,9 @@ function Found({ summary }: { summary: HabitSummary }) {
 
 const styles = StyleSheet.create({
 	gap: { gap: space.sm },
-	gapXs: { gap: space.xs },
 	gapMd: { gap: space.md },
-	gapLg: { gap: space.lg },
 	row: { flexDirection: "row", alignItems: "center" },
 	flex: { flex: 1 },
-	list: { gap: space.rowGap },
 	center: { textAlign: "center" },
 	choice: { gap: space.xs, marginTop: space.sm },
 });

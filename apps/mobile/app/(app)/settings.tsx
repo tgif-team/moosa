@@ -4,7 +4,11 @@ import { PrivacyGroup } from "@/components/settings/PrivacyGroup";
 import { Avatar, GlassSheet, Group, GroupRow, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 import { showBank } from "@/lib/connections";
-import { useBankConnections, useCalendarSources } from "@/lib/connections-data";
+import {
+	useBankConnections,
+	useCalendarSources,
+	useMoosPause,
+} from "@/lib/connections-data";
 import { useActivities, useOnboardingState } from "@/lib/settings-data";
 import {
 	activitiesDetail,
@@ -25,6 +29,7 @@ export default function Settings() {
 	const activities = useActivities();
 	const bank = useBankConnections();
 	const calendar = useCalendarSources();
+	const pause = useMoosPause();
 
 	const spending = onboarding.data?.typicalSpending ?? null;
 	const leftOver = onboarding.data?.leftOver ?? null;
@@ -34,7 +39,7 @@ export default function Settings() {
 	const connection = {
 		bank: bankShown?.connections ?? null,
 		calendars: calendar.data?.sources.length ?? 0,
-		pause: false,
+		pause: pause.data?.signedIn ?? false,
 	};
 
 	// Nothing is claimed while a row loads; a failed load says so.
