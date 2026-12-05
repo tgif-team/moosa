@@ -462,7 +462,10 @@ export default function PurchasesStep() {
 							: undefined,
 				},
 				phase.kind === "scanning" ? (
-					<Loading label="Reading your purchases. This takes a few seconds." />
+					<Loading
+						label="Reading your purchases. This takes a few seconds."
+						delay={0}
+					/>
 				) : (
 					<FileHowTo />
 				),
@@ -525,6 +528,7 @@ export default function PurchasesStep() {
 							? "Still bringing them in. Your bank is sending a lot, so this can take a minute."
 							: bankConsent.connecting
 					}
+					delay={0}
 				/>,
 			);
 
@@ -609,7 +613,10 @@ export default function PurchasesStep() {
 		case "noticing":
 			return frame(
 				{ title: "Your history is in" },
-				<Loading label="Moosa is looking for a few habits in your purchases." />,
+				<Loading
+					label="Moosa is looking for a few habits in your purchases."
+					delay={0}
+				/>,
 			);
 
 		case "habits":

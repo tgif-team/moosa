@@ -285,6 +285,7 @@ export function BankSheet() {
 							? "Still bringing them in. Your bank is sending a lot, so this can take a minute."
 							: bankConsent.connecting
 					}
+					delay={0}
 				/>
 			</Sheet>
 		);
