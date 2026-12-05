@@ -37,7 +37,7 @@ export function useInboxId() {
 
 export function useMoosaInbox(inbox: string): MoosaMessage | null {
 	const queryClient = useQueryClient();
-	const { messages } = useRoom(inbox, { history: 5 });
+	const { messages } = useRoom(inbox, { history: 50 });
 	const latest = useMemo(() => {
 		let best: { seq: number; message: MoosaMessage } | null = null;
 		for (const m of messages) {

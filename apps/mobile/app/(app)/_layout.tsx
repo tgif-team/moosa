@@ -63,6 +63,7 @@ export default function AppLayout() {
 					<Stack.Screen name="(tabs)" />
 					<Stack.Screen name="transaction/[id]" />
 					<Stack.Screen name="pauses" />
+					<Stack.Screen name="moosa" />
 					<Stack.Screen name="demo" />
 					<Stack.Screen name="settings" />
 				</Stack.Protected>

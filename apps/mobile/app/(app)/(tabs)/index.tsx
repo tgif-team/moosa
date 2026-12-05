@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { PausesLink } from "@/components/pauses/PausesLink";
+import { AskMoosaLink } from "@/components/today/AskMoosaLink";
 import { Contributors } from "@/components/today/Contributors";
 import { GoalCheckIns } from "@/components/today/GoalCheckIns";
 import { MoosaCard } from "@/components/today/MoosaCard";
@@ -104,6 +105,7 @@ export default function Today() {
 					<Card variant="alt" style={styles.placeholderShort} />
 				</>
 			) : null}
+			<AskMoosaLink />
 			<PausesLink />
 		</Screen>
 	);
