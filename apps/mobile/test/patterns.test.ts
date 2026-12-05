@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CreateGoal, Goal, Pattern, Transaction } from "@moosa/shared";
+import type { Goal, Pattern, Transaction } from "@moosa/shared";
 import {
 	coveringGoal,
 	emptyCopy,
@@ -12,7 +12,6 @@ import {
 	patternSummary,
 	patternTitle,
 	pickLead,
-	readableDraft,
 	shortDay,
 	visibleDays,
 	weeklyAbout,
@@ -39,7 +38,7 @@ const pattern = (
 	n: number,
 	category: string,
 	situation: Pattern["situation"],
-	verdict: Pattern["verdict"] = "none",
+	coveredByGoalId: string | null = null,
 ): Pattern => ({
 	id: id(n),
 	situation,
@@ -51,7 +50,8 @@ const pattern = (
 	weeklyCost: { amount: "8000", currency: "HUF" },
 	evidence: [{ date: "2026-12-01", transactions: [buy(n, "3450", "KFC")] }],
 	sentence: "ignored",
-	verdict,
+	verdict: "none",
+	coveredByGoalId,
 });
 
 const longTuesdays: Pattern["situation"] = {
@@ -106,7 +106,8 @@ const trip: Goal = {
 };
 
 const bars = pattern(1, "bars", saturdays);
-const delivery = pattern(2, "delivery", deadlines);
+// The server says which goal covers a pattern; the limit on delivery does.
+const delivery = pattern(2, "delivery", deadlines, id(90));
 const fastFood = pattern(3, "fast_food", longTuesdays);
 
 test("patterns: the title names the spending, then the situation", () => {
@@ -154,40 +155,26 @@ test("patterns: an about-a-week amount is rounded to the hundred", () => {
 	});
 });
 
-test("patterns: a limit on the category or a swap away from it covers it", () => {
+test("patterns: the covering goal is the one the server names", () => {
 	assert.equal(coveringGoal([trip, deliveryLimit], delivery), deliveryLimit);
-	assert.equal(coveringGoal([fastFoodSwap], fastFood), fastFoodSwap);
 	assert.equal(coveringGoal([trip, deliveryLimit], fastFood), undefined);
 	assert.equal(coveringGoal([], bars), undefined);
-	// A goal's words are free text: the key, the label or words around them.
-	const limitOn = (subject: string): Goal => ({ ...deliveryLimit, subject });
-	for (const subject of ["Delivery", "food delivery", "Food delivery orders"])
-		assert.ok(coveringGoal([limitOn(subject)], delivery), subject);
-	assert.ok(coveringGoal([limitOn("fast food")], fastFood));
-	assert.equal(coveringGoal([limitOn("coffee")], delivery), undefined);
-	// Whole words only: "bars" is not inside "handlebars".
-	assert.equal(coveringGoal([limitOn("handlebars")], bars), undefined);
-	// A swap that only prefers the category does not cover it.
-	assert.equal(
-		coveringGoal(
-			[{ ...fastFoodSwap, avoid: "delivery", prefer: "fast_food" }],
-			fastFood,
-		),
-		undefined,
-	);
+	// The phone no longer guesses from words: a goal naming the category
+	// covers nothing unless the server says so.
+	assert.equal(coveringGoal([fastFoodSwap], fastFood), undefined);
+	// Named, but not loaded (yet, or deleted since).
+	assert.equal(coveringGoal([], delivery), undefined);
 });
 
-test("patterns: open, covered by a goal, or answered with no goal yet", () => {
+test("patterns: open, or covered once its goal is loaded", () => {
 	assert.equal(patternState(fastFood, [deliveryLimit]), "open");
 	assert.equal(patternState(delivery, [deliveryLimit]), "covered");
+	assert.equal(patternState(delivery, []), "open");
 	assert.equal(
-		patternState({ ...fastFood, verdict: "yes" }, [fastFoodSwap]),
+		patternState({ ...fastFood, coveredByGoalId: fastFoodSwap.id }, [
+			fastFoodSwap,
+		]),
 		"covered",
-	);
-	assert.equal(patternState({ ...fastFood, verdict: "yes" }, []), "unfinished");
-	assert.equal(
-		patternState({ ...fastFood, verdict: "tweak" }, [deliveryLimit]),
-		"unfinished",
 	);
 });
 
@@ -200,10 +187,6 @@ test("patterns: the lead is the chosen one, else the first still open", () => {
 	// A choice that has since gone (answered "fine") falls back.
 	assert.equal(pickLead(all, goals, id(99)), bars);
 	assert.equal(pickLead([delivery], goals, null), delivery);
-	const waiting = { ...fastFood, verdict: "yes" as const };
-	assert.equal(pickLead([delivery, waiting], goals, null), waiting);
-	// A question still open comes before one waiting for its goal.
-	assert.equal(pickLead([waiting, bars], goals, null), bars);
 	assert.equal(pickLead([], goals, null), null);
 });
 
@@ -246,6 +229,19 @@ test("patterns: an evidence day is one row with the day's total", () => {
 			.subtitle,
 		"RAW 6",
 	);
+	// Never added across currencies: the day's total is in the first one.
+	const mixed = evidenceRow({
+		date: "2026-11-24",
+		transactions: [
+			buy(7, "2000", "KFC"),
+			{
+				...buy(8, "12.5", "Burger King"),
+				money: { amount: "12.5", currency: "EUR" },
+			},
+			buy(9, "990", "KFC"),
+		],
+	});
+	assert.deepEqual(mixed.money, { amount: "2990", currency: "HUF" });
 });
 
 test("patterns: two days show until the rest is asked for", () => {
@@ -263,21 +259,4 @@ test("patterns: the words for Fine and for an empty tab", () => {
 	assert.equal(emptyCopy(false).title, "Nothing repeats yet");
 	for (const copy of [emptyCopy(true), emptyCopy(false)])
 		assert.ok(copy.body.endsWith("."));
-});
-
-test("patterns: a drafted swap names the category in words", () => {
-	const draft: CreateGoal = {
-		type: "swap",
-		originalWords: "On Tuesdays, I'd like to choose groceries over fast food.",
-		situation: "Tuesdays",
-		avoid: "fast_food",
-		prefer: "groceries",
-	};
-	assert.equal(readableDraft(draft).type, "swap");
-	assert.deepEqual(readableDraft(draft), { ...draft, avoid: "fast food" });
-	// What a goal saved from it then covers.
-	assert.deepEqual(readableDraft({ ...draft, avoid: "bars" }), {
-		...draft,
-		avoid: "bars",
-	});
 });

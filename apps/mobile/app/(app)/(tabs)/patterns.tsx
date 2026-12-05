@@ -12,6 +12,7 @@ import { AlsoNoticed } from "@/components/patterns/AlsoNoticed";
 import { EvidenceDays } from "@/components/patterns/EvidenceDays";
 import { PatternAnswers } from "@/components/patterns/PatternAnswers";
 import { PatternHero } from "@/components/patterns/PatternHero";
+import { SetAside } from "@/components/patterns/SetAside";
 import { Card, Empty, ErrorState, Screen } from "@/components/ui";
 import { errorText, LATER } from "@/lib/connections-data";
 import { useGoals } from "@/lib/goals";
@@ -35,6 +36,11 @@ export default function Patterns() {
 	const goals = useGoals().data ?? [];
 	const verdict = usePatternVerdict();
 	const [chosen, setChosen] = useState<string | null>(null);
+	// The pattern just answered "Fine for me", while Undo is on offer.
+	const [setAside, setSetAside] = useState<{
+		id: string;
+		category: string;
+	} | null>(null);
 
 	const patterns = query.data?.patterns ?? [];
 	const lead = pickLead(patterns, goals, chosen);
@@ -69,6 +75,8 @@ export default function Patterns() {
 				if (settled.current) setChosen(null);
 			}
 			mounted.current = true;
+			// Undo is offered until you leave the tab.
+			return () => setSetAside(null);
 		}, [refetch]),
 	);
 
@@ -93,12 +101,30 @@ export default function Patterns() {
 		}).start();
 	}
 
-	function fine(id: string) {
+	function fine(p: { id: string; category: string }) {
 		verdict.mutate(
-			{ id, verdict: "fine" },
+			{ id: p.id, verdict: "fine" },
 			{
+				onSuccess: () => setSetAside({ id: p.id, category: p.category }),
 				onError: (e) =>
 					Alert.alert("Couldn't save your answer", errorText(e, LATER)),
+			},
+		);
+	}
+
+	const undoing = verdict.isPending && verdict.variables?.verdict === "none";
+	function undo() {
+		if (!setAside || undoing) return;
+		const { id } = setAside;
+		verdict.mutate(
+			{ id, verdict: "none" },
+			{
+				onSuccess: () => {
+					setSetAside(null);
+					// It comes back where it was: on top, asking again.
+					choose(id);
+				},
+				onError: (e) => Alert.alert("Couldn't undo that", errorText(e, LATER)),
 			},
 		);
 	}
@@ -128,6 +154,13 @@ export default function Patterns() {
 					retrying={query.isFetching}
 				/>
 			) : null}
+			{setAside ? (
+				<SetAside
+					category={setAside.category}
+					onUndo={undo}
+					undoing={undoing}
+				/>
+			) : null}
 			{lead ? (
 				<Animated.View style={[styles.lead, { opacity: fade }]}>
 					{/* Keyed, so "Show all" starts closed again for another pattern. */}
@@ -139,8 +172,12 @@ export default function Patterns() {
 						// Answering keeps this pattern on top while its sheet is open,
 						// and after it is closed without saving.
 						onDraft={() => setChosen(lead.id)}
-						onFine={() => fine(lead.id)}
-						saving={verdict.isPending && verdict.variables?.id === lead.id}
+						onFine={() => fine(lead)}
+						saving={
+							verdict.isPending &&
+							verdict.variables?.id === lead.id &&
+							verdict.variables.verdict === "fine"
+						}
 					/>
 				</Animated.View>
 			) : query.data ? (

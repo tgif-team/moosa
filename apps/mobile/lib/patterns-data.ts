@@ -1,18 +1,24 @@
-import type { PatternVerdictInput } from "@moosa/shared";
+import type { PatternGoalInput, PatternVerdictInput } from "@moosa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { goalsKey } from "./goals";
+import { reviewKey } from "./review";
 
 // Data for the Patterns tab (#68). Every patterns query starts with this
 // key: after an answer, or a goal saved from a pattern, call
 // `queryClient.invalidateQueries({ queryKey: patternsKey })`.
 export const patternsKey = ["patterns"] as const;
 
+function useUserId() {
+	const { data: session } = authClient.useSession();
+	return session?.user.id;
+}
+
 /** The patterns Moosa found, most costly first; `learning` while too early. */
 export function usePatterns() {
-	const { data: session } = authClient.useSession();
-	const userId = session?.user.id;
+	const userId = useUserId();
 	return useQuery({
 		// Keyed by user, so signing in as someone else never shows cached ones.
 		queryKey: [...patternsKey, userId],
@@ -23,9 +29,26 @@ export function usePatterns() {
 }
 
 /**
- * Saves the answer to a pattern. Yes and Tweak come back with a drafted Swap
- * goal, which is not saved until the app posts it to the goals; Fine comes
- * back with none and takes the whole category off the list.
+ * A Swap goal drafted from a pattern, for "Yes, help me" and "Tweak it
+ * first". Nothing is saved: the answer is kept only with the goal.
+ */
+export function usePatternDraft(id: string) {
+	const userId = useUserId();
+	return useQuery({
+		queryKey: [...patternsKey, userId, id, "draft"],
+		queryFn: () =>
+			parseResponse(api.api.patterns[":id"].draft.$get({ param: { id } })),
+		enabled: userId !== undefined,
+		retry: 1,
+		// The words someone is editing never change under them.
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+}
+
+/**
+ * "Fine for me" takes the whole category off the list; "none" takes that
+ * answer back. The list refreshes either way, and the mutation stays busy
+ * until it has, so the pattern has left (or come back) when it settles.
  */
 export function usePatternVerdict() {
 	const queryClient = useQueryClient();
@@ -43,14 +66,24 @@ export function usePatternVerdict() {
 					json: { verdict },
 				}),
 			),
-		// The list always refreshes. Only Fine waits for it, so its button stays
-		// busy until the pattern has left; a draft from Yes or Tweak is handed
-		// over at once, without waiting for the list.
-		onSettled: (_data, _error, { verdict }) => {
-			const refreshed = queryClient.invalidateQueries({
-				queryKey: patternsKey,
-			});
-			return verdict === "fine" ? refreshed : undefined;
+		onSettled: () => queryClient.invalidateQueries({ queryKey: patternsKey }),
+	});
+}
+
+/** Saves the goal and the Yes or Tweak that led to it, together. */
+export function useSavePatternGoal() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, ...json }: PatternGoalInput & { id: string }) =>
+			parseResponse(
+				api.api.patterns[":id"].goal.$post({ param: { id }, json }),
+			),
+		onSettled: () => {
+			// A new goal feeds the score, and covers the pattern on the tab.
+			void queryClient.invalidateQueries({ queryKey: reviewKey });
+			void queryClient.invalidateQueries({ queryKey: patternsKey });
+			// Returned, so the mutation stays pending until the goals have it.
+			return queryClient.invalidateQueries({ queryKey: goalsKey });
 		},
 	});
 }
