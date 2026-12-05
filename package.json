@@ -11,7 +11,7 @@
 		"lint": "biome check",
 		"db:up": "docker compose up -d --wait",
 		"db:down": "docker compose down",
-		"prepare": "lefthook install",
+		"prepare": "lefthook install || true",
 		"db:push": "pnpm --filter @moosa/db push"
 	},
 	"keywords": [],
