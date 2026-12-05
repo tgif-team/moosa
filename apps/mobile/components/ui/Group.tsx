@@ -1,6 +1,7 @@
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { colors, radius, space } from "@/lib/theme";
+import { SPARK } from "./glass";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
 import { useOnDark } from "./tone";
@@ -30,8 +31,8 @@ export function Group({ children }: { children: ReactNode }) {
 }
 
 /**
- * The square behind a row's icon. `on` is a live connection: violet with a
- * white icon. Otherwise light grey with an ink icon, or translucent white
+ * The square behind a row's icon. `on` is a live connection: the highlight
+ * card's lilac to peach with an ink icon (11:1 or better). Otherwise light grey with an ink icon, or translucent white
  * with a white icon on dark glass.
  */
 export function IconTile({
@@ -52,14 +53,15 @@ export function IconTile({
 				{
 					width: size,
 					height: size,
-					backgroundColor: on ? colors.violet : off,
+					backgroundColor: on ? colors.lilac : off,
 				},
+				on && styles.tileOn,
 			]}
 		>
 			<Icon
 				name={name}
 				size={Math.round(size * 0.55)}
-				color={on || dark ? colors.onDark : colors.text}
+				color={dark && !on ? colors.onDark : colors.text}
 			/>
 		</View>
 	);
@@ -201,6 +203,7 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		justifyContent: "center",
 	},
+	tileOn: { backgroundImage: SPARK },
 	iconBox: { width: TILE, alignItems: "center" },
 	text: { flex: 1, gap: 2 },
 	action: { minHeight: 44, justifyContent: "center" },

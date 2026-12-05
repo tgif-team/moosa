@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Text } from "@/components/ui";
+import { SPARK } from "@/components/ui/glass";
 import { colors, radius, space } from "@/lib/theme";
 
 // One message in the goals chat, which lives on dark glass. Moosa's sit left
-// in translucent white; yours sit right in the brand violet, so who said what
-// never depends on reading the words.
+// in translucent white; yours sit right in the highlight card's lilac to
+// peach with ink text (11:1 or better), so who said what never depends on
+// reading the words.
 export function ChatBubble({
 	from,
 	text,
@@ -36,7 +38,7 @@ export function ChatBubble({
 						</Text>
 					</View>
 				) : (
-					<Text variant="body" tone="onDark">
+					<Text variant="body" tone={you ? "default" : "onDark"}>
 						{text}
 					</Text>
 				)}
@@ -63,7 +65,8 @@ const styles = StyleSheet.create({
 		borderBottomLeftRadius: radius.sm / 2,
 	},
 	you: {
-		backgroundColor: colors.violet,
+		backgroundColor: colors.lilac,
+		backgroundImage: SPARK,
 		borderBottomRightRadius: radius.sm / 2,
 	},
 	thinking: { flexDirection: "row", alignItems: "center", gap: space.sm },
