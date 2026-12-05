@@ -1,8 +1,10 @@
 // Picks up to two real places near campus to name in a nudge (#72).
 // The list in places.json is hand-made, not live data: every row carries its
-// sources and the day they were checked. "Near" means near campus, never near
-// the user's phone. Opening hours are ordinary ones, so nothing is offered on a
-// Hungarian public holiday or on 24 and 31 December.
+// sources and the day they were checked. Without a position, "near" means near
+// campus. With one (#147), places are ranked by walking distance from it; the
+// position is only used for this pick and never stored. Opening hours are
+// ordinary ones, so nothing is offered on a Hungarian public holiday or on 24
+// and 31 December.
 import {
 	CATEGORY_PRESETS,
 	dateSchema,
@@ -15,6 +17,15 @@ import { formatMoney } from "../money";
 import data from "./places.json" with { type: "json" };
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+const FOOD_KINDS = [
+	"canteen",
+	"bakery",
+	"grocery",
+	"fast_food",
+	"restaurant",
+] as const;
+const PLACE_KINDS = [...FOOD_KINDS, "clothes"] as const;
 
 const openingSchema = z.object({
 	open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -35,12 +46,16 @@ export const placeSchema = z.object({
 	/** How the place may appear as a merchant name on a bank line. */
 	merchantNames: z.array(z.string().min(1)).min(1),
 	address: z.string().min(1),
-	kind: z.enum(["canteen", "bakery", "grocery", "fast_food", "restaurant"]),
-	/** Typical price of `priceItem`; approximate. */
+	kind: z.enum(PLACE_KINDS),
+	/**
+	 * Typical price of `priceItem`; approximate. For clothes it is what one
+	 * basic piece costs there, so "cheaper" means below the usual shopping
+	 * purchase.
+	 */
 	price: moneySchema,
 	priceItem: z.string().min(1),
 	/** Estimated from the address, from Fővám tér. */
-	walkMinutes: z.number().int().min(1).max(12),
+	walkMinutes: z.number().int().min(1).max(20),
 	/** WGS84, geocoded from the address; not surveyed. */
 	lat: z.number().min(-90).max(90).optional(),
 	lng: z.number().min(-180).max(180).optional(),
@@ -73,8 +88,15 @@ export type Alternative = {
 	line: string;
 };
 
+export type Position = { lat: number; lng: number };
+
 export type PickInput = {
 	at: Date;
+	/**
+	 * Where the user is now, when the phone sent it. Absent: the campus list
+	 * with its campus walking estimates, as before #147.
+	 */
+	position?: Position | null;
 	usualCategory: string | null;
 	usualCost: Money | null;
 	placeType: "campus" | "home" | "gym" | "other" | null;
@@ -85,6 +107,30 @@ export type PickInput = {
 	knownMerchants?: string[];
 	places?: Place[];
 };
+
+/** Walking speed, and how much longer streets are than a straight line. */
+const METRES_PER_MINUTE = 80;
+const STREET_FACTOR = 1.3;
+/** Farther than this from the user, a place is not offered. */
+export const MAX_WALK_MINUTES = 12;
+
+/** Straight-line distance in metres (haversine). */
+export function distanceMetres(a: Position, b: Position): number {
+	const rad = Math.PI / 180;
+	const dLat = (b.lat - a.lat) * rad;
+	const dLng = (b.lng - a.lng) * rad;
+	const h =
+		Math.sin(dLat / 2) ** 2 +
+		Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+	return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+}
+
+/** Walking minutes from a position, or null when the place has no coordinates. */
+export function walkFrom(position: Position, place: Place): number | null {
+	if (place.lat === undefined || place.lng === undefined) return null;
+	const metres = distanceMetres(position, { lat: place.lat, lng: place.lng });
+	return Math.max(1, Math.ceil((metres * STREET_FACTOR) / METRES_PER_MINUTE));
+}
 
 /** Minutes needed at the counter on top of the walk, before closing. */
 const BUY_MINUTES = 5;
@@ -241,6 +287,7 @@ const KIND_WORDS: Record<Place["kind"], RegExp | null> = {
 	grocery: /grocer|supermarket/i,
 	restaurant: /restaurant|sit[- ]down/i,
 	fast_food: null,
+	clothes: /cloth|second[- ]hand|thrift|használt|ruha/i,
 };
 
 const NEGATION =
@@ -277,29 +324,37 @@ function fitsSwap(place: Place, category: string, goals: Goal[]): boolean {
 	);
 }
 
-function toAlternative(place: Place): Alternative {
+function toAlternative(place: Place, walk: number, near: boolean): Alternative {
 	const amount = formatMoney(Number(place.price.amount), place.price.currency);
 	return {
 		placeId: place.id,
 		name: place.name,
 		price: { ...place.price },
-		walkMinutes: place.walkMinutes,
-		line: `${place.name} near campus has ${place.priceItem} for about ${amount}, around ${place.walkMinutes} minutes' walk from campus.`,
+		walkMinutes: walk,
+		line: near
+			? `${place.name} has ${place.priceItem} for about ${amount}, around ${walk} minutes' walk away.`
+			: `${place.name} near campus has ${place.priceItem} for about ${amount}, around ${walk} minutes' walk from campus.`,
 	};
 }
 
 /**
- * Zero to two places, best first: never bought from, then cheapest, then
- * closest. Returns [] rather than a doubtful option.
+ * Zero to two places, best first: never bought from, then (with a position)
+ * asked for by a swap goal and nearest, else cheapest and closest to campus.
+ * Returns [] rather than a doubtful option.
  *
  * A place must cost less than the usual purchase. The one exception: a swap
  * goal naming this kind of place, when the user has no money goal at all.
+ *
+ * With a position, only places within MAX_WALK_MINUTES of it count, of any
+ * kind. Without one, only food places count and walking times are from campus.
  */
 export function pickAlternatives(input: PickInput): Alternative[] {
 	const { at, usualCategory, usualCost, placeType, goals } = input;
-	// The list only covers campus. "other" is allowed: it is a place with no
-	// label, such as a purchase on the way, and the line says "near campus".
-	if (placeType === "home" || placeType === "gym") return [];
+	const position = input.position ?? null;
+	// Without a position the list only covers campus. "other" is allowed: it
+	// is a place with no label, such as a purchase on the way, and the line
+	// says "near campus".
+	if (!position && (placeType === "home" || placeType === "gym")) return [];
 	if (!usualCategory || !usualCost) return [];
 	const usual = Number(usualCost.amount);
 	if (!(usual > 0)) return [];
@@ -309,23 +364,39 @@ export function pickAlternatives(input: PickInput): Alternative[] {
 	const known = input.knownMerchants ?? [];
 
 	return (input.places ?? PLACES)
+		.map((place) => ({
+			place,
+			walk: position ? walkFrom(position, place) : place.walkMinutes,
+		}))
 		.filter(
-			(place) =>
+			(c): c is { place: Place; walk: number } =>
+				c.walk !== null &&
+				(position
+					? c.walk <= MAX_WALK_MINUTES
+					: (FOOD_KINDS as readonly string[]).includes(c.place.kind)),
+		)
+		.filter(
+			({ place, walk }) =>
 				place.price.currency === usualCost.currency &&
 				(place.replaces as string[]).includes(usualCategory) &&
 				(Number(place.price.amount) < usual ||
 					(!moneyGoal && fitsSwap(place, usualCategory, goals))) &&
 				!boughtFrom(place, input.recentMerchants) &&
-				minutesUntilClose(place, at) >= place.walkMinutes + BUY_MINUTES,
+				minutesUntilClose(place, at) >= walk + BUY_MINUTES,
 		)
-		.map((place) => ({ place, seen: Number(boughtFrom(place, known)) }))
+		.map((c) => ({
+			...c,
+			seen: Number(boughtFrom(c.place, known)),
+			asked: Number(!fitsSwap(c.place, usualCategory, goals)),
+		}))
 		.sort(
 			(a, b) =>
 				a.seen - b.seen ||
+				(position ? a.asked - b.asked || a.walk - b.walk : 0) ||
 				Number(a.place.price.amount) - Number(b.place.price.amount) ||
-				a.place.walkMinutes - b.place.walkMinutes ||
+				a.walk - b.walk ||
 				(a.place.id < b.place.id ? -1 : 1),
 		)
 		.slice(0, 2)
-		.map(({ place }) => toAlternative(place));
+		.map(({ place, walk }) => toAlternative(place, walk, !!position));
 }

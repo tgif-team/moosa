@@ -1,7 +1,7 @@
 import { db, sql, transactions } from "@moosa/db";
 import type { Goal, MoosaOption } from "@moosa/shared";
 import { getUserGoals } from "../pause/goals";
-import { pickAlternatives } from "./alternatives";
+import { type Position, pickAlternatives } from "./alternatives";
 
 /** The place a nudge names (#72): gathers what the picker needs. */
 
@@ -44,8 +44,11 @@ export function optionFrom(input: {
 	category: string | null;
 	goals: Goal[];
 	purchases: OptionPurchase[];
+	/** Where the phone is now (#147); used for this pick only, never stored. */
+	position?: Position | null;
 }): MoosaOption | null {
 	const { at, category } = input;
+	const position = input.position ?? null;
 	if (!category) return null;
 	const past = input.purchases.filter(
 		(p) =>
@@ -53,7 +56,7 @@ export function optionFrom(input: {
 			at.getTime() - p.occurredAt.getTime() <= LOOKBACK_DAYS * DAY_MS &&
 			Number(p.amount) > 0,
 	);
-	if (!past.some(onCampus)) return null;
+	if (!position && !past.some(onCampus)) return null;
 	const usual = past.filter((p) => p.category === category);
 	const currency = usual.at(-1)?.currency;
 	const costs = usual
@@ -73,6 +76,7 @@ export function optionFrom(input: {
 	);
 	const [first] = pickAlternatives({
 		at,
+		position,
 		usualCategory: category,
 		usualCost: { amount: median(costs).toFixed(0), currency },
 		placeType,
@@ -87,6 +91,7 @@ export async function loadOption(
 	userId: string,
 	at: Date,
 	category: string | null,
+	position?: Position | null,
 ): Promise<MoosaOption | null> {
 	if (!category) return null;
 	const from = new Date(at.getTime() - LOOKBACK_DAYS * DAY_MS);
@@ -108,5 +113,5 @@ export async function loadOption(
 			)
 			.orderBy(transactions.occurredAt),
 	]);
-	return optionFrom({ at, category, goals, purchases });
+	return optionFrom({ at, category, goals, purchases, position });
 }

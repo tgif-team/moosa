@@ -899,6 +899,117 @@
 			},
 			"checkedOn": "2026-12-05",
 			"note": "Price is the cheapest dish shown on the restaurant's site."
+		},
+		{
+			"id": "humana-ferenc-korut",
+			"name": "Humana Ferenc körút",
+			"merchantNames": ["Humana"],
+			"address": "Ferenc krt. 25, 1094 Budapest",
+			"kind": "clothes",
+			"price": {
+				"amount": "2400",
+				"currency": "HUF"
+			},
+			"priceItem": "a second-hand piece of clothing",
+			"walkMinutes": 16,
+			"lat": 47.483171,
+			"lng": 19.069463,
+			"hours": {
+				"mon": {
+					"open": "10:00",
+					"close": "19:00"
+				},
+				"tue": {
+					"open": "10:00",
+					"close": "19:00"
+				},
+				"wed": {
+					"open": "10:00",
+					"close": "19:00"
+				},
+				"thu": {
+					"open": "10:00",
+					"close": "19:00"
+				},
+				"fri": {
+					"open": "10:00",
+					"close": "19:00"
+				},
+				"sat": {
+					"open": "10:00",
+					"close": "16:00"
+				},
+				"sun": null
+			},
+			"replaces": ["shopping"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://humanahasznaltruha.hu/rolunk/",
+				"type": "official"
+			},
+			"hoursSource": {
+				"url": "https://humanahasznaltruha.hu/boltjaink_/",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Price is the most one piece costs in the shop's two-week cycle (2400 on the first Monday after a restock, falling to 400)."
+		},
+		{
+			"id": "pepco-karoly-korut",
+			"name": "Pepco Károly körút",
+			"merchantNames": ["Pepco"],
+			"address": "Károly krt. 20, 1051 Budapest",
+			"kind": "clothes",
+			"price": {
+				"amount": "1800",
+				"currency": "HUF"
+			},
+			"priceItem": "a basic cotton T-shirt",
+			"walkMinutes": 17,
+			"lat": 47.4957,
+			"lng": 19.058526,
+			"hours": {
+				"mon": {
+					"open": "09:00",
+					"close": "20:00"
+				},
+				"tue": {
+					"open": "09:00",
+					"close": "20:00"
+				},
+				"wed": {
+					"open": "09:00",
+					"close": "20:00"
+				},
+				"thu": {
+					"open": "09:00",
+					"close": "20:00"
+				},
+				"fri": {
+					"open": "09:00",
+					"close": "20:00"
+				},
+				"sat": {
+					"open": "09:00",
+					"close": "19:00"
+				},
+				"sun": {
+					"open": "09:00",
+					"close": "18:00"
+				}
+			},
+			"replaces": ["shopping"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://pepco.hu/products/100-pamut-rovid-ujju-polo-noknek-638443",
+				"type": "official"
+			},
+			"hoursSource": {
+				"url": "https://www.google.com/maps/place/?q=place_id:ChIJCVPfTELcQUcRtyp69LC2aOc",
+				"type": "third_party"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Price is a women's cotton T-shirt on the chain's site; stock varies by shop. Hours are the map listing's."
 		}
 	]
 }
