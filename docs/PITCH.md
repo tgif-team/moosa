@@ -1,6 +1,6 @@
 # Moosa pitch
 
-For #23. Draft, 5 Dec 2026. Deck: [pitch/moosa-pitch.pptx](pitch/moosa-pitch.pptx), previews in [pitch/preview/](pitch/preview/). The live demo follows [DEMO.md](DEMO.md); every number comes from [BUSINESS.md](BUSINESS.md) and its sources.
+For #23. Draft, 5 Dec 2026. Deck: [pitch/moosa-pitch.pptx](pitch/moosa-pitch.pptx) (speaker notes included), previews in [pitch/preview/](pitch/preview/), rendered with macOS Quick Look. The deck uses Arial, not the app's system font, so it looks the same on any laptop. The live demo follows [DEMO.md](DEMO.md); every number comes from [BUSINESS.md](BUSINESS.md) and its sources.
 
 **Length: 4 minutes, with a 2-minute live demo in the middle.** If the slot turns out to be 3 minutes, drop slides 3 and 8 and keep them for questions. The slot length is not confirmed yet.
 
@@ -28,14 +28,14 @@ Problem in the moment, who has it, the loop, the loop working live, why it's dif
 ### 2. The problem (0:10–0:35)
 
 - **Message:** the gap is behaviour in the moment, not knowledge.
-- **On screen:** three numbers. "4th of 39" in financial knowledge, bottom quarter in behaviour. "More than 1 in 2" Hungarians aged 16–29 often order online without planning. "20 Nov 2026": EU rules now cover buy now, pay later; Hungary's central bank names impulse buying as a risk.
+- **On screen:** three numbers. "4th of 39" in financial knowledge, bottom quarter in behaviour. "Over half" of Hungarians aged 16 to 29 say they often order online without planning. "Nov 2026": EU credit rules now cover buy now, pay later; the MNB names impulse buying as a risk.
 - **Say:** "Hungarians know a lot about money: fourth of 39 countries on knowledge. On behaviour, we're in the bottom quarter. More than half of young Hungarians say they often order online without planning. And buy now, pay later makes that one tap easier. The problem isn't knowing. It's the moment."
 - **Backed by:** OECD/INFE 2023 via [Eduline](https://eduline.hu/campus-life/20231215_penzugyi-tudas-OECD-Magyarorszag-penzugyi-ismeretek) (secondary report); [MediaMarkt survey via hbkik.hu](https://hbkik.hu/?p=83569) (retailer survey, method not stated: say "say they"); [Directive (EU) 2023/2225](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32023L2225); [MNB Fintech report](https://www.mnb.hu/letoltes/fintech-es-digitalizacios-jelentes-2025-hun-1103-en-final.pdf).
 
 ### 3. Who it's for (0:35–0:50)
 
 - **Message:** young people in Budapest, starting with those who earn their own money.
-- **On screen:** two columns. Young professionals 22–34: 81.6% of Hungarian 25–29-year-olds work; 90% of EU internet users aged 25–34 shop online. Students: the richest day context, our demo persona and early adopters; 128,708 full-time students at Budapest institutions.
+- **On screen:** two columns. Young professionals 22–34: 81.6% of Hungarian 25–29-year-olds work (only 46.8% of 20–24-year-olds, in the notes); 90% of EU internet users aged 25–34 shop online. Students: the richest day context, our demo persona and early adopters; 128,708 full-time students at Budapest institutions.
 - **Say:** "Our demo persona is a student, because a student's day is easy to read. But the first people who'll pay are young professionals: they earn their own money and shop online more than any other age group."
 - **Backed by:** [Eurostat lfsa_ergan](https://ec.europa.eu/eurostat/databrowser/view/lfsa_ergan/default/table); [Eurostat e-commerce](https://ec.europa.eu/eurostat/statistics-explained/index.php?title=E-commerce_statistics_for_individuals); [KSH](https://www.ksh.hu/stadat_files/okt/en/okt0041.html). The segment choice is a team decision, still open.
 
@@ -77,7 +77,7 @@ Problem in the moment, who has it, the loop, the loop working live, why it's dif
 ### 8. Business model and market (3:35–3:50)
 
 - **Message:** a subscription that earns only when Moosa helps; Hungary proves it, the EU pays for it.
-- **On screen:** the funnel. Hungary: 1.63 million aged 20–34, about 156,000 already use a money app (assumption), about 59 million Ft a year at 1,490 Ft a month. EU: about 7 million, about €8.8 million a year. Price line: 14-day trial, then 1,490 Ft a month (assumed).
+- **On screen:** a price line: 14 days free, then 1,490 Ft a month, no commissions, no lending (assumed price). Two columns. Hungary: 1.63 million aged 20–34, about 156,000 already use a money app (assumption), about 59 million Ft a year. EU-27: 77.4 million, about 7.0 million, about €8.8 million a year at €4.99 a month. A footnote with the assumptions.
 - **Say:** "Hungary alone is small: about 59 million forints a year at today's conversion rates. That's a proof market. The same model across Europe is about 9 million euros. We'd rather earn a subscription than a commission on your next loan."
 - **Backed by:** the market table in [BUSINESS.md](BUSINESS.md#market-size-honest-bottom-up): [KSH](https://www.ksh.hu/stadat_files/nep/en/nep0003.html), [Eurostat](https://ec.europa.eu/eurostat/databrowser/view/isoc_ci_ac_i/default/table), [YouGov (UK proxy)](https://yougov.com/en-gb/articles/54168-uk-financial-outlook-2026-consumer-spending-trends-budgeting-habits-and-financial-expectations), [RevenueCat](https://www.revenuecat.com/state-of-subscription-apps-2026/). The 12% and the price are our assumptions; say so if asked.
 
