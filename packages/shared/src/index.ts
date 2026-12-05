@@ -5,6 +5,7 @@ export * from "./common";
 export * from "./context";
 export * from "./goal";
 export * from "./goal-chat";
+export * from "./gym";
 export * from "./habits";
 export * from "./import";
 export * from "./moosa";

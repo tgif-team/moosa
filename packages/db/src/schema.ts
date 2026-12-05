@@ -5,6 +5,7 @@ export * from "./tables/bank";
 export * from "./tables/calendar-sources";
 export * from "./tables/chat";
 export * from "./tables/goals";
+export * from "./tables/gym";
 export * from "./tables/habits";
 export * from "./tables/moosa";
 export * from "./tables/onboarding";

@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet } from "react-native";
 import {
@@ -17,6 +18,7 @@ import {
 	useResetToSeed,
 } from "@/lib/demo";
 import { injectedLine, resetLine, SAMPLE_NOTIFICATIONS } from "@/lib/display";
+import { useDemoGym } from "@/lib/gym";
 import { colors, HERO_HEIGHT, space } from "@/lib/theme";
 
 // Hidden controls for running the demo without a laptop: long-press the logo
@@ -25,6 +27,8 @@ export default function DemoControls() {
 	const inject = useInjectNotification();
 	const reset = useResetToSeed();
 	const nudge = useDemoNudge();
+	const gym = useDemoGym();
+	const router = useRouter();
 	const [sent, setSent] = useState(0);
 	// One request at a time. A ref, because two quick taps can both run before
 	// the pending state has re-rendered.
@@ -131,6 +135,71 @@ export default function DemoControls() {
 				{nudge.isError ? (
 					<Text variant="body" accessibilityLiveRegion="polite">
 						The nudge didn't go through. Check your connection and try again.
+					</Text>
+				) : null}
+			</Section>
+			<Section title="Weekly gym question">
+				<Card style={styles.reset}>
+					<Text variant="body">
+						Asks "Did you get to the gym this week?" now, as Sunday 19:00 would.
+						Needs a gym payment in the purchases (the seed has one). "In 10
+						seconds" gives you time to lock the phone and show the banner.
+					</Text>
+					<Button
+						label="Ask now"
+						onPress={() =>
+							gym.mutate(
+								{},
+								{
+									onSuccess: (r) => {
+										if (r.asked)
+											router.push({
+												pathname: "/gym-week",
+												params: { week: r.week },
+											});
+									},
+								},
+							)
+						}
+						loading={gym.isPending && !gym.variables?.inSeconds}
+					/>
+					<Button
+						label="Ask in 10 seconds"
+						variant="secondary"
+						onPress={() => gym.mutate({ inSeconds: 10 })}
+						loading={gym.isPending && !!gym.variables?.inSeconds}
+					/>
+					<Button
+						label="Ask after two Not this week"
+						variant="ghost"
+						onPress={() =>
+							gym.mutate(
+								{ primeStreak: true },
+								{
+									onSuccess: (r) => {
+										if (r.asked)
+											router.push({
+												pathname: "/gym-week",
+												params: { week: r.week },
+											});
+									},
+								},
+							)
+						}
+					/>
+				</Card>
+				{gym.isSuccess && !gym.data.asked ? (
+					<Text variant="body" accessibilityLiveRegion="polite">
+						This account has no gym membership in its purchases. Reset to the
+						seed first.
+					</Text>
+				) : gym.isSuccess && gym.variables?.inSeconds ? (
+					<Text variant="body" accessibilityLiveRegion="polite">
+						The question arrives in 10 seconds. Lock the phone now.
+					</Text>
+				) : gym.isError ? (
+					<Text variant="body" accessibilityLiveRegion="polite">
+						The question didn't go through. Check your connection and try again.
 					</Text>
 				) : null}
 			</Section>
