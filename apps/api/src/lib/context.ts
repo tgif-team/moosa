@@ -17,7 +17,11 @@ export type ContextInput = {
 	transaction: Purchase & {
 		locationType: ContextSnapshot["locationType"] | null;
 	};
-	events: { kind: "class" | "deadline"; startsAt: Date; endsAt: Date }[];
+	events: {
+		kind: "class" | "deadline" | "all_day";
+		startsAt: Date;
+		endsAt: Date;
+	}[];
 	workouts: { startedAt: Date }[];
 	transactions: Purchase[];
 };

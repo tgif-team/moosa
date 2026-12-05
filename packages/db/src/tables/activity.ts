@@ -8,7 +8,7 @@ export const calendarEvents = pgTable(
 		userId: text("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
-		kind: text("kind", { enum: ["class", "deadline"] }).notNull(),
+		kind: text("kind", { enum: ["class", "deadline", "all_day"] }).notNull(),
 		title: text("title").notNull(),
 		startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
 		endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),

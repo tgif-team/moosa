@@ -1,5 +1,6 @@
 export * from "./auth-schema";
 export * from "./tables/activity";
+export * from "./tables/calendar-sources";
 export * from "./tables/chat";
 export * from "./tables/goals";
 export * from "./tables/posts";
