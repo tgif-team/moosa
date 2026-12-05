@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { DotwireHostClient, PresendResult } from "@dotwire/host";
 import { db } from "@moosa/db";
 import { MOOSA_SENDER_ID } from "@moosa/shared";
+import { askLater } from "./lib/moosa/ask";
 import { moosaPostSend } from "./lib/moosa/push";
 
 const BANNED_WORDS = /\b(fuck|shit|bitch|asshole|cunt)\b/gi;
@@ -25,6 +26,8 @@ export const dotwire: DotwireHostClient = new DotwireHostClient({
 	postSend: async (ctx) => {
 		const { roomId, seq, senderUserId } = ctx;
 		if (senderUserId === MOOSA_SENDER_ID) return moosaPostSend(ctx);
+		if (roomId === inboxRoomId(senderUserId))
+			return askLater(senderUserId, ctx.content);
 		const dm = await db.query.dms.findFirst({
 			where: (d, { eq }) => eq(d.id, roomId),
 		});
