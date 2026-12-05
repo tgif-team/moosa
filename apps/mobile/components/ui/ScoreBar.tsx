@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
+import Animated, {
+	useAnimatedStyle,
+	useDerivedValue,
+} from "react-native-reanimated";
 import type { Tier } from "@/lib/display";
+import { useMoving } from "@/lib/motion";
+import { barParts } from "@/lib/motion-math";
 import { colors, radius } from "@/lib/theme";
 import { brandGradient, tierGradient } from "./gradients";
 
 const TRACK = 8;
-const GAP = 2;
-/** The least of the gradient left showing beside an ink lead, in points. */
-const MIN_PART = 4;
+const PILL = radius.pill;
 
 export type ScoreBarProps = {
 	/** 0..1; use scoreFraction() or learningFraction() from lib/display. */
@@ -26,12 +30,31 @@ export type ScoreBarProps = {
 	rest?: boolean;
 	onDark?: boolean;
 	accessibilityLabel?: string;
+	/**
+	 * Move to a new `value` or `lead` instead of jumping to it: a roll, or a
+	 * fade with Reduce Motion on (lib/motion). Off by default. Choose it once
+	 * for a bar: switching it while the bar is on screen starts the bar again.
+	 */
+	animated?: boolean;
+	/**
+	 * With `animated`: fill up from this value (0..1) when the bar first
+	 * appears, in step with a RollingNumber that counts up beside it.
+	 */
+	countFrom?: number;
 };
 
 // A read-only gradient bar (an indicator, not a slider: no thumb, nothing to
 // drag). The violet-to-lilac gradient spans the whole track and is clipped by
 // the fill, so a low score shows only the deep-violet start of it.
-export function ScoreBar({
+export function ScoreBar(props: ScoreBarProps) {
+	return props.animated ? <MovingBar {...props} /> : <StillBar {...props} />;
+}
+
+function clamp(value: number) {
+	return Number.isNaN(value) ? 0 : Math.min(1, Math.max(0, value));
+}
+
+function StillBar({
 	value,
 	tone,
 	lead = 0,
@@ -40,24 +63,20 @@ export function ScoreBar({
 	accessibilityLabel,
 }: ScoreBarProps) {
 	const [width, setWidth] = useState(0);
-	const v = Number.isNaN(value) ? 0 : Math.min(1, Math.max(0, value));
-	const fill = width * v;
+	const p = barParts(width, value, lead, rest);
 	const ink = onDark ? colors.onDark : colors.text;
 	const gap = onDark ? colors.ink : colors.surface;
-	// The ink lead never squeezes the gradient below a visible sliver, and a
-	// lead too thin to show past its own hairline is not drawn at all.
-	const l = Number.isNaN(lead) ? 0 : Math.max(0, lead);
-	const before =
-		l >= v ? fill : Math.min(width * l, Math.max(0, fill - MIN_PART));
-	const showLead = before >= GAP * 2;
-	const after = rest ? width - fill : 0;
 
 	return (
 		<View
 			accessible
 			accessibilityRole="progressbar"
 			accessibilityLabel={accessibilityLabel}
-			accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }}
+			accessibilityValue={{
+				min: 0,
+				max: 100,
+				now: Math.round(clamp(value) * 100),
+			}}
 			style={styles.wrap}
 			onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
 		>
@@ -70,9 +89,9 @@ export function ScoreBar({
 				<View
 					style={[
 						styles.fill,
-						{ width: fill },
+						{ width: p.fill },
 						// Squared off where the ink of the other side takes over.
-						after >= GAP * 2 && styles.flat,
+						p.rest > 0 && styles.flat,
 					]}
 				>
 					<Image
@@ -81,34 +100,33 @@ export function ScoreBar({
 						style={{ width, height: TRACK }}
 					/>
 				</View>
-				{showLead ? (
+				{p.lead > 0 ? (
 					<View
 						style={[
 							styles.part,
+							styles.lead,
 							{
-								left: 0,
-								width: before,
+								width: p.lead,
 								backgroundColor: ink,
 								// A hairline in the surface colour parts it from the
 								// gradient. Ink that runs to the end of the fill takes
 								// the fill's rounded end instead.
-								borderRightWidth: before < fill ? GAP : 0,
+								borderRightWidth: p.leadGap,
 								borderRightColor: gap,
-								borderTopRightRadius: before < fill ? 0 : radius.pill,
-								borderBottomRightRadius: before < fill ? 0 : radius.pill,
 							},
+							p.leadGap === 0 && styles.round,
 						]}
 					/>
 				) : null}
-				{after >= GAP * 2 ? (
+				{p.rest > 0 ? (
 					<View
 						style={[
 							styles.part,
 							{
-								left: fill,
-								width: after,
+								left: p.fill,
+								width: p.rest,
 								backgroundColor: ink,
-								borderLeftWidth: fill > 0 ? GAP : 0,
+								borderLeftWidth: p.restGap,
 								borderLeftColor: gap,
 							},
 						]}
@@ -119,10 +137,134 @@ export function ScoreBar({
 	);
 }
 
+// The same bar, with its parts placed on the UI thread: React renders it when
+// a prop changes and never while it moves. Only the fill's clip and the two
+// ink parts change width; they are small leaves inside the fixed track, so
+// nothing around the bar is laid out again.
+function MovingBar(props: ScoreBarProps) {
+	const { value, onDark = false, accessibilityLabel } = props;
+	const [width, setWidth] = useState(0);
+	return (
+		<View
+			accessible
+			accessibilityRole="progressbar"
+			accessibilityLabel={accessibilityLabel}
+			accessibilityValue={{
+				min: 0,
+				max: 100,
+				now: Math.round(clamp(value) * 100),
+			}}
+			style={styles.wrap}
+			onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+		>
+			<View
+				style={[
+					styles.track,
+					{ backgroundColor: onDark ? colors.onDarkTrack : colors.line },
+				]}
+			>
+				{/* Not before the track is measured: a count-up that began at
+				    no width would show up a few frames late, part-way along. */}
+				{width > 0 ? <MovingParts {...props} width={width} /> : null}
+			</View>
+		</View>
+	);
+}
+
+function MovingParts({
+	value,
+	tone,
+	lead = 0,
+	rest = false,
+	onDark = false,
+	countFrom,
+	width,
+}: ScoreBarProps & { width: number }) {
+	const { value: at, fade } = useMoving(clamp(value), {
+		countFrom: countFrom === undefined ? undefined : clamp(countFrom),
+	});
+	// The lead moves with the value, so the ink never runs ahead of the fill.
+	const { value: leadAt, fade: leadFade } = useMoving(
+		Number.isNaN(lead) ? 0 : lead,
+	);
+	const ink = onDark ? colors.onDark : colors.text;
+	const gap = onDark ? colors.ink : colors.surface;
+
+	const parts = useDerivedValue(() =>
+		barParts(width, at.get(), leadAt.get(), rest),
+	);
+	// With Reduce Motion on, a new value or a new lead fades the whole bar in.
+	const shown = useDerivedValue(() => Math.min(fade.get(), leadFade.get()));
+	const fillStyle = useAnimatedStyle(() => {
+		const p = parts.get();
+		// Squared off where the ink of the other side takes over.
+		const end = p.rest > 0 ? 0 : PILL;
+		return {
+			width: p.fill,
+			opacity: shown.get(),
+			borderTopRightRadius: end,
+			borderBottomRightRadius: end,
+		};
+	});
+	const leadStyle = useAnimatedStyle(() => {
+		const p = parts.get();
+		// Ink that runs to the end of the fill takes the fill's rounded end.
+		const end = p.leadGap === 0 ? PILL : 0;
+		return {
+			width: p.lead,
+			opacity: shown.get(),
+			borderRightWidth: p.leadGap,
+			borderTopRightRadius: end,
+			borderBottomRightRadius: end,
+		};
+	});
+	const restStyle = useAnimatedStyle(() => {
+		const p = parts.get();
+		return {
+			left: p.fill,
+			width: p.rest,
+			opacity: shown.get(),
+			borderLeftWidth: p.restGap,
+		};
+	});
+
+	return (
+		<>
+			<Animated.View style={[styles.fill, fillStyle]}>
+				<Image
+					source={tone ? tierGradient[tone] : brandGradient}
+					resizeMode="stretch"
+					style={{ width, height: TRACK }}
+				/>
+			</Animated.View>
+			<Animated.View
+				style={[
+					styles.part,
+					styles.lead,
+					{ backgroundColor: ink, borderRightColor: gap },
+					leadStyle,
+				]}
+			/>
+			<Animated.View
+				style={[
+					styles.part,
+					{ backgroundColor: ink, borderLeftColor: gap },
+					restStyle,
+				]}
+			/>
+		</>
+	);
+}
+
 const styles = StyleSheet.create({
 	wrap: { alignSelf: "stretch" },
 	track: { height: TRACK, borderRadius: radius.pill, overflow: "hidden" },
 	fill: { height: TRACK, overflow: "hidden", borderRadius: radius.pill },
 	flat: { borderTopRightRadius: 0, borderBottomRightRadius: 0 },
 	part: { position: "absolute", top: 0, height: TRACK },
+	lead: { left: 0 },
+	round: {
+		borderTopRightRadius: radius.pill,
+		borderBottomRightRadius: radius.pill,
+	},
 });
