@@ -26,6 +26,7 @@ import {
 	readProdConfig,
 	setupsFor,
 } from "../lib/bank/client";
+import { readDemoConfig } from "../lib/bank/demo";
 import { psuFrom } from "../lib/bank/refresh";
 import {
 	connectionWire,
@@ -81,6 +82,8 @@ export type BankDeps = {
 	config: () => BankConfig | null;
 	/** The production application next to `config` (#74); none when left out. */
 	prodConfig?: () => BankConfig | null;
+	/** Moosa's own test bank (lib/bank/demo.ts); none when left out. */
+	demoConfig?: () => BankConfig | null;
 	fetcher?: typeof fetch;
 	/** SEAM: tests sign in without a session cookie. */
 	userId?: (headers: Headers) => Promise<string | null>;
@@ -155,8 +158,10 @@ type Offer = { bank: EbAspsp; setup: BankSetup; config: BankConfig };
 
 /**
  * The banks this user is offered, each with the setup it connects through.
- * With production: its real banks, plus the sandbox test bank first.
- * Otherwise: the default setup's list, as before #74.
+ * With the built-in test bank: it comes first, then the real banks this user
+ * may use; Enable Banking's sandbox is not offered, as its test bank needs a
+ * sign-in of its own. Without it: production's real banks plus the sandbox
+ * test bank, or else the default setup's list, as before #74.
  */
 async function offers(
 	mine: Mine,
@@ -170,6 +175,14 @@ async function offers(
 			setup,
 			config,
 		}));
+	if (mine.demo) {
+		const real: Offer[] = mine.production
+			? await from("production", mine.production)
+			: mine.default && !mine.default.sandbox
+				? await from("default", mine.default)
+				: [];
+		return [...(await from("demo", mine.demo)), ...real];
+	}
 	if (!mine.production)
 		return mine.default ? from("default", mine.default) : [];
 	const test =
@@ -270,12 +283,14 @@ export function bankRouter(
 	deps: BankDeps = {
 		config: () => readConfig(),
 		prodConfig: () => readProdConfig(),
+		demoConfig: () => readDemoConfig(),
 	},
 ) {
 	const client = (config: BankConfig) => bankClient(config, deps.fetcher);
 	const allSetups = (): BankSetups => ({
 		default: deps.config(),
 		production: deps.prodConfig?.() ?? null,
+		demo: deps.demoConfig?.() ?? null,
 	});
 	const budgetMs = deps.completeBudgetMs ?? COMPLETE_BUDGET_MS;
 	// Per router, so a test's faked bank has its own.
@@ -290,10 +305,10 @@ export function bankRouter(
 
 	const requireBank: MiddlewareHandler<Env> = async (c, next) => {
 		const all = allSetups();
-		if (!all.default && !all.production)
+		if (!all.default && !all.production && !all.demo)
 			return c.json(bad("not_configured", MSG.notConfigured), 503);
 		const mine = setupsFor(all, c.get("userId"));
-		if (!mine.default && !mine.production)
+		if (!mine.default && !mine.production && !mine.demo)
 			return c.json(bad("not_allowed", MSG.notAllowed), 403);
 		c.set("setups", mine);
 		await next();
@@ -391,7 +406,7 @@ export function bankRouter(
 				const mine = setupsFor(allSetups(), me);
 				return c.json(
 					{
-						available: Boolean(mine.default || mine.production),
+						available: Boolean(mine.default || mine.production || mine.demo),
 						connections: await listConnections(me),
 					},
 					200,

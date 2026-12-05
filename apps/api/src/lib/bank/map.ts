@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type { Mapping } from "../import/layout";
 import {
 	type Candidate,
+	FIXED_CATEGORIES,
 	fold,
 	merchantKey,
 	normalise,
@@ -118,9 +119,11 @@ export function toPurchases(entries: EbTransaction[]): BankPurchase[] {
 	return normalise([HEADER, ...rows], MAPPING).candidates.map((c) => {
 		const i = c.row as number;
 		const mcc = entries[i]?.merchant_category_code ?? "";
+		const known = entries[i]?.moosa_category;
 		return {
 			...c,
-			category: c.category ?? MCC[mcc] ?? null,
+			category: known ?? c.category ?? MCC[mcc] ?? null,
+			fixedCost: c.fixedCost || FIXED_CATEGORIES.has(known ?? ""),
 			refHash: refs[i] as string,
 			pending: PENDING.has(entries[i]?.status ?? ""),
 		};

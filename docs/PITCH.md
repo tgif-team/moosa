@@ -90,7 +90,7 @@ Problem in the moment, who has it, the loop, the loop working live, why it's dif
 
 ## Honest disclosure (one line, on slides 5 and 9)
 
-"Demo data: an invented student persona with seeded bank, calendar and workout data. The bank connection runs on Enable Banking's sandbox test bank."
+"Demo data: an invented student persona with seeded bank, calendar and workout data. The bank connection shown is our own test bank with invented purchases."
 
 ## Do not say
 
