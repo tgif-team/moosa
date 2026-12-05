@@ -244,9 +244,10 @@ describe("Revolut export (6 weeks)", async () => {
 	test("summary reaches the Full stage", () => {
 		const s = buildSummary(r.candidates, r.period ? [r.period] : []);
 		habitSummarySchema.parse(s);
+		// Flexible purchases only, as the score engine counts them.
 		assert.deepEqual(s.learning, {
 			daysWithData: 42,
-			purchases: 130,
+			purchases: 125,
 			stage: "full",
 		});
 		assert.equal(s.fixedCosts.monthly, 1990 + 6990 + 180000);
@@ -648,10 +649,13 @@ describe("habit summary", () => {
 		assert.equal(s.learning.stage, "learning");
 	});
 
-	test("stage thresholds from docs/SCORE.md", () => {
+	test("stage thresholds are the score engine's (lib/score/stage.ts)", () => {
 		assert.equal(learningStage(6, 100), "learning");
 		assert.equal(learningStage(7, 9), "learning");
-		assert.equal(learningStage(7, 10), "early");
+		// Day 7 is still learning; the score starts on data day 8.
+		assert.equal(learningStage(7, 10), "learning");
+		assert.equal(learningStage(8, 10), "early");
+		assert.equal(learningStage(8, 9), "learning");
 		assert.equal(learningStage(27, 50), "early");
 		assert.equal(learningStage(28, 10), "full");
 		assert.equal(learningStage(60, 9), "learning");

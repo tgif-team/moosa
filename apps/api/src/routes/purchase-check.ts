@@ -8,6 +8,7 @@ import {
 } from "@moosa/shared";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
+import { confirmedHabits } from "../lib/habits/store";
 import { speakLater } from "../lib/moosa/speak";
 import { getUserGoals } from "../lib/pause/goals";
 import { buildPauseQuestion } from "../lib/pause/question";
@@ -19,6 +20,7 @@ import {
 	listChecks,
 	loadSimilarHistory,
 } from "../lib/pause/store";
+import { aiUsesPurchaseDetails } from "../lib/settings";
 
 type Env = { Variables: { userId: string } };
 
@@ -78,18 +80,25 @@ export const purchaseCheck = new Hono<Env>()
 		const site = normalizeSite(body.site);
 		const itemNames = body.items.map((i) => i.name);
 		const { category } = inferCategory(site, itemNames, body.pageTitle);
-		const [goals, history] = await Promise.all([
+		const [goals, history, ai] = await Promise.all([
 			getUserGoals(userId),
 			loadSimilarHistory(userId, category, site),
+			aiUsesPurchaseDetails(userId),
 		]);
-		const q = await buildPauseQuestion({
-			site,
-			itemNames,
-			pageTitle: body.pageTitle,
-			total: body.total,
-			goals,
-			history,
-		});
+		// Off: the rules' question, and nothing goes to the AI.
+		const knownHabits = ai ? await confirmedHabits(userId) : [];
+		const q = await buildPauseQuestion(
+			{
+				site,
+				itemNames,
+				pageTitle: body.pageTitle,
+				total: body.total,
+				goals,
+				history,
+				knownHabits,
+			},
+			{ ai },
+		);
 		const row = await createCheck(userId, site, body, q);
 		const res: PurchaseCheckResponse = {
 			checkId: row.id,

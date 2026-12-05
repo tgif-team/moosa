@@ -17,8 +17,8 @@ import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
 import { analyseCsv, decodeUpload, MESSAGES } from "../lib/import";
 import { dedupe } from "../lib/import/dedupe";
+import { history, userSummary } from "../lib/import/history";
 import { llmHeaderMapper } from "../lib/import/llm";
-import { FIXED_CATEGORIES } from "../lib/import/normalise";
 import { buildSummary } from "../lib/import/summary";
 
 const userId = async (headers: Headers) =>
@@ -31,42 +31,6 @@ const bad = (code: ImportError["code"], error: string): ImportError => ({
 
 // Unknown layouts ask the shared LLM client (#7); in mock mode it returns null.
 const headerMapper = llmHeaderMapper;
-
-/** The user's stored purchases with their flags, oldest first. */
-async function history(me: string) {
-	const rows = await db.query.transactions.findMany({
-		where: (t, { eq }) => eq(t.userId, me),
-		orderBy: (t, { asc }) => asc(t.occurredAt),
-	});
-	const flags = rows.length
-		? await db.query.transactionFlags.findMany({
-				where: (f, { inArray }) =>
-					inArray(
-						f.transactionId,
-						rows.map((r) => r.id),
-					),
-			})
-		: [];
-	const byId = new Map(flags.map((f) => [f.transactionId, f]));
-	return rows.map((t) => {
-		const f = byId.get(t.id);
-		return {
-			...t,
-			dateOnly: f?.dateOnly ?? false,
-			fixedCost:
-				(f?.fixedCost ?? false) || FIXED_CATEGORIES.has(t.category ?? ""),
-		};
-	});
-}
-
-async function coveredPeriods(me: string) {
-	const runs = await db.query.importRuns.findMany({
-		where: (r, { eq }) => eq(r.userId, me),
-	});
-	return runs.flatMap((r) =>
-		r.periodFrom && r.periodTo ? [{ from: r.periodFrom, to: r.periodTo }] : [],
-	);
-}
 
 const CHUNK = 1000;
 
@@ -179,9 +143,5 @@ export const importer = new Hono()
 	.get("/summary", async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
-		const [rows, periods] = await Promise.all([
-			history(me),
-			coveredPeriods(me),
-		]);
-		return c.json(buildSummary(rows, periods));
+		return c.json(await userSummary(me));
 	});

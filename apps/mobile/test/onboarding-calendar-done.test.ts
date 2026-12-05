@@ -108,11 +108,16 @@ test("done: learning, or the first score is ready", () => {
 		day: 1,
 		total: 7,
 		fraction: 1 / 7,
+		fromHistory: false,
 	});
 	assert.deepEqual(doneState({ ...learning, stage: "full" }, null), {
 		kind: "ready",
+		sharperInDays: null,
 	});
-	assert.deepEqual(doneState(null, "early"), { kind: "ready" });
+	assert.deepEqual(doneState(null, "early"), {
+		kind: "ready",
+		sharperInDays: null,
+	});
 	assert.deepEqual(doneState(null, "learning"), { kind: "learning-unknown" });
 	assert.deepEqual(doneState(null, null), { kind: "learning-unknown" });
 });

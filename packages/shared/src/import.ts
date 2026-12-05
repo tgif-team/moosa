@@ -40,7 +40,9 @@ export const learningStageSchema = z.enum(["learning", "early", "full"]);
 export type LearningStage = z.infer<typeof learningStageSchema>;
 
 export const learningSchema = z.object({
+	/** Days with a purchase, plus every day an import or bank fetch covered. */
 	daysWithData: z.number().int().min(0),
+	/** Flexible purchases (fixed costs left out), as the score engine counts. */
 	purchases: z.number().int().min(0),
 	stage: learningStageSchema,
 });

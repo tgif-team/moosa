@@ -26,7 +26,8 @@ export type StepScreenProps = {
 	onSkip?: () => void;
 	/** Replaces "Skip" in the corner, e.g. "Sign out" on the first step. */
 	corner?: { label: string; onPress: () => void };
-	primary: {
+	/** Left out on a screen where tapping a row is the answer (a list to pick from). */
+	primary?: {
 		label: string;
 		onPress: () => void;
 		disabled?: boolean;
@@ -74,10 +75,14 @@ export function StepScreen({
 
 	return (
 		<ScrollIntoViewContext.Provider value={scroller.scrollIntoView}>
-			{/* A tap anywhere outside a field or button puts the keyboard away. */}
-			<Pressable
+			{/* A tap anywhere outside a field or button puts the keyboard away.
+			    A plain responder only while typing: a Pressable here stopped the
+			    body from scrolling when a drag started on a card. */}
+			<View
 				accessible={false}
-				onPress={Keyboard.dismiss}
+				onStartShouldSetResponder={() => typing}
+				onResponderTerminationRequest={() => true}
+				onResponderRelease={() => Keyboard.dismiss()}
 				style={[base.screen, { paddingBottom: keyboard }]}
 			>
 				<Hero height={0}>
@@ -139,12 +144,14 @@ export function StepScreen({
 							{error}
 						</Text>
 					) : null}
-					<Button
-						label={primary.label}
-						onPress={primary.onPress}
-						disabled={primary.disabled}
-						loading={primary.loading}
-					/>
+					{primary ? (
+						<Button
+							label={primary.label}
+							onPress={primary.onPress}
+							disabled={primary.disabled}
+							loading={primary.loading}
+						/>
+					) : null}
 					{secondary && !typing ? (
 						<Button
 							variant="ghost"
@@ -153,7 +160,7 @@ export function StepScreen({
 						/>
 					) : null}
 				</View>
-			</Pressable>
+			</View>
 		</ScrollIntoViewContext.Provider>
 	);
 }

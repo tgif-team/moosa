@@ -1,6 +1,7 @@
 // Habit summary: plain numbers and a few friendly sentences, computed
 // deterministically (no LLM), so the confirmation screen never makes things up.
 import type { HabitSummary, LearningStage } from "@moosa/shared";
+import { stageOf } from "../score/stage";
 import { localDay, localTime } from "./values";
 
 export type SummaryTransaction = {
@@ -47,19 +48,16 @@ const LABELS: Record<string, string> = {
 	other: "Other",
 };
 
-/** docs/SCORE.md "Learning period": 7 days with data and 10 purchases; full from day 28. */
-export const LEARNING_THRESHOLDS = { days: 7, purchases: 10, fullDays: 28 };
-
+/**
+ * docs/SCORE.md "Learning period", exactly as the score engine decides it
+ * (lib/score/stage.ts): learning through data day 7 and until 10 flexible
+ * purchases, early from day 8, full from day 28.
+ */
 export function learningStage(
 	daysWithData: number,
 	purchases: number,
 ): LearningStage {
-	if (
-		daysWithData < LEARNING_THRESHOLDS.days ||
-		purchases < LEARNING_THRESHOLDS.purchases
-	)
-		return "learning";
-	return daysWithData >= LEARNING_THRESHOLDS.fullDays ? "full" : "early";
+	return stageOf(daysWithData, purchases);
 }
 
 export const categoryLabel = (category: string) =>
@@ -98,10 +96,12 @@ export function buildSummary(
 		for (let d = dayNumber(p.from); d <= dayNumber(p.to); d++) days.add(d);
 	const daysWithData = days.size;
 	const purchases = transactions.length;
+	// The engine counts flexible purchases only: fixed costs are not choices.
+	const flexibleCount = transactions.filter((t) => !t.fixedCost).length;
 	const learning = {
 		daysWithData,
-		purchases,
-		stage: learningStage(daysWithData, purchases),
+		purchases: flexibleCount,
+		stage: learningStage(daysWithData, flexibleCount),
 	};
 	const sortedDays = [...days].sort((a, b) => a - b);
 	const first = sortedDays[0];

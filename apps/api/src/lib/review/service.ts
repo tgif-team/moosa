@@ -5,8 +5,10 @@ import type {
 	ReviewRangeItem,
 	TodayResponse,
 } from "@moosa/shared";
+import { confirmedHabitRows } from "../habits/store";
 import { computeDailyReview, type ScoreInput } from "../score/index";
 import { addDays } from "../score/util";
+import { aiUsesPurchaseDetails } from "../settings";
 import { composeInsight, insightLlm } from "./insight";
 import {
 	loadReviewWindow,
@@ -23,20 +25,49 @@ import {
 export const REVIEW_CACHE_VERSION = "review-v2";
 
 /**
+ * What the insight's wording depends on besides the day: the user's
+ * "Let the AI read your purchase details" setting and, while it is on,
+ * the habits they confirmed (the AI is told them).
+ */
+export type InsightContext = { ai: boolean; habitIds: string[] };
+
+const NO_AI: InsightContext = { ai: false, habitIds: [] };
+
+/**
  * A hash of everything the review is computed from. Context snapshots
  * leave out `hoursSinceLastFoodPurchase`: the engine does not read it and
  * it depends on how far back the window was loaded, so a single-day and a
  * range request give the same fingerprint for the same day.
  */
-export function fingerprint(input: ScoreInput): string {
+export function fingerprint(
+	input: ScoreInput,
+	insight: InsightContext = NO_AI,
+): string {
 	const canonical = {
 		v: REVIEW_CACHE_VERSION,
 		...input,
 		contexts: input.contexts.map(
 			({ hoursSinceLastFoodPurchase: _, ...rest }) => rest,
 		),
+		insight: {
+			ai: insight.ai,
+			habits: insight.ai ? [...insight.habitIds].sort() : [],
+		},
 	};
 	return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
+
+/** The user's setting and, with it on, their confirmed habits. */
+async function insightContext(
+	userId: string,
+): Promise<InsightContext & { habits: string[] }> {
+	const ai = await aiUsesPurchaseDetails(userId);
+	const rows = ai ? await confirmedHabitRows(userId) : [];
+	return {
+		ai,
+		habitIds: rows.map((r) => r.id),
+		habits: rows.map((r) => r.text),
+	};
 }
 
 type CacheRow = typeof reviewCache.$inferSelect;
@@ -96,15 +127,17 @@ async function reviewFor(
 	date: string,
 	cached: CacheRow | undefined,
 	withLlm: boolean,
+	context: InsightContext & { habits: string[] },
 ): Promise<{ review: DailyReview; input: ScoreInput; hit: boolean }> {
+	const { habits } = context;
 	const input = scoreInputFor(w, date);
-	const fp = fingerprint(input);
+	const fp = fingerprint(input, context);
 	if (cached && cached.fingerprint === fp) {
 		const review = cached.review as unknown as DailyReview;
 		// A range request stores the rules insight; upgrade it once an LLM is wired.
 		if (!withLlm || cached.insightSource === "llm" || !insightLlm.isLive)
 			return { review, input, hit: true };
-		const insight = await composeInsight(review);
+		const insight = await composeInsight(review, undefined, undefined, habits);
 		const upgraded = { ...review, insight: insight.text };
 		if (insight.source === "llm")
 			await store(userId, date, fp, upgraded, "llm");
@@ -112,28 +145,35 @@ async function reviewFor(
 	}
 	const computed = computeDailyReview(input);
 	const insight = withLlm
-		? await composeInsight(computed)
+		? await composeInsight(computed, undefined, undefined, habits)
 		: { text: computed.insight, source: "rules" as const };
 	const review = { ...computed, insight: insight.text };
 	await store(userId, date, fp, review, insight.source);
 	return { review, input, hit: false };
 }
 
-/** GET /api/review: the reviewed day's review plus its timeline. */
+/**
+ * GET /api/review: the reviewed day's review plus its timeline. With the
+ * user's "Let the AI read your purchase details" off, the insight keeps the
+ * engine's own wording: the AI is not asked, so it sees neither the day's
+ * breakdown nor the user's habits.
+ */
 export async function getDailyReview(
 	userId: string,
 	date: string,
 ): Promise<ReviewOutcome> {
-	const [w, cached] = await Promise.all([
+	const [w, cached, context] = await Promise.all([
 		loadReviewWindow(userId, date, date),
 		cachedRows(userId, date, date),
+		insightContext(userId),
 	]);
 	const { review, input, hit } = await reviewFor(
 		userId,
 		w,
 		date,
 		cached.get(date),
-		true,
+		context.ai,
+		context,
 	);
 	return {
 		body: { ...review, timeline: timelineFor(w, input) },
@@ -147,14 +187,23 @@ export async function getReviewRange(
 	from: string,
 	to: string,
 ): Promise<{ days: ReviewRangeItem[]; hits: number; misses: number }> {
-	const [w, cached] = await Promise.all([
+	// The same context as the daily review, so both share the cached day.
+	const [w, cached, context] = await Promise.all([
 		loadReviewWindow(userId, from, to),
 		cachedRows(userId, from, to),
+		insightContext(userId),
 	]);
 	const days: ReviewRangeItem[] = [];
 	let hits = 0;
 	for (let d = from; d <= to; d = addDays(d, 1)) {
-		const { review, hit } = await reviewFor(userId, w, d, cached.get(d), false);
+		const { review, hit } = await reviewFor(
+			userId,
+			w,
+			d,
+			cached.get(d),
+			false,
+			context,
+		);
 		if (hit) hits++;
 		days.push({
 			date: d,
