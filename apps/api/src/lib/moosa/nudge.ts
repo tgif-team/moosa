@@ -28,6 +28,7 @@ export type NudgeDecision = {
 	text: "mistral" | "template" | null;
 	goalWords: string | null;
 	outcome: string | null;
+	similar: { matched: number; of: number; label: string | null };
 };
 
 export type NudgeDeps = {
@@ -90,6 +91,11 @@ export async function composeNudge(
 		text: null,
 		goalWords: null,
 		outcome: now.similar.outcome,
+		similar: {
+			matched: now.similar.matched,
+			of: now.similar.of,
+			label: now.similar.label,
+		},
 	};
 	if (!gate.ok && !opts.force)
 		return { send: false, reason: gate.reason, decision };

@@ -25,6 +25,7 @@ Status values: `todo`, `brainstorm`, `plan`, `build`, `review`, `committed` (bui
 | 9 | #130 | "Use instead of one of mine" as a drawer | no | committed | none | none | Mobile tests (214), type-check and lint; not yet opened on the phone |
 | 10 | #131 | Message entrance animation and typing indicator | no (decided in Decisions) | committed | none | none | Mobile tests (214), type-check and lint; not yet seen on the phone |
 | 11 | #132 | Tab switch transitions | no | committed | none | none | Mobile tests (214), type-check and lint; not yet seen on the phone |
+| 12 | #138 | Review follow-ups: tweak amounts, period words, goal chat window, no-advice line, type-check, memo | no | committed | none | none | API tests (555), shared tests (60), mobile tests (214), type-check, lint and a real-model replay pass; phone checks still open |
 
 Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled `later`.
 
@@ -46,6 +47,11 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 | 5 Dec | The typing indicator is the `ai.gif` loader (`components/ui/Typing.tsx`) in both chats; the goal chat keeps "Shaping your goals" beside it. | 10 |
 | 5 Dec | Tabs use the bottom-tabs `shift` animation (150 ms slide and fade), `none` when Reduce Motion is on. | 11 |
 | 5 Dec | The hand-off reply is one of 10 fixed lines (`ASK_GOAL_LINES`), picked at random; the "Open goal chat" button opens the goal chat with the user's message prefilled in the composer, not sent. | 7 |
+| 5 Dec | A tweak's amount is applied in code only when the message holds exactly one number of 500 or more. For a saving goal, 2000 to 2100 is a year. | 12 |
+| 5 Dec | A period is read only from words tied to the amount (a/per/each/every or a slash before the unit, weekly-style words, napi, heti, havi, évi and their -nta/-nte forms). 'éves' and 'hónap' are no longer read. | 12 |
+| 5 Dec | The goal chat reads 100 messages (`GOAL_THREAD`) and keeps history across 15 quiet minutes (`GOAL_HISTORY_GAP_MS`). Ask Moosa keeps 50 and 5. | 12 |
+| 5 Dec | `pnpm typecheck` and the pre-commit hook regenerate the route types first. | 12 |
+| 5 Dec | #134 (nap queue, same branch, after step 12): when the model answers a gym-day message in free words, the draft is completed in code from the keyword rules: the swap gets `gym day` and category words, and a `fast_food` limit is added when the reply has none. Commit ea6f4ed. | after 12 |
 
 ## Open questions
 
@@ -57,7 +63,7 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 
 | Files | Step | Since |
 |---|---|---|
-| `docs/FEATURES_LATER.md` (one routing-log line), this ledger | none | 5 Dec |
+| None on `feat/138-chat-fixes-and-queue`; everything from #138 is committed and nothing is pushed | none | 5 Dec |
 
 ## Notes per step
 
@@ -148,6 +154,30 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 - Built: `app/(app)/(tabs)/_layout.tsx` sets `animation: "shift"` on the tabs (the navigator's 150 ms slide and fade), `"none"` when `useReducedMotion()` is on. The navigator itself ignores Reduce Motion, so the layout checks it. The custom `TabBar` is untouched.
 - Verified: mobile tests (214), type-check, lint. Not opened on a device: the issue asks for a check on a real phone.
 - Commit: `53ae7cc`.
+
+### Step 12 (#138)
+
+- Built: the review follow-ups for #138, in six commits (Task 5 is two) on `feat/138-chat-fixes-and-queue` (worktree `moosa-queue`, cut from `main` at `5952af8`). Plan A (nap queue) ran first on the same branch, so the counts include its tests.
+  - Task 1, `4e0fade`: a goal tweak is applied in code only when the message holds exactly one amount.
+  - Task 2, `6277ee7`: a goal's period is read only from words tied to the amount.
+  - Task 3, `cf03ca6`: the goal chat reads 100 messages and keeps a card for 15 quiet minutes.
+  - Task 4, `b7babef`: the goal chat stops judging amounts or giving advice.
+  - Task 5, `4c51110` and `c976ac3`: the route types regenerate before every type-check, and a revealed message is not re-rendered while the composer changes.
+- Verified: API tests (555), shared tests (60), mobile tests (214), all pass. Type-check is clean. Lint has the 2 warnings `main` already has, in `apps/api/src/lib/pause/room.ts`.
+- Real-model replay, 5 Dec, three runs per row, no rewording needed. All pass:
+  - A bitcoin: declines, offers a saving goal, no recommendation, no "research". 3/3.
+  - B "better for my budget?": says it can't see the budget. 3/3.
+  - C "made it 10000, better?": one delivery limit of 10 000 a week. 3/3.
+  - D "lower it from 15000 to 12000": one limit of 12 000 a week. 3/3.
+  - E "hard month, make it 12000": one limit of 12 000 a week. 3/3.
+  - F "make it 40000 a month": one limit of 9 200 a week. 3/3.
+  - G "make it by 2028 instead": one saving goal of 100 000 by 2028-06-21. 3/3.
+  - H "thanks": "You're welcome!", no goals. 3/3.
+  - I "I spend too much on food delivery" as a first message: one delivery limit of 15 000 a week, short title. 3/3.
+  - J Hungarian investing question: declines in English, no goals. 3/3.
+- Live check after Task 3: on the local stack, dotwire answered a goal-room read with limit 100. One real goal chat message ("I spend too much on food delivery") drafted and delivered a delivery limit.
+- Not covered: the plan was not reviewed line by line by Márk before it ran. Expected results were worked out from the code. The phone checks are still open: steps 8 to 11 (the last box of #138) have not been seen on a phone or simulator. Hungarian period phrases beyond the table ("egy hónapra", "éves") are not read, which is the safe side.
+- Commits: `4e0fade`, `6277ee7`, `cf03ca6`, `b7babef`, `4c51110`, `c976ac3`. Nothing is pushed.
 
 ## How to verify
 

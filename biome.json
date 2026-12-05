@@ -15,6 +15,7 @@
 			"!**/android",
 			"!**/.superpowers",
 			"!**/node_modules",
+			"!**/.claude",
 			"!**/public",
 			"!**/*.md",
 			"!tools"

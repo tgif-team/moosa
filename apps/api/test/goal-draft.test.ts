@@ -213,6 +213,128 @@ test("the model's title is the goal's words, and earlier turns go as they are", 
 	});
 });
 
+const GYM_TEXT =
+	"I waste money on junk food and I want to eat better on gym days";
+
+test("a gym-day swap in free words gets category words and its limit", async () => {
+	modelReplies({
+		goals: [
+			{
+				type: "swap",
+				originalWords: "Better food on gym days",
+				situation: "on gym days",
+				avoid: "junk food",
+				prefer: "better food",
+			},
+		],
+		followUp: null,
+	});
+	const result = await draftGoals(GYM_TEXT, TODAY);
+	assert.ok("goals" in result);
+	assert.deepEqual(result.goals, [
+		{
+			type: "swap",
+			originalWords: "Better food on gym days",
+			situation: "gym day",
+			avoid: "fast_food",
+			prefer: "groceries",
+		},
+		{
+			type: "limit",
+			originalWords: "Less fast food",
+			subject: "fast_food",
+			cap: { amount: "8000", currency: "HUF" },
+			period: "week",
+		},
+	]);
+});
+
+test("a complete gym-day reply is left alone", async () => {
+	const limit = {
+		type: "limit",
+		originalWords: "x",
+		subject: "fast_food",
+		cap: { amount: "6000", currency: "HUF" },
+		period: "week",
+	};
+	modelReplies({ goals: [swap, limit], followUp: null });
+	const result = await draftGoals(GYM_TEXT, TODAY);
+	assert.ok("goals" in result);
+	assert.equal(result.goals.length, 2);
+	const [first, second] = result.goals;
+	assert.deepEqual(first, swap);
+	assert.ok(second?.type === "limit");
+	assert.equal(second.cap.amount, "6000");
+});
+
+test("a gym-day limit in free words gets the category, keeping its cap", async () => {
+	modelReplies({
+		goals: [
+			swap,
+			{
+				type: "limit",
+				originalWords: "Less junk food",
+				subject: "junk food",
+				cap: { amount: "6000", currency: "HUF" },
+				period: "week",
+			},
+		],
+		followUp: null,
+	});
+	const result = await draftGoals(GYM_TEXT, TODAY);
+	assert.ok("goals" in result);
+	const [, limit] = result.goals;
+	assert.ok(limit?.type === "limit");
+	assert.equal(limit.subject, "fast_food");
+	assert.deepEqual(limit.cap, { amount: "6000", currency: "HUF" });
+	assert.equal(limit.period, "week");
+});
+
+test("a gym-day reply with three goals gets no limit added", async () => {
+	const saving = {
+		type: "save_toward",
+		originalWords: "x",
+		target: { amount: "100000", currency: "HUF" },
+		by: "2027-06-05",
+	};
+	const otherSwap = {
+		type: "swap",
+		originalWords: "x",
+		situation: "on weekends",
+		avoid: "coffee shop coffee",
+		prefer: "home coffee",
+	};
+	const goals = [swap, otherSwap, saving];
+	modelReplies({ goals, followUp: null });
+	const result = await draftGoals(GYM_TEXT, TODAY);
+	assert.ok("goals" in result);
+	assert.deepEqual(result.goals, goals);
+});
+
+test("free words are left alone without a gym day", async () => {
+	modelReplies({
+		goals: [
+			{
+				type: "swap",
+				originalWords: "x",
+				situation: "in the morning",
+				avoid: "coffee shop coffee",
+				prefer: "home coffee",
+			},
+		],
+		followUp: null,
+	});
+	const result = await draftGoals("I spend too much on coffee", TODAY);
+	assert.ok("goals" in result);
+	assert.equal(result.goals.length, 1);
+	const [goal] = result.goals;
+	assert.ok(goal?.type === "swap");
+	assert.deepEqual(
+		[goal.situation, goal.avoid, goal.prefer],
+		["in the morning", "coffee shop coffee", "home coffee"],
+	);
+});
+
 test("model on but invalid output: the history fallback drafts instead", async () => {
 	const bodies = modelReplies({ nonsense: true });
 	const result = await draftGoals("make it 8000", TODAY, before);
@@ -257,14 +379,49 @@ test("a monthly or yearly figure is broken down to a week", () => {
 			limit("3600000", "year", "3.6 million a year"),
 			limit("12000", "month", "actually lets make that 12000"),
 			limit("8000", "month", "monthly instead"),
+			limit("12000", "month", "I'm having a hard month, make it 12000"),
+			limit("40000", "month", "40000 per month"),
+			limit("40000", "month", "havi 40000"),
+			limit("40000", "month", "40000/month"),
 		].map((g) => g.type === "limit" && [g.cap.amount, g.period]),
 		[
 			["69200", "week"],
 			["69200", "week"],
 			["12000", "month"],
 			["8000", "month"],
+			["12000", "month"],
+			["9200", "week"],
+			["9200", "week"],
+			["9200", "week"],
 		],
 	);
+});
+
+test("a period word counts only when it is tied to the amount", async () => {
+	const cases: [string, unknown, [string, string]][] = [
+		[
+			"I'm having a hard month, make it 12000",
+			{ ...delivery("12000"), period: "month" },
+			["12000", "week"],
+		],
+		["make it 12000 to fix my behaviour", delivery("12000"), ["12000", "week"]],
+		["legyen 8000 evésre", delivery("8000"), ["8000", "week"]],
+		["make it 6000, I order on gym days", delivery("6000"), ["6000", "week"]],
+		["heti 9000", delivery("15000"), ["9000", "week"]],
+		["havi 40000 legyen", delivery("15000"), ["9200", "week"]],
+		["make it 600000 a year", delivery("15000"), ["11500", "week"]],
+	];
+	for (const [text, goal, expected] of cases) {
+		modelReplies({ goals: [goal], followUp: null });
+		const result = await draftGoals(text, TODAY, drafted);
+		assert.ok("goals" in result, text);
+		const [limit] = result.goals;
+		assert.deepEqual(
+			limit?.type === "limit" && [limit.cap.amount, limit.period],
+			expected,
+			text,
+		);
+	}
 });
 
 const drafted = [
@@ -276,6 +433,19 @@ const drafted = [
 				subject: "delivery",
 				cap: { amount: "15000", currency: "HUF" },
 				period: "week",
+			},
+		]),
+	),
+];
+
+const saved = [
+	user("save 100k by summer"),
+	moosa(
+		JSON.stringify([
+			{
+				type: "save_toward",
+				target: { amount: "100000", currency: "HUF" },
+				by: "2027-06-21",
 			},
 		]),
 	),
@@ -428,18 +598,6 @@ test("a tweak leaves other goals and a changed period alone", async () => {
 });
 
 test("a saving tweak changes the target and keeps the model's date", async () => {
-	const saved = [
-		user("save 100k by summer"),
-		moosa(
-			JSON.stringify([
-				{
-					type: "save_toward",
-					target: { amount: "100000", currency: "HUF" },
-					by: "2027-06-21",
-				},
-			]),
-		),
-	];
 	modelReplies({
 		goals: [
 			{
@@ -458,4 +616,69 @@ test("a saving tweak changes the target and keeps the model's date", async () =>
 		goal?.type === "save_toward" && [goal.target.amount, goal.by],
 		["150000", "2027-06-21"],
 	);
+});
+
+test("a tweak takes the amount only when the message has exactly one", async () => {
+	const shopping = {
+		...delivery("20000"),
+		subject: "shopping",
+		period: "month",
+	};
+	const cases: [string, unknown[], [string, string][]][] = [
+		["lower it from 15000 to 12000", [delivery("12000")], [["12000", "week"]]],
+		["in 2 weeks make it 12000", [delivery("15000")], [["12000", "week"]]],
+		["make it 12k", [delivery("15000")], [["12000", "week"]]],
+		["make it 12 000", [delivery("15000")], [["12000", "week"]]],
+		["cut it by 20%", [delivery("12000")], [["12000", "week"]]],
+		[
+			"add 20000 a month for shopping and make delivery 8000",
+			[shopping, delivery("8000")],
+			[
+				["4600", "week"],
+				["8000", "week"],
+			],
+		],
+	];
+	for (const [text, goals, expected] of cases) {
+		modelReplies({ goals, followUp: null });
+		const result = await draftGoals(text, TODAY, drafted);
+		assert.ok("goals" in result, text);
+		assert.deepEqual(
+			result.goals.map((g) => g.type === "limit" && [g.cap.amount, g.period]),
+			expected,
+			text,
+		);
+	}
+});
+
+test("a year in a saving tweak is not an amount", async () => {
+	const save = (amount: string, by: string) => ({
+		type: "save_toward",
+		originalWords: "x",
+		target: { amount, currency: "HUF" },
+		by,
+	});
+	const cases: [string, unknown, [string, string]][] = [
+		[
+			"make it by 2028 instead",
+			save("100000", "2028-06-21"),
+			["100000", "2028-06-21"],
+		],
+		[
+			"make it 150k by 2028",
+			save("100000", "2028-06-21"),
+			["150000", "2028-06-21"],
+		],
+	];
+	for (const [text, goal, expected] of cases) {
+		modelReplies({ goals: [goal], followUp: null });
+		const result = await draftGoals(text, TODAY, saved);
+		assert.ok("goals" in result, text);
+		const [first] = result.goals;
+		assert.deepEqual(
+			first?.type === "save_toward" && [first.target.amount, first.by],
+			expected,
+			text,
+		);
+	}
 });

@@ -16,6 +16,8 @@ import {
 } from "./moosa/ask";
 
 export const GOAL_LIMIT = 30;
+export const GOAL_THREAD = 100;
+export const GOAL_HISTORY_GAP_MS = 15 * 60_000;
 export const GOAL_BUSY = "That's a lot at once. Give me a few minutes.";
 export const GOAL_TOO_LONG = "That's a long one. Can you say it in a sentence?";
 
@@ -28,7 +30,7 @@ export type GoalChatDeps = {
 const defaults: GoalChatDeps = {
 	thread: async (userId) => {
 		const { goalRoomId } = await import("../dotwire");
-		return fetchThread(userId, goalRoomId(userId));
+		return fetchThread(userId, goalRoomId(userId), GOAL_THREAD);
 	},
 	draft: draftGoals,
 	deliver: async (userId, content) => {
@@ -93,7 +95,14 @@ export async function replyInGoalChat(
 			reply = followUp(GOAL_TOO_LONG);
 			outcome = "too_long";
 		} else {
-			const history = recentHistory(thread, userId, at, seq, goalTurn);
+			const history = recentHistory(
+				thread,
+				userId,
+				at,
+				seq,
+				goalTurn,
+				GOAL_HISTORY_GAP_MS,
+			);
 			const result = await d.draft(text, localDate(at), history);
 			if ("goals" in result) {
 				reply = {

@@ -37,20 +37,10 @@ export function useResetToSeed() {
 	});
 }
 
-function lastTuesdayEvening(now = new Date()): string {
-	const d = new Date(now);
-	d.setDate(d.getDate() - ((d.getDay() + 5) % 7));
-	d.setHours(17, 15, 0, 0);
-	if (d > now) d.setDate(d.getDate() - 7);
-	return d.toISOString();
-}
-
 /** Asks the API for a Moosa nudge as if it were the most recent Tuesday 17:15. */
 export function useDemoNudge() {
 	return useMutation({
 		mutationFn: () =>
-			parseResponse(
-				api.api.demo.nudge.$post({ json: { at: lastTuesdayEvening() } }),
-			),
+			parseResponse(api.api.demo.nudge.$post({ json: { moment: "tuesday" } })),
 	});
 }

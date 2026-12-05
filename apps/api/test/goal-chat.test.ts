@@ -3,7 +3,9 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { type CreateGoal, parseGoalChat } from "@moosa/shared";
 import {
 	GOAL_BUSY,
+	GOAL_HISTORY_GAP_MS,
 	GOAL_LIMIT,
+	GOAL_THREAD,
 	GOAL_TOO_LONG,
 	type GoalChatDeps,
 	goalTurn,
@@ -134,6 +136,37 @@ test("the rate limit counts messages, not markers", async () => {
 	const b = fakes({ thread: async () => mixed });
 	const reply = await replyInGoalChat("u1", "more", b.deps, at, 99);
 	assert.equal(reply?.type, "goal_drafts");
+});
+
+test("a back-and-forth with markers reaches the rate limit in what the chat reads", async () => {
+	const talk = Array.from({ length: GOAL_LIMIT + 1 }, (_, i) => [
+		mine(3 * i + 1, 1000, `m${i}`),
+		moosa(3 * i + 2, 1000, { type: "goal_follow_up", body: "ok" }),
+		...(i < 5 ? [mine(3 * i + 3, 1000, marker)] : []),
+	])
+		.flat()
+		.slice(-GOAL_THREAD);
+	assert.ok(GOAL_THREAD >= 2 * GOAL_LIMIT + 1);
+	const { drafted, deps } = fakes({ thread: async () => talk });
+	assert.deepEqual(await replyInGoalChat("u1", "more", deps, at, 999), {
+		type: "goal_follow_up",
+		body: GOAL_BUSY,
+	});
+	assert.equal(drafted.length, 0);
+});
+
+test("the draft still sees a card after ten quiet minutes, not past the gap", async () => {
+	const room = (cardAgo: number) => [
+		mine(1, cardAgo + 5000, "less delivery"),
+		moosa(2, cardAgo, { type: "goal_drafts", goals: [limit] }),
+		mine(3, 0, "make it 8000"),
+	];
+	const close = fakes({ thread: async () => room(10 * 60_000) });
+	await replyInGoalChat("u1", "make it 8000", close.deps, at, 3);
+	assert.equal((close.drafted[0]?.[2] as unknown[] | undefined)?.length, 2);
+	const far = fakes({ thread: async () => room(GOAL_HISTORY_GAP_MS + 1) });
+	await replyInGoalChat("u1", "make it 8000", far.deps, at, 3);
+	assert.deepEqual(far.drafted[0]?.[2], []);
 });
 
 test("301 characters are refused, 300 are drafted", async () => {

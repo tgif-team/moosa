@@ -47,6 +47,7 @@ const TASK = [
 	"originalWords is a short title for the goal in English, at most six words, saying what it is for, without amounts (for example “Less food delivery” or “New laptop for school”).",
 	"In followUp write money like “10 000 Ft”, never “10,000 HUF”.",
 	"followUp is your own short reply in English. With no goals it is required: one friendly question when the words are vague, or a short plain answer when they are a question, a remark or not about money. With goals it answers, in one sentence, a question the user asked in the same words; otherwise it is null. Never use it to describe the goals or to ask a question of your own.",
+	"You cannot see the user's spending, income or budget. When asked whether an amount is good, enough or better, say you can't see that here; never judge it. Never give advice on investing, loans, financial products or health: say that is not something you help with, and offer to shape a goal instead.",
 ].join("\n");
 
 const plain = (text: string) =>
@@ -64,13 +65,24 @@ const TOPICS: [string, RegExp, number][] = [
 	["transport", /\btaxi|\buber\b/, 8000],
 ];
 
-/** The first money-sized number: "200000", "200 000", "200k", "200 ezer". */
-function amountIn(text: string): number | null {
-	const match = /(\d{1,3}(?:[ .,]\d{3})+|\d+)\s*(k\b|ezer\b)?/.exec(text);
-	if (!match) return null;
-	const value = Number(match[1]?.replace(/\D/g, "")) * (match[2] ? 1000 : 1);
-	return value >= 500 ? value : null;
+/** Every money-sized number in order: "200000", "200 000", "200k", "200 ezer". */
+function amountsIn(text: string): number[] {
+	return [...text.matchAll(/(\d{1,3}(?:[ .,]\d{3})+|\d+)\s*(k\b|ezer\b)?/g)]
+		.map(
+			(match) => Number(match[1]?.replace(/\D/g, "")) * (match[2] ? 1000 : 1),
+		)
+		.filter((value) => value >= 500);
 }
+
+const amountIn = (text: string): number | null => amountsIn(text)[0] ?? null;
+
+const PERIOD_WORDS = {
+	day: /(?:\b(?:a|per|each|every)\s+|\/\s*)day\b|\bdaily\b|\bnapi\b|\bnaponta\b/,
+	week: /(?:\b(?:a|per|each|every)\s+|\/\s*)week\b|\bweekly\b|\bheti\b|\bhetente\b/,
+	month:
+		/(?:\b(?:a|per|each|every)\s+|\/\s*)month\b|\bmonthly\b|\bhavi\b|\bhavonta\b/,
+	year: /(?:\b(?:a|per|each|every)\s+|\/\s*)year\b|\byearly\b|\bannual|\bevi\b|\bevente\b/,
+};
 
 const monthsAfter = (today: string, months: number) => {
 	const date = new Date(`${today}T12:00:00Z`);
@@ -106,7 +118,7 @@ export function ruleDraft(text: string, today: string): Reply {
 			prefer: "groceries",
 		});
 	if (topic) {
-		const monthly = /month|havi|honap/.test(words);
+		const monthly = PERIOD_WORDS.month.test(words);
 		goals.push({
 			type: "limit",
 			originalWords: text,
@@ -121,21 +133,17 @@ export function ruleDraft(text: string, today: string): Reply {
 type Draft = z.infer<typeof draftSchema>;
 
 const periodIn = (words: string) =>
-	/\bdays?\b|daily|napi/.test(words)
-		? "day"
-		: /week|heti/.test(words)
-			? "week"
-			: /month|havi|honap/.test(words)
-				? "month"
-				: /year|annual|eves/.test(words)
-					? "year"
-					: null;
+	(Object.keys(PERIOD_WORDS) as (keyof typeof PERIOD_WORDS)[]).find((period) =>
+		PERIOD_WORDS[period].test(words),
+	) ?? null;
 
 export function tweaked(goal: Draft, text: string, last: Draft[]): Draft {
 	const words = plain(text);
-	const amount = amountIn(words);
-	if (amount === null) return goal;
-	const value = String(amount);
+	const amounts = amountsIn(words).filter(
+		(value) => !(goal.type === "save_toward" && value >= 2000 && value <= 2100),
+	);
+	if (amounts.length !== 1) return goal;
+	const value = String(amounts[0]);
 	if (
 		goal.type === "save_toward" &&
 		last.some((old) => old.type === "save_toward")
@@ -162,7 +170,7 @@ export function weekly(goal: Draft, text: string): CreateGoal {
 			? 1
 			: period === "month" &&
 					amountIn(words) !== null &&
-					/month|havi|honap/.test(words)
+					PERIOD_WORDS.month.test(words)
 				? 12
 				: 0;
 	if (period === "year" || perYear)
@@ -244,7 +252,11 @@ const historyTask = [
 
 const refines = (text: string) => {
 	const words = plain(text);
-	return amountIn(words) !== null || /week|month|heti|havi|honap/.test(words);
+	return (
+		amountIn(words) !== null ||
+		PERIOD_WORDS.week.test(words) ||
+		PERIOD_WORDS.month.test(words)
+	);
 };
 
 function ruleDraftWithHistory(
@@ -264,6 +276,38 @@ function ruleDraftWithHistory(
 				})),
 			}
 		: own;
+}
+
+const isPreset = (word: string) =>
+	(CATEGORY_PRESETS as readonly string[]).includes(word);
+
+function completed(goals: Draft[], text: string, today: string): Draft[] {
+	const rule = ruleDraft(text, today).goals;
+	const ruleSwap = rule.find((goal) => goal.type === "swap");
+	const ruleLimit = rule.find((goal) => goal.type === "limit");
+	const first = goals.findIndex((goal) => goal.type === "swap");
+	if (!ruleSwap || !ruleLimit || first < 0) return goals;
+	const done = goals.map((goal, i): Draft => {
+		if (goal.type === "swap" && i === first)
+			return {
+				...goal,
+				situation: "gym day",
+				avoid: isPreset(goal.avoid) ? goal.avoid : ruleSwap.avoid,
+				prefer: isPreset(goal.prefer) ? goal.prefer : ruleSwap.prefer,
+			};
+		if (goal.type === "limit" && !isPreset(goal.subject))
+			return { ...goal, subject: ruleLimit.subject };
+		return goal;
+	});
+	if (done.some((goal) => goal.type === "limit") || done.length >= 3)
+		return done;
+	return [
+		...done,
+		{
+			...ruleLimit,
+			originalWords: `Less ${categoryWords(ruleLimit.subject)}`,
+		},
+	];
 }
 
 export async function draftGoals(
@@ -290,7 +334,7 @@ export async function draftGoals(
 			});
 	const before = history.flatMap(goalsIn);
 	const last = lastDraft(history);
-	const drafted = reply.goals.map((goal) =>
+	const drafted = completed(reply.goals, text, today).map((goal) =>
 		ahead(weekly(tweaked(goal, text, last), text), today),
 	);
 	const fresh = drafted.filter(

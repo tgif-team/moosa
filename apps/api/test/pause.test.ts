@@ -485,6 +485,10 @@ test("room: figure and over-the-limit wording", () => {
 		roomLine(over),
 		"This 4 890 Ft would take you over this week's food delivery limit: 2 300 Ft left.",
 	);
+	assert.equal(
+		keptLine(over as Room),
+		"That keeps you under your food delivery limit, with 2 300 Ft left.",
+	);
 	const fine = roomFrom(
 		r,
 		delivery,
