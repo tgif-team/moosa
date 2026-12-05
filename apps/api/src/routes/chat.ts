@@ -1,9 +1,10 @@
 import { zValidator } from "@hono/zod-validator";
-import { db, dms } from "@moosa/db";
+import { db, dms, moosaMessages, sql } from "@moosa/db";
 import { createDmSchema, LOBBY_ROOM_ID } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
 import { dotwire, goalRoomId, inboxRoomId, memberToken } from "../dotwire";
+import { clearRoom } from "../lib/chat-clear";
 import { nudgeOnOpen } from "../lib/moosa/open";
 
 export const chat = new Hono()
@@ -62,4 +63,27 @@ export const chat = new Hono()
 			.returning();
 		await dotwire.addRoomMembers(dm.id, [userA, userB]);
 		return c.json({ id: dm.id }, 201);
+	})
+	.delete("/inbox", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const me = session.user.id;
+		const startedAt = new Date();
+		const result = await clearRoom(dotwire, inboxRoomId(me), me).catch(
+			(e: unknown) => {
+				console.warn(
+					"[chat] clear failed",
+					e instanceof Error ? e.name : "error",
+				);
+				return null;
+			},
+		);
+		if (!result) return c.json({ error: "Chat service unavailable" }, 502);
+		await db
+			.update(moosaMessages)
+			.set({ body: "" })
+			.where(
+				sql`${moosaMessages.userId} = ${me} and ${moosaMessages.createdAt} <= ${startedAt.toISOString()}`,
+			);
+		return c.json({ cleared: result.cleared, failed: result.failed });
 	});
