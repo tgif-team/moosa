@@ -254,7 +254,7 @@ test("patterns: two days show until the rest is asked for", () => {
 test("patterns: the words for Fine and for an empty tab", () => {
 	assert.equal(
 		fineMessage("fast_food"),
-		"Moosa won't bring up fast food patterns again, and these purchases count as a treat on purpose in your score.",
+		"Moosa won't bring up fast food patterns again, and these purchases count as a treat on purpose in your score, up to any limit you've set for them.",
 	);
 	assert.equal(emptyCopy(true).title, "Learning you");
 	assert.equal(emptyCopy(false).title, "Nothing repeats yet");
