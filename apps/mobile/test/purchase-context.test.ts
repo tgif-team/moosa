@@ -9,7 +9,6 @@ import {
 	contextCopy,
 	kindLabel,
 	NOTE_MAX,
-	settleLine,
 } from "../lib/purchase-context-copy.ts";
 
 const saved = (over: Partial<PurchaseContext>): PurchaseContext => ({
@@ -44,8 +43,6 @@ test("the wording is calm: no guilt words, no 'should', no middle dots", () => {
 	const all = [
 		...Object.values(contextCopy),
 		...CONTEXT_CHOICES.map((c) => c.label),
-		settleLine("yesterday"),
-		settleLine("today"),
 	].join(" ");
 	assert.doesNotMatch(
 		all,
@@ -53,10 +50,6 @@ test("the wording is calm: no guilt words, no 'should', no middle dots", () => {
 	);
 	assert.ok(!all.includes("·"));
 	assert.equal(contextCopy.cardTitle, "Before your score settles");
-	assert.equal(
-		settleLine("yesterday"),
-		"A few purchases pulled yesterday down. What was going on?",
-	);
 	assert.equal(contextCopy.section, "What was going on?");
 	assert.equal(contextCopy.forNow, "for now");
 });

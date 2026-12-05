@@ -32,9 +32,9 @@ export const timing = {
 	roll: { duration: 300, easing: EASE_OUT, ...always },
 	/** The unfinished number turning white. */
 	finish: { duration: 250, easing: EASE_OUT, ...always },
-	/** The day card's old content leaving, upward by `SWAP_DISTANCE`. */
+	/** The day card's old content leaving, to the left by `SWAP_DISTANCE`. */
 	swapOut: { duration: 150, easing: EASE_OUT, ...always },
-	/** The day card's new content arriving, from `SWAP_DISTANCE` below. */
+	/** The day card's new content arriving, from `SWAP_DISTANCE` to the right. */
 	swapIn: { duration: 200, easing: EASE_OUT, ...always },
 	/** Chips and rows in the day card, under a finger. */
 	press: { duration: 120, easing: EASE_OUT, ...always },

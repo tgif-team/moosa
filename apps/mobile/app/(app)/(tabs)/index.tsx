@@ -1,14 +1,15 @@
 import { WEEK_TREND_DAYS } from "@moosa/shared";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { type ComponentRef, useCallback, useRef, useState } from "react";
+import { type ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PausesLink } from "@/components/pauses/PausesLink";
 import { AskMoosaLink } from "@/components/today/AskMoosaLink";
 import { Contributors } from "@/components/today/Contributors";
+import { DayCard } from "@/components/today/DayCard";
 import { GoalCheckIns } from "@/components/today/GoalCheckIns";
 import { MoosaCard } from "@/components/today/MoosaCard";
 import { ScoreHero } from "@/components/today/ScoreHero";
-import { SettleCard } from "@/components/today/SettleCard";
 import { Timeline } from "@/components/today/Timeline";
 import { TrainedToday } from "@/components/today/TrainedToday";
 import { WeekColumns } from "@/components/today/WeekColumns";
@@ -16,6 +17,7 @@ import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
 import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
+import { useReduceMotion } from "@/lib/motion";
 import { useReview } from "@/lib/review";
 import { space } from "@/lib/theme";
 import {
@@ -72,19 +74,52 @@ export default function Today() {
 		}, [refetch, refetchRange]),
 	);
 	const insight = review ? splitInsight(review.insight) : null;
+	// With nothing to ask, the day card is the way into the breakdown. Until
+	// a contributor opens in its own panel (#106), the row scrolls there: the
+	// hero's height plus the breakdown's place in the page under it.
+	const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+	const heroHeight = useRef(0);
+	const breakdownTop = useRef(0);
+	const insets = useSafeAreaInsets();
+	const reduced = useReduceMotion();
+	const toBreakdown = () =>
+		scrollRef.current?.scrollTo({
+			y: Math.max(0, heroHeight.current + breakdownTop.current - insets.top),
+			animated: !reduced,
+		});
 
 	return (
 		<Screen
+			keyboard
 			refresh={refresh}
+			scrollRef={scrollRef}
 			hero={
-				<ScoreHero
-					day={day}
-					onDayChange={setDay}
-					review={review}
-					loading={query.isPending}
-				/>
+				<View
+					onLayout={(e) => {
+						heroHeight.current = e.nativeEvent.layout.height;
+					}}
+				>
+					<ScoreHero
+						day={day}
+						onDayChange={setDay}
+						review={review}
+						loading={query.isPending}
+					/>
+				</View>
 			}
 		>
+			{/* The day card (#107) is the one thing to do, so it comes first.
+			    Keyed on the reviewed date: another day starts its own run. */}
+			{review && isReviewDay(day) ? (
+				<DayCard
+					key={review.date}
+					review={review}
+					day={day}
+					onOpenPull={toBreakdown}
+				/>
+			) : query.isPending && isReviewDay(day) ? (
+				<Card variant="alt" style={styles.placeholderTall} />
+			) : null}
 			{weekReady ? <WeekReadyCard onPress={openWeek} /> : null}
 			{/* A failed background refetch keeps the last good week on screen. */}
 			{range.isError && !range.data ? null : (
@@ -127,15 +162,20 @@ export default function Today() {
 							) : null}
 						</Card>
 					) : null}
-					{isReviewDay(day) ? <SettleCard review={review} day={day} /> : null}
 					{review.contributors.length > 0 ? (
-						<Section title="What shaped the score">
-							<Contributors
-								contributors={review.contributors}
-								tier={review.tier}
-								day={day}
-							/>
-						</Section>
+						<View
+							onLayout={(e) => {
+								breakdownTop.current = e.nativeEvent.layout.y;
+							}}
+						>
+							<Section title="What shaped the score">
+								<Contributors
+									contributors={review.contributors}
+									tier={review.tier}
+									day={day}
+								/>
+							</Section>
+						</View>
 					) : null}
 					{review.goalCheckIns.length > 0 ? (
 						<Section title="Your goals">
@@ -158,7 +198,6 @@ export default function Today() {
 					{query.isPending ? (
 						<>
 							<Card variant="alt" style={styles.placeholderShort} />
-							<Card variant="alt" style={styles.placeholderTall} />
 							<Card variant="alt" style={styles.placeholderShort} />
 						</>
 					) : null}
