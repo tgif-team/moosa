@@ -41,6 +41,8 @@ export type ScoreInput = {
 	date: string;
 	/** Defaults to Europe/Budapest. */
 	timeZone?: string;
+	/** True when `date` is the current local day, so reasons may say "today"; otherwise they name the weekday. */
+	reviewIsToday?: boolean;
 	/** Defaults to the goals' or transactions' currency, else HUF. Other currencies are ignored. */
 	currency?: string;
 	/**

@@ -58,6 +58,7 @@ export type DayData = {
 export type Prepared = {
 	date: string;
 	timeZone: string;
+	reviewIsToday: boolean;
 	currency: string;
 	goals: Goal[];
 	days: Map<string, DayData>;
@@ -221,6 +222,7 @@ export function prepare(input: ScoreInput): Prepared {
 	return {
 		date: input.date,
 		timeZone,
+		reviewIsToday: input.reviewIsToday ?? false,
 		currency,
 		goals: input.goals,
 		days,
