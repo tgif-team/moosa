@@ -979,3 +979,47 @@ test("a lookup is no data for now", async () => {
 	assert.equal(sent(f.calls).reason, "no_data");
 	assert.equal(sent(f.calls).body, ASK_NO_DATA);
 });
+
+test("a card after the question ends the clarify reply", async () => {
+	const decided: number[] = [];
+	const f = fakes({
+		thread: async () => [
+			mine(3, 90_000, "that was planned"),
+			{
+				seq: 4,
+				senderId: "moosa",
+				time: ago(80_000),
+				content: JSON.stringify({
+					type: "answer",
+					body: "Which purchase do you mean?",
+					reason: "clarify",
+				}),
+			},
+			{
+				seq: 5,
+				senderId: "moosa",
+				time: ago(50_000),
+				content: JSON.stringify({
+					type: "result",
+					seq: 4,
+					ok: true,
+					body: "Saved.",
+					action: "purchase_context",
+				}),
+			},
+		],
+		decide: (async () => {
+			decided.push(1);
+			return {
+				topic: {
+					type: "choice",
+					choice: "own",
+					confidence: 0.9,
+					probabilities: {},
+				},
+			};
+		}) as unknown as AskDeps["decide"],
+	});
+	await askMoosa("u1", "and the Lidl one?", f.deps, at, 6);
+	assert.equal(decided.length, 1);
+});

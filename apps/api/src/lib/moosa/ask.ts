@@ -377,16 +377,14 @@ export function repliesToClarify(
 			(m) =>
 				m.senderId === MOOSA_SENDER_ID && (seq === undefined || m.seq < seq),
 		)
-		.sort((a, b) => b.seq - a.seq)
-		.map((m) => {
-			try {
-				return moosaAnswerSchema.safeParse(JSON.parse(m.content));
-			} catch {
-				return null;
-			}
-		})
-		.find((a) => a?.success);
-	return newest?.success === true && newest.data.reason === "clarify";
+		.sort((a, b) => b.seq - a.seq)[0];
+	if (!newest) return false;
+	try {
+		const a = moosaAnswerSchema.safeParse(JSON.parse(newest.content));
+		return a.success && a.data.reason === "clarify";
+	} catch {
+		return false;
+	}
 }
 
 export function recentHistory(
