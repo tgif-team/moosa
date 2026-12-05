@@ -8,7 +8,10 @@
 		"scheme": "moosa",
 		"userInterfaceStyle": "light",
 		"ios": {
-			"bundleIdentifier": "com.example.moosa"
+			"bundleIdentifier": "com.example.moosa",
+			"infoPlist": {
+				"UIStatusBarStyle": "UIStatusBarStyleLightContent"
+			}
 		},
 		"android": {
 			"package": "com.example.moosa",
@@ -23,6 +26,7 @@
 		},
 		"plugins": [
 			"expo-router",
+			"./plugins/with-launch-status-bar",
 			"expo-secure-store",
 			[
 				"expo-calendar",
