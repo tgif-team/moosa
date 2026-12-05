@@ -9,7 +9,9 @@ import {
 	Hero,
 	ListRow,
 	Loading,
+	LoadingMark,
 	Logo,
+	OnDark,
 	PillTabs,
 	PressScale,
 	RollingNumber,
@@ -26,7 +28,7 @@ import {
 	scoreTier,
 	tierLabel,
 } from "@/lib/display";
-import { base, colors, space } from "@/lib/theme";
+import { base, colors, radius, space } from "@/lib/theme";
 
 // Design system preview (#19). Every component plus the edge cases from the
 // plan's Review Focus. Lives outside (app) so it opens without signing in or running the API.
@@ -285,6 +287,23 @@ export default function UiPreview() {
 					<Logo variant="wordmark" />
 					<Logo />
 				</Card>
+
+				<Text variant="caption" tone="muted" style={styles.section}>
+					Loading moment (#174)
+				</Text>
+				<Card style={[styles.clip, styles.markRow]}>
+					<LoadingMark />
+					<LoadingMark size="large" />
+				</Card>
+				<View style={[styles.night, styles.markRow]}>
+					<LoadingMark onDark />
+					<LoadingMark size="large" onDark />
+				</View>
+				<View style={styles.night}>
+					<OnDark.Provider value>
+						<Loading />
+					</OnDark.Provider>
+				</View>
 			</Screen>
 			<TabBar {...fakeTabs} />
 		</View>
@@ -324,4 +343,17 @@ const styles = StyleSheet.create({
 		backgroundColor: colors.bg,
 	},
 	logos: { flexDirection: "row", gap: space.xl, alignItems: "center" },
+	clip: { overflow: "hidden" },
+	// Room for the large mark's glow, which reaches a logo's width past it.
+	markRow: {
+		flexDirection: "row",
+		justifyContent: "space-around",
+		alignItems: "center",
+		paddingVertical: space.huge * 2,
+	},
+	night: {
+		backgroundColor: colors.ink,
+		borderRadius: radius.md,
+		overflow: "hidden",
+	},
 });

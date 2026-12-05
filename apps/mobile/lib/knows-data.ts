@@ -1,8 +1,10 @@
 import type { KnowsLine } from "@moosa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
+import { Alert } from "react-native";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { errorText, LATER } from "./connections-data";
 import { knowsKey } from "./knows";
 import { patternsKey } from "./patterns-data";
 import { reviewKey } from "./review";
@@ -18,10 +20,14 @@ export function useKnows() {
 	});
 }
 
-function useKnowsChange<T>(fn: (input: T) => Promise<unknown>) {
+// `failed` is the alert's title when the change did not save. It is set
+// here, not where `mutate` is called, so it still shows if the sheet was
+// closed meanwhile. The refetch below puts the true state back.
+function useKnowsChange<T>(fn: (input: T) => Promise<unknown>, failed: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: fn,
+		onError: (e) => Alert.alert(failed, errorText(e, LATER)),
 		onSettled: () => {
 			for (const queryKey of [knowsKey, patternsKey, reviewKey]) {
 				void queryClient.invalidateQueries({ queryKey });
@@ -31,17 +37,21 @@ function useKnowsChange<T>(fn: (input: T) => Promise<unknown>) {
 }
 
 export function useTakeBack() {
-	return useKnowsChange((remove: NonNullable<KnowsLine["remove"]>) =>
-		remove.type === "habit"
-			? parseResponse(
-					api.api.habits.noticed[":id"].$put({
-						param: { id: remove.id },
-						json: { answer: "no" },
-					}),
-				)
-			: parseResponse(
-					api.api.patterns[":id"].verdict.$delete({ param: { id: remove.id } }),
-				),
+	return useKnowsChange(
+		(remove: NonNullable<KnowsLine["remove"]>) =>
+			remove.type === "habit"
+				? parseResponse(
+						api.api.habits.noticed[":id"].$put({
+							param: { id: remove.id },
+							json: { answer: "no" },
+						}),
+					)
+				: parseResponse(
+						api.api.patterns[":id"].verdict.$delete({
+							param: { id: remove.id },
+						}),
+					),
+		"Couldn't take that back",
 	);
 }
 
@@ -51,5 +61,6 @@ export function useAnswerNoticed() {
 			parseResponse(
 				api.api.habits.noticed[":id"].$put({ param: { id }, json: { answer } }),
 			),
+		"Couldn't save your answer",
 	);
 }

@@ -151,7 +151,10 @@ export const dbPatternStore: PatternStore = {
 		const rows = await db
 			.select()
 			.from(patterns)
-			.where(eq(patterns.userId, userId));
+			.where(eq(patterns.userId, userId))
+			// Without an order Postgres may return rows differently after an
+			// update, and the profile page's lines would swap places.
+			.orderBy(patterns.key);
 		return rows.map(toStored);
 	},
 

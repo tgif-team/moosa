@@ -29,6 +29,7 @@ import { revealDue } from "@/lib/reveal";
 import { useRevealed } from "@/lib/reveal-store";
 import { REVIEW_DAYS, type ReviewDay } from "@/lib/review";
 import { space } from "@/lib/theme";
+import { dayCardCopy } from "@/lib/today-copy";
 import {
 	type DaySelection,
 	dayHeading,
@@ -247,7 +248,9 @@ function Scored({
 			/>
 			<View style={styles.stats}>
 				{spent ? <MoneyStat label="Spent" money={spent} /> : null}
-				{room ? <MoneyStat label="Room today" money={room.amount} /> : null}
+				{room ? (
+					<MoneyStat label={dayCardCopy.roomToday} money={room.amount} />
+				) : null}
 				{room ? (
 					<Stat
 						label="Days left"
