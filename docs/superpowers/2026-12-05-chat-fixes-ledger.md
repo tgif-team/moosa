@@ -51,6 +51,7 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 | 5 Dec | A period is read only from words tied to the amount (a/per/each/every or a slash before the unit, weekly-style words, napi, heti, havi, évi and their -nta/-nte forms). 'éves' and 'hónap' are no longer read. | 12 |
 | 5 Dec | The goal chat reads 100 messages (`GOAL_THREAD`) and keeps history across 15 quiet minutes (`GOAL_HISTORY_GAP_MS`). Ask Moosa keeps 50 and 5. | 12 |
 | 5 Dec | `pnpm typecheck` and the pre-commit hook regenerate the route types first. | 12 |
+| 5 Dec | #134 (nap queue, same branch, after step 12): when the model answers a gym-day message in free words, the draft is completed in code from the keyword rules: the swap gets `gym day` and category words, and a `fast_food` limit is added when the reply has none. Commit ea6f4ed. | after 12 |
 
 ## Open questions
 
@@ -156,7 +157,7 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 
 ### Step 12 (#138)
 
-- Built: the review follow-ups for #138, in five commits on `feat/138-chat-fixes-and-queue` (worktree `moosa-queue`, cut from `main` at `5952af8`). Plan A (nap queue) ran first on the same branch, so the counts include its tests.
+- Built: the review follow-ups for #138, in six commits (Task 5 is two) on `feat/138-chat-fixes-and-queue` (worktree `moosa-queue`, cut from `main` at `5952af8`). Plan A (nap queue) ran first on the same branch, so the counts include its tests.
   - Task 1, `4e0fade`: a goal tweak is applied in code only when the message holds exactly one amount.
   - Task 2, `6277ee7`: a goal's period is read only from words tied to the amount.
   - Task 3, `cf03ca6`: the goal chat reads 100 messages and keeps a card for 15 quiet minutes.
