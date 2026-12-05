@@ -9,6 +9,7 @@ import { confirmedHabitRows } from "../habits/store";
 import { computeDailyReview, type ScoreInput } from "../score/index";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
+import { todayIn } from "./dates";
 import { composeInsight, insightLlm } from "./insight";
 import {
 	loadReviewWindow,
@@ -24,7 +25,7 @@ import type { WeekDay } from "./weekly";
  * that changes reviews for the same data: every cached review is then
  * recomputed on its next read.
  */
-export const REVIEW_CACHE_VERSION = "review-v6";
+export const REVIEW_CACHE_VERSION = "review-v7";
 
 /**
  * What the insight's wording depends on besides the day: the user's
@@ -130,9 +131,13 @@ async function reviewFor(
 	cached: CacheRow | undefined,
 	withLlm: boolean,
 	context: InsightContext & { habits: string[] },
+	now: Date,
 ): Promise<{ review: DailyReview; input: ScoreInput; hit: boolean }> {
 	const { habits } = context;
-	const input = scoreInputFor(w, date);
+	const input: ScoreInput = {
+		...scoreInputFor(w, date),
+		reviewIsToday: date === todayIn(now),
+	};
 	const kinds = dayKinds(w, input);
 	const fp = fingerprint(input, context);
 	if (cached && cached.fingerprint === fp) {
@@ -184,6 +189,7 @@ export async function getDailyReview(
 		cached.get(date),
 		context.ai,
 		context,
+		now,
 	);
 	return {
 		body: {
@@ -200,6 +206,7 @@ export async function getReviewDays(
 	userId: string,
 	from: string,
 	to: string,
+	now: Date = new Date(),
 ): Promise<{ days: WeekDay[]; ai: boolean; hits: number; misses: number }> {
 	// The same context as the daily review, so both share the cached day.
 	const [w, cached, context] = await Promise.all([
@@ -217,6 +224,7 @@ export async function getReviewDays(
 			cached.get(d),
 			false,
 			context,
+			now,
 		);
 		if (hit) hits++;
 		days.push({ review, purchases: timelineFor(w, input).length });

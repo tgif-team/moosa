@@ -78,19 +78,27 @@ type GoalPart = {
 	offGoal: string[];
 };
 
+function weekdayName(date: string): string {
+	return new Intl.DateTimeFormat("en-US", {
+		timeZone: "UTC",
+		weekday: "long",
+	}).format(new Date(`${date}T12:00:00Z`));
+}
+
 function limitPart(p: Prepared, day: DayData, g: LimitGoal): GoalPart | null {
 	const today = matching(day, g.id, "subject");
 	const { per, spent, elapsed } = limitSpentToDate(p, g, day.date);
 	const cap = Number(g.cap.amount);
 	const evenPace = (cap * elapsed) / per.days;
 	const periodWord = {
-		day: "today's",
+		day: p.reviewIsToday ? "today's" : `${weekdayName(day.date)}'s`,
 		week: "this week's",
 		month: "this month's",
 	}[g.period];
 	const money = (n: number) => formatMoney(n, p.currency);
 	// "fast_food" reads as "fast food"; a reason starts with a capital.
 	const subject = categoryWords(g.subject);
+	const when = p.reviewIsToday ? "today" : `on ${weekdayName(day.date)}`;
 	if (today.length === 0) {
 		if (day.purchases.length === 0) return null;
 		const under = spent <= evenPace;
@@ -98,7 +106,7 @@ function limitPart(p: Prepared, day: DayData, g: LimitGoal): GoalPart | null {
 			value: under ? LIMIT_HELD_UNDER_PACE : LIMIT_HELD_OVER_PACE,
 			reason: under
 				? `No ${subject}; ${periodWord} limit is on pace`
-				: `No ${subject} today, though ${periodWord} limit is still past pace`,
+				: `No ${subject} ${when}, though ${periodWord} limit is still past pace`,
 			ids: [],
 			offGoal: [],
 		};
