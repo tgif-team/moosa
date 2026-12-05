@@ -113,6 +113,15 @@ export function rangeFromWords(
 const MONTH = `(${MONTHS.join("|")})`;
 const DASH = "\\s*[-–—]\\s*";
 
+/** A date that exists on the calendar ("2026-02-31" does not). */
+const realDate = (v: string): string | null => {
+	const d = asDate(v);
+	return d !== null &&
+		new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
+		? d
+		: null;
+};
+
 /** A day of a month, in the past year (a later date is last year's). */
 function dayOf(day: string, month: string, today: string): string | null {
 	const m = MONTHS.indexOf(month);
@@ -120,7 +129,7 @@ function dayOf(day: string, month: string, today: string): string | null {
 	if (m < 0 || d < 1 || d > 31) return null;
 	let date = `${today.slice(0, 4)}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 	if (date > today) date = `${Number(today.slice(0, 4)) - 1}${date.slice(4)}`;
-	return asDate(date);
+	return realDate(date);
 }
 
 /**
@@ -148,7 +157,8 @@ function exactRange(
 	if (same) {
 		const to = dayOf(same[2] as string, same[3] as string, today);
 		const from =
-			to && asDate(`${to.slice(0, 8)}${(same[1] as string).padStart(2, "0")}`);
+			to &&
+			realDate(`${to.slice(0, 8)}${(same[1] as string).padStart(2, "0")}`);
 		if (from && to && from <= to) return { from, to };
 	}
 	const one = q.match(new RegExp(`\\b(\\d{1,2}) ${MONTH}\\b`));
