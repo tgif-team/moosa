@@ -107,7 +107,7 @@ Both run while the review loads (`apps/api/src/lib/review/ai-decide.ts`) and are
 | `goal_match_decisions` | purchase, goal, hash of the goal's words | counts, side. Editing the goal's words decides again |
 | `calendar_event_kinds` | calendar event, hash of its title | the kind (or `none`). Reused by the title's hash when a calendar link refresh gives the event a new id; rows for events that no longer exist are deleted on the next review load |
 
-A stored decision is reused even without a key, so the score does not move when the key goes away. Only undecided items are sent. `REVIEW_CACHE_VERSION` is `review-v3`.
+A stored decision is reused even without a key, so the score does not move when the key goes away. Only undecided items are sent. `REVIEW_CACHE_VERSION` is `review-v5` (after merging purchase context, which used `review-v4-context`).
 
 Not yet seen: the real Mistral model answering these two prompts.
 
