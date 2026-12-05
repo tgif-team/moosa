@@ -73,8 +73,8 @@ export function useMoosaInbox(inbox: string): MoosaMessage | null {
 			return;
 		}
 		if (refreshSeq === null || refreshSeq <= baseline.current) return;
-		baseline.current = refreshSeq;
 		const timer = setTimeout(() => {
+			baseline.current = refreshSeq;
 			void queryClient.invalidateQueries({ queryKey: reviewKey });
 			void queryClient.invalidateQueries({ queryKey: transactionsKey });
 		}, 1000);

@@ -5,7 +5,6 @@ export type Settings = {
 	apiBaseUrl: string;
 	/** Answer from built-in keyword rules instead of the server (works offline). */
 	mockMode: boolean;
-	/** Show the user's own earlier reasons in the overlay when signed in. */
 	showReasons: boolean;
 };
 
