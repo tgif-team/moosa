@@ -10,6 +10,7 @@ import {
 	pauseQuestionSchema,
 } from "../src/lib/pause/llm";
 import { buildPauseQuestion } from "../src/lib/pause/question";
+import { keptLine, type Room, roomFrom, roomLine } from "../src/lib/pause/room";
 import {
 	inferCategory,
 	matchGoals,
@@ -439,4 +440,90 @@ test("wired generator: guard rejects invented numbers, long, non-questions, bann
 		llm: makePauseQuestionGenerator({ client, isLive: live }),
 	});
 	assert.equal(ok.source, "llm", "the given total may be quoted");
+});
+
+const reviewWith = (room: string, daysLeft: number) =>
+	({
+		goalCheckIns: [
+			{
+				type: "limit",
+				goalId: id,
+				label: "x",
+				subject: "food delivery",
+				period: "week",
+				periodStart: "2026-12-01",
+				periodEnd: "2026-12-07",
+				cap: { amount: "15000", currency: "HUF" },
+				todayRoom: { amount: room, currency: "HUF" },
+				daysLeft,
+			},
+		],
+	}) as unknown as Parameters<typeof roomFrom>[0];
+
+test("room: figure and over-the-limit wording", () => {
+	const r = reviewWith("1150", 2);
+	const over = roomFrom(
+		r,
+		delivery,
+		{ amount: "4890", currency: "HUF" },
+		"2026-12-05",
+	);
+	assert.ok(over?.wouldExceed);
+	assert.equal(
+		roomLine(over),
+		"This 4 890 Ft would take you over this week's food delivery limit: 2 300 Ft left.",
+	);
+	const fine = roomFrom(
+		r,
+		delivery,
+		{ amount: "1000", currency: "HUF" },
+		"2026-12-05",
+	);
+	assert.equal(
+		roomLine(fine as Room),
+		"2 300 Ft left of this week's food delivery limit.",
+	);
+	assert.equal(
+		keptLine(fine as Room),
+		"That keeps 1 000 Ft inside your food delivery limit.",
+	);
+	assert.equal(roomFrom(r, delivery, null, "2026-12-09"), null);
+	assert.equal(roomFrom(r, saving, null, "2026-12-05"), null);
+});
+
+test("room line survives with the LLM off; reasons never reach the LLM", async () => {
+	const room = roomFrom(
+		reviewWith("1150", 2),
+		delivery,
+		{ amount: "4890", currency: "HUF" },
+		"2026-12-05",
+	);
+	let seen = "";
+	const q = await buildPauseQuestion(
+		{
+			site: "wolt.com",
+			itemNames: ["Pizza"],
+			goals: [delivery],
+			history: [
+				{
+					category: "delivery",
+					site: "wolt.com",
+					decision: "left",
+					createdAt: new Date(),
+					reason: "SECRET-REASON-TEXT",
+				},
+			],
+			total: { amount: "4890", currency: "HUF" },
+			room,
+		},
+		{
+			llm: async (input) => {
+				seen = JSON.stringify(input);
+				return null;
+			},
+		},
+	);
+	assert.match(q.roomLine ?? "", /2 300 Ft left/);
+	assert.ok(seen.length > 0);
+	assert.ok(!seen.includes("SECRET-REASON-TEXT"));
 });

@@ -485,6 +485,7 @@ export type PastReflection = {
 	site: string;
 	decision: "continued" | "left";
 	createdAt: Date;
+	reason?: string;
 };
 
 export type PauseInput = {

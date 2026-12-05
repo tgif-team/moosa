@@ -14,6 +14,9 @@ import { MOOSA_SENDER_ID, type MoosaMessage } from "@moosa/shared";
 import { z } from "zod";
 import { type Answer, decide } from "../decide";
 import { askOrNull } from "../llm-seam";
+import { getUserGoals } from "../pause/goals";
+import { keptLine, loadRoom } from "../pause/room";
+import { matchGoals, type PauseCategory } from "../pause/rules";
 import { loadNow } from "./now";
 import { composeNudge, guardNudge } from "./nudge";
 
@@ -42,7 +45,11 @@ export type SpeakDeps = {
 	findCheck(
 		userId: string,
 		checkId: string,
-	): Promise<{ site: string; decision: "continued" | "left" } | null>;
+	): Promise<{
+		site: string;
+		decision: "continued" | "left";
+		keptLine?: string | null;
+	} | null>;
 	findTransaction(
 		userId: string,
 		id: string,
@@ -75,9 +82,13 @@ export type SpeakDeps = {
 	): Promise<{ body: string } | null>;
 };
 
-export const pauseBody = (site: string, decision: "continued" | "left") =>
+export const pauseBody = (
+	site: string,
+	decision: "continued" | "left",
+	keptLine?: string | null,
+) =>
 	decision === "left"
-		? `You left the ${site} order. Nice pause.`
+		? `You left the ${site} order. Nice pause.${keptLine ? ` ${keptLine}` : ""}`
 		: "Saved your reason. Enjoy it.";
 
 export const purchaseBody = (t: {
@@ -95,6 +106,8 @@ const defaults: SpeakDeps = {
 			.select({
 				site: purchaseChecks.site,
 				decision: purchaseReflections.decision,
+				category: purchaseChecks.category,
+				total: purchaseChecks.total,
 			})
 			.from(purchaseChecks)
 			.innerJoin(
@@ -105,7 +118,24 @@ const defaults: SpeakDeps = {
 				sql`${purchaseChecks.id} = ${checkId} and ${purchaseChecks.userId} = ${userId}`,
 			)
 			.limit(1);
-		return row ?? null;
+		if (!row) return null;
+		let kept: string | null = null;
+		if (row.decision === "left") {
+			try {
+				const room = await loadRoom(
+					userId,
+					matchGoals(
+						[row.category as PauseCategory],
+						await getUserGoals(userId),
+					),
+					row.total,
+				);
+				kept = room ? keptLine(room) : null;
+			} catch {
+				kept = null;
+			}
+		}
+		return { site: row.site, decision: row.decision, keptLine: kept };
 	},
 	findTransaction: async (userId, id) => {
 		const [row] = await db
@@ -203,7 +233,7 @@ export async function speak(
 		const check = await d.findCheck(userId, trigger.checkId);
 		if (!check) return { sent: false, reason: "not_found" };
 		kind = "pause";
-		body = pauseBody(check.site, check.decision);
+		body = pauseBody(check.site, check.decision, check.keptLine);
 	} else if (trigger.type === "purchase") {
 		const t = await d.findTransaction(userId, trigger.transactionId);
 		if (!t) return { sent: false, reason: "not_found" };

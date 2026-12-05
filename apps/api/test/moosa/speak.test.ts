@@ -5,6 +5,7 @@ import type { NowContext } from "../../src/lib/moosa/now";
 import type { NudgePlan } from "../../src/lib/moosa/nudge";
 import {
 	PURCHASE_FOLLOW_TASK,
+	pauseBody,
 	purchaseBody,
 	type SpeakDeps,
 	speak,
@@ -284,4 +285,19 @@ test("open trigger never forces", async () => {
 	assert.deepEqual(calls.composeForce, [false]);
 	assert.equal(calls.inserted.length, 0);
 	assert.equal(calls.delivered.length, 0);
+});
+
+test("pause left adds the kept line when the room is known", () => {
+	assert.equal(
+		pauseBody(
+			"wolt.com",
+			"left",
+			"That keeps 4 890 Ft inside your delivery limit.",
+		),
+		"You left the wolt.com order. Nice pause. That keeps 4 890 Ft inside your delivery limit.",
+	);
+	assert.equal(
+		pauseBody("wolt.com", "continued", "x"),
+		"Saved your reason. Enjoy it.",
+	);
 });

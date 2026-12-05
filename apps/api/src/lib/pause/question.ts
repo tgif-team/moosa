@@ -5,6 +5,7 @@ import {
 	type PauseLlmInput,
 	type PauseQuestionGenerator,
 } from "./llm";
+import { keptLine, type Room, roomLine } from "./room";
 import { type PauseCategory, type PauseInput, rulesQuestion } from "./rules";
 
 export const LLM_TIMEOUT_MS = 6000;
@@ -15,6 +16,8 @@ export type PauseQuestion = {
 	question: string;
 	goalWords: string | null;
 	source: "rules" | "llm";
+	roomLine?: string | null;
+	keptLine?: string | null;
 };
 
 const ALIGNMENTS = new Set(["aligned", "neutral", "off_goal"]);
@@ -47,7 +50,7 @@ const usable = (q: unknown, input: PauseLlmInput): q is string => {
  * reword the question. When the rules say neutral, the LLM may classify.
  */
 export async function buildPauseQuestion(
-	input: PauseInput & { total: PauseLlmInput["total"] },
+	input: PauseInput & { total: PauseLlmInput["total"]; room?: Room | null },
 	opts: { llm?: PauseQuestionGenerator; timeoutMs?: number } = {},
 ): Promise<PauseQuestion> {
 	const rules = rulesQuestion(input);
@@ -57,6 +60,8 @@ export async function buildPauseQuestion(
 		question: rules.question,
 		goalWords: rules.goalWords,
 		source: "rules",
+		roomLine: input.room ? roomLine(input.room) : null,
+		keptLine: input.room ? keptLine(input.room) : null,
 	};
 	const llm = opts.llm ?? generatePauseQuestion;
 	const llmInput: PauseLlmInput = {
