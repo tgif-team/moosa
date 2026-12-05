@@ -1,4 +1,4 @@
-import type { DailyReview } from "@moosa/shared";
+import type { DailyReview, PurchaseContextKind } from "@moosa/shared";
 import { z } from "zod";
 import { askOrNull, llmIsLive, type SeamDeps } from "../llm-seam";
 
@@ -25,6 +25,11 @@ export type InsightLlmInput = {
 	draft: string;
 	/** Habits the user confirmed in onboarding (#46), if any. */
 	knownHabits?: string[];
+	/**
+	 * #65: what the user said was going on behind the day's purchases, kinds
+	 * only (never their note).
+	 */
+	purchaseContext?: PurchaseContextKind[];
 };
 
 /** Returns the reworded insight, or null to keep the engine's. */
@@ -42,6 +47,10 @@ export const INSIGHT_TASK = [
 	"Friendly and calm, never shaming; the choice is the user's. Do not comment on food quality, health, calories, weight or bodies.",
 	"Use only numbers that appear in the input, written the same way (a thousands separator is fine). If unsure, use no numbers.",
 	"knownHabits, if present, are habits the user confirmed about themselves; use one only when it helps the try-tomorrow step fit.",
+	"purchaseContext, if present, is what the user said was going on behind some of the day's purchases: planned, needed, rough_day, treat (on purpose) or impulse.",
+	"If it has rough_day, be extra gentle: acknowledge the day was hard and keep the try-tomorrow step small and kind. Never link the mood to the spending as a fault.",
+	"If it has impulse, thank the user for being honest about it, warmly and briefly; never shame or scold.",
+	"Planned, needed and treat were choices the user made on purpose; you may say so.",
 ].join("\n");
 
 /** The real writer, on the shared client. Null keeps the engine's text. */
@@ -74,6 +83,7 @@ const MAX_SENTENCES = 3;
 export function insightInput(
 	review: DailyReview,
 	knownHabits: string[] = [],
+	purchaseContext: PurchaseContextKind[] = [],
 ): InsightLlmInput | null {
 	if (
 		review.score === null ||
@@ -138,6 +148,7 @@ export function insightInput(
 			: null,
 		draft: review.insight,
 		...(knownHabits.length ? { knownHabits } : {}),
+		...(purchaseContext.length ? { purchaseContext } : {}),
 	};
 }
 
@@ -234,9 +245,10 @@ export async function composeInsight(
 	llm: InsightLlm = (i, s) => insightLlm.write(i, s),
 	timeoutMs = INSIGHT_TIMEOUT_MS,
 	knownHabits: string[] = [],
+	purchaseContext: PurchaseContextKind[] = [],
 ): Promise<WrittenInsight> {
 	const fallback: WrittenInsight = { text: review.insight, source: "rules" };
-	const input = insightInput(review, knownHabits);
+	const input = insightInput(review, knownHabits, purchaseContext);
 	if (!input) return fallback;
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { dateSchema } from "./common";
 import { contextSnapshotSchema } from "./context";
+import { ASK_ABOUT_MAX, askAboutSchema } from "./purchase-context";
 import { dailyReviewSchema, scoreStageSchema, scoreTierSchema } from "./score";
 import { transactionSchema } from "./transaction";
 
@@ -33,6 +34,14 @@ export const todayResponseSchema = dailyReviewSchema.and(
 	z.object({
 		/** The reviewed day's transactions, oldest first. */
 		timeline: z.array(timelineItemSchema),
+		/**
+		 * #65: true while the score can still move ("for now"): some purchases
+		 * that pulled the day down are unanswered and the day after it has not
+		 * fully passed yet.
+		 */
+		provisional: z.boolean(),
+		/** #65: the costliest unanswered purchases, at most 3; empty once settled. */
+		askAbout: z.array(askAboutSchema).max(ASK_ABOUT_MAX),
 	}),
 );
 
