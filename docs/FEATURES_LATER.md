@@ -54,7 +54,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L6 | Richer onboarding | A few prompted questions about your life and routine, not just one goal box. Goals stay editable later. | |
 | L7 | Pause: smarter context | The pause uses today's score, budget left, and recent reflections, and shows past reasons for similar purchases. | Builds on the MVP extension. |
 | L8 | Demo controls [D9] | Hidden menu: time travel, set location, reset to seed. | MVP has inject and reset only. |
-| L9 | Ask a Friend | When a purchase gets gated at checkout, the user can tap to ask for external confirmation. Needs a friend system too that can be unnecessary for this app imo but would be cool ig |
+| L25 | Ask a friend | When MoosPause stops a purchase at checkout, the user can tap to ask a friend whether to go ahead. | Needs friend accounts and a friend picker, which the app doesn't have; nice to have, not essential. Noted with #81 in the routing log. |
 
 ## Tier 2: real data instead of seeded
 
