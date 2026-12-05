@@ -1,5 +1,4 @@
 import {
-	type CreateGoal,
 	categoryLabel,
 	categoryWords,
 	type Goal,
@@ -17,12 +16,11 @@ import { splitMoney, sumMoney } from "./display";
 export const DAYS_SHOWN = 2;
 
 /**
- * Where a pattern stands with the user: still a question ("open"), already
- * looked after by one of their goals ("covered"), or answered Yes or Tweak
- * with no goal saved yet ("unfinished": the server keeps the answer before
- * the goal exists).
+ * Where a pattern stands with the user: still a question ("open"), or
+ * already looked after by one of their goals ("covered"). Yes and Tweak are
+ * saved with their goal, so there is no answer waiting for one.
  */
-export type PatternState = "open" | "covered" | "unfinished";
+export type PatternState = "open" | "covered";
 
 function situationWords(situation: Pattern["situation"]): string {
 	if (situation.kind === "time_of_day" && situation.timeOfDay)
@@ -76,60 +74,40 @@ export function patternSummary(
 	return `${p.matched} of your last ${p.of} ${p.situation.label} included ${categoryWords(p.category)}`;
 }
 
-/** Lower case, with anything that is not a letter or digit as one space. */
-const plain = (text: string) =>
-	text
-		.toLowerCase()
-		.replace(/[^\p{L}\p{N}]+/gu, " ")
-		.trim();
-
 /**
- * Whether a goal's own words ("delivery", "Food delivery", "fast_food") name
- * this category, by its key or its label as whole words. The server reads
- * goal words more widely (synonyms, brands: score/match.ts); the phone only
- * needs the plain cases, and a miss just leaves the question on the tab.
+ * The goal that already looks after this spending, if there is one. The
+ * server decides (`coveredByGoalId`), reading goal words the way the score
+ * does: synonyms and brands, so "junk food" or "KFC" covers fast food.
  */
-function names(words: string, category: string): boolean {
-	const text = ` ${plain(words)} `;
-	return [plain(category), plain(categoryLabel(category))].some(
-		(name) => name.length > 0 && text.includes(` ${name} `),
-	);
-}
-
-/** The goal that already looks after this spending, if there is one. */
 export function coveringGoal(
 	goals: readonly Goal[],
-	p: Pick<Pattern, "category">,
+	p: Pick<Pattern, "coveredByGoalId">,
 ): Goal | undefined {
-	return goals.find(
-		(g) =>
-			(g.type === "limit" && names(g.subject, p.category)) ||
-			(g.type === "swap" && names(g.avoid, p.category)),
-	);
+	return p.coveredByGoalId === null
+		? undefined
+		: goals.find((g) => g.id === p.coveredByGoalId);
 }
 
+/** Covered only once the goal is loaded, so the tab can show it. */
 export function patternState(
-	p: Pick<Pattern, "category" | "verdict">,
+	p: Pick<Pattern, "coveredByGoalId">,
 	goals: readonly Goal[],
 ): PatternState {
-	if (coveringGoal(goals, p)) return "covered";
-	return p.verdict === "yes" || p.verdict === "tweak" ? "unfinished" : "open";
+	return coveringGoal(goals, p) ? "covered" : "open";
 }
 
 /**
  * The pattern the tab opens on: the one the user tapped, else the first that
- * is still a question, else the first waiting for its goal, else the first.
+ * is still a question, else the first.
  */
 export function pickLead(
 	patterns: readonly Pattern[],
 	goals: readonly Goal[],
 	chosenId: string | null,
 ): Pattern | null {
-	const state = (p: Pattern) => patternState(p, goals);
 	return (
 		patterns.find((p) => p.id === chosenId) ??
-		patterns.find((p) => state(p) === "open") ??
-		patterns.find((p) => state(p) === "unfinished") ??
+		patterns.find((p) => patternState(p, goals) === "open") ??
 		patterns[0] ??
 		null
 	);
@@ -184,17 +162,10 @@ export function visibleDays<T>(days: readonly T[], expanded: boolean): T[] {
 	return expanded ? [...days] : days.slice(0, DAYS_SHOWN);
 }
 
-/** What "Fine for me" means, said before it is saved: it can't be undone. */
 /**
- * The server drafts a Swap with the category's key in "Instead of"
- * ("fast_food"). People read and edit that field, so it goes in words; the
- * score matches "fast food" to the same category.
+ * What "Fine for me" means: said before it is saved, and again next to Undo
+ * once it is.
  */
-export function readableDraft(draft: CreateGoal): CreateGoal {
-	if (draft.type !== "swap") return draft;
-	return { ...draft, avoid: categoryWords(draft.avoid) };
-}
-
 export function fineMessage(category: string): string {
 	return `Moosa won't bring up ${categoryWords(category)} patterns again.`;
 }

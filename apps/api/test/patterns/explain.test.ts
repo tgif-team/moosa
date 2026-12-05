@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { StructuredClient } from "../../src/lib/llm-seam";
 import {
+	EXPLAIN_TASK,
 	explainInput,
 	guardSentence,
 	makeExplainer,
@@ -36,6 +37,17 @@ test("the rule sentence says the count and the weekly cost", () => {
 		ruleSentence(found({ weeklyCost: { amount: "0", currency: "HUF" } })),
 		"4 of your last 5 long Tuesdays included fast food.",
 	);
+});
+
+test("the model is asked for money the way the rule sentence writes it", () => {
+	assert.match(EXPLAIN_TASK, /a space between thousands/);
+	assert.match(EXPLAIN_TASK, /"8 000 Ft"/);
+	assert.doesNotMatch(EXPLAIN_TASK, /comma/);
+	// What the prompt asks for passes the guard.
+	const asked =
+		"4 of your last 5 long Tuesdays included fast food. That is about 3 875 Ft a week.";
+	assert.equal(guardSentence(asked, input), asked);
+	assert.ok(ruleSentence(found()).includes("3 875 Ft"));
 });
 
 test("the guard keeps a faithful rewording", () => {
