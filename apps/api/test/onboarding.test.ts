@@ -11,24 +11,33 @@ import {
 
 const NOW = new Date("2026-12-05T10:00:00.000Z");
 const none = { goals: 0, hasActivities: false };
+const card = {
+	type: "limit" as const,
+	originalWords: "less delivery",
+	subject: "delivery",
+	cap: { amount: "10000", currency: "HUF" },
+	period: "week" as const,
+};
 const row = (over: Partial<OnboardingRow> = {}): OnboardingRow => ({
 	step: "spending",
 	typicalSpending: null,
 	leftOver: null,
+	draft: null,
 	completedAt: null,
 	updatedAt: new Date("2026-12-05T09:00:00.000Z"),
 	...over,
 });
 
-test("a user without a row starts at welcome, nothing answered", () => {
+test("a user without a row has not started, nothing answered", () => {
 	const s = toState(undefined, none);
 	onboardingStateSchema.parse(s);
-	assert.equal(s.step, "welcome");
+	assert.equal(s.step, null);
 	assert.equal(s.completed, false);
 	assert.equal(s.updatedAt, null);
+	assert.equal(s.draft, null);
 	assert.deepEqual(s.answered, {
 		goal: false,
-		week: false,
+		activities: false,
 		spending: false,
 		leftOver: false,
 	});
@@ -42,63 +51,59 @@ test("answers from goals and activities count as answered", () => {
 	onboardingStateSchema.parse(s);
 	assert.deepEqual(s.answered, {
 		goal: true,
-		week: true,
+		activities: true,
 		spending: true,
 		leftOver: false,
 	});
-	assert.equal(s.typicalSpending, "not_sure");
 });
 
-test("a stored value outside the schema reads as unanswered", () => {
-	const s = toState(row({ step: "income", typicalSpending: "lots" }), none);
+test("confirmed goal cards in the draft count as a goal answer", () => {
+	const s = toState(row({ draft: { goalCards: [card] } }), none);
 	onboardingStateSchema.parse(s);
-	assert.equal(s.step, "welcome");
+	assert.equal(s.answered.goal, true);
+	assert.deepEqual(s.draft, { goalChips: [], goalText: "", goalCards: [card] });
+});
+
+test("stored values outside the schema read as unanswered", () => {
+	const s = toState(
+		row({ step: "income", typicalSpending: "lots", draft: { goalCards: 3 } }),
+		none,
+	);
+	onboardingStateSchema.parse(s);
+	assert.equal(s.step, null);
 	assert.equal(s.typicalSpending, null);
+	assert.equal(s.draft, null);
 	assert.equal(s.answered.spending, false);
 });
 
 test("a completed user is at done", () => {
-	const s = toState(row({ step: "week", completedAt: NOW }), none);
+	const s = toState(row({ step: "day", completedAt: NOW }), none);
 	assert.equal(s.completed, true);
 	assert.equal(s.step, "done");
 	assert.equal(s.completedAt, NOW.toISOString());
 });
 
 test("an update only touches the keys sent", () => {
-	const set = applyUpdate(row(), { leftOver: "about_even" }, NOW);
-	assert.deepEqual(set, {
-		step: "spending",
+	const set = applyUpdate({ leftOver: "about_even" }, NOW);
+	assert.deepEqual(set, { updatedAt: NOW, leftOver: "about_even" });
+	assert.deepEqual(applyUpdate({ step: "purchases" }, NOW), {
 		updatedAt: NOW,
-		leftOver: "about_even",
+		step: "purchases",
 	});
-	assert.ok(!("typicalSpending" in set));
 });
 
-test("null clears an answer", () => {
-	const set = applyUpdate(
-		row({ typicalSpending: "50k_100k" }),
-		{ typicalSpending: null },
-		NOW,
-	);
-	assert.equal(set.typicalSpending, null);
-});
-
-test("step only moves forward", () => {
-	assert.equal(applyUpdate(row(), { step: "goal" }, NOW).step, "spending");
+test("null clears an answer or the draft", () => {
 	assert.equal(
-		applyUpdate(row(), { step: "left_over" }, NOW).step,
-		"left_over",
+		applyUpdate({ typicalSpending: null }, NOW).typicalSpending,
+		null,
 	);
-	assert.equal(applyUpdate(undefined, { step: "week" }, NOW).step, "week");
-	assert.equal(
-		applyUpdate(undefined, { typicalSpending: "not_sure" }, NOW).step,
-		"welcome",
-	);
+	assert.equal(applyUpdate({ draft: null }, NOW).draft, null);
 });
 
-test("complete keeps the first completion time", () => {
+test("complete keeps the first completion time and clears the draft", () => {
 	assert.deepEqual(completeValues(undefined, NOW), {
 		step: "done",
+		draft: null,
 		completedAt: NOW,
 		updatedAt: NOW,
 	});
@@ -109,7 +114,7 @@ test("complete keeps the first completion time", () => {
 	);
 });
 
-test("complete needs at least one goal", () => {
+test("complete needs at least one saved goal", () => {
 	assert.ok(completeError(none));
 	assert.equal(completeError({ goals: 1, hasActivities: false }), null);
 });

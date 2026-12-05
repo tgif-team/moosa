@@ -19,7 +19,7 @@ const validate = zValidator("json", onboardingUpdateSchema, (result, c) => {
 		return c.json(
 			{
 				error:
-					"Send typicalSpending, leftOver or step, each one of the listed options (or null to clear an answer).",
+					"Send typicalSpending, leftOver, step or draft, each in the listed format (or null to clear an answer).",
 				code: "bad_request",
 			},
 			400,
@@ -29,7 +29,7 @@ const validate = zValidator("json", onboardingUpdateSchema, (result, c) => {
 const findRow = (me: string) =>
 	db.query.userOnboarding.findFirst({ where: (o, { eq }) => eq(o.userId, me) });
 
-// Goals and the "normal week" chips are owned by their own routes; read only.
+// Goals and the "what you do" chips are owned by their own routes; read only.
 async function elsewhere(me: string): Promise<ElsewhereAnswers> {
 	const [goalCount] = await db
 		.select({ n: sql<number>`count(*)::int` })
@@ -57,7 +57,7 @@ export const onboarding = new Hono()
 	.put("/", validate, async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
-		const set = applyUpdate(await findRow(me), c.req.valid("json"), new Date());
+		const set = applyUpdate(c.req.valid("json"), new Date());
 		await db
 			.insert(userOnboarding)
 			.values({ userId: me, ...set })

@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-	furthestStep,
 	LEFT_OVER_OPTIONS,
 	leftOverSchema,
 	ONBOARDING_STEPS,
+	onboardingDraftSchema,
 	onboardingStateSchema,
 	onboardingUpdateSchema,
 	TYPICAL_SPENDING_OPTIONS,
 	typicalSpendingSchema,
 } from "../src/index";
+
+const card = {
+	type: "limit",
+	originalWords: "less delivery",
+	subject: "delivery",
+	cap: { amount: "10000", currency: "HUF" },
+	period: "week",
+};
 
 test("option lists and enums carry the same keys", () => {
 	assert.deepEqual(
@@ -28,16 +36,18 @@ test("labels follow the voice rules: no middle dots", () => {
 });
 
 test("update accepts partial answers and null to clear", () => {
-	assert.ok(onboardingUpdateSchema.safeParse({ step: "week" }).success);
+	assert.ok(onboardingUpdateSchema.safeParse({ step: "purchases" }).success);
 	assert.ok(
 		onboardingUpdateSchema.safeParse({ typicalSpending: "not_sure" }).success,
 	);
 	assert.ok(onboardingUpdateSchema.safeParse({ leftOver: null }).success);
+	assert.ok(onboardingUpdateSchema.safeParse({ draft: null }).success);
 	assert.ok(
 		onboardingUpdateSchema.safeParse({
 			typicalSpending: "150k_250k",
 			leftOver: "a_bit_left",
 			step: "left_over",
+			draft: { goalChips: ["Save for something"], goalCards: [card] },
 		}).success,
 	);
 });
@@ -52,23 +62,43 @@ test("update rejects empty bodies, unknown keys and values", () => {
 	assert.ok(!onboardingUpdateSchema.safeParse(null).success);
 });
 
-test("furthestStep never goes backwards", () => {
-	assert.equal(furthestStep("welcome", "goal"), "goal");
-	assert.equal(furthestStep("left_over", "goal"), "left_over");
-	assert.equal(furthestStep("week", "week"), "week");
+test("draft fills defaults and caps goal cards at three", () => {
+	assert.deepEqual(onboardingDraftSchema.parse({}), {
+		goalChips: [],
+		goalText: "",
+		goalCards: [],
+	});
+	assert.ok(
+		!onboardingDraftSchema.safeParse({ goalCards: [card, card, card, card] })
+			.success,
+	);
+	assert.ok(
+		!onboardingDraftSchema.safeParse({ goalCards: [{ ...card, cap: 5 }] })
+			.success,
+	);
+	assert.ok(!onboardingDraftSchema.safeParse({ extra: true }).success);
+});
+
+test("step keys end with done", () => {
 	assert.equal(ONBOARDING_STEPS.at(-1), "done");
 });
 
 test("state schema matches a fresh user", () => {
 	assert.ok(
 		onboardingStateSchema.safeParse({
-			step: "welcome",
+			step: null,
 			typicalSpending: null,
 			leftOver: null,
 			completed: false,
 			completedAt: null,
 			updatedAt: null,
-			answered: { goal: false, week: false, spending: false, leftOver: false },
+			draft: null,
+			answered: {
+				goal: false,
+				activities: false,
+				spending: false,
+				leftOver: false,
+			},
 		}).success,
 	);
 });
