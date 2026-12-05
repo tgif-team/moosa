@@ -97,3 +97,40 @@ test("a purchase made after a Pause is left out of the rule", () => {
 	assert.equal(kinds[otherDay], "treat");
 	assert.equal(fineKinds(i, [FINE]).kinds[delivery], "treat");
 });
+
+test("a hard-day excuse mark on the covered purchase does not change the result", () => {
+	const { i, delivery } = scenario();
+	const plain = fineKinds(i, [FINE]);
+	const marked = fineKinds(
+		{ ...i, hardDay: { [delivery]: { band: "excuse", reason: "long day" } } },
+		[FINE],
+	);
+	assert.deepEqual(marked, plain);
+	assert.equal(marked.kinds[delivery], "treat");
+});
+
+test("a broken fine pattern logs a warning naming its key", (t) => {
+	const { i, delivery } = scenario();
+	const warn = t.mock.method(console, "warn", () => {});
+	const broken = {
+		key: "a:broken",
+		category: "delivery",
+		situation: undefined,
+	} as unknown as FinePattern;
+	const { kinds } = fineKinds(i, [broken, FINE]);
+	assert.equal(kinds[delivery], "treat");
+	assert.ok(
+		warn.mock.calls.some((c) => String(c.arguments[0]).includes("a:broken")),
+		"warning names the broken key",
+	);
+});
+
+test("fine patterns that cover nothing return empty", () => {
+	const { i } = scenario();
+	const noMatch: FinePattern = {
+		...FINE,
+		key: "deadline:fashion",
+		category: "fashion",
+	};
+	assert.deepEqual(fineKinds(i, [noMatch]), { kinds: {}, labels: {} });
+});
