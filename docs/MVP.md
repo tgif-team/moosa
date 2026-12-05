@@ -15,9 +15,20 @@ The MVP is the smallest loop that works end to end on seeded data. Everything el
 
 **MVP is done when** a fresh user can go through 1–4 in the iOS simulator and Chrome without anyone touching the database by hand.
 
+## Built after the MVP gate (on `main`, Sat 5 Dec)
+
+From the later list, these are merged. They are not part of the MVP loop above, and not in the demo script yet ([DEMO.md](DEMO.md)).
+
+| Feature | Later list | Issues |
+|---|---|---|
+| Pattern detection, with a Patterns tab: evidence days and Yes / Tweak / Fine | L3 | #67 (server), #68 (phone) |
+| Proactive nudges: Moosa's live line, live on Today and by push, at most 2 a day | L4, L5 | #57 (server), #58 (phone); the demo nudge button is #114 |
+| Nearby options: a nudge can name a cheaper place near campus, from a hand-made list | L13 | #72 (merged in #77); more places in #157 |
+| Weekly check-in (keep, adjust or drop) and the week's scores on Today | L15, L16 | #69 |
+
 ## Not in the MVP
 
-Pattern detection, proactive nudges, nearby alternatives, real bank-notification reading (dropped from the plan, see decision 15), Health and Moodle, weekly check-in, analytics, visual polish. All listed in [FEATURES_LATER.md](FEATURES_LATER.md).
+Real bank-notification reading (dropped from the plan, see decision 15), Health and Moodle, analytics, visual polish. All listed in [FEATURES_LATER.md](FEATURES_LATER.md).
 
 ## Decisions locked (Fri 4 Dec)
 
