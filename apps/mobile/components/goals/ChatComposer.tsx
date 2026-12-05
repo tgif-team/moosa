@@ -1,12 +1,13 @@
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Icon } from "@/components/ui";
+import { SPARK } from "@/components/ui/glass";
 import { colors, radius, space, type } from "@/lib/theme";
 
 const SEND = 36;
 
 // The goals chat's input, pinned under the conversation on dark glass: what
-// you'd like to change, and a round send button that only lights up with
-// something to send.
+// you'd like to change, and a round send button that only lights up, in the
+// same lilac to peach as your messages, with something to send.
 export function ChatComposer({
 	value,
 	onChange,
@@ -43,7 +44,7 @@ export function ChatComposer({
 				hitSlop={6}
 				style={({ pressed }) => [
 					styles.send,
-					!canSend && styles.off,
+					canSend ? styles.on : styles.off,
 					pressed && styles.pressed,
 				]}
 			>
@@ -51,7 +52,7 @@ export function ChatComposer({
 					name="arrow.up"
 					size={18}
 					weight="bold"
-					color={canSend ? colors.onDark : colors.onDarkFaint}
+					color={canSend ? colors.text : colors.onDarkFaint}
 				/>
 			</Pressable>
 		</View>
@@ -83,10 +84,10 @@ const styles = StyleSheet.create({
 		height: SEND,
 		marginBottom: 2,
 		borderRadius: SEND / 2,
-		backgroundColor: colors.violet,
 		alignItems: "center",
 		justifyContent: "center",
 	},
+	on: { backgroundColor: colors.lilac, backgroundImage: SPARK },
 	off: { backgroundColor: colors.onDarkTrack },
 	pressed: { transform: [{ scale: 0.95 }], opacity: 0.85 },
 });

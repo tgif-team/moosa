@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { BankConnection } from "@moosa/shared";
 import {
 	activitiesDetail,
+	addOwnChip,
 	canDeleteGoal,
 	connectedCount,
 	connectionsDetail,
@@ -100,4 +101,38 @@ test("settings: connectedCount counts the bank, calendar and pause", () => {
 		2,
 	);
 	assert.equal(connectedCount({ bank: null, calendars: 1, pause: true }), 2);
+});
+
+test("add your own: the words become a chip at the end of the list", () => {
+	assert.deepEqual(addOwnChip(["Studying"], "  Climbing  "), {
+		chips: ["Studying", "Climbing"],
+		error: null,
+	});
+});
+
+test("add your own: nothing typed changes nothing", () => {
+	assert.deepEqual(addOwnChip(["Studying"], "   "), {
+		chips: ["Studying"],
+		error: null,
+	});
+});
+
+test("add your own: a chip already in the list is not added twice", () => {
+	assert.deepEqual(addOwnChip(["Studying"], "studying"), {
+		chips: ["Studying"],
+		error: null,
+	});
+});
+
+test("add your own: too long says so and keeps the list", () => {
+	const res = addOwnChip(["Studying"], "x".repeat(41));
+	assert.deepEqual(res.chips, ["Studying"]);
+	assert.equal(res.error, "Keep it to 40 characters or fewer.");
+});
+
+test("add your own: a full list says so and keeps the list", () => {
+	const full = Array.from({ length: 20 }, (_, i) => `Thing ${i}`);
+	const res = addOwnChip(full, "Climbing");
+	assert.deepEqual(res.chips, full);
+	assert.equal(res.error, "You can pick up to 20. Take one off first.");
 });
