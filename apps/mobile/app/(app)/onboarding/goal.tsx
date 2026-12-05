@@ -185,7 +185,10 @@ export default function GoalStep() {
 			}}
 		>
 			{phase === "drafting" ? (
-				<Loading label="Moosa is shaping your goals. This takes a few seconds." />
+				<Loading
+					label="Moosa is shaping your goals. This takes a few seconds."
+					delay={0}
+				/>
 			) : null}
 			{phase === "failed" ? (
 				<Card style={styles.failed}>

@@ -31,7 +31,6 @@ import { enoughEvidence } from "./similar";
 import {
 	dbPatternStore,
 	dbPurchases,
-	fineCategoriesOf,
 	type PatternStore,
 	type StoredPattern,
 } from "./store";
@@ -40,8 +39,11 @@ import type { DetectedPattern, Detection } from "./types";
 
 export { swapDraft };
 
-/** Bump when the detector's rules change, to recompute stored results. */
-export const PATTERNS_VERSION = "patterns-v5";
+/**
+ * Bump when the detector's rules or output change, to recompute stored
+ * results. v6: the occasions (#204).
+ */
+export const PATTERNS_VERSION = "patterns-v6";
 /** All model calls of one request together. */
 export const EXPLAIN_BUDGET_MS = 3000;
 /** The rest are worded on a later load. */
@@ -79,8 +81,14 @@ export function fingerprint(raw: RawWindow, today: string): string {
 
 const wordingHash = (input: ExplainInput) => sha([PATTERNS_VERSION, input]);
 
-/** A stored row with its purchases joined back in. */
-type Row = Omit<StoredPattern, "data"> & { data: DetectedPattern };
+/**
+ * A stored row with its purchases joined back in. `occasions` stays optional:
+ * rows stored before #204, and patterns no longer detected, have none.
+ */
+type Data = Omit<DetectedPattern, "occasions"> & {
+	occasions?: DetectedPattern["occasions"];
+};
+type Row = Omit<StoredPattern, "data"> & { data: Data };
 
 /**
  * The cached model sentence for the current numbers, else the rule's. Care
@@ -121,14 +129,20 @@ function toWire(
 function joined(
 	row: StoredPattern,
 	byId: Map<string, Transaction>,
-): { data: DetectedPattern; holds: boolean } {
+): { data: Data; holds: boolean } {
 	let missing = false;
 	const evidence = row.data.evidence.flatMap(({ date, transactionIds }) => {
 		const found = (transactionIds ?? []).flatMap((id) => byId.get(id) ?? []);
 		if (found.length !== transactionIds?.length) missing = true;
 		return found.length ? [{ date, transactions: found }] : [];
 	});
-	const data: DetectedPattern = { ...row.data, evidence };
+	// An occasion whose purchases are all gone no longer happened (#204).
+	const kept = new Set(evidence.map((e) => e.date));
+	const occasions = row.data.occasions?.map((o) => ({
+		...o,
+		happened: o.happened && kept.has(o.date),
+	}));
+	const data: Data = { ...row.data, evidence, occasions };
 	const holds = enoughEvidence(evidence.length, data.of);
 	if (!missing || !holds) return { data, holds };
 	const { currency } = data.weeklyCost;
@@ -270,8 +284,9 @@ export function makePatternService(
 				run = { fingerprint: print, learning: detection.learning };
 			}
 			const all = await deps.store.list(userId);
-			const fine = fineCategoriesOf(all);
-			const shown = all.filter((r) => r.active && !fine.has(r.data.category));
+			// #197: "Fine for me" hides the pattern it answered, as the score
+			// covers only that one; other patterns of the category stay.
+			const shown = all.filter((r) => r.active && r.verdict !== "fine");
 			const byId = await purchasesById(userId, shown);
 			const rows = shown
 				.flatMap((row) => {
@@ -302,6 +317,10 @@ export function makePatternService(
 			id: string,
 			verdict: PatternVerdictInput["verdict"],
 		): Promise<PatternVerdictResponse | null> {
+			// #197: check the row still makes a pattern before saving anything.
+			const before = (await deps.store.list(userId)).find((r) => r.id === id);
+			if (!before || !(await current(userId, { ...before, verdict })))
+				return null;
 			const row = await deps.store.setVerdict(userId, id, verdict);
 			if (!row) return null;
 			const pattern = await current(userId, row);

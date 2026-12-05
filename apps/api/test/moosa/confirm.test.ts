@@ -350,15 +350,46 @@ const swapDraft = {
 	prefer: "groceries",
 } as never;
 
+test("the verdict line names the pattern from its data, whatever the card title says", async () => {
+	const out = await runAction(
+		"u1",
+		{ ...patternCard("fine"), title: "A totally different title" },
+		{
+			verdict: async () => ({
+				draft: null,
+				what: "food delivery on long Tuesdays",
+			}),
+		},
+	);
+	assert.deepEqual(out, {
+		ok: true,
+		body: "Got it. I won't bring up food delivery on long Tuesdays again. It now counts as a treat on purpose in your score, up to any limit you've set for it.",
+	});
+});
+
 test("a pattern answer saves the verdict and offers the goal", async () => {
 	assert.deepEqual(
 		await runAction("u1", patternCard("fine"), {
-			verdict: async () => ({ draft: null }),
+			verdict: async () => ({
+				draft: null,
+				what: "fast food on long Tuesdays",
+			}),
 		}),
 		{
 			ok: true,
-			body: "Got it. I won't bring up fast food on long Tuesdays again. It now counts as a treat on purpose in your score.",
+			body: "Got it. I won't bring up fast food on long Tuesdays again. It now counts as a treat on purpose in your score, up to any limit you've set for it.",
 		},
+	);
+	// #197: the line comes from the pattern's data, never the card title.
+	assert.match(
+		(
+			await runAction(
+				"u1",
+				{ ...patternCard("fine"), title: "Something else" },
+				{ verdict: async () => ({ draft: null }) },
+			)
+		).body,
+		/^Got it\. I won't bring up this one again\./,
 	);
 	const verdict = async () => ({ draft: swapDraft });
 	const offered = await runAction("u1", patternCard("yes"), {

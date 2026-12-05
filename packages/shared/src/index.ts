@@ -1,6 +1,7 @@
 export * from "./bank";
 export * from "./calendar";
 export * from "./chat";
+export * from "./checkin";
 export * from "./common";
 export * from "./context";
 export * from "./goal";
@@ -9,6 +10,7 @@ export * from "./gym";
 export * from "./habits";
 export * from "./import";
 export * from "./knows";
+export * from "./money";
 export * from "./moosa";
 export * from "./moospause";
 export * from "./onboarding";

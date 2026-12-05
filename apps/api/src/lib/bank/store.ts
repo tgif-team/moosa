@@ -15,6 +15,7 @@ import {
 import type { BankConnection } from "@moosa/shared";
 import { merchantKey, tidyMerchant } from "../import/normalise";
 import { localDay } from "../import/values";
+import { applyLabels, storeIncomes } from "../money/store";
 import { refreshLater } from "../moosa/refresh";
 import { announceRecentPurchases } from "../moosa/speak";
 import { cleanMerchant } from "../notification";
@@ -25,7 +26,7 @@ import {
 	type EbSession,
 	type Psu,
 } from "./client";
-import { type BankPurchase, hash, toPurchases } from "./map";
+import { type BankPurchase, hash, toIncomes, toPurchases } from "./map";
 import { pauseTime } from "./time";
 
 const HISTORY_DAYS = 89;
@@ -433,7 +434,15 @@ export function syncConnection(
 				);
 				total.imported += done.imported;
 				total.linked += done.linked;
+				// #199: money in is kept beside purchases; it never moves the score.
+				await storeIncomes(row.userId, account.id, toIncomes(entries)).catch(
+					() => console.warn("[money] incomes not stored"),
+				);
 			}
+			// #199: the user's answers about people apply to new entries too.
+			await applyLabels(row.userId).catch(() =>
+				console.warn("[money] labels not applied"),
+			);
 		} catch (e) {
 			if (e instanceof BankFailure && e.code === "session_expired")
 				await markExpired();

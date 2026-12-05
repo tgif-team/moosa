@@ -30,6 +30,19 @@ export const patternEvidenceDaySchema = z.object({
 
 export type PatternEvidenceDay = z.infer<typeof patternEvidenceDaySchema>;
 
+/**
+ * One case day of the situation (#204): the `of` days behind "5 of your last
+ * 6", each with whether the spending happened on it. A deadline and its eve
+ * are one occasion; it is dated by its evidence day when it happened, else by
+ * the deadline itself.
+ */
+export const patternOccasionSchema = z.object({
+	date: dateSchema,
+	happened: z.boolean(),
+});
+
+export type PatternOccasion = z.infer<typeof patternOccasionSchema>;
+
 export const patternVerdictSchema = z.enum(["none", "yes", "tweak", "fine"]);
 
 export type PatternVerdict = z.infer<typeof patternVerdictSchema>;
@@ -78,6 +91,12 @@ export const patternSchema = z.object({
 	weeklyCost: moneySchema,
 	/** Newest first. */
 	evidence: z.array(patternEvidenceDaySchema),
+	/**
+	 * Every one of the `of` occasions, oldest first (#204), so the app can show
+	 * which one was skipped. Absent from patterns stored before it and on a
+	 * pattern no longer detected: the app then fills the count from the left.
+	 */
+	occasions: z.array(patternOccasionSchema).optional(),
 	/** One or two sentences, from the numbers only. */
 	sentence: z.string().min(1),
 	verdict: patternVerdictSchema,

@@ -11,6 +11,8 @@ export type DetectedPattern = Pick<
 	weeklyCost: Money;
 	/** Days of history `weeklyCost` is averaged over. */
 	coveredDays: number;
+	/** Every case, oldest first (#204); always filled by the detectors. */
+	occasions: NonNullable<Pattern["occasions"]>;
 	/** Training-day and hard-day convenience patterns (#145); else absent. */
 	care?: Pattern["care"];
 };

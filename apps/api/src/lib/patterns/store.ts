@@ -17,9 +17,14 @@ export type Wording = {
 	askedAt: string;
 };
 
-/** Evidence is kept as ids and joined at read: no copy outlives a purchase. */
-export type StoredData = Omit<DetectedPattern, "evidence"> & {
+/**
+ * Evidence is kept as ids and joined at read: no copy outlives a purchase.
+ * `occasions` (#204) is missing on rows stored before it and on patterns no
+ * longer detected.
+ */
+export type StoredData = Omit<DetectedPattern, "evidence" | "occasions"> & {
 	evidence: { date: string; transactionIds: string[] }[];
+	occasions?: DetectedPattern["occasions"];
 };
 
 export const toStoredData = ({
@@ -108,12 +113,13 @@ export const dbPatternStore: PatternStore = {
 			await tx.execute(
 				sql`select pg_advisory_xact_lock(hashtextextended(${`patterns:${userId}`}, 0))`,
 			);
-			// A pattern that is gone keeps its verdict, not its purchases.
+			// A pattern that is gone keeps its verdict, not its purchases, nor
+			// the days they were on (#204).
 			await tx
 				.update(patterns)
 				.set({
 					active: false,
-					data: sql`jsonb_set(${patterns.data}, '{evidence}', '[]'::jsonb)`,
+					data: sql`jsonb_set(${patterns.data}, '{evidence}', '[]'::jsonb) - 'occasions'::text`,
 				})
 				.where(eq(patterns.userId, userId));
 			if (found.length)
@@ -151,7 +157,10 @@ export const dbPatternStore: PatternStore = {
 		const rows = await db
 			.select()
 			.from(patterns)
-			.where(eq(patterns.userId, userId));
+			.where(eq(patterns.userId, userId))
+			// Without an order Postgres may return rows differently after an
+			// update, and the profile page's lines would swap places.
+			.orderBy(patterns.key);
 		return rows.map(toStored);
 	},
 

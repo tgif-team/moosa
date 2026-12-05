@@ -31,7 +31,8 @@ export function memoryStore() {
 			const rows = rowsOf(userId);
 			for (const row of rows.values()) {
 				row.active = false;
-				row.data = { ...row.data, evidence: [] };
+				const { occasions: _, ...data } = row.data;
+				row.data = { ...data, evidence: [] };
 			}
 			for (const data of detection.patterns) {
 				const old = rows.get(data.key);

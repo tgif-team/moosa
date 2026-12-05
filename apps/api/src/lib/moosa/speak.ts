@@ -10,11 +10,12 @@ import {
 	transactionFlags,
 	transactions,
 } from "@moosa/db";
-import { MOOSA_SENDER_ID, type MoosaMessage } from "@moosa/shared";
+import { MOOSA_SENDER_ID, type Money, type MoosaMessage } from "@moosa/shared";
 import { z } from "zod";
 import { type Answer, decide } from "../decide";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
+import { hiddenKeys, maskPeople } from "../money/store";
 import { getUserGoals } from "../pause/goals";
 import { keptLine, loadRoom } from "../pause/room";
 import { inferCategory, matchGoals } from "../pause/rules";
@@ -23,7 +24,7 @@ import { aiUsesPurchaseDetails } from "../settings";
 import type { Position } from "./alternatives";
 import { loadNow } from "./now";
 import { composeNudge, guardNudge } from "./nudge";
-import { loadOption } from "./option";
+import { loadOption, loadPauseOption } from "./option";
 
 const LOOP_WINDOW_MS = 3 * 3_600_000;
 const JUST_NOW_MS = 30 * 60_000;
@@ -48,6 +49,7 @@ export type SpeakDeps = {
 	loadNow: typeof loadNow;
 	composeNudge: typeof composeNudge;
 	loadOption: typeof loadOption;
+	loadPauseOption: typeof loadPauseOption;
 	findCheck(
 		userId: string,
 		checkId: string,
@@ -55,6 +57,9 @@ export type SpeakDeps = {
 		site: string;
 		decision: "continued" | "left";
 		keptLine?: string | null;
+		/** True when the basket is clothes: a shop nearby may be named (#147). */
+		clothes?: boolean;
+		total?: Money | null;
 	} | null>;
 	findTransaction(
 		userId: string,
@@ -110,6 +115,7 @@ const defaults: SpeakDeps = {
 	loadNow,
 	composeNudge,
 	loadOption,
+	loadPauseOption,
 	findCheck: async (userId, checkId) => {
 		const [row] = await db
 			.select({
@@ -129,19 +135,17 @@ const defaults: SpeakDeps = {
 			)
 			.limit(1);
 		if (!row) return null;
+		const { tags } = inferCategory(
+			row.site,
+			row.items.map((i) => i.name),
+			row.pageTitle,
+		);
 		let kept: string | null = null;
 		if (row.decision === "left") {
 			try {
 				const room = await loadRoom(
 					userId,
-					matchGoals(
-						inferCategory(
-							row.site,
-							row.items.map((i) => i.name),
-							row.pageTitle,
-						).tags,
-						await getUserGoals(userId),
-					),
+					matchGoals(tags, await getUserGoals(userId)),
 					row.total,
 				);
 				kept = room ? keptLine(room) : null;
@@ -149,7 +153,13 @@ const defaults: SpeakDeps = {
 				kept = null;
 			}
 		}
-		return { site: row.site, decision: row.decision, keptLine: kept };
+		return {
+			site: row.site,
+			decision: row.decision,
+			keptLine: kept,
+			clothes: tags.includes("clothing"),
+			total: row.total,
+		};
 	},
 	findTransaction: async (userId, id) => {
 		const [row] = await db
@@ -159,13 +169,18 @@ const defaults: SpeakDeps = {
 				currency: transactions.currency,
 				merchantName: transactions.merchantName,
 				category: transactions.category,
+				merchantRaw: transactions.merchantRaw,
+				source: transactions.source,
 			})
 			.from(transactions)
 			.where(
 				sql`${transactions.id} = ${id} and ${transactions.userId} = ${userId}`,
 			)
 			.limit(1);
-		return row ?? null;
+		// #199: a private person's name never reaches the AI (or a lock screen).
+		return row
+			? (maskPeople([row], await hiddenKeys(userId))[0] ?? null)
+			: null;
 	},
 	openNudge: async (userId, since) => {
 		const [row] = await db
@@ -251,6 +266,19 @@ export async function speak(
 		if (!check) return { sent: false, reason: "not_found" };
 		kind = "pause";
 		body = pauseBody(check.site, check.decision, check.keptLine);
+		// Left a clothes basket: a cheaper shop near campus for another day.
+		if (check.decision === "left" && check.clothes && check.total) {
+			try {
+				option = await d.loadPauseOption(
+					userId,
+					opts.at ?? new Date(),
+					check.total,
+				);
+			} catch {
+				console.warn("[moosa] no pause option");
+			}
+			if (option) decision = { option };
+		}
 	} else if (trigger.type === "purchase") {
 		const t = await d.findTransaction(userId, trigger.transactionId);
 		if (!t) return { sent: false, reason: "not_found" };

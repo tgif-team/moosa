@@ -37,6 +37,82 @@ export function patternTitle(
 	return `${categoryLabel(p.category)} ${situationWords(p.situation)}`;
 }
 
+/**
+ * The kind of situation, as a short line above the name (#96), so switching
+ * patterns visibly changes the hero: "Long days", "Deadlines", "Weekends".
+ */
+export function patternKind(situation: Pattern["situation"]): string {
+	switch (situation.kind) {
+		case "long_weekday":
+		case "long_day":
+			return "Long days";
+		case "weekday":
+			return situation.weekday === "sat" || situation.weekday === "sun"
+				? "Weekends"
+				: "Weekdays";
+		case "deadline":
+			return "Deadlines";
+		case "gym_day":
+			return "Training days";
+		case "time_of_day":
+			return "Time of day";
+		case "long_since_food":
+			return "Long gaps without food";
+	}
+}
+
+/** Past this many occasions the segments get too thin to tell apart. */
+export const OCCASIONS_MAX = 12;
+
+/**
+ * The count as occasions (#96): one entry per day of the situation, true
+ * where the spending happened, in date order, oldest first (#204). Without
+ * the dates (an older server, or ones that do not add up to the count) the
+ * ones it happened come first. Null when there are too many (or none) to
+ * draw as segments: the plain bar shows them instead.
+ */
+export function occasions(
+	p: Pick<Pattern, "matched" | "of" | "occasions">,
+): boolean[] | null {
+	if (p.of < 1 || p.of > OCCASIONS_MAX) return null;
+	const dated = p.occasions;
+	if (
+		dated?.length === p.of &&
+		dated.filter((o) => o.happened).length === p.matched
+	)
+		return [...dated]
+			.sort((a, b) => a.date.localeCompare(b.date))
+			.map((o) => o.happened);
+	const filled = Math.min(p.matched, p.of);
+	return Array.from({ length: p.of }, (_, i) => i < filled);
+}
+
+/** Where each of `count` segments sits across `width`, `gap` apart. */
+export function segmentLayout(
+	width: number,
+	count: number,
+	gap: number,
+): { left: number; width: number }[] {
+	if (width <= 0 || count < 1) return [];
+	const each = (width - gap * (count - 1)) / count;
+	return Array.from({ length: count }, (_, i) => ({
+		left: i * (each + gap),
+		width: each,
+	}));
+}
+
+/**
+ * Each evidence day's spending as a share of the biggest day, 0 to 1, so a
+ * 4 000 Ft day and a 1 500 Ft day look different (#96).
+ */
+export function dayShares(days: readonly PatternEvidenceDay[]): number[] {
+	const totals = days.map((d) =>
+		Number(sumMoney(d.transactions.map((t) => t.money))?.amount ?? 0),
+	);
+	const most = Math.max(0, ...totals);
+	return totals.map((t) => (most > 0 ? t / most : 0));
+}
+
 /** The one big number: "5" with "of the last 6" beside it. */
 export function patternCount(p: Pick<Pattern, "matched" | "of">): {
 	value: string;
@@ -175,7 +251,7 @@ export function patternQuestion(p: Pick<Pattern, "care">): string {
  * once it is.
  */
 export function fineMessage(category: string): string {
-	return `Moosa won't bring up ${categoryWords(category)} patterns again.`;
+	return `Moosa won't bring up ${categoryWords(category)} patterns again, and these purchases count as a treat on purpose in your score, up to any limit you've set for them.`;
 }
 
 /** The tab with nothing to show: still learning, or nothing found. */

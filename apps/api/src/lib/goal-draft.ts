@@ -282,7 +282,9 @@ const refines = (text: string) => {
 	return (
 		amountIn(words) !== null ||
 		PERIOD_WORDS.week.test(words) ||
-		PERIOD_WORDS.month.test(words)
+		PERIOD_WORDS.month.test(words) ||
+		// #197: "by the end of June" answers "By when…?" on its own.
+		/\b(?:by|until|before)\b/.test(words)
 	);
 };
 

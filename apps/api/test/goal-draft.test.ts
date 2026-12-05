@@ -743,3 +743,14 @@ test("a year in a saving tweak is not an amount", async () => {
 		);
 	}
 });
+
+test("#197: with no AI, a date alone completes the saving goal asked about", async () => {
+	const result = await draftGoals("by the end of June", "2026-12-05", [
+		{ from: "user", text: "I want to save 100k for a trip" },
+		{ from: "moosa", text: "By when would you like to save 100 000 Ft?" },
+	]);
+	assert.ok("goals" in result);
+	const [goal] = result.goals;
+	assert.equal(goal?.type, "save_toward");
+	assert.equal(goal?.type === "save_toward" && goal.target.amount, "100000");
+});

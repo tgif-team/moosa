@@ -1,6 +1,6 @@
 # Moosa demo (draft)
 
-Owner: Márton (#18). Scope follows [MVP.md](MVP.md), the score follows [SCORE.md](SCORE.md). Patterns (the Patterns tab, #68) and Moosa's nudges (#57, #58, with nearby places from #77) are both on `main` now, but they are **not** in this script: decided by Péter on 5 Dec, the live three minutes stay as they are, and patterns or a nudge are shown only if asked in Q&A.
+Owner: Márton (#18). Scope follows [MVP.md](MVP.md), the score follows [SCORE.md](SCORE.md). Patterns (the Patterns tab, #68) and Moosa's nudges (#57, #58, with nearby places from #77) are both on `main` now, but they are **not** in this script: decided by Péter on 5 Dec, the live three minutes stay as they are, and patterns or a nudge are shown only if asked in Q&A. Ask Moosa's cards and the profile page "What Moosa knows about you" (#196) are an optional beat after the script, not yet decided (see Optional beat 2).
 
 Names: the product is **Moosa**, the checkout feature is **Pause**, the Chrome extension that delivers it is **MoosPause**.
 
@@ -40,13 +40,57 @@ Why two accounts: the fresh one shows onboarding and the CSV head start. The per
 | B: Today, "Your week" | Tap **Mon 30 Nov**, show the conscious-choices reason: "…softened for a demanding day: Booked until 19:30, 6½ hours later than you usually finish…" | "On a day far heavier than her usual, a quick dinner counts like a rough day: half." |
 | B: Patterns tab | Show one care pattern, e.g. "Most of your long days end in fast food: 6 of the last 8. For next time, …" | "When it keeps happening, it's a pattern, not an excuse. Moosa says so once, kindly, with a plan." |
 
+**Optional beat 2 (about 50 s, not rehearsed, #196): tell Moosa, then see what it knows.** Péter's 5 Dec decision covers patterns and nudges only, so whether this goes into the three minutes is open. It does not fit without cutting something: use it only if rehearsal runs under time, and otherwise show it in Q&A. Put it after 2:35, on simulator B, before the close. It needs the AI: with "Let the AI read your purchase details" off, or without `MISTRAL_API_KEY`, Ask Moosa gives a fixed line and no card (see the fallback table). Start from a fresh reset, with the Wolt purchase not yet answered and the day card on Today not touched, and open the Patterns tab once after the reset: the reset deletes the found patterns, and Ask Moosa only knows the ones the Patterns tab has stored again, so without that it asks "Which pattern do you mean?". Tap each card before you type the next question: asking again closes the older card.
+
+| Screen | Do | Say |
+| --- | --- | --- |
+| B: Today, "Moosa" section | Tap **Ask Moosa** ("Questions about your own days"). Type: "yesterday's delivery was planned" | "You can also just tell Moosa what was behind a purchase, in your own words." |
+| B: Ask Moosa | Moosa says "Save this?" and a card names the Wolt purchase (6 220 Ft, yesterday) with "Planned it". Tap **Save it** | "Moosa never changes anything by itself. It shows what it understood, and you confirm." |
+| B: Ask Moosa | The card shows "Done" and Moosa answers "Saved." with the purchase, "Planned it." and "Yesterday's score is now …". Read the number off the screen: it is not fixed here (see the presenter notes) | "Planned, so yesterday counts differently. Your own answer always wins." |
+| B: Ask Moosa | Type: "fast food on long Tuesdays is fine for me". Moosa says "Mark this as fine for you?" and the card reads "Fast food on long Tuesdays", "I'll stop bringing it up, and these purchases count as a treat on purpose in your score, up to any limit you've set for them." Tap **It's fine** | "The same for a habit. She decides it is fine, on purpose, and Moosa stops bringing it up." |
+| B: Settings, What Moosa knows about you | Go back to Today, tap the profile avatar (top right), then **What Moosa knows about you**. Under "Your answers": "Fast food on long Tuesdays is fine for you.", "5 of your last 6 long Tuesdays", "Your answer about this pattern." and what it does to the score. Scroll to "Your usual". Optional: tap **That's not me** on the line; it is taken back at once, without a question | "This is everything Moosa knows about her, and every line says where it came from. She can take any of it back." |
+
+**Avoid on stage.** Still true on `main` (65eb850):
+
+- Renaming her goal on the Goals tab. It still rewrites the words the goal matcher reads (`PATCH /api/goals/:id` takes `originalWords`, see the #194 comment). Since #185 a canteen purchase no longer counts as delivery, so the harm is smaller, but do not rename it on stage.
+- A goal change from Ask Moosa. It no longer rewrites the goal's words (#194, `goalCards` in `apps/api/src/lib/moosa/act.ts`), but it moves her number until the next reset, like any rehearsed goal.
+
+No longer needed: "what did I spend on delivery last month?" was avoided for a wrong total. #197 fixed it: the range is worked out in code as the calendar month and the answer names it (`rangeFromWords`, `apps/api/test/moosa/lookup.test.ts`). The real Mistral run of it was not done (see Open points).
+
 Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhythm).
 
 ### Bank connection step (decided 5 Dec; in the app since #80, end-to-end run still open in #46)
 
 A short, separate step on its own account, not the persona's: in onboarding's head start step choose "Connect your bank", log in to the **sandbox test bank**, come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." The app side and the bank code are on `main` and deployed (#80). Not done yet (#46): one run with the sandbox test bank from the app against the live server, end to end. Real banks for allow-listed team accounts are in an open PR (#153). Where the step goes in the three minutes (instead of the CSV at 0:55, or after the close) is to be settled in rehearsal. If the sandbox run fails, the CSV step stays and the bank connection is mentioned only.
 
-**What the persona shows on Sun 6 Dec** (computed on the merged code with #143 and #145: the reset persona with its one goal, as if on Sun 6 Dec 08:00, rules only, no Mistral key and no `DECISION_API_KEY`; was 33 before the #145 seed): **35, red, Off rhythm**. Goals 25 (18 100 of 10 000 Ft this week), spending rhythm 60 (16 130 Ft, close to a usual Saturday), conscious choices 32 (unplanned delivery, 6 220 Ft), day fit 45 (deadline coming, 1.6× similar days). The deadline's delivery is not softened: it belongs to her deadline habit. The reset sets the goal this needs: with a weekly cap of 18 100 Ft or more, or no goal, the day is yellow (49–52). The number changes with the demo date, with a Mistral key (AI goal matching and exception days, #65), with `DECISION_API_KEY` (the hard-day decision, #145), and if the seed or score code changes. A Pause or a goal rehearsed on the persona also moves it until the next reset. With "Fine for me" on her deadline pattern (Patterns tab) the same day reads **49, yellow, Steady** (goals 43, choices 66: "Fine for you (deadline days): food delivery (6 220 Ft)"); measured on the real API on `feat/183-185-score-glue`, the same as on `main` 5066ff8. #183 and #185 leave both numbers as they are: #185 only stops a wrong stored AI answer (canteen counted as delivery, goals 16 instead of 25) from sticking, and #183 removes a "Rough day" tag from a purchase "Fine for me" already covers.
+**What the persona shows on Sun 6 Dec** (computed on the merged code with #143 and #145: the reset persona with its one goal, as if on Sun 6 Dec 08:00, rules only, no Mistral key and no `DECISION_API_KEY`; was 33 before the #145 seed): **35, red, Off rhythm**. Goals 25 (18 100 of 10 000 Ft this week), spending rhythm 60 (16 130 Ft, close to a usual Saturday), conscious choices 32 (unplanned delivery, 6 220 Ft), day fit 45 (deadline coming, 1.6× similar days). The deadline's delivery is not softened: it belongs to her deadline habit. The reset sets the goal this needs: with a weekly cap of 18 100 Ft or more, or no goal, the day is yellow (49–52). The number changes with the demo date, with a Mistral key (AI goal matching and exception days, #65), with `DECISION_API_KEY` (the hard-day decision, #145), and if the seed or score code changes. A Pause or a goal rehearsed on the persona also moves it until the next reset. "Fine for me" on her deadline pattern (Patterns tab) does **not** lift this day: she is over the weekly delivery limit, and since #182's cap a "Fine for me" purchase counts as a treat only while the week stays within the goal's limit, so Sat 5 Dec stays **35, red, Off rhythm** (before the cap it read 49, yellow). With the weekly cap raised to 30 000 Ft the same tap gives **54, yellow, Steady** (goals 62, choices 66: "Fine for you (deadline days): food delivery (6 220 Ft)"). Measured on the real API, rules only, on `feat/182-fine-cap`.
+
+### Presenter notes: her number and the profile page (#184)
+
+Checked against `main` 65eb850 on 5 Dec. The numbers in the first version of #184 (33 to 47, 37 to 51) are from before the #145 seed and the #182 cap and are not to be quoted.
+
+**What moves her number.** The base is **35, red, Off rhythm** on Sun 6 Dec, pinned by `apps/api/test/review/persona-demo.test.ts` (rules only).
+
+- **"Planned it" on the late Wolt purchase** (6 220 Ft, the only delivery on Sat 5 Dec in the seed), by the day card, the purchase screen or Ask Moosa: lifts the day. `apps/api/test/review/settle.test.ts` pins only that it goes up (on the persona's 3 Dec), not by how much. **No number is fixed here: read it in a live run.** Ask Moosa prints it in its answer.
+- **"Fine for me" on Food delivery on deadline days** does **not** lift Sat 5 Dec while she is over the weekly delivery limit (the paragraph above; `apps/api/test/review/fine.test.ts`, "the purchase that crosses the weekly limit is not covered, nor are later ones", pins the rule on test data, and the persona's 35 stays as measured on the real API). Do not use this tap to show the number moving.
+- **"Fine for me" on Fast food on long Tuesdays** covers fast food on Tuesdays (the rule is wider than the detector's long Tuesdays: `docs/SCORE.md`, "What Moosa learned", and `swapDraft` in `apps/api/src/lib/patterns/swap-draft.ts`), so it does not touch Sat 5 Dec. Use it to fill the profile page, not to move the number.
+- **"Fine for me" on Bars on Saturdays** is different: the seed has two bar purchases on Sat 5 Dec (`buildPersona` for Sun 6 Dec), so this answer can change yesterday's number. If the setup answers it, read the day again after that and use the number you see, not 35. By how much: read it in a live run.
+- Taking a pattern answer back ("That's not me" on its profile line) or a reset puts the number back to its base.
+
+**Order of things.**
+
+- Reset on the demo morning after the last rehearsal, then open Today once (see Before going on stage). A purchase answer, a pattern answer or a goal change stays until the next reset. The same purchase answer again gets "That one is already saved" instead of a card; a pattern marked fine is no longer offered by Ask Moosa, which then asks "Which pattern do you mean?". The reset also deletes the found patterns, so open the Patterns tab once after it, before using Ask Moosa on a pattern.
+- "Answer the pattern before saving the goal" no longer applies. Since #182 the Patterns tab keeps "Fine for me" for a pattern a goal covers (it shows "You already have a goal for this" with the goal as a card that opens Goals, and keeps only "Fine for me": "Yes, help me" and "Tweak it first" are gone; `apps/mobile/components/patterns/PatternAnswers.tsx`). The reset always sets the delivery goal, so the delivery pattern is shown that way from the start.
+- "Test with a fresh user if the number looks off" is replaced by a reset: it removes the stored AI goal decisions with the transactions (`packages/db/src/seed/index.ts`), and since #185 a stale wrong one is overridden once the rules are sure.
+
+**The profile page after a reset.** The reset deletes noticed habits (answered or not), patterns with their answers, purchase answers, Pause checks and reflections, and Moosa's messages; settings stay (`packages/db/src/seed/index.ts`, `apps/api/test/demo-reset-routes.test.ts`). The first version of #184 said it keeps noticed habits: it does not. So straight after a reset "What Moosa knows about you" shows only the "Your usual" lines (the month, the biggest weekday, the top category; the wording is pinned in `apps/api/test/knows.test.ts`, her amounts are read in a live run), plus a budget line if one was set on the account (the reset keeps it). With no lines and nothing under "New: is this you?" it shows "Moosa is still learning you. Come back after a few days of purchases." To get more lines on it:
+
+- **A habit line ("You confirmed").** Habits are noticed when the app connects (`GET /api/chat/token`), at most once in 24 hours per user and server process (`noticeOnOpen`, in memory). After a reset, start the API again if the app connected within the last day, then open the app. Today's Moosa card says "I noticed something: … Is that you?" but only opens the profile page; the answer is given there, under "New: is this you?", with "Yes, that's me" or "Not quite". The line then reads "Noticed in your purchases. You said yes." Which habit is found and how it is worded comes from her data and Mistral: read it in a live run. The delay after connecting was not measured.
+- **An answer line ("Your answers").** Answer a pattern: in Ask Moosa as in Optional beat 2 (after opening the Patterns tab once), or on the Patterns tab.
+- **"At checkout".** Do one Pause with the reflection saved (not in demo mode).
+- The "you most often said" line needs three answered purchases in 90 days (`ANSWERS_MIN` in `apps/api/src/lib/knows.ts`); do not plan on it.
+
+Taking a line back: a habit asks "Stop using this?" first (button "That's not me"), a pattern answer is taken back at once, a person line says "Forget this".
 
 What the #145 seed adds (all relative to the reset day, so it holds on any demo date):
 
@@ -67,6 +111,9 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 | MoosPause cannot reach the API | Turn demo mode on. The Pause still works, but the reason is **not saved**, so skip the 2:35 step |
 | MoosPause does not trigger | Show the backup screen recording |
 | The demo nudge comes back "Not sent" | Skip the nudge; it depends on #114 |
+| Ask Moosa answers "I can't answer that right now. Your Today screen has the latest numbers." or says it can only answer while "Let the AI read your purchase details" is on | Ask Moosa has no rule-based answer. Turn the setting on, or fix the AI key, and ask again; if it stays down, skip Optional beat 2 and say what it does. The first row of this table (remove `MISTRAL_API_KEY`) switches this beat off too |
+| Ask Moosa asks "Which purchase do you mean?" | Name the shop: "the Wolt purchase was planned" |
+| Ask Moosa says the purchase is already saved, or a card has no button | The Wolt was already answered, or you asked again before tapping the card. Reset to seed (not on stage), or skip the step |
 | Venue network is down | Run everything locally |
 
 ## Real vs mocked
@@ -93,12 +140,15 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 | Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is on `main` (#42), not in the script |
 | Persona | **Mocked**: invented student | On `main` |
 | Moosa's nudges | Real: rules decide, Clef and Mistral word it, delivered live and by push | On `main` (#57, #58); not in the script. The demo nudge button can come back "Not sent" (#114, being fixed) |
-| Places to eat near campus | **Hand-made list**, not live data: prices and hours checked 5 Dec; where no shop or restaurant price was found it is a delivery-listing price, likely higher than in the shop; many hours are delivery hours; walking times are estimates; no partnerships | On `main` (#72, merged in #77); shown on the nudge card, only to users whose purchases show they are on campus. More places in an open PR (#157) |
+| Places to eat near campus | **Hand-made list**, not live data: prices and hours checked 5 Dec, prices only from the places' own sites, posts and menus (Tesco's is its online-shop price); a place with no such price is never offered; some hours are from OpenStreetMap or an old delivery listing; walking times are estimates; no partnerships | On `main` (#72, #157, #156); shown on the nudge card, only to users whose purchases show they are on campus |
+| Clothes shops near campus (#147) | **Hand-made list** (two shops, prices from the chains' own sites, hours from map listings), not live data; walking times from campus are estimates; no partnerships | On the Moosa card after a Pause where the user leaves a clothes basket ("If you still need something, …"). Not tied to the opening hours, since it is for another day |
 | Patterns ("4 of your last 5 long Tuesdays") | The detector is real rules; the persona's habit it finds is **planted** in invented data | On `main`: API (#67) and the Patterns tab (#68); not in the script |
 | Day load (how demanding a day was for this user) | Real rules, against her own usual days | On `main` (#145); reads the seeded calendar |
 | Hard-day decision ("softened for a demanding day") | Real: Clef (the decision model) with `DECISION_API_KEY`, decided once per purchase and stored; **without the key the rule estimate decides** (the day's heaviness, pulled toward past answers) | On `main` (#145). Figures above are from the rule estimate. **Not yet run against Clef**: with a key, Mon 30 Nov may get the question ("ask") instead of the automatic softening. Needs `hard_day_decisions` pushed |
 | Care patterns (hard days, training days) | Real rules on the day load and workouts; the persona's habits are **planted** in invented data | On `main` (#145), on the Patterns tab |
 | Gym (membership, "Trained today", Sunday question) | Real: the membership is read from purchases, training days only from the user; the persona's membership payment and workouts are **seeded**; the Sunday push is a demo trigger | On `main` (#145). Needs `gym_checkins` pushed |
+| Ask Moosa cards (what was behind a purchase, a pattern marked fine, goals) | Real: Mistral reads the question, you confirm a card, rules save it. Needs "Let the AI read your purchase details" on; no rule-based fallback | On `main` (#146, #197, merged in #208). **Not yet run against Mistral** (#197 left it for a check on production). Not in the three minutes except Optional beat 2 |
+| What Moosa knows about you (Settings) | Real: built from her habits, pattern answers, Pause reasons and usual figures; the persona's lines come from invented data, and habit and answer lines exist only after someone confirms them | On `main` (#144, #189). Not checked on a phone when #189 closed; the pattern-line ordering has not run against a database |
 
 ## Open points
 
@@ -110,6 +160,9 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 - [x] Red tier label: decided in #109, the app keeps the API words In rhythm / Steady / Off rhythm
 - [ ] Two simulators or one with an account switch: rehearse and keep what fits in 3 minutes
 - [x] Patterns and nudges stay out of the three minutes; show them in Q&A if asked (Péter, 5 Dec)
+- [ ] Optional beat 2 (Ask Moosa cards and the profile page, #196): decide whether it goes into the three minutes, and time it (about 50 s is an estimate)
+- [ ] Ask Moosa cards and the "last month" answer have not been run against the real Mistral model (#197); the number after "Planned it" on the Wolt purchase (and after any "Fine for me" on Bars on Saturdays) has to be read in a live run and written into the notes above
+- [ ] "What Moosa knows about you" on a phone: not yet looked at (#189), including what a habit line looks like after a confirmed habit
 
 ## Before going on stage
 
@@ -121,6 +174,8 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 - [ ] Simulator A: put the demo CSV into Files. If the demo is not on Sun 6 Dec, regenerate it first: `node tools/demo-csv/make.mjs` (runs up to yesterday; or give the last day, e.g. `node tools/demo-csv/make.mjs 2026-12-05`). Drag `tools/demo-csv/revolut-demo.csv` onto the simulator window, save it to On My iPhone in Files, and check it shows in the head start's file picker
 - [ ] Simulator A: signed out, on the first onboarding screen; the name, email and password for the sign-up ready to paste
 - [ ] The nudge moment, if it goes into the script, depends on #114
+- [ ] If Optional beat 2 is used: open the Patterns tab once after the reset (the reset deletes the found patterns and Ask Moosa needs them); "Let the AI read your purchase details" is on and the AI key works; the Wolt purchase, the day card and the Tuesday pattern are unanswered (reset after the last rehearsal); say the two sentences once on another account first to check Moosa names the same purchase and pattern
+- [ ] If the profile page should show a habit line: restart the API after the reset (habits are noticed once a day per server process), open the app, and confirm the habit with "Yes, that's me" on the profile page before going on stage
 - [ ] Two clean run-throughs by someone who did not build that part
 - [ ] `pnpm typecheck` and `pnpm lint` pass
 - [ ] Backup screen recording made

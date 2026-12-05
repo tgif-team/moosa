@@ -248,6 +248,14 @@ test("hard days: delivery on most long Thursdays is a pattern", () => {
 	assert.equal(p.situation.label, "long Thursdays");
 	assert.equal(p.matched, 4);
 	assert.equal(p.of, 6);
+	// #204: every long Thursday, oldest first; the four newest had delivery.
+	assert.deepEqual(
+		p.occasions,
+		[...thursdays].sort().map((date) => ({
+			date,
+			happened: thursdays.slice(0, 4).includes(date),
+		})),
+	);
 	assert.equal(p.care?.question, "Want a plan for those days?");
 	const sentence = careSentence(p) ?? "";
 	assert.equal(
@@ -393,6 +401,15 @@ test("D1: the default reading counts each deadline once, a purchase on either da
 	assert.equal(p?.evidence.length, 4);
 	const both = p?.evidence.find((e) => e.transactions.length === 2);
 	assert.equal(both?.date, "2026-11-15", "dated by the case's first purchase");
+	// #204: one occasion per deadline, oldest first; a hit is dated as its
+	// evidence day, a miss by the deadline itself.
+	assert.deepEqual(p?.occasions, [
+		{ date: "2026-11-05", happened: true },
+		{ date: "2026-11-11", happened: false },
+		{ date: "2026-11-15", happened: true },
+		{ date: "2026-11-24", happened: true },
+		{ date: "2026-12-02", happened: true },
+	]);
 	assert.equal(
 		careSentence(p as DetectedPattern),
 		"Most of your deadlines end in food delivery: 4 of the last 5. For next time, you could pack something for those days, or keep an easy meal ready at home.",

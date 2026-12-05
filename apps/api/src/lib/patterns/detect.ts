@@ -363,6 +363,9 @@ export function detectPatterns(
 					of,
 					typicalTime: typicalTime(hits),
 					evidence,
+					occasions: [...cases]
+						.sort()
+						.map((date) => ({ date, happened: matchedDays.has(date) })),
 					usualCost: toMoney(median(perDay) ?? 0, currency),
 					weeklyCost: toMoney(total / (days.length / 7), currency),
 					coveredDays: days.length,

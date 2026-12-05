@@ -13,7 +13,10 @@ import { dateOnlyIds } from "../lib/date-only";
 import { refreshLater } from "../lib/moosa/refresh";
 import { speakLater } from "../lib/moosa/speak";
 import { notificationCategory, parseNotification } from "../lib/notification";
-import { contextOpen } from "../lib/purchase-context/rules";
+import {
+	CHAT_CONTEXT_WINDOW_DAYS,
+	contextOpen,
+} from "../lib/purchase-context/rules";
 import { getPurchaseContext } from "../lib/purchase-context/service";
 import { aiUsesPurchaseDetails } from "../lib/settings";
 
@@ -77,6 +80,12 @@ export const transactions = new Hono()
 			// #65: the user's answer, and whether it can still be given or changed.
 			purchaseContext,
 			contextOpen: contextOpen(row.occurredAt, new Date()),
+			// #197: a chat answer reaches 7 days back; it can be removed as long.
+			contextRemovable: contextOpen(
+				row.occurredAt,
+				new Date(),
+				CHAT_CONTEXT_WINDOW_DAYS,
+			),
 		});
 	})
 	.post("/inject", zValidator("json", injectNotificationSchema), async (c) => {

@@ -18,6 +18,7 @@ import {
 	NO_ACTION,
 	NO_REFS,
 } from "../../src/lib/moosa/ask";
+import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../../src/lib/purchase-context/rules";
 
 const WOLT_ID = "11111111-1111-4111-8111-111111111111";
 const PATTERN_ID = "88888888-8888-4888-8888-888888888888";
@@ -161,7 +162,7 @@ test("no purchase or no reason asks back instead of guessing", () => {
 test("a long message is cut to a note of 280", () => {
 	const out = proposalsFor(
 		{ ...NO_ACTION, type: "purchase_context", ref: "p2", contextKind: "treat" },
-		{ ...ctx, question: "x".repeat(300) },
+		{ ...ctx, question: `Wolt ${"x".repeat(300)}` },
 	);
 	assert.equal(
 		"cards" in out &&
@@ -278,7 +279,7 @@ test("a pattern answer becomes a card, an unclear one asks back", () => {
 					body: "Mark this as fine for you?",
 					title: "Fast food on long Tuesdays",
 					detail:
-						"I'll stop bringing it up, and these purchases count as a treat on purpose in your score.",
+						"I'll stop bringing it up, and these purchases count as a treat on purpose in your score, up to any limit you've set for them.",
 					confirm: "It's fine",
 					action: {
 						type: "pattern_answer",
@@ -302,4 +303,128 @@ test("a pattern answer becomes a card, an unclear one asks back", () => {
 			line: ASK_WHICH_PATTERN,
 			reason: "clarify",
 		});
+});
+
+const wolt = {
+	ref: "p1",
+	day: "yesterday",
+	time: "19:00",
+	merchant: "Wolt",
+	category: "food delivery",
+	amount: "5090.00",
+	currency: "HUF",
+};
+const lidl = {
+	ref: "p2",
+	day: "Thursday",
+	time: "12:00",
+	merchant: "Lidl",
+	category: "groceries",
+	amount: "3000.00",
+	currency: "HUF",
+};
+const namedCtx = (
+	question: string,
+	history: { from: "user" | "moosa"; text: string }[] = [],
+	pack: unknown[] = [wolt, lidl],
+	settled = false,
+) => ({
+	question,
+	history,
+	goals: [],
+	pack: { recent: pack } as unknown as AskPack,
+	refs: {
+		...NO_REFS,
+		purchases: new Map([
+			["p1", { id: WOLT_ID, title: "Wolt \u00b7 5 090 Ft", settled }],
+			["p2", { id: LIDL_ID, title: "Lidl \u00b7 3 000 Ft" }],
+		]),
+	},
+});
+const plannedP1 = {
+	...NO_ACTION,
+	type: "purchase_context" as const,
+	ref: "p1",
+	contextKind: "planned" as const,
+};
+const asks = (out: unknown) =>
+	typeof out === "object" &&
+	out !== null &&
+	"line" in out &&
+	String(out.line).startsWith("Which purchase do you mean?") &&
+	"reason" in out &&
+	out.reason === "clarify";
+
+test("a model ref alone is not enough: the words must name the purchase", () => {
+	assert.ok(asks(proposalsFor(plannedP1, namedCtx("that was planned"))));
+});
+
+test("the shop, a category word, or an earlier Moosa line names it", () => {
+	assert.ok(
+		"cards" in proposalsFor(plannedP1, namedCtx("the Wolt was planned")),
+	);
+	assert.ok(
+		"cards" in
+			proposalsFor(plannedP1, namedCtx("yesterday's delivery was planned")),
+	);
+	assert.ok(
+		"cards" in
+			proposalsFor(
+				plannedP1,
+				namedCtx("that was planned", [
+					{ from: "moosa", text: "You spent 5 090 Ft at Wolt yesterday." },
+				]),
+			),
+	);
+});
+
+test("Moosa's own which-purchase question never names a purchase", () => {
+	assert.ok(
+		asks(
+			proposalsFor(
+				plannedP1,
+				namedCtx("that was planned", [
+					{
+						from: "moosa",
+						text: "Which purchase do you mean? The latest are Wolt and Lidl.",
+					},
+				]),
+			),
+		),
+	);
+});
+
+test("an amount in the words names a purchase", () => {
+	assert.ok(
+		"cards" in proposalsFor(plannedP1, namedCtx("the 5090 one was planned")),
+	);
+});
+
+test("a purchase already saved with that reason is said so, no card", () => {
+	const out = proposalsFor(
+		plannedP1,
+		namedCtx("the Wolt was planned", [], [{ ...wolt, said: "planned" }, lidl]),
+	);
+	assert.ok("line" in out);
+	assert.ok(out.line.startsWith("That one is already saved: Wolt"));
+	assert.equal(out.reason, "answered");
+	assert.ok(!("cards" in out));
+});
+
+test("which-purchase lists unsaid purchases first", () => {
+	assert.equal(
+		whichPurchase([{ ...wolt, said: "planned" }, lidl] as never),
+		"Which purchase do you mean? The latest are Lidl Thursday and Wolt yesterday.",
+	);
+});
+
+test("a settled purchase says the chat window is closed", () => {
+	const out = proposalsFor(
+		plannedP1,
+		namedCtx("the Wolt was planned", [], [wolt, lidl], true),
+	);
+	assert.deepEqual(out, {
+		line: CHAT_CONTEXT_CLOSED_MESSAGE,
+		reason: "answered",
+	});
 });

@@ -40,7 +40,19 @@ export const timing = {
 	press: { duration: 120, easing: EASE_OUT, ...always },
 	/** Loaded content, and every change while Reduce Motion is on. */
 	fade: { duration: 200, easing: EASE_OUT, ...always },
+	/**
+	 * One half of the loading glow's breath (#174): it swells over this, then
+	 * settles over it again. The one loop allowed: content is on its way.
+	 */
+	breathe: { duration: 1600, easing: Easing.inOut(Easing.sin), ...always },
 } satisfies Record<string, WithTimingConfig>;
+
+/** The loading glow's opacity, settled and swelled. Reduce Motion: `rest`. */
+export const BREATHE = { rest: 0.55, peak: 1 } as const;
+/** How long a load runs before the loading moment shows, in ms. */
+export const LOADING_WAIT = 400;
+/** How long the loading moment stays at least once its glow showed, in ms. */
+export const LOADING_HOLD = 600;
 
 /** How far the day card's content travels as it swaps, in points. */
 export const SWAP_DISTANCE = 16;

@@ -1,5 +1,10 @@
 import { useRoom } from "@dotwire/react";
-import { MOOSA_QUESTION_MAX, parseMoosaCard } from "@moosa/shared";
+import {
+	categoryWords,
+	MOOSA_QUESTION_MAX,
+	type MoosaActionType,
+	parseMoosaCard,
+} from "@moosa/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import {
@@ -39,15 +44,17 @@ import {
 } from "@/components/ui/RevealText";
 import { Typing } from "@/components/ui/Typing";
 import { authClient } from "@/lib/auth-client";
-import { goalsKey } from "@/lib/goals";
+import { localDate } from "@/lib/display";
+import { goalsKey, useGoals } from "@/lib/goals";
 import {
 	actionFor,
 	awaitingAnswer,
 	clearedLine,
 	confirmKey,
+	emptySuggestions,
 	hintItem,
 	questionBefore,
-	SUGGESTIONS,
+	scheduleRefresh,
 	separatorKeys,
 	separatorLabel,
 	threadItems,
@@ -55,9 +62,10 @@ import {
 } from "@/lib/inbox";
 import { useClearInbox, useInboxId } from "@/lib/moosa";
 import { patternsKey } from "@/lib/patterns-data";
-import { reviewKey } from "@/lib/review";
+import { dayFrom, reviewKey, useReviewToday } from "@/lib/review";
 import { base, colors, HERO_HEIGHT, space } from "@/lib/theme";
 import { transactionsKey } from "@/lib/transactions";
+import { dateOf } from "@/lib/week";
 
 const TYPING_MS = 20_000;
 const BUSY_MS = 20_000;
@@ -70,6 +78,33 @@ const KEYS = {
 const LOAD_OLDER_PX = 200;
 const FILL_ITEMS = 12;
 const RETRY_OLDER_MS = 5_000;
+
+// Chips for an empty thread, from what the app already loaded. Until it has
+// loaded they fall back to the neutral two.
+function useEmptySuggestions(): string[] {
+	const goals = useGoals().data;
+	const week = useReviewToday().data;
+	const yesterday = dayFrom(week, dateOf("Yesterday", localDate(new Date())));
+	const today = dayFrom(week, dateOf("Today", localDate(new Date())));
+	const limit = goals?.find((g) => g.type === "limit");
+	let latest: { name: string; day: string; at: string } | null = null;
+	for (const [day, review] of [
+		["yesterday", yesterday],
+		["today", today],
+	] as const)
+		for (const t of review?.timeline ?? [])
+			if (!latest || t.occurredAt > latest.at)
+				latest = {
+					name: t.merchantName ?? t.merchantRaw,
+					day,
+					at: t.occurredAt,
+				};
+	return emptySuggestions({
+		yesterdayScored: yesterday ? yesterday.score !== null : true,
+		limitSubject: limit ? categoryWords(limit.subject) : null,
+		latestPurchase: latest && { name: latest.name, day: latest.day },
+	});
+}
 
 function Thread({ inbox }: { inbox: string }) {
 	const router = useRouter();
@@ -125,6 +160,7 @@ function Thread({ inbox }: { inbox: string }) {
 		connecting ? undefined : (items.at(-1)?.seq ?? 0),
 	);
 	const queryClient = useQueryClient();
+	const suggestions = useEmptySuggestions();
 	const reloaded = useRef(new Set<number>());
 	const [busy, setBusy] = useState<Map<number, number>>(new Map());
 
@@ -153,7 +189,11 @@ function Thread({ inbox }: { inbox: string }) {
 		});
 	}
 
-	async function confirm(seq: number, results: number) {
+	async function confirm(
+		seq: number,
+		results: number,
+		action: MoosaActionType,
+	) {
 		setFailed(false);
 		setBusy((cur) => new Map(cur).set(seq, results));
 		setTimeout(() => releaseBusy(seq), BUSY_MS);
@@ -161,6 +201,11 @@ function Thread({ inbox }: { inbox: string }) {
 			await send(JSON.stringify({ type: "confirm", seq }), {
 				idempotencyKey: confirmKey(seq, results),
 			});
+			// The query client outlives this screen, so leaving before the
+			// result arrives still refreshes goals and patterns.
+			scheduleRefresh(action, (k) =>
+				queryClient.invalidateQueries({ queryKey: KEYS[k] }),
+			);
 		} catch (e) {
 			console.warn("ask moosa confirm failed", e);
 			setFailed(true);
@@ -233,7 +278,7 @@ function Thread({ inbox }: { inbox: string }) {
 				{connecting ? (
 					<Loading delay={400} />
 				) : items.length === 0 ? (
-					SUGGESTIONS.map((s) => (
+					suggestions.map((s) => (
 						<Pressable
 							key={s}
 							accessibilityRole="button"
@@ -245,66 +290,74 @@ function Thread({ inbox }: { inbox: string }) {
 						</Pressable>
 					))
 				) : (
-					items.map((item) => (
-						<Fragment key={item.key}>
-							{item.time && separators.has(item.key) ? (
-								<Text variant="caption" style={styles.separator}>
-									{separatorLabel(item.time, now)}
-								</Text>
-							) : null}
-							<Animated.View
-								entering={item.seq > fresh ? MESSAGE_IN : undefined}
-								style={item.from === "me" ? styles.mine : styles.theirs}
-							>
-								{item.card ? (
-									<>
-										<Card variant="highlight" style={styles.cardLine}>
-											<RevealText text={item.body} reveal={item.seq > fresh} />
-										</Card>
-										<ActionCard
-											title={item.card.title}
-											detail={item.card.detail}
-											confirm={item.card.confirm}
-											state={item.card.state}
-											busy={
-												busy.has(item.seq) &&
-												busy.get(item.seq) === item.card.results
-											}
-											onConfirm={() =>
-												confirm(item.seq, item.card?.results ?? 0)
-											}
-										/>
-									</>
-								) : (
-									<Card variant={item.from === "moosa" ? "highlight" : "alt"}>
-										<RevealText
-											text={item.body}
-											reveal={item.from === "moosa" && item.seq > fresh}
-										/>
-									</Card>
-								)}
-							</Animated.View>
-							{item === hint
-								? hint.suggestions?.map((s) => (
-										<Pressable
-											key={s}
-											accessibilityRole="button"
-											onPress={() => submit(s)}
-											style={styles.theirs}
-										>
-											<Card variant="alt">
-												<Text variant="body">{s}</Text>
+					items.map((item) => {
+						const card = item.card;
+						return (
+							<Fragment key={item.key}>
+								{item.time && separators.has(item.key) ? (
+									<Text variant="caption" style={styles.separator}>
+										{separatorLabel(item.time, now)}
+									</Text>
+								) : null}
+								<Animated.View
+									entering={item.seq > fresh ? MESSAGE_IN : undefined}
+									style={item.from === "me" ? styles.mine : styles.theirs}
+								>
+									{card ? (
+										<>
+											<Card variant="highlight" style={styles.cardLine}>
+												<RevealText
+													text={item.body}
+													reveal={item.seq > fresh}
+												/>
 											</Card>
-										</Pressable>
-									))
-								: null}
-							{item === hint && action && (action.kind !== "retry" || asked) ? (
-								<View style={styles.theirs}>
-									<Button label={action.label} onPress={runAction} />
-								</View>
-							) : null}
-						</Fragment>
-					))
+											<ActionCard
+												title={card.title}
+												detail={card.detail}
+												confirm={card.confirm}
+												state={card.state}
+												busy={
+													busy.has(item.seq) &&
+													busy.get(item.seq) === card.results
+												}
+												onConfirm={() =>
+													confirm(item.seq, card.results, card.action)
+												}
+											/>
+										</>
+									) : (
+										<Card variant={item.from === "moosa" ? "highlight" : "alt"}>
+											<RevealText
+												text={item.body}
+												reveal={item.from === "moosa" && item.seq > fresh}
+											/>
+										</Card>
+									)}
+								</Animated.View>
+								{item === hint
+									? hint.suggestions?.map((s) => (
+											<Pressable
+												key={s}
+												accessibilityRole="button"
+												onPress={() => submit(s)}
+												style={styles.theirs}
+											>
+												<Card variant="alt">
+													<Text variant="body">{s}</Text>
+												</Card>
+											</Pressable>
+										))
+									: null}
+								{item === hint &&
+								action &&
+								(action.kind !== "retry" || asked) ? (
+									<View style={styles.theirs}>
+										<Button label={action.label} onPress={runAction} />
+									</View>
+								) : null}
+							</Fragment>
+						);
+					})
 				)}
 				{typing ? <Typing /> : null}
 			</ScrollView>

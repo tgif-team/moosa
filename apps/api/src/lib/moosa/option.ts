@@ -1,5 +1,5 @@
 import { db, sql, transactions } from "@moosa/db";
-import type { Goal, MoosaOption } from "@moosa/shared";
+import type { Goal, Money, MoosaOption } from "@moosa/shared";
 import { getUserGoals } from "../pause/goals";
 import { type Position, pickAlternatives } from "./alternatives";
 
@@ -96,6 +96,26 @@ function pickOption(
 	return first ?? null;
 }
 
+/** The user's purchases in the LOOKBACK_DAYS before `at`, oldest first. */
+function loadPurchases(userId: string, at: Date): Promise<OptionPurchase[]> {
+	const from = new Date(at.getTime() - LOOKBACK_DAYS * DAY_MS);
+	return db
+		.select({
+			category: transactions.category,
+			occurredAt: transactions.occurredAt,
+			amount: transactions.amount,
+			currency: transactions.currency,
+			merchantName: transactions.merchantName,
+			merchantRaw: transactions.merchantRaw,
+			locationType: transactions.locationType,
+		})
+		.from(transactions)
+		.where(
+			sql`${transactions.userId} = ${userId} and ${transactions.occurredAt} >= ${from.toISOString()} and ${transactions.occurredAt} < ${at.toISOString()}`,
+		)
+		.orderBy(transactions.occurredAt);
+}
+
 export async function loadOption(
 	userId: string,
 	at: Date,
@@ -103,24 +123,52 @@ export async function loadOption(
 	position?: Position | null,
 ): Promise<MoosaOption | null> {
 	if (!category) return null;
-	const from = new Date(at.getTime() - LOOKBACK_DAYS * DAY_MS);
 	const [goals, purchases] = await Promise.all([
 		getUserGoals(userId),
-		db
-			.select({
-				category: transactions.category,
-				occurredAt: transactions.occurredAt,
-				amount: transactions.amount,
-				currency: transactions.currency,
-				merchantName: transactions.merchantName,
-				merchantRaw: transactions.merchantRaw,
-				locationType: transactions.locationType,
-			})
-			.from(transactions)
-			.where(
-				sql`${transactions.userId} = ${userId} and ${transactions.occurredAt} >= ${from.toISOString()} and ${transactions.occurredAt} < ${at.toISOString()}`,
-			)
-			.orderBy(transactions.occurredAt),
+		loadPurchases(userId, at),
 	]);
 	return optionFrom({ at, category, goals, purchases, position });
+}
+
+/**
+ * After the user left a clothes order in a Pause (#147): a cheaper clothes
+ * shop near campus for when they still need something. Pure. The basket total
+ * stands in for the usual cost; shops bought from in the last week are skipped.
+ */
+export function pauseOptionFrom(input: {
+	at: Date;
+	total: Money;
+	goals: Goal[];
+	purchases: OptionPurchase[];
+}): MoosaOption | null {
+	const { at } = input;
+	const recent = input.purchases.filter(
+		(p) =>
+			p.occurredAt < at &&
+			at.getTime() - p.occurredAt.getTime() <= RECENT_DAYS * DAY_MS,
+	);
+	const [first] = pickAlternatives({
+		at,
+		usualCategory: "shopping",
+		usualCost: input.total,
+		placeType: null,
+		goals: input.goals,
+		recentMerchants: names(recent),
+		knownMerchants: names(input.purchases.filter((p) => p.occurredAt < at)),
+		kinds: ["clothes"],
+		later: true,
+	});
+	return first ?? null;
+}
+
+export async function loadPauseOption(
+	userId: string,
+	at: Date,
+	total: Money,
+): Promise<MoosaOption | null> {
+	const [goals, purchases] = await Promise.all([
+		getUserGoals(userId),
+		loadPurchases(userId, at),
+	]);
+	return pauseOptionFrom({ at, total, goals, purchases });
 }

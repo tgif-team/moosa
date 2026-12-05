@@ -2,7 +2,16 @@
 // agree on what is spending, a transfer or a fixed cost.
 import { createHash } from "node:crypto";
 import type { Mapping } from "../import/layout";
-import { type Candidate, normalise } from "../import/normalise";
+import {
+	type Candidate,
+	fold,
+	merchantKey,
+	normalise,
+	OWN_MOVEMENT,
+	scrubDescription,
+	tidyMerchant,
+} from "../import/normalise";
+import { toInstant } from "../import/values";
 import type { EbTransaction } from "./client";
 
 export const hash = (text: string) =>
@@ -115,5 +124,73 @@ export function toPurchases(entries: EbTransaction[]): BankPurchase[] {
 			refHash: refs[i] as string,
 			pending: PENDING.has(entries[i]?.status ?? ""),
 		};
+	});
+}
+
+export type BankIncome = {
+	refHash: string;
+	amount: string;
+	currency: string;
+	/** Who paid, as the bank names them; shown to the user only. */
+	payerName: string | null;
+	payerKey: string;
+	category: string | null;
+	occurredAt: Date;
+};
+
+// Words that say what money in is; anything else is asked about (#199).
+const INCOME_RULES: [RegExp, string][] = [
+	[/salary|wage|payroll|munkaber|\bber\b|berjovairas/, "salary"],
+	[/osztondij|scholarship|stipendium/, "scholarship"],
+	[/refund|visszaterites|cashback|chargeback|jovairas visszautalas/, "refund"],
+	[/\binterest\b|\bkamat/, "interest"],
+];
+
+/**
+ * Booked money in from someone else. Movements between the user's own pots
+ * (exchange, top-up, savings) are left out, as in the purchase importer.
+ */
+export function toIncomes(entries: EbTransaction[]): BankIncome[] {
+	const refs = refHashes(entries);
+	return entries.flatMap((t, i) => {
+		if (t.credit_debit_indicator !== "CRDT") return [];
+		if ((t.status ?? "BOOK") !== "BOOK") return [];
+		const cents = Math.round(
+			Math.abs(Number(t.transaction_amount.amount)) * 100,
+		);
+		if (!cents) return [];
+		const name = t.debtor?.name?.trim() || null;
+		const memo = (t.remittance_information ?? []).join(" ").trim();
+		const text = fold(`${name ?? ""} ${memo}`);
+		if (OWN_MOVEMENT.test(text)) return [];
+		const payerName = name
+			? name.slice(0, 80)
+			: memo
+				? tidyMerchant(scrubDescription(memo))
+				: null;
+		const payerKey =
+			merchantKey({
+				merchantName: payerName,
+				merchantRaw: payerName ?? "unknown",
+			}).slice(0, 80) || "unknown";
+		const day = (
+			t.transaction_date ??
+			t.booking_date ??
+			t.value_date ??
+			""
+		).slice(0, 10);
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+		const rule = INCOME_RULES.find(([re]) => re.test(text));
+		return [
+			{
+				refHash: refs[i] as string,
+				amount: (cents / 100).toFixed(2),
+				currency: t.transaction_amount.currency,
+				payerName,
+				payerKey,
+				category: rule?.[1] ?? null,
+				occurredAt: toInstant(day, "12:00"),
+			},
+		];
 	});
 }

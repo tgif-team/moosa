@@ -1,5 +1,6 @@
 import {
 	type CreateGoal,
+	categoryWords,
 	type Goal,
 	MOOSA_PROPOSAL_TTL_MS,
 	MOOSA_SENDER_ID,
@@ -19,6 +20,7 @@ import { dayAfterAnswer } from "../review/after-answer";
 import { todayIn } from "../review/dates";
 import { ASK_ONLY_GOAL, goalCards, goalLine } from "./act";
 import type { ThreadMessage } from "./ask";
+import { deliverAsMoosa } from "./deliver";
 import { dayLabel } from "./purchases";
 import { refreshLater } from "./refresh";
 
@@ -46,7 +48,7 @@ export type RunDeps = {
 		userId: string,
 		id: string,
 		verdict: "yes" | "tweak" | "fine",
-	) => Promise<{ draft: CreateGoal | null } | null>;
+	) => Promise<{ draft: CreateGoal | null; what?: string } | null>;
 };
 
 export async function runAction(
@@ -63,10 +65,17 @@ export async function runAction(
 		updateGoal,
 		removeGoal,
 		verdict: async (u, id, v) => {
-			if (v === "fine")
-				return (await patternService.verdict(u, id, v)) && { draft: null };
-			const r = await patternService.draft(u, id);
-			return r && { draft: r.draft };
+			const r =
+				v === "fine"
+					? { ...(await patternService.verdict(u, id, v)), draft: null }
+					: await patternService.draft(u, id);
+			if (!r?.pattern) return null;
+			// #197: the line names the pattern from its data, not the card title.
+			const { category, situation } = r.pattern;
+			return {
+				draft: r.draft,
+				what: `${categoryWords(category)} on ${situation.label}`,
+			};
 		},
 		...deps,
 	};
@@ -129,7 +138,7 @@ export async function runAction(
 		if (action.verdict === "fine" || !answered.draft)
 			return {
 				ok: true,
-				body: `Got it. I won't bring up ${card.title.charAt(0).toLowerCase()}${card.title.slice(1)} again.${action.verdict === "fine" ? " It now counts as a treat on purpose in your score." : ""}`,
+				body: `Got it. I won't bring up ${answered.what ?? "this one"} again.${action.verdict === "fine" ? " It now counts as a treat on purpose in your score, up to any limit you've set for it." : ""}`,
 			};
 		const offered = goalCards([answered.draft], await d.goals(userId));
 		if ("line" in offered) return { ok: true, body: `Noted. ${offered.line}` };
@@ -147,6 +156,8 @@ export type ConfirmDeps = {
 	now: () => Date;
 };
 
+const AFTER_PAGE = 100;
+
 const defaultDeps: ConfirmDeps = {
 	messageAt: async (userId, seq) => {
 		const { dotwire, inboxRoomId } = await import("../../dotwire");
@@ -159,20 +170,24 @@ const defaultDeps: ConfirmDeps = {
 	},
 	messagesAfter: async (userId, seq) => {
 		const { dotwire, inboxRoomId } = await import("../../dotwire");
-		const { messages } = await dotwire.getMessages(inboxRoomId(userId), {
-			asUserId: userId,
-			afterSeq: seq,
-			limit: 100,
-		});
-		return messages;
+		// #197: every later message, page by page, so a long thread can't hide
+		// the result that says this card already ran.
+		const all: ThreadMessage[] = [];
+		let after = seq;
+		for (;;) {
+			const { messages } = await dotwire.getMessages(inboxRoomId(userId), {
+				asUserId: userId,
+				afterSeq: after,
+				limit: AFTER_PAGE,
+			});
+			all.push(...messages);
+			const last = Math.max(after, ...messages.map((m) => m.seq));
+			if (messages.length < AFTER_PAGE || last === after) return all;
+			after = last;
+		}
 	},
 	run: (userId, card) => runAction(userId, card),
-	deliver: async (userId, content) => {
-		const { dotwire, inboxRoomId } = await import("../../dotwire");
-		const roomId = inboxRoomId(userId);
-		await dotwire.addRoomMembers(roomId, [userId, MOOSA_SENDER_ID]);
-		return dotwire.sendAsUser(roomId, MOOSA_SENDER_ID, content);
-	},
+	deliver: deliverAsMoosa,
 	refresh: refreshLater,
 	now: () => new Date(),
 };

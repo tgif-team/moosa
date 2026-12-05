@@ -138,6 +138,16 @@ export type PickInput = {
 	/** Older purchase history: offered only after places never bought from. */
 	knownMerchants?: string[];
 	places?: Place[];
+	/**
+	 * Only these kinds count, ranked by a swap goal asking for them before
+	 * price. Absent: food without a position, any kind with one.
+	 */
+	kinds?: readonly Place["kind"][];
+	/**
+	 * A suggestion for another day (after a Pause on a webshop): the place need
+	 * not be open now, and the line says "if you still need something".
+	 */
+	later?: boolean;
 };
 
 /** Walking speed, and how much longer streets are than a straight line. */
@@ -398,16 +408,18 @@ function toAlternative(
 	currency: string,
 	walk: number,
 	near: boolean,
+	later: boolean,
 ): Alternative {
 	const price = priceWords(place);
+	const line = near
+		? `${place.name} has ${price}, around ${walk} minutes' walk away.`
+		: `${place.name} near campus has ${price}, around ${walk} minutes' walk from campus.`;
 	return {
 		placeId: place.id,
 		name: place.name,
 		price: { amount: String(top), currency },
 		walkMinutes: walk,
-		line: near
-			? `${place.name} has ${price}, around ${walk} minutes' walk away.`
-			: `${place.name} near campus has ${price}, around ${walk} minutes' walk from campus.`,
+		line: later ? `If you still need something, ${line}` : line,
 	};
 }
 
@@ -423,6 +435,7 @@ function toAlternative(
  *
  * With a position, only places within MAX_WALK_MINUTES of it count, of any
  * kind. Without one, only food places count and walking times are from campus.
+ * `kinds` narrows either list; `later` drops the "open now" rule.
  */
 export function pickAlternatives(input: PickInput): Alternative[] {
 	const { at, usualCategory, usualCost, placeType, goals } = input;
@@ -434,10 +447,14 @@ export function pickAlternatives(input: PickInput): Alternative[] {
 	if (!usualCategory || !usualCost) return [];
 	const usual = Number(usualCost.amount);
 	if (!(usual > 0)) return [];
-	if (isHoliday(at)) return [];
+	// A suggestion for another day does not depend on today being a holiday.
+	if (!input.later && isHoliday(at)) return [];
 
 	const moneyGoal = goals.some((goal) => goal.type !== "swap");
 	const known = input.knownMerchants ?? [];
+	const kinds: readonly string[] | null =
+		input.kinds ?? (position ? null : FOOD_KINDS);
+	const later = !!input.later;
 
 	return (input.places ?? PLACES)
 		.map((place) => ({
@@ -450,9 +467,8 @@ export function pickAlternatives(input: PickInput): Alternative[] {
 				c.walk !== null &&
 				// No known price: never offered, not even for a swap goal.
 				c.top !== null &&
-				(position
-					? c.walk <= MAX_WALK_MINUTES
-					: (FOOD_KINDS as readonly string[]).includes(c.place.kind)),
+				(!position || c.walk <= MAX_WALK_MINUTES) &&
+				(!kinds || kinds.includes(c.place.kind)),
 		)
 		.filter(
 			({ place, walk, top }) =>
@@ -460,7 +476,7 @@ export function pickAlternatives(input: PickInput): Alternative[] {
 				(isCheaper(place, top, usual) ||
 					(!moneyGoal && fitsSwap(place, usualCategory, goals))) &&
 				!boughtFrom(place, input.recentMerchants) &&
-				minutesUntilClose(place, at) >= walk + BUY_MINUTES,
+				(later || minutesUntilClose(place, at) >= walk + BUY_MINUTES),
 		)
 		.map((c) => ({
 			...c,
@@ -470,13 +486,14 @@ export function pickAlternatives(input: PickInput): Alternative[] {
 		.sort(
 			(a, b) =>
 				a.seen - b.seen ||
-				(position ? a.asked - b.asked || a.walk - b.walk : 0) ||
+				(position || input.kinds ? a.asked - b.asked : 0) ||
+				(position ? a.walk - b.walk : 0) ||
 				a.top - b.top ||
 				a.walk - b.walk ||
 				(a.place.id < b.place.id ? -1 : 1),
 		)
 		.slice(0, 2)
 		.map(({ place, walk, top }) =>
-			toAlternative(place, top, usualCost.currency, walk, !!position),
+			toAlternative(place, top, usualCost.currency, walk, !!position, later),
 		);
 }

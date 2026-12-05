@@ -2,6 +2,7 @@ import type { TodayResponse } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { Empty, ListRow, Tag } from "@/components/ui";
 import { contextChips, formatTime, subjectWords } from "@/lib/display";
+import { moneyCopy } from "@/lib/money";
 
 type Item = TodayResponse["timeline"][number];
 
@@ -19,6 +20,9 @@ function goalTags(checkIns: TodayResponse["goalCheckIns"]) {
 }
 
 function subtitle(item: Item, chips: number): string {
+	// #199: a bank payment Moosa can't place yet, often to a person.
+	if (item.source === "bank" && item.category === null)
+		return moneyCopy.timelineUnknown;
 	// The row is one line that ends in an ellipsis, so the merchant survives
 	// and the chips go first; they are capped to what usually fits.
 	const facts = contextChips(item.context).slice(0, chips);
@@ -61,7 +65,13 @@ export function Timeline({
 						}
 						trailing={
 							item.fixedCost ? (
-								<Tag variant="soft" label="fixed cost" />
+								<Tag
+									variant="soft"
+									// #199: paying someone back is left out like a bill, but is not one.
+									label={
+										item.category === "transfer" ? "not spending" : "fixed cost"
+									}
+								/>
 							) : goal ? (
 								<Tag label={goal} />
 							) : undefined

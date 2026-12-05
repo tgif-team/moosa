@@ -5,9 +5,19 @@ export const knowsKey = ["knows"] as const;
 const SECTIONS: { title: string; kinds: KnowsLine["kind"][] }[] = [
 	{ title: "You confirmed", kinds: ["habit"] },
 	{ title: "Your answers", kinds: ["pattern", "answers"] },
+	{ title: "People and money in", kinds: ["people"] },
 	{ title: "At checkout", kinds: ["pauses"] },
 	{ title: "Your usual", kinds: ["usual"] },
 ];
+
+/** The row under a line that opens the screen the line is about. */
+export const KNOWS_LINKS = {
+	pauses: { title: "Your pauses", href: "/pauses" },
+	patterns: { title: "Open Patterns", href: "/patterns" },
+} as const satisfies Record<
+	NonNullable<KnowsLine["link"]>,
+	{ title: string; href: string }
+>;
 
 export function knowsSections(res: KnowsResponse) {
 	return SECTIONS.map(({ title, kinds }) => ({

@@ -3,16 +3,21 @@ import { test } from "node:test";
 import type { Goal, Pattern, Transaction } from "@moosa/shared";
 import {
 	coveringGoal,
+	dayShares,
 	emptyCopy,
 	evidenceRow,
 	fineMessage,
+	OCCASIONS_MAX,
+	occasions,
 	patternCount,
 	patternFraction,
+	patternKind,
 	patternQuestion,
 	patternState,
 	patternSummary,
 	patternTitle,
 	pickLead,
+	segmentLayout,
 	shortDay,
 	visibleDays,
 	weeklyAbout,
@@ -254,7 +259,7 @@ test("patterns: two days show until the rest is asked for", () => {
 test("patterns: the words for Fine and for an empty tab", () => {
 	assert.equal(
 		fineMessage("fast_food"),
-		"Moosa won't bring up fast food patterns again.",
+		"Moosa won't bring up fast food patterns again, and these purchases count as a treat on purpose in your score, up to any limit you've set for them.",
 	);
 	assert.equal(emptyCopy(true).title, "Learning you");
 	assert.equal(emptyCopy(false).title, "Nothing repeats yet");
@@ -282,4 +287,135 @@ test("a care pattern asks for a plan, the others whether to change", () => {
 		}),
 		"Want a plan for those days?",
 	);
+});
+
+test("patterns: the kind of situation, as a short line above the name", () => {
+	const plain = (kind: Pattern["situation"]["kind"]) => ({
+		kind,
+		weekday: null,
+		timeOfDay: null,
+		label: "x",
+	});
+	assert.equal(patternKind(longTuesdays), "Long days");
+	assert.equal(patternKind(plain("long_day")), "Long days");
+	assert.equal(patternKind(saturdays), "Weekends");
+	assert.equal(patternKind({ ...saturdays, weekday: "sun" }), "Weekends");
+	assert.equal(patternKind({ ...saturdays, weekday: "wed" }), "Weekdays");
+	assert.equal(patternKind(deadlines), "Deadlines");
+	assert.equal(patternKind(plain("gym_day")), "Training days");
+	assert.equal(patternKind(band("night")), "Time of day");
+	assert.equal(patternKind(plain("long_since_food")), "Long gaps without food");
+});
+
+test("patterns: without dates, the occasions it happened come first", () => {
+	assert.deepEqual(occasions({ matched: 5, of: 6 }), [
+		true,
+		true,
+		true,
+		true,
+		true,
+		false,
+	]);
+	assert.deepEqual(occasions({ matched: 3, of: 3 }), [true, true, true]);
+	// More than can be told apart at a glance: the plain bar instead.
+	assert.equal(occasions({ matched: 9, of: OCCASIONS_MAX + 1 }), null);
+	assert.equal(occasions({ matched: 9, of: OCCASIONS_MAX })?.length, 12);
+	// Never more filled than there were occasions.
+	assert.deepEqual(occasions({ matched: 4, of: 3 }), [true, true, true]);
+	assert.equal(occasions({ matched: 0, of: 0 }), null);
+});
+
+test("patterns: with the dates, the occasions in date order (#204)", () => {
+	const occasion = (date: string, happened: boolean) => ({ date, happened });
+	// 5 of the last 6, skipped on the second oldest.
+	assert.deepEqual(
+		occasions({
+			matched: 5,
+			of: 6,
+			occasions: [
+				occasion("2026-10-27", true),
+				occasion("2026-11-03", false),
+				occasion("2026-11-10", true),
+				occasion("2026-11-17", true),
+				occasion("2026-11-24", true),
+				occasion("2026-12-01", true),
+			],
+		}),
+		[true, false, true, true, true, true],
+	);
+	// Oldest first whatever order they come in.
+	assert.deepEqual(
+		occasions({
+			matched: 2,
+			of: 3,
+			occasions: [
+				occasion("2026-12-01", false),
+				occasion("2026-11-17", true),
+				occasion("2026-11-24", true),
+			],
+		}),
+		[true, true, false],
+	);
+	// Dates that do not add up to the count: filled first, as without them.
+	assert.deepEqual(
+		occasions({
+			matched: 2,
+			of: 3,
+			occasions: [occasion("2026-11-24", false), occasion("2026-12-01", true)],
+		}),
+		[true, true, false],
+	);
+	assert.deepEqual(
+		occasions({
+			matched: 2,
+			of: 3,
+			occasions: [
+				occasion("2026-11-17", false),
+				occasion("2026-11-24", false),
+				occasion("2026-12-01", true),
+			],
+		}),
+		[true, true, false],
+	);
+	// Too many to tell apart stays the plain bar, dates or not.
+	assert.equal(
+		occasions({
+			matched: 13,
+			of: OCCASIONS_MAX + 1,
+			occasions: Array.from({ length: OCCASIONS_MAX + 1 }, (_, i) =>
+				occasion(`2026-11-${String(i + 1).padStart(2, "0")}`, true),
+			),
+		}),
+		null,
+	);
+});
+
+test("patterns: segments share the width, with a gap between each", () => {
+	assert.deepEqual(segmentLayout(100, 4, 4), [
+		{ left: 0, width: 22 },
+		{ left: 26, width: 22 },
+		{ left: 52, width: 22 },
+		{ left: 78, width: 22 },
+	]);
+	assert.deepEqual(segmentLayout(50, 1, 4), [{ left: 0, width: 50 }]);
+	// Not measured yet: nothing to draw.
+	assert.deepEqual(segmentLayout(0, 6, 4), []);
+	assert.deepEqual(segmentLayout(100, 0, 4), []);
+});
+
+test("patterns: each day's spending as a share of the biggest day", () => {
+	const day = (date: string, ...amounts: string[]) => ({
+		date,
+		transactions: amounts.map((a, i) => buy(i, a, "KFC")),
+	});
+	assert.deepEqual(
+		dayShares([
+			day("2026-12-01", "4000"),
+			day("2026-11-24", "1000", "1000"),
+			day("2026-11-17", "1500"),
+		]),
+		[1, 0.5, 0.375],
+	);
+	assert.deepEqual(dayShares([day("2026-12-01", "0")]), [0]);
+	assert.deepEqual(dayShares([]), []);
 });

@@ -4,6 +4,7 @@ import type {
 	PurchaseContextKind,
 	PurchaseContextSource,
 } from "@moosa/shared";
+import { hiddenKeys, maskPeople } from "../money/store";
 import { getUserGoals } from "../pause/goals";
 import { REVIEW_TIME_ZONE } from "../review/load";
 import { localParts } from "../score/util";
@@ -99,11 +100,13 @@ async function classifyNote(
 				.map((e) => e.kind),
 		),
 	].sort();
+	// #199: a private person's name never reaches the AI.
+	const [seen = tx] = maskPeople([tx], await hiddenKeys(userId));
 	try {
 		return await classify({
 			note,
 			purchase: {
-				merchant: tx.merchantName ?? tx.merchantRaw,
+				merchant: seen.merchantName ?? seen.merchantRaw,
 				amount: tx.amount,
 				currency: tx.currency,
 				category: tx.category,
@@ -190,8 +193,9 @@ export async function deletePurchaseContext(
 	const tx = await ownTransaction(userId, transactionId);
 	if (!tx) return { ok: false, status: 404, error: "Transaction not found" };
 	const now = (deps.now ?? (() => new Date()))();
-	if (!contextOpen(tx.occurredAt, now))
-		return { ok: false, status: 400, error: CONTEXT_CLOSED_MESSAGE };
+	// #197: a chat answer reaches 7 days back, so it can be removed as long.
+	if (!contextOpen(tx.occurredAt, now, CHAT_CONTEXT_WINDOW_DAYS))
+		return { ok: false, status: 400, error: CHAT_CONTEXT_CLOSED_MESSAGE };
 	await db
 		.delete(purchaseContext)
 		.where(

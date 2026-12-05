@@ -8,6 +8,7 @@ import {
 	noticedHabitKindSchema,
 } from "@moosa/shared";
 import { coveredPeriods, history } from "../import/history";
+import { hiddenKeys, maskPeople } from "../money/store";
 import { getUserGoals } from "../pause/goals";
 import { aiUsesPurchaseDetails } from "../settings";
 import { budapestWeekday, habitFitsDay } from "./day";
@@ -71,7 +72,10 @@ export async function noticedHabitsFor(
 			? NOTICED_HABIT_LIMITS.refreshItems
 			: NOTICED_HABIT_LIMITS.maxItems - answered.length;
 		const [rows, periods, goals, ai] = await Promise.all([
-			history(userId),
+			// #199: a private person's name never reaches the AI.
+			Promise.all([history(userId), hiddenKeys(userId)]).then(([all, hidden]) =>
+				maskPeople(all, hidden),
+			),
 			coveredPeriods(userId),
 			getUserGoals(userId),
 			aiUsesPurchaseDetails(userId),

@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { colors, space } from "@/lib/theme";
+import { StyleSheet, View } from "react-native";
+import { LOADING_WAIT } from "@/lib/motion";
+import { space } from "@/lib/theme";
 import { Button } from "./Button";
+import { LoadingMark } from "./LoadingMark";
 import { Text } from "./Text";
 import { useOnDark } from "./tone";
 
-// `delay` (ms) keeps the spinner away on fast loads: nothing shows until the
-// wait is long enough to need explaining.
+// `delay` (ms) keeps the loading moment away on fast loads: nothing shows
+// until the wait is long enough to need explaining. By default it is the
+// motion kit's `LOADING_WAIT`, so a fast load never shows it for a blink.
 export function Loading({
 	label = "One sec…",
-	delay = 0,
+	delay = LOADING_WAIT,
 }: {
 	label?: string;
 	delay?: number;
@@ -24,7 +27,7 @@ export function Loading({
 	if (!visible) return null;
 	return (
 		<View style={styles.wrap} accessibilityRole="progressbar">
-			<ActivityIndicator color={dark ? colors.onDark : colors.violet} />
+			<LoadingMark />
 			<Text variant="body" tone={dark ? "onDarkMuted" : "muted"}>
 				{label}
 			</Text>

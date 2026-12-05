@@ -10,6 +10,7 @@ import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
+import { hiddenKeys, maskPeople } from "../money/store";
 import { type HardDayHabit, isRecurringHardDayHabit } from "../patterns/care";
 import type { PatternStore, StoredData } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
@@ -434,7 +435,19 @@ export async function loadReviewWindow(
 		privacySettings(userId),
 	]);
 	const w = buildWindow(raw, from, to);
-	return { ...w, ...(await aiDecisions(userId, w, settings, deps)) };
+	// #199: the AI sees no private person's name; the user's own window keeps it.
+	const seen = maskPeople(
+		w.transactions.map((x) => x.transaction),
+		await hiddenKeys(userId),
+	);
+	const forAi = {
+		...w,
+		transactions: w.transactions.map((x, i) => ({
+			...x,
+			transaction: seen[i] ?? x.transaction,
+		})),
+	};
+	return { ...w, ...(await aiDecisions(userId, forAi, settings, deps)) };
 }
 
 export async function loadStoredWindow(

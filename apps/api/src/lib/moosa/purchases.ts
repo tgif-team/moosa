@@ -5,6 +5,7 @@ import type { HabitRow } from "../habits/facts";
 import { FIXED_CATEGORIES } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
 import { formatMoney } from "../money";
+import { hiddenKeys, maskPeople } from "../money/store";
 import { addDays, daysBetween } from "../score/util";
 
 export const RECENT_MAX = 40;
@@ -105,6 +106,7 @@ export async function loadPurchases(
 			occurredAt: transactions.occurredAt,
 			fixedCost: transactionFlags.fixedCost,
 			dateOnly: transactionFlags.dateOnly,
+			source: transactions.source,
 		})
 		.from(transactions)
 		.leftJoin(
@@ -115,17 +117,20 @@ export async function loadPurchases(
 			sql`${transactions.userId} = ${userId} and ${transactions.occurredAt} >= ${new Date(`${addDays(from, -1)}T00:00:00Z`)} and ${transactions.occurredAt} < ${new Date(`${addDays(to, 2)}T00:00:00Z`)}`,
 		)
 		.orderBy(sql`${transactions.occurredAt} desc`);
-	return rows
-		.filter((r) => {
+	// #199: a bank payment to someone Moosa doesn't know, or one the user
+	// labelled, is often a private person: their name never reaches an AI.
+	const hidden = await hiddenKeys(userId);
+	return maskPeople(
+		rows.filter((r) => {
 			const day = localDay(r.occurredAt);
 			return day >= from && day <= to;
-		})
-		.map((r) => ({
-			...r,
-			fixedCost:
-				(r.fixedCost ?? false) || FIXED_CATEGORIES.has(r.category ?? ""),
-			dateOnly: r.dateOnly ?? false,
-		}));
+		}),
+		hidden,
+	).map((r) => ({
+		...r,
+		fixedCost: (r.fixedCost ?? false) || FIXED_CATEGORIES.has(r.category ?? ""),
+		dateOnly: r.dateOnly ?? false,
+	}));
 }
 
 export async function loadSaid(

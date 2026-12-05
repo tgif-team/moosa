@@ -7,8 +7,10 @@ import {
 } from "@moosa/shared";
 import { MAX_GOALS } from "../goals";
 import { formatMoney } from "../money";
+import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../purchase-context/rules";
+import { numbersIn } from "../review/insight";
 import { categoryKey } from "../score/days";
-import type { AskPack, AskRefs, AskReply } from "./ask";
+import type { AskPack, AskRefs, AskReply, HistoryTurn } from "./ask";
 import type { PackPurchase } from "./purchases";
 
 export const ASK_WHICH_KIND =
@@ -25,6 +27,8 @@ export type ActContext = {
 	pack: AskPack;
 	refs: AskRefs;
 	goals: Goal[];
+	/** The conversation so far, oldest first (#197). */
+	history?: HistoryTurn[];
 };
 export type Acted =
 	| { cards: MoosaCard[] }
@@ -106,12 +110,59 @@ const namesOf = (recent: PackPurchase[]) =>
 		.filter((n): n is string => n !== null)
 		.slice(0, 3);
 
+export const WHICH_PURCHASE = "Which purchase do you mean?";
+
+/** Purchases nobody has explained yet come first (#197). */
+const unsaidFirst = (recent: PackPurchase[]) => [
+	...recent.filter((p) => !p.said),
+	...recent.filter((p) => p.said),
+];
+
 export function whichPurchase(recent: PackPurchase[]): string {
-	const [a, b, c] = namesOf(recent);
+	const [a, b, c] = namesOf(unsaidFirst(recent));
 	if (a === undefined)
 		return "I don't see a purchase from the last 7 days to attach that to.";
-	if (b === undefined) return `Which purchase do you mean? The latest is ${a}.`;
-	return `Which purchase do you mean? The latest are ${c === undefined ? `${a} and ${b}` : `${a}, ${b} and ${c}`}.`;
+	if (b === undefined) return `${WHICH_PURCHASE} The latest is ${a}.`;
+	return `${WHICH_PURCHASE} The latest are ${c === undefined ? `${a} and ${b}` : `${a}, ${b} and ${c}`}.`;
+}
+
+const has = (text: string, word: string) =>
+	new RegExp(
+		`(^|[^\\p{L}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`,
+		"iu",
+	).test(text);
+
+/**
+ * #197: whether the user's words point at this purchase: its shop, its
+ * category, its amount, or a day only it has. Moosa's own "Which purchase do
+ * you mean?" lists every candidate, so it never counts.
+ */
+export function purchaseNamed(
+	p: PackPurchase,
+	recent: PackPurchase[],
+	question: string,
+	history: HistoryTurn[] = [],
+): boolean {
+	const text = [
+		question,
+		...history
+			.filter((t) => t.from === "user" || !t.text.startsWith(WHICH_PURCHASE))
+			.map((t) => t.text),
+	].join("\n");
+	if (p.merchant && has(text, p.merchant)) return true;
+	// "food delivery" is named by "delivery" too; short words ("fast", "out")
+	// say too little alone.
+	if (
+		p.category &&
+		[p.category, ...p.category.split(" ").filter((w) => w.length >= 6)].some(
+			(w) => has(text, w),
+		)
+	)
+		return true;
+	const amount = String(Math.round(Number(p.amount)));
+	if (numbersIn(text).some((n) => String(Math.round(Number(n))) === amount))
+		return true;
+	return has(text, p.day) && recent.filter((r) => r.day === p.day).length === 1;
 }
 
 export function proposalsFor(
@@ -121,13 +172,25 @@ export function proposalsFor(
 	switch (action.type) {
 		case "purchase_context": {
 			const purchase = action.ref ? ctx.refs.purchases.get(action.ref) : null;
-			if (!purchase)
+			if (purchase?.settled)
+				return { line: CHAT_CONTEXT_CLOSED_MESSAGE, reason: "answered" };
+			const packed = ctx.pack.recent.find((p) => p.ref === action.ref);
+			if (
+				!purchase ||
+				!packed ||
+				!purchaseNamed(packed, ctx.pack.recent, ctx.question, ctx.history)
+			)
 				return {
 					line: whichPurchase(ctx.pack.recent),
 					reason: namesOf(ctx.pack.recent).length > 0 ? "clarify" : "answered",
 				};
 			if (action.contextKind === "unclear")
 				return { line: ASK_WHICH_KIND, reason: "clarify" };
+			if (packed.said === action.contextKind)
+				return {
+					line: `That one is already saved: ${purchase.title}, \u201c${PURCHASE_CONTEXT_LABELS[action.contextKind]}\u201d.`,
+					reason: "answered",
+				};
 			return {
 				cards: [
 					{
@@ -174,7 +237,7 @@ export function proposalsFor(
 						body: fine ? "Mark this as fine for you?" : "Work on this one?",
 						title,
 						detail: fine
-							? "I'll stop bringing it up, and these purchases count as a treat on purpose in your score."
+							? "I'll stop bringing it up, and these purchases count as a treat on purpose in your score, up to any limit you've set for them."
 							: "I'll draft a goal for it.",
 						confirm: fine ? "It's fine" : "Yes",
 						action: {

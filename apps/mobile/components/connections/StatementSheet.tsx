@@ -81,7 +81,10 @@ export function StatementSheet() {
 			}
 		>
 			{phase.kind === "reading" ? (
-				<Loading label="Reading your purchases. This takes a few seconds." />
+				<Loading
+					label="Reading your purchases. This takes a few seconds."
+					delay={0}
+				/>
 			) : found ? (
 				<>
 					<Found summary={phase.summary} />

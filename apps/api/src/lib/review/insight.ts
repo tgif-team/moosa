@@ -1,4 +1,10 @@
-import type { DailyReview, PurchaseContextKind } from "@moosa/shared";
+import type {
+	CheckinFeel,
+	CheckinTag,
+	DailyReview,
+	DayFeel,
+	PurchaseContextKind,
+} from "@moosa/shared";
 import { z } from "zod";
 import { askOrNull, llmIsLive, type SeamDeps } from "../llm-seam";
 
@@ -30,6 +36,11 @@ export type InsightLlmInput = {
 	 * only (never their note).
 	 */
 	purchaseContext?: PurchaseContextKind[];
+	/**
+	 * #66: how the user said the day felt (their check-in), the scale step
+	 * and tags only (never their sentence). Context, never part of the score.
+	 */
+	dayFeel?: DayFeel;
 };
 
 /** Returns the reworded insight, or null to keep the engine's. */
@@ -51,6 +62,9 @@ export const INSIGHT_TASK = [
 	"If it has rough_day, be extra gentle: acknowledge the day was hard and keep the try-tomorrow step small and kind. Never link the mood to the spending as a fault.",
 	"If it has impulse, thank the user for being honest about it, warmly and briefly; never shame or scold.",
 	"Planned, needed and treat were choices the user made on purpose; you may say so.",
+	"dayFeel, if present, is how the user said the day felt in their morning check-in: feel on a five-step scale (rough, low, okay, good, great) and up to three tags (tired, stressed, rushed, busy, social, calm, focused, special).",
+	'If dayFeel is present, open by reflecting it in the user\'s own words, e.g. "A tiring, busy day." Use the feel or one of the tags as a word in the text.',
+	'The feel is context, not a cause: never say or hint that the mood led to spending or to the score (no "because", "due to", "made you"). On a rough or low day, be gentle and keep the try-tomorrow step small.',
 ].join("\n");
 
 /** The real writer, on the shared client. Null keeps the engine's text. */
@@ -84,6 +98,7 @@ export function insightInput(
 	review: DailyReview,
 	knownHabits: string[] = [],
 	purchaseContext: PurchaseContextKind[] = [],
+	dayFeel?: DayFeel,
 ): InsightLlmInput | null {
 	if (
 		review.score === null ||
@@ -149,7 +164,61 @@ export function insightInput(
 		draft: review.insight,
 		...(knownHabits.length ? { knownHabits } : {}),
 		...(purchaseContext.length ? { purchaseContext } : {}),
+		...(dayFeel ? { dayFeel } : {}),
 	};
+}
+
+/**
+ * Words that count as naming the check-in, by word start: "tiring" names
+ * "tired", "stressful" names "stressed".
+ */
+const FEEL_WORDS: Record<CheckinFeel | CheckinTag, string[]> = {
+	rough: ["rough", "hard", "tough", "heavy"],
+	low: ["low", "flat", "heavy"],
+	okay: ["okay", "ok", "steady", "ordinary"],
+	good: ["good", "nice"],
+	great: ["great", "wonderful", "brilliant", "lovely"],
+	tired: ["tired", "tiring", "exhaust", "draining"],
+	stressed: ["stress"],
+	rushed: ["rush", "hectic"],
+	busy: ["busy", "full"],
+	social: ["social", "friend", "people"],
+	calm: ["calm", "quiet", "relax", "peaceful"],
+	focused: ["focus", "productive"],
+	special: ["special", "celebrat"],
+};
+
+/** True when the text names the day's feel or one of its tags. */
+export function namesDayFeel(text: string, day: DayFeel): boolean {
+	const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
+	const stems = [day.feel, ...day.tags].flatMap((k) => FEEL_WORDS[k]);
+	return words.some((w) => stems.some((s) => w.startsWith(s)));
+}
+
+/** Wording that makes the mood the cause of the spending or the score. */
+const CAUSAL =
+	/\b(because|due to|caused|made you|led you|that's why|so you)\b/i;
+
+const an = (word: string) => (/^[aeiou]/.test(word) ? "an" : "a");
+
+function listed(words: string[]): string {
+	if (words.length <= 1) return words.join("");
+	return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+/**
+ * The engine's own line for a check-in, said before its insight: "You
+ * called it a rough day: tired and stressed." It only reflects; it never
+ * links the feel to money.
+ */
+export function feelLine(day: DayFeel): string {
+	const tags = day.tags.length ? `: ${listed(day.tags)}` : "";
+	return `You called it ${an(day.feel)} ${day.feel} day${tags}.`;
+}
+
+/** The engine's insight with the check-in reflected first, when there is one. */
+export function withFeel(text: string, day: DayFeel | undefined): string {
+	return day ? `${feelLine(day)} ${text}` : text;
 }
 
 /** Shaming, diet and body words the insight must never use (whole words, lower case). */
@@ -298,6 +367,12 @@ export function guardInsight(
 	const invented = inventedNumber(text, input);
 	if (invented !== undefined)
 		return { ok: false, why: `number not in the breakdown: ${invented}` };
+	if (input.dayFeel) {
+		if (!namesDayFeel(text, input.dayFeel))
+			return { ok: false, why: "does not reflect the check-in" };
+		if (CAUSAL.test(text))
+			return { ok: false, why: "links the day's feel to the spending" };
+	}
 	return { ok: true, text };
 }
 
@@ -313,9 +388,13 @@ export async function composeInsight(
 	timeoutMs = INSIGHT_TIMEOUT_MS,
 	knownHabits: string[] = [],
 	purchaseContext: PurchaseContextKind[] = [],
+	dayFeel?: DayFeel,
 ): Promise<WrittenInsight> {
-	const fallback: WrittenInsight = { text: review.insight, source: "rules" };
-	const input = insightInput(review, knownHabits, purchaseContext);
+	const fallback: WrittenInsight = {
+		text: withFeel(review.insight, dayFeel),
+		source: "rules",
+	};
+	const input = insightInput(review, knownHabits, purchaseContext, dayFeel);
 	if (!input) return fallback;
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
