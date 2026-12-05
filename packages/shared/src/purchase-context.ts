@@ -23,7 +23,6 @@ export const PURCHASE_CONTEXT_KINDS = [
 export const purchaseContextKindSchema = z.enum(PURCHASE_CONTEXT_KINDS);
 export type PurchaseContextKind = z.infer<typeof purchaseContextKindSchema>;
 
-/** The words shown for each answer; the phone and the server share them. */
 export const PURCHASE_CONTEXT_LABELS: Record<PurchaseContextKind, string> = {
 	planned: "Planned it",
 	needed: "Needed it",
