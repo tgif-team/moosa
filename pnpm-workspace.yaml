@@ -11,3 +11,5 @@ minimumReleaseAgeExclude:
   - "@dotwire/client@0.7.1"
   - "@dotwire/react@0.7.1"
 dedupePeerDependents: false
+
+engineStrict: true
