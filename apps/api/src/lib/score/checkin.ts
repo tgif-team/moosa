@@ -1,4 +1,9 @@
-import type { Goal, GoalCheckIn, TodaysRoom } from "@moosa/shared";
+import {
+	categoryWords,
+	type Goal,
+	type GoalCheckIn,
+	type TodaysRoom,
+} from "@moosa/shared";
 import { ON_PACE_BAND } from "./constants";
 import { dayOf, type Prepared } from "./days";
 import { limitSpentToDate, matching, periodOf, swapHits } from "./goals";
@@ -136,7 +141,7 @@ export function todaysRoom(checkIns: GoalCheckIn[]): TodaysRoom | null {
 				tightness,
 				room: {
 					goalId: c.goalId,
-					label: c.subject,
+					label: categoryWords(c.subject),
 					amount: c.todayRoom,
 					daysLeft: c.daysLeft,
 				},

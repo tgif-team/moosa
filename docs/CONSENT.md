@@ -47,7 +47,8 @@ Consequences for #46:
 | Calendar link | The private link itself and its events are stored; the server fetches it again |
 | Pause (MoosPause) | Shop site, page title, items, total, the question, your reason and decision are stored |
 | Account | Name, email, hashed password; sign-in sessions keep IP address and browser details |
-| AI (Mistral, only if the server has a key) | Goal text; goals, items and total at a Pause; score summaries with spending totals (so bank-derived numbers, not bank merchant names) |
+| AI (Mistral, only if the server has a key) | Goal text; goals, items and total at a Pause; score summaries with spending totals. With "Let the AI read your purchase details" on: purchases the rules can't place (merchant name or the statement text without numbers, and category; no amounts or dates) with the goal's words, to decide what counts toward a goal. Also with that switch on: **the note you write on a purchase** ("What was going on?", #65), with that purchase's merchant, amount, currency and category, the kinds of that day's calendar events (no titles) and your goals' words, so the AI picks the closest answer (planned, needed, rough day, treat or impulse); only the picked answer moves points, and with the switch off the note is kept without an answer. With "Let the AI read your calendar" on: **calendar event titles** the keyword list misses (no times or dates), to spot birthdays, trips and other special days. Only the decision is stored (the kind, with a hash of the title) |
+| Calendar titles to the AI | **Changed 5 Dec, decided by Péter for the hackathon (#65):** replaces the earlier rule that no calendar title goes to the AI (PRD §9.2, #57). A separate switch, on by default; the user picks it when connecting a calendar ("Connect and let Moosa understand my days" or "Connect without AI") and can change it in Settings |
 | Second AI service (berget.ai) | Merchant name from an injected notification, only if `DECISION_API_KEY` is set. The production compose file does not pass it |
 | Retention | Nothing is deleted automatically |
 | Delete the account | **Not possible** |
@@ -87,6 +88,10 @@ Once #53 is on `main`, replace "To stop" with:
 ### Calendar (add to the existing text)
 
 > Event titles and times are stored on Moosa's server until you remove the calendar.
+
+With the AI choice (#65), also:
+
+> If you let Moosa understand your days, an AI (Mistral) reads your event titles to spot birthdays, trips and other special days. You can turn this off in Settings.
 
 For a link, add: "Moosa also stores the link."
 

@@ -1,5 +1,6 @@
 export * from "./auth-schema";
 export * from "./tables/activity";
+export * from "./tables/ai-decisions";
 export * from "./tables/bank";
 export * from "./tables/calendar-sources";
 export * from "./tables/chat";
@@ -11,6 +12,7 @@ export * from "./tables/patterns";
 export * from "./tables/posts";
 export * from "./tables/profile";
 export * from "./tables/purchase-check";
+export * from "./tables/purchase-context";
 export * from "./tables/review-cache";
 export * from "./tables/scores";
 export * from "./tables/settings";

@@ -30,7 +30,7 @@ test("a free-text category is never sent", () => {
 test("the rule sentence says the count and the weekly cost", () => {
 	assert.equal(
 		ruleSentence(found()),
-		"4 of your last 5 long Tuesdays included fast food. That is about 3,875 Ft a week.",
+		"4 of your last 5 long Tuesdays included fast food. That is about 3 875 Ft a week.",
 	);
 	assert.equal(
 		ruleSentence(found({ weeklyCost: { amount: "0", currency: "HUF" } })),
@@ -41,6 +41,7 @@ test("the rule sentence says the count and the weekly cost", () => {
 test("the guard keeps a faithful rewording", () => {
 	for (const text of [
 		"4 of your last 5 long Tuesdays ended with fast food. It comes to about 3,875 Ft a week.",
+		"4 of your last 5 long Tuesdays ended with fast food. It comes to about 3 875 Ft a week.",
 		"4 out of your last 5 long Tuesdays included fast food.",
 	])
 		assert.equal(guardSentence(text, input), text);

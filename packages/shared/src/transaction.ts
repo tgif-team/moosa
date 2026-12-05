@@ -17,6 +17,50 @@ export const CATEGORY_PRESETS = [
 
 export type Category = (typeof CATEGORY_PRESETS)[number] | (string & {});
 
+/** How each category key reads to people: "fast_food" is "Fast food". */
+export const CATEGORY_LABELS: Readonly<Record<string, string>> = {
+	fast_food: "Fast food",
+	delivery: "Food delivery",
+	restaurant: "Eating out",
+	groceries: "Groceries",
+	coffee: "Coffee",
+	bars: "Bars",
+	transport: "Transport",
+	shopping: "Shopping",
+	entertainment: "Entertainment",
+	fitness: "Fitness",
+	canteen: "Canteen",
+	subscription: "Subscriptions",
+	rent: "Rent",
+	utilities: "Utilities",
+	phone: "Phone",
+	insurance: "Insurance",
+	other: "Other",
+};
+
+/** A sentence's first letter in capitals: "fast food went over…". */
+export const sentenceCase = (text: string): string =>
+	text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A category key as a label on its own: "Fast food", "Food delivery". */
+export function categoryLabel(category: string): string {
+	return CATEGORY_LABELS[category] ?? sentenceCase(category.replace(/_/g, " "));
+}
+
+/**
+ * A category key, or a goal's subject, inside a sentence: "fast_food" is
+ * "fast food". Free words ("Wolt", "late snacks") stay as written.
+ */
+export function categoryWords(subject: string): string {
+	const label = CATEGORY_LABELS[subject];
+	return label ? label.toLowerCase() : subject.replace(/_/g, " ");
+}
+
+/** Any category key left inside text ("on fast_food") in words ("on fast food"). */
+export function readableKeys(text: string): string {
+	return text.replace(/\b[a-z0-9]+(?:_[a-z0-9]+)+\b/g, categoryWords);
+}
+
 export const categorySchema = z
 	.string()
 	.trim()

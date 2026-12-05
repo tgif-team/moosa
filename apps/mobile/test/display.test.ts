@@ -11,6 +11,7 @@ import {
 	formatMoney,
 	formatTime,
 	injectedLine,
+	keepAmountsTogether,
 	learningFraction,
 	localDate,
 	matchPause,
@@ -25,6 +26,7 @@ import {
 	sourceLabel,
 	splitInsight,
 	splitMoney,
+	subjectWords,
 	sumMoney,
 	tierLabel,
 	tierTone,
@@ -99,7 +101,10 @@ test("describeGoal turns each goal type into a label and a sentence", () => {
 			cap: { amount: "10000", currency: "HUF" },
 			period: "week",
 		}),
-		{ kind: "Limit", title: "Up to 10\u00A0000\u00A0Ft a week on delivery" },
+		{
+			kind: "Limit",
+			title: "Up to 10\u00A0000\u00A0Ft a week on food delivery",
+		},
 	);
 	assert.deepEqual(
 		describeGoal({
@@ -402,7 +407,7 @@ test("formatDateTime gives the Budapest day and time of a purchase", () => {
 
 test("categoryLabel and sourceLabel read as plain words", () => {
 	assert.equal(categoryLabel("fast_food"), "Fast food");
-	assert.equal(categoryLabel("delivery"), "Delivery");
+	assert.equal(categoryLabel("delivery"), "Food delivery");
 	assert.equal(categoryLabel(null), "No category yet");
 	assert.equal(sourceLabel("notification"), "Bank notification");
 	// Demo scaffolding is not something to show on screen.
@@ -668,4 +673,43 @@ test("tiltStep ignores a reading that is not a number", () => {
 		restX: 0,
 		restY: 0,
 	});
+});
+
+test("category keys read as words on goal cards and titles (#65)", () => {
+	assert.equal(
+		checkInCard(
+			{ ...limitCheckIn, label: "Up to 8 000 Ft a week on fast_food" },
+			"Yesterday",
+		).title,
+		"Up to 8 000 Ft a week on fast food",
+	);
+	assert.equal(
+		checkInCard({ ...limitCheckIn, label: "fast_food" }, "Yesterday").title,
+		"Fast food",
+	);
+	assert.equal(
+		describeGoal({
+			type: "limit",
+			originalWords: "less junk",
+			subject: "fast_food",
+			cap: { amount: "8000", currency: "HUF" },
+			period: "week",
+		}).title,
+		"Up to 8 000 Ft a week on fast food",
+	);
+	assert.equal(subjectWords("fast_food"), "fast food");
+	assert.equal(categoryLabel("fast_food"), "Fast food");
+});
+
+test("server amounts never break across lines (#65)", () => {
+	assert.equal(
+		keepAmountsTogether(
+			"limit (8 480 Ft of 8 000 Ft), 12 345 678 Ft, 4 of 5 days",
+		),
+		"limit (8 480 Ft of 8 000 Ft), 12 345 678 Ft, 4 of 5 days",
+	);
+	assert.equal(
+		splitInsight("Spent 9 680 Ft. Try tomorrow: rest.").summary,
+		"Spent 9 680 Ft.",
+	);
 });

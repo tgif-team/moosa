@@ -1,17 +1,24 @@
 import { StyleSheet, Switch, View } from "react-native";
 import { Group, GroupRow, Text } from "@/components/ui";
 import { usePrivacySettings, useSavePrivacySettings } from "@/lib/settings";
-import { aiSwitchNote, settingsCopy } from "@/lib/settings-copy";
+import {
+	aiSwitchNote,
+	calendarSwitchNote,
+	settingsCopy,
+} from "@/lib/settings-copy";
 import { colors, space } from "@/lib/theme";
 
-// The privacy switch in Settings: whether the AI may read your purchases.
-// It saves at once; the note under it says what the current state means.
+// The privacy switches in Settings, both on by default: whether the AI may
+// read your purchases (off: habits, insights, Pause questions and goal
+// matching by rules) and your calendar titles (off: special days from a word
+// list). Each saves at once; the note under it says what its state means.
 export function PrivacyGroup() {
 	const query = usePrivacySettings();
 	const save = useSavePrivacySettings();
 	const on = query.data?.aiUsesPurchaseDetails;
+	const calendarOn = query.data?.aiUsesCalendar;
 
-	if (on === undefined) {
+	if (on === undefined || calendarOn === undefined) {
 		// Nothing is claimed while it loads; a failed load offers a retry.
 		if (!query.isError) return null;
 		return (
@@ -29,30 +36,61 @@ export function PrivacyGroup() {
 
 	return (
 		<Group>
-			<View style={styles.block}>
-				<View style={styles.row}>
-					<Text variant="amount" style={styles.label}>
-						{settingsCopy.aiSwitch}
-					</Text>
-					<Switch
-						accessibilityLabel={settingsCopy.aiSwitch}
-						value={on}
-						onValueChange={(next) =>
-							save.mutate({ aiUsesPurchaseDetails: next })
-						}
-						trackColor={{ false: colors.onDarkLine, true: colors.violet }}
-						ios_backgroundColor={colors.onDarkLine}
-					/>
-				</View>
-				<Text variant="label">{settingsCopy.aiWhat}</Text>
-				<Text variant="label">{aiSwitchNote(on)}</Text>
-				{save.isError ? (
+			<SwitchBlock
+				label={settingsCopy.aiSwitch}
+				value={on}
+				onChange={(next) => save.mutate({ aiUsesPurchaseDetails: next })}
+				what={settingsCopy.aiWhat}
+				note={aiSwitchNote(on)}
+			/>
+			<SwitchBlock
+				label={settingsCopy.calendarSwitch}
+				value={calendarOn}
+				onChange={(next) => save.mutate({ aiUsesCalendar: next })}
+				what={settingsCopy.calendarWhat}
+				note={calendarSwitchNote(calendarOn)}
+			/>
+			{save.isError ? (
+				<View style={styles.block}>
 					<Text variant="label" tone="danger" accessibilityRole="alert">
 						{settingsCopy.saveFailed}
 					</Text>
-				) : null}
-			</View>
+				</View>
+			) : null}
 		</Group>
+	);
+}
+
+function SwitchBlock({
+	label,
+	value,
+	onChange,
+	what,
+	note,
+}: {
+	label: string;
+	value: boolean;
+	onChange: (next: boolean) => void;
+	what: string;
+	note: string;
+}) {
+	return (
+		<View style={styles.block}>
+			<View style={styles.row}>
+				<Text variant="amount" style={styles.label}>
+					{label}
+				</Text>
+				<Switch
+					accessibilityLabel={label}
+					value={value}
+					onValueChange={onChange}
+					trackColor={{ false: colors.onDarkLine, true: colors.violet }}
+					ios_backgroundColor={colors.onDarkLine}
+				/>
+			</View>
+			<Text variant="label">{what}</Text>
+			<Text variant="label">{note}</Text>
+		</View>
 	);
 }
 

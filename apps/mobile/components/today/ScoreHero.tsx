@@ -18,6 +18,7 @@ import {
 	sumMoney,
 	tierTone,
 } from "@/lib/display";
+import { contextCopy } from "@/lib/purchase-context-copy";
 import { REVIEW_DAYS, type ReviewDay } from "@/lib/review";
 import { space } from "@/lib/theme";
 
@@ -134,7 +135,9 @@ function Scored({
 				<View style={styles.number}>
 					<BigNumber value={String(score)} unit="/100" onDark />
 				</View>
-				{review.stage === "early" ? (
+				{review.provisional ? (
+					<Tag variant="soft" label={contextCopy.forNow} />
+				) : review.stage === "early" ? (
 					<Tag variant="soft" label="early score" />
 				) : null}
 			</View>

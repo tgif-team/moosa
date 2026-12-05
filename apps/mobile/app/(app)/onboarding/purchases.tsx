@@ -19,7 +19,14 @@ import {
 	StepScreen,
 	type StepScreenProps,
 } from "@/components/onboarding/StepScreen";
-import { Card, Empty, ErrorState, Loading, Text } from "@/components/ui";
+import {
+	Button,
+	Card,
+	Empty,
+	ErrorState,
+	Loading,
+	Text,
+} from "@/components/ui";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	type AuthReturn,
@@ -34,7 +41,11 @@ import {
 	problemText,
 	resolveComplete,
 } from "@/lib/onboarding/bank";
-import { bankConsent } from "@/lib/onboarding/bank-consent";
+import {
+	bankAiSetting,
+	bankConsent,
+	beforeRows,
+} from "@/lib/onboarding/bank-consent";
 import {
 	finishOnce,
 	markHandled,
@@ -48,6 +59,7 @@ import {
 } from "@/lib/onboarding/purchases";
 import { flowStep, initialFlow } from "@/lib/onboarding/purchases-flow";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
+import { useSavePrivacySettings } from "@/lib/settings";
 import { space } from "@/lib/theme";
 
 const CSV_TYPES = [
@@ -61,6 +73,10 @@ const CSV_TYPES = [
 
 const HEAD_START_WHY =
 	"Optional. With about four weeks of history, your first score is ready straight away.";
+
+/** The calendar step's calm line, for a bank choice that didn't save. */
+const CHOICE_FAILED =
+	"Moosa couldn't connect just now. You could try again later.";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -86,6 +102,10 @@ export default function PurchasesStep() {
 	const [banks, setBanks] = useState<BanksLoad>({ status: "idle" });
 	const [query, setQuery] = useState("");
 	const [habitMessage, setHabitMessage] = useState<string | null>(null);
+	const saveSettings = useSavePrivacySettings();
+	// The bank button whose AI choice is being saved, and a failed save.
+	const [choosing, setChoosing] = useState<boolean | null>(null);
+	const [choiceError, setChoiceError] = useState<string | null>(null);
 	// The bank login window is open: a return through the link waits for it.
 	const inFlight = useRef(false);
 	const live = useRef(true);
@@ -203,6 +223,28 @@ export default function PurchasesStep() {
 	}
 
 	// ---- Bank ----------------------------------------------------------------
+
+	/**
+	 * A bank button: saves whether the AI may read the purchases (#65) before
+	 * the bank list, so no bank login happens against the user's choice.
+	 */
+	async function chooseBank(ai: boolean) {
+		if (choosing !== null) return;
+		setChoiceError(null);
+		setChoosing(ai);
+		try {
+			await saveSettings.mutateAsync(bankAiSetting(ai));
+		} catch {
+			if (live.current) {
+				setChoosing(null);
+				setChoiceError(CHOICE_FAILED);
+			}
+			return;
+		}
+		if (!live.current) return;
+		setChoosing(null);
+		dispatch({ type: "open_banks", ai });
+	}
 
 	function finishLogin(code: string, loginState: string): Promise<BankOutcome> {
 		return finishOnce(loginState, async () =>
@@ -403,15 +445,10 @@ export default function PurchasesStep() {
 				{
 					title: "Give Moosa a head start",
 					why: HEAD_START_WHY,
-					onBack: step.goBack,
+					onBack: state.imported
+						? () => dispatch({ type: "back" })
+						: step.goBack,
 					onSkip: skip,
-					primary:
-						state.bank === "checking"
-							? undefined
-							: {
-									label: bankConsent.connectButton,
-									onPress: () => dispatch({ type: "open_banks" }),
-								},
 					secondary:
 						state.bank === "checking"
 							? undefined
@@ -428,6 +465,30 @@ export default function PurchasesStep() {
 						<Text variant="body" tone="muted">
 							{bankConsent.connectCardBody}
 						</Text>
+						<View style={styles.choice}>
+							<Button
+								label={bankConsent.connectButton}
+								onPress={() => chooseBank(true)}
+								loading={choosing === true}
+								disabled={choosing === false}
+							/>
+							<Button
+								variant="ghost"
+								label={bankConsent.connectPlainButton}
+								onPress={() => chooseBank(false)}
+								loading={choosing === false}
+								disabled={choosing === true}
+							/>
+						</View>
+						{choiceError ? (
+							<Text
+								variant="body"
+								tone="danger"
+								accessibilityLiveRegion="polite"
+							>
+								{choiceError}
+							</Text>
+						) : null}
 					</Card>
 				),
 			);
@@ -458,7 +519,7 @@ export default function PurchasesStep() {
 						available && phase.kind === "file"
 							? {
 									label: "Connect your bank instead",
-									onPress: () => dispatch({ type: "open_banks" }),
+									onPress: () => dispatch({ type: "choose_bank" }),
 								}
 							: undefined,
 				},
@@ -510,7 +571,7 @@ export default function PurchasesStep() {
 								onPress: () => dispatch({ type: "back" }),
 							},
 				},
-				<BeforeYouGo bank={phase.bank} />,
+				<BeforeYouGo bank={phase.bank} ai={state.ai} />,
 			);
 
 		case "reading":
@@ -654,7 +715,7 @@ export default function PurchasesStep() {
 						available && !state.connection
 							? {
 									label: "Connect your bank too",
-									onPress: () => dispatch({ type: "open_banks" }),
+									onPress: () => dispatch({ type: "choose_bank" }),
 								}
 							: { label: "Import another file", onPress: pick },
 				},
@@ -752,7 +813,7 @@ function BankList({
 	);
 }
 
-function BeforeYouGo({ bank }: { bank: BankListItem }) {
+function BeforeYouGo({ bank, ai }: { bank: BankListItem; ai: boolean | null }) {
 	return (
 		<>
 			<Card style={[styles.row, styles.gapMd]}>
@@ -762,7 +823,7 @@ function BeforeYouGo({ bank }: { bank: BankListItem }) {
 				</Text>
 			</Card>
 			<Card style={styles.gapLg}>
-				{bankConsent.rows.map((row) => (
+				{beforeRows(ai).map((row) => (
 					<View key={row.title} style={styles.gapXs}>
 						<Text variant="amount">{row.title}</Text>
 						<Text variant="body" tone="muted">
@@ -824,4 +885,5 @@ const styles = StyleSheet.create({
 	flex: { flex: 1 },
 	list: { gap: space.rowGap },
 	center: { textAlign: "center" },
+	choice: { gap: space.xs, marginTop: space.sm },
 });

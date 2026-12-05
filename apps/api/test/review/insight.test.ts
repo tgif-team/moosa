@@ -32,14 +32,14 @@ const review: DailyReview = {
 			key: "goals",
 			value: 29,
 			weight: 0.4,
-			reason: "Delivery pushed weekly limit past pace (12,400 Ft of 10,000 Ft)",
+			reason: "Delivery pushed weekly limit past pace (12 400 Ft of 10 000 Ft)",
 			transactionIds: [TX],
 		},
 		{
 			key: "spending_rhythm",
 			value: 45,
 			weight: 0.25,
-			reason: "Spent 14,900 Ft, 1.6× your usual Thursday",
+			reason: "Spent 14 900 Ft, 1.6× your usual Thursday",
 			transactionIds: [TX],
 		},
 	],
@@ -112,6 +112,10 @@ test("guard accepts a friendly insight using breakdown numbers", () => {
 	const withAmount =
 		"Delivery went to 12,400 Ft against a 10,000 Ft week. Try tomorrow: cook something simple.";
 	assert.equal(guardInsight(withAmount, input).ok, true);
+	// The reasons write amounts the app's way ("12 400 Ft"); echoed as is, too.
+	const spaced =
+		"Delivery went to 12 400 Ft against a 10 000 Ft week. Try tomorrow: cook something simple.";
+	assert.equal(guardInsight(spaced, input).ok, true);
 });
 
 test("guard rejects numbers that are not in the breakdown", () => {

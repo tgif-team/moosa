@@ -41,6 +41,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Change goals after onboarding by chatting with Moosa: it answers with goal cards to add or swap in | Issue #73 (its own glass layer, opened from a "Change goals with Moosa" card on the Goals tab, on the existing goal draft endpoint; the gear by "Your goals" opens a layer to edit or remove a goal). A Moosa that remembers the conversation and sees your current goals needs a new AI endpoint: raise it with #70 (Ask Moosa) |
 | 5 Dec | Real bank accounts (own Revolut via Expo Go) next to the sandbox test bank; Mistral training off first | Issue #74 |
 | 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count. Nudges fire on app open (dotwire token, 30 min cooldown) and from the demo button |
+| 5 Dec | Instead of a plain "planned" toggle, ask what was behind the purchases that pulled a day down (planned, needed, rough day, treat, impulse, plus a few words), with the score "for now" until answered | Issue #65 part 1 (`docs/SCORE.md` "Purchase context"); `source: "chat"` reserved for #70, check-in mood as a future `rough_day` input in #66 |
 
 ## Tier 1: makes the demo much stronger
 

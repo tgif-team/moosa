@@ -1,3 +1,4 @@
+import { formatMoney } from "../money";
 import { baselineFor } from "./baseline";
 import {
 	DEAD_ZONE_HIGH,
@@ -10,7 +11,7 @@ import {
 } from "./constants";
 import type { DayData, Prepared } from "./days";
 import type { ContributorResult } from "./types-internal";
-import { fmtMoney, ratioValue, WEEKDAY_NAMES, weekdayIndex } from "./util";
+import { ratioValue, WEEKDAY_NAMES, weekdayIndex } from "./util";
 
 /** What the day was expected to cost, raised on a planned exception day. */
 export function expectedSpend(usual: number, day: DayData): number {
@@ -54,7 +55,7 @@ export function spendingRhythm(p: Prepared, day: DayData): ContributorResult {
 		underCap: RHYTHM_UNDER_CAP,
 		underFullAt: RHYTHM_UNDER_FULL_AT,
 	});
-	const spent = fmtMoney(day.flexSpend, p.currency);
+	const spent = formatMoney(day.flexSpend, p.currency);
 	const usualText =
 		base.basis === "weekday"
 			? `your usual ${WEEKDAY_NAMES[weekdayIndex(day.date)]}`

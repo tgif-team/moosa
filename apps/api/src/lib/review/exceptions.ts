@@ -6,16 +6,17 @@ import { addDays, localParts, normalise } from "../score/util";
  * night out raise that day's expected spend), spotted from calendar event
  * titles.
  *
- * SEAM: SCORE.md wants AI to read the titles. Until the team's LLM client
- * (#7) lands this is a deterministic keyword pass; replace
- * `detectExceptionDays` with an implementation of `ExceptionDayDetector`.
+ * A keyword pass always runs first. With the user's `aiUsesCalendar` switch
+ * on, the AI decides the titles it misses (`exception-ai.ts`), and
+ * `exceptionDaysWith` reads those stored kinds; with it off, keywords only.
  *
- * The label is the matched kind ("birthday", "trip"), never the raw title:
- * the label ends up in the score reasons, which the insight LLM reads, and
- * calendar titles must not reach the LLM (PRD §9.2).
+ * The label is the kind ("birthday", "trip"), never the raw title: the
+ * label ends up in the score reasons, which the insight LLM reads.
  */
 
 export type CalendarEventLike = {
+	/** The calendar_events id, when loaded from the database. */
+	id?: string;
 	title: string;
 	startsAt: Date;
 	endsAt: Date;
@@ -66,14 +67,37 @@ export function exceptionKind(title: string): string | null {
 	return null;
 }
 
+/**
+ * Keywords first, then the AI's stored kind for the event (eventId → kind,
+ * or null for an ordinary day).
+ */
+export function exceptionDaysWith(
+	aiKinds: Map<string, string | null>,
+): ExceptionDayDetector {
+	return (events, timeZone) =>
+		exceptionDaysBy(
+			events,
+			timeZone,
+			(e) =>
+				exceptionKind(e.title) ?? (e.id ? (aiKinds.get(e.id) ?? null) : null),
+		);
+}
+
 /** One exception per local day (the first matching event wins), sorted by date. */
-export const detectExceptionDays: ExceptionDayDetector = (events, timeZone) => {
+export const detectExceptionDays: ExceptionDayDetector = (events, timeZone) =>
+	exceptionDaysBy(events, timeZone, (e) => exceptionKind(e.title));
+
+function exceptionDaysBy(
+	events: CalendarEventLike[],
+	timeZone: string,
+	kindOf: (e: CalendarEventLike) => string | null,
+): ExceptionDay[] {
 	const byDate = new Map<string, ExceptionDay>();
 	const sorted = [...events].sort(
 		(a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
 	);
 	for (const e of sorted) {
-		const kind = exceptionKind(e.title);
+		const kind = kindOf(e);
 		if (!kind) continue;
 		const first = localParts(e.startsAt.toISOString(), timeZone).date;
 		// An event ending exactly at midnight does not take the next day.
@@ -87,4 +111,4 @@ export const detectExceptionDays: ExceptionDayDetector = (events, timeZone) => {
 		}
 	}
 	return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-};
+}
