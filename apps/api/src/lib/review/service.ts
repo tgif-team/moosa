@@ -12,7 +12,11 @@ import {
 import { dayFeels } from "../checkin";
 import { confirmedHabitRows } from "../habits/store";
 import { refreshLater } from "../moosa/refresh";
-import { computeDailyReview, type ScoreInput } from "../score/index";
+import {
+	computeDailyReview,
+	reviewedPurchases,
+	type ScoreInput,
+} from "../score/index";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
 import { todayIn } from "./dates";
@@ -32,7 +36,7 @@ import type { WeekDay } from "./weekly";
  * that changes reviews for the same data: every cached review is then
  * recomputed on its next read.
  */
-export const REVIEW_CACHE_VERSION = "review-v9";
+export const REVIEW_CACHE_VERSION = "review-v10";
 
 /**
  * What the insight's wording depends on besides the day: the user's
@@ -238,6 +242,7 @@ export async function getDailyReview(
 				context.habits,
 				day.kinds,
 				dayFeel,
+				reviewedPurchases(input),
 			),
 		);
 	if (!hit) {
@@ -389,6 +394,7 @@ export async function todayBackground(
 							context.habits,
 							day.kinds,
 							feels.get(d),
+							reviewedPurchases(day.input),
 						),
 				);
 				if (insight.source !== "llm") continue;
