@@ -9,6 +9,7 @@ import { idSchema } from "./common";
 
 export const NOTICED_HABIT_LIMITS = {
 	maxItems: 4,
+	refreshItems: 2,
 	textChars: 120,
 	evidenceChars: 80,
 } as const;

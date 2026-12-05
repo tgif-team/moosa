@@ -10,12 +10,15 @@ function Inbox({ inbox }: { inbox: string }) {
 	const message = useMoosaInbox(inbox);
 	const [dismissed, setDismissed] = useState<string | null>(null);
 	if (!message || message.id === dismissed) return null;
+	const noticed = message.kind === "noticed";
 	return (
 		<View>
 			<Pressable
 				accessibilityRole="button"
-				accessibilityLabel="Open Ask Moosa"
-				onPress={() => router.push("/moosa")}
+				accessibilityLabel={
+					noticed ? "Open what Moosa knows about you" : "Open Ask Moosa"
+				}
+				onPress={() => router.push(noticed ? "/knows" : "/moosa")}
 				style={({ pressed }) => [pressed && styles.pressed]}
 			>
 				<Card variant="highlight" style={styles.card}>

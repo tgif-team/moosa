@@ -14,6 +14,7 @@ const { habitsRouter } = await import("../src/routes/habits");
 
 const KNOWN = "00000000-0000-4000-8000-000000000001";
 const refreshed: string[] = [];
+const retired: string[][] = [];
 const app = habitsRouter({
 	userId: async (h) => h.get("x-user"),
 	answer: async (_u, id, answer) =>
@@ -21,6 +22,7 @@ const app = habitsRouter({
 			? { id, kind: "weekday", text: "t", evidence: "e", answer }
 			: null,
 	refresh: (u) => refreshed.push(u),
+	retire: (u, id) => retired.push([u, id]),
 });
 const put = (id: string, body: string) =>
 	app.request(`/noticed/${id}`, {
@@ -33,6 +35,7 @@ test("a habit answered no tells Today once", async () => {
 	const res = await put(KNOWN, '{"answer":"no"}');
 	assert.equal(res.status, 200);
 	assert.deepEqual(refreshed, ["a"]);
+	assert.deepEqual(retired, [["a", KNOWN]]);
 });
 
 test("an unknown habit or a bad answer changes nothing and tells nobody", async () => {
@@ -43,4 +46,5 @@ test("an unknown habit or a bad answer changes nothing and tells nobody", async 
 	);
 	assert.equal((await put(KNOWN, '{"answer":"maybe"}')).status, 400);
 	assert.deepEqual(refreshed, ["a"]);
+	assert.equal(retired.length, 1);
 });

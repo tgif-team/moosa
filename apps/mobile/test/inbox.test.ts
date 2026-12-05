@@ -308,3 +308,17 @@ test("a partial clear says how many stayed", () => {
 		"Cleared 9. 3 could not be removed.",
 	);
 });
+
+test("threadItems shows a noticed line as a moosa message", () => {
+	const content = JSON.stringify({
+		v: 1,
+		id: "00000000-0000-4000-8000-000000000001",
+		kind: "noticed",
+		body: "I noticed something: T. Is that you?",
+		goalWords: null,
+		evidence: "e",
+		createdAt: "2026-12-05T10:00:00.000Z",
+	});
+	const items = threadItems([{ seq: 3, senderId: "moosa", content }], "u1");
+	assert.equal(items[0]?.body, "I noticed something: T. Is that you?");
+});

@@ -66,7 +66,9 @@ export async function noticedHabitsFor(
 		if (refresh) lastRefresh.set(userId, Date.now());
 
 		const answered = existing.filter((r) => r.answer !== null);
-		const room = NOTICED_HABIT_LIMITS.maxItems - answered.length;
+		const room = refresh
+			? NOTICED_HABIT_LIMITS.refreshItems
+			: NOTICED_HABIT_LIMITS.maxItems - answered.length;
 		const [rows, periods, goals, ai] = await Promise.all([
 			history(userId),
 			coveredPeriods(userId),
