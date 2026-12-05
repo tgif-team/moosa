@@ -7,6 +7,7 @@ import { MoneyIn } from "@/components/money/MoneyIn";
 import { WhoIsThis } from "@/components/money/WhoIsThis";
 import { PausesLink } from "@/components/pauses/PausesLink";
 import { AskMoosaLink } from "@/components/today/AskMoosaLink";
+import { CheckIn } from "@/components/today/CheckIn";
 import { Contributors } from "@/components/today/Contributors";
 import { DayCard } from "@/components/today/DayCard";
 import { GoalCheckIns } from "@/components/today/GoalCheckIns";
@@ -17,6 +18,7 @@ import { TrainedToday } from "@/components/today/TrainedToday";
 import { WeekColumns } from "@/components/today/WeekColumns";
 import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
+import { tipLabel } from "@/lib/checkin-copy";
 import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
 import { useReview } from "@/lib/review";
@@ -100,6 +102,15 @@ export default function Today() {
 			) : query.isPending && isReviewDay(day) ? (
 				<Card variant="alt" style={styles.placeholderTall} />
 			) : null}
+			{/* The morning check-in (#66) comes right after: it never moves the
+			    score, so it sits after the one card that does. Keyed on the
+			    date, so a new day brings a fresh card. */}
+			{day === "Yesterday" ? (
+				<CheckIn
+					key={dateOf("Yesterday", today)}
+					date={dateOf("Yesterday", today)}
+				/>
+			) : null}
 			{/* What shaped the score is next, above the fold: with nothing to
 			    ask, and once the day card has left, it is the first thing under
 			    the hero. */}
@@ -149,7 +160,7 @@ export default function Today() {
 							{insight.tip ? (
 								<View style={styles.tip}>
 									<Text variant="label" tone="default">
-										Try tomorrow
+										{tipLabel(day === "Yesterday")}
 									</Text>
 									<Text variant="body">{insight.tip}</Text>
 								</View>
