@@ -1,5 +1,7 @@
 # Moosa: consent wording and what we may connect (#54)
 
+**Parked on 5 Dec:** the terms and legal follow-ups (email to Enable Banking, lawyer questions) are not needed for the demo. A real product would need a full contract with an open banking provider; come back to this then.
+
 Draft, Sat 5 Dec 2026. Facts read from the code on `main` (fcfe47e); the running server was not inspected. **Not legal advice.** Team to confirm: Péter or Márk for the facts, a lawyer for the points at the end.
 
 ## What is allowed now
