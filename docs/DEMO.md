@@ -69,6 +69,7 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 | Bank notifications | **Mocked**: injector. We do not read notifications | On `main`; message formats are guesses (#4) |
 | Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is on `main` (#42), not in the script |
 | Persona | **Mocked**: invented student | On `main` |
+| Patterns ("4 of your last 5 long Tuesdays") | The detector is real rules; the persona's habit it finds is **planted** in invented data | API on branch `feat/67-patterns` (#67); no screen yet (#68) |
 
 ## Open points
 

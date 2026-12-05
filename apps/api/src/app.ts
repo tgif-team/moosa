@@ -9,6 +9,7 @@ import { demo } from "./routes/demo";
 import { goals } from "./routes/goals";
 import { importer } from "./routes/import";
 import { onboarding } from "./routes/onboarding";
+import { patterns } from "./routes/patterns";
 import { profile } from "./routes/profile";
 import { purchaseCheck, reflections } from "./routes/purchase-check";
 import { review } from "./routes/review";
@@ -26,6 +27,7 @@ export const app = new Hono()
 	.route("/goals", goals)
 	.route("/import", importer)
 	.route("/onboarding", onboarding)
+	.route("/patterns", patterns)
 	.route("/profile", profile)
 	.route("/transactions", transactions)
 	.route("/purchase-check", purchaseCheck)
