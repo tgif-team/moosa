@@ -21,7 +21,7 @@ Status values: `todo`, `brainstorm`, `plan`, `build`, `review`, `committed` (bui
 | 5 | #128 | Goal chat gets its own rate limit | no | committed | none | none | API tests (543), type-check and lint |
 | 6 | #125 | Ask Moosa gets structured goals | no | committed | none | none | API tests (544), type-check, lint and a real-model replay pass |
 | 7 | #126 | Ask Moosa hands off to the goal chat | yes (3 questions, built directly) | committed | none | none | API tests (545), mobile tests (214), type-check, lint and a real-model replay pass |
-| 8 | #129 | Loading states in both chats | no | todo | | | |
+| 8 | #129 | Loading states in both chats | no | committed | none | none | Mobile tests (214), type-check and lint; feel not yet checked on the phone |
 | 9 | #130 | "Use instead of one of mine" as a drawer | no | todo | | | |
 | 10 | #131 | Message entrance animation and typing indicator | yes | todo | | | |
 | 11 | #132 | Tab switch transitions | no | todo | | | |
@@ -115,6 +115,14 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 - Real-model replay, twice each, with a car maintenance limit of 15 000/week: "do you have any saving tips?", "i want to save 200k by summer, can you set that up", "give me a good amount to save each week", "how much should I save each week?", "make my car maintenance limit 12000", "remove my car maintenance goal", "I want to spend less on food" → all `goal` from Clef. With Clef forced to "own", the model returned `goal` for all seven too. Controls unchanged: "how much can I spend on car maintenance a week?" and "what are my goals?" → answered; "how am I doing on car maintenance?" and "Why was yesterday red?" → no_data (no review in the pack); "Should I buy bitcoin?" → advice.
 - Not checked: the button and prefill on a phone (type-check and tests only). With three goals the goal chat hides "Add this goal", so a set-up hand-off then lands on a card that cannot be added.
 - Commit: `99fe0aa`.
+
+### Step 8 (#129)
+
+- Built: both chats read `status` from `useRoom` and show the shared `Loading` (after 400 ms, like the rest of the app) while it is `connecting`, which `@dotwire/react` keeps until the first history page arrives. Only then do they show the history or the empty state (Ask Moosa's suggestion cards, the goal chat's greeting and starter chips). Files: `apps/mobile/app/(app)/moosa.tsx`, `apps/mobile/components/goals/GoalChat.tsx` (`useGoalChat` returns `loading`; `GoalThread` shows the loader).
+- Also: `useFreshAfter` now starts counting once history is known (0 for an empty chat). Before, in a brand-new chat the first reply was taken as old history and never revealed word by word.
+- On `error` or `revoked` the chats fall through to the empty state, as before. The composer stays usable while loading.
+- Verified: mobile tests (214), type-check, lint (the 2 warnings `main` already has). No component tests cover the screens; the feel is for Márk's phone.
+- Commit: `0b649b9`.
 
 ## How to verify
 
