@@ -99,3 +99,155 @@ test("model output is cleaned: words restored, unusable goals dropped", async ()
 		[["swap", "my words"]],
 	);
 });
+
+const user = (text: string) => ({ from: "user" as const, text });
+const moosa = (text: string) => ({ from: "moosa" as const, text });
+
+test("model off: a follow-up with an amount refines the goal before it", async () => {
+	const result = await draftGoals("make it 8000", TODAY, [
+		user("less delivery"),
+		moosa("[]"),
+	]);
+	assert.ok("goals" in result);
+	const [goal] = result.goals;
+	assert.ok(goal?.type === "limit");
+	assert.equal(goal.subject, "delivery");
+	assert.deepEqual(goal.cap, { amount: "8000", currency: "HUF" });
+	assert.equal(goal.originalWords, "less delivery");
+});
+
+test("model off: the new amount wins over the earlier one", async () => {
+	const result = await draftGoals("make it 300k", TODAY, [user("save 200k")]);
+	assert.ok("goals" in result);
+	const [goal] = result.goals;
+	assert.ok(goal?.type === "save_toward");
+	assert.equal(goal.target.amount, "300000");
+	assert.equal(goal.originalWords, "save 200k");
+});
+
+test("model off: a follow-up without an amount or a period is not joined", async () => {
+	assert.deepEqual(await draftGoals("thanks", TODAY, [user("less delivery")]), {
+		followUp: FOLLOW_UP,
+	});
+});
+
+test("model off: only the nearest earlier user message is joined", async () => {
+	const result = await draftGoals("monthly instead", TODAY, [
+		user("less coffee"),
+		moosa("[]"),
+		user("less delivery"),
+	]);
+	assert.ok("goals" in result);
+	const [goal] = result.goals;
+	assert.ok(goal?.type === "limit");
+	assert.equal(goal.subject, "delivery");
+	assert.equal(goal.period, "month");
+	assert.equal(goal.originalWords, "less delivery");
+});
+
+test("model off: a message that drafts on its own keeps its own words", async () => {
+	const result = await draftGoals("less coffee", TODAY, [
+		user("less delivery"),
+	]);
+	assert.ok("goals" in result);
+	assert.deepEqual(
+		result.goals.map((g) => [g.type, g.originalWords]),
+		[["limit", "less coffee"]],
+	);
+});
+
+type Body = {
+	messages: { content: string }[];
+	response_format: {
+		json_schema: { schema: { properties: Record<string, unknown> } };
+	};
+};
+
+const modelReplies = (...replies: unknown[]) => {
+	process.env.MISTRAL_API_KEY = "test-key";
+	const bodies: Body[] = [];
+	globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+		bodies.push(JSON.parse(init?.body as string));
+		const reply = replies[Math.min(bodies.length, replies.length) - 1];
+		return new Response(
+			JSON.stringify({
+				choices: [{ message: { content: JSON.stringify(reply) } }],
+			}),
+		);
+	}) as typeof fetch;
+	return bodies;
+};
+
+const delivery = (amount: string) => ({
+	type: "limit",
+	originalWords: "rewritten",
+	subject: "delivery",
+	cap: { amount, currency: "HUF" },
+	period: "week",
+});
+const swap = {
+	type: "swap",
+	originalWords: "rewritten",
+	situation: "gym day",
+	avoid: "fast_food",
+	prefer: "groceries",
+};
+const before = [user("less delivery"), moosa("[]")];
+
+test("the model's pointer picks whose words the goal keeps", async () => {
+	const bodies = modelReplies({
+		goals: [delivery("8000")],
+		followUp: null,
+		about: [1],
+	});
+	const result = await draftGoals("make it 8000", TODAY, before);
+	assert.ok("goals" in result);
+	assert.equal(result.goals[0]?.originalWords, "less delivery");
+	assert.deepEqual(JSON.parse(bodies[0]?.messages[1]?.content ?? ""), {
+		text: "make it 8000",
+		today: TODAY,
+		currency: "HUF",
+		earlier: [
+			{ n: 1, from: "user", text: "less delivery" },
+			{ from: "moosa", text: "[]" },
+		],
+	});
+});
+
+test("a pointer that fits no message falls back to the new message", async () => {
+	for (const about of [[7], []]) {
+		modelReplies({ goals: [delivery("8000")], followUp: null, about });
+		const result = await draftGoals("make it 8000", TODAY, before);
+		assert.ok("goals" in result);
+		assert.equal(result.goals[0]?.originalWords, "make it 8000");
+	}
+});
+
+test("a dropped goal does not shift the pointers", async () => {
+	modelReplies({
+		goals: [delivery("0"), swap],
+		followUp: null,
+		about: [1, 0],
+	});
+	const result = await draftGoals("make it 8000", TODAY, before);
+	assert.ok("goals" in result);
+	assert.deepEqual(
+		result.goals.map((g) => [g.type, g.originalWords]),
+		[["swap", "make it 8000"]],
+	);
+});
+
+test("without history the request is what it was", async () => {
+	const bodies = modelReplies({ goals: [swap], followUp: null });
+	await draftGoals("my words", TODAY);
+	const body = bodies[0];
+	assert.equal(
+		body?.messages[1]?.content,
+		JSON.stringify({ text: "my words", today: TODAY, currency: "HUF" }),
+	);
+	assert.equal(
+		"about" in (body?.response_format.json_schema.schema.properties ?? {}),
+		false,
+	);
+	assert.equal(body?.messages[0]?.content.includes("earlier"), false);
+});
