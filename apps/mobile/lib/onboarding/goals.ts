@@ -117,7 +117,7 @@ const positive = (amount: string) => Number(wholeAmount(amount)) > 0;
 export function cardErrors(card: CreateGoal, today: string): CardErrors {
 	const e: CardErrors = {};
 	if (!card.originalWords.trim())
-		e.originalWords = "Add a few words in your own voice.";
+		e.originalWords = "Give this goal a short title.";
 	switch (card.type) {
 		case "limit":
 			if (!card.subject.trim()) e.subject = "What is the limit for?";

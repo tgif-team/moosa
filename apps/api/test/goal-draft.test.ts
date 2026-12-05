@@ -67,7 +67,7 @@ test("vague or off-topic input gets a follow-up, not goals", async () => {
 		assert.deepEqual(await draftGoals(text, TODAY), { followUp: FOLLOW_UP });
 });
 
-test("model output is cleaned: words restored, unusable goals dropped", async () => {
+test("model output is cleaned: unusable goals dropped, titles kept", async () => {
 	process.env.MISTRAL_API_KEY = "test-key";
 	const content = JSON.stringify({
 		goals: [
@@ -102,7 +102,7 @@ test("model output is cleaned: words restored, unusable goals dropped", async ()
 	assert.ok("goals" in result);
 	assert.deepEqual(
 		result.goals.map((g) => [g.type, g.originalWords]),
-		[["swap", "my words"]],
+		[["swap", "rewritten"]],
 	);
 });
 
@@ -200,58 +200,17 @@ const swap = {
 };
 const before = [user("less delivery"), moosa("[]")];
 
-test("the model's pointer picks whose words the goal keeps", async () => {
-	const bodies = modelReplies({
-		goals: [delivery("8000")],
-		followUp: null,
-		about: [1],
-	});
+test("the model's title is the goal's words, and earlier turns go as they are", async () => {
+	const bodies = modelReplies({ goals: [delivery("8000")], followUp: null });
 	const result = await draftGoals("make it 8000", TODAY, before);
 	assert.ok("goals" in result);
-	assert.equal(result.goals[0]?.originalWords, "less delivery");
+	assert.equal(result.goals[0]?.originalWords, "rewritten");
 	assert.deepEqual(JSON.parse(bodies[0]?.messages[1]?.content ?? ""), {
 		text: "make it 8000",
 		today: TODAY,
 		currency: "HUF",
-		earlier: [
-			{ n: 1, from: "user", text: "less delivery" },
-			{ from: "moosa", text: "[]" },
-		],
+		earlier: before,
 	});
-});
-
-test("a pointer that fits no message falls back to the new message", async () => {
-	for (const about of [[7], []]) {
-		modelReplies({ goals: [delivery("8000")], followUp: null, about });
-		const result = await draftGoals("make it 8000", TODAY, before);
-		assert.ok("goals" in result);
-		assert.equal(result.goals[0]?.originalWords, "make it 8000");
-	}
-});
-
-test("a message that drafts on its own ignores the model's pointer", async () => {
-	modelReplies({
-		goals: [{ ...delivery("5000"), subject: "coffee" }],
-		followUp: null,
-		about: [1],
-	});
-	const result = await draftGoals("also less coffee", TODAY, before);
-	assert.ok("goals" in result);
-	assert.equal(result.goals[0]?.originalWords, "also less coffee");
-});
-
-test("a dropped goal does not shift the pointers", async () => {
-	modelReplies({
-		goals: [delivery("0"), swap],
-		followUp: null,
-		about: [1, 0],
-	});
-	const result = await draftGoals("make it 8000", TODAY, before);
-	assert.ok("goals" in result);
-	assert.deepEqual(
-		result.goals.map((g) => [g.type, g.originalWords]),
-		[["swap", "make it 8000"]],
-	);
 });
 
 test("model on but invalid output: the history fallback drafts instead", async () => {
@@ -323,14 +282,13 @@ const drafted = [
 ];
 
 test("a goal already on a card is not sent again", async () => {
-	modelReplies({ goals: [delivery("15000")], followUp: null, about: [1] });
+	modelReplies({ goals: [delivery("15000")], followUp: null });
 	assert.deepEqual(await draftGoals("thanks", TODAY, drafted), {
 		followUp: STILL_THERE,
 	});
 	modelReplies({
 		goals: [delivery("15000")],
 		followUp: "You're welcome!",
-		about: [1],
 	});
 	assert.deepEqual(await draftGoals("thanks", TODAY, drafted), {
 		followUp: "You're welcome!",
@@ -341,7 +299,6 @@ test("an answer to a question comes with the changed card", async () => {
 	modelReplies({
 		goals: [delivery("10000")],
 		followUp: "Yes, 10 000 Ft leaves more room each week.",
-		about: [1],
 	});
 	const result = await draftGoals(
 		"what if i made it 10000, would that be better for my budget?",
@@ -367,7 +324,6 @@ test("an unusable goal asks for the missing piece", async () => {
 			},
 		],
 		followUp: null,
-		about: [0],
 	});
 	assert.deepEqual(
 		await draftGoals(
@@ -431,7 +387,7 @@ test("a tweak to the last card is applied in code, keeping its period", async ()
 		["make it 3000 a day", delivery("15000"), ["3000", "day"]],
 	];
 	for (const [text, goal, expected] of cases) {
-		modelReplies({ goals: [goal], followUp: null, about: [1] });
+		modelReplies({ goals: [goal], followUp: null });
 		const result = await draftGoals(text, TODAY, drafted);
 		assert.ok("goals" in result, text);
 		const [limit] = result.goals;
@@ -440,7 +396,6 @@ test("a tweak to the last card is applied in code, keeping its period", async ()
 			expected,
 			text,
 		);
-		assert.equal(limit?.originalWords, "I spend too much on food delivery");
 	}
 });
 
@@ -448,7 +403,6 @@ test("a tweak leaves other goals and a changed period alone", async () => {
 	modelReplies({
 		goals: [{ ...delivery("5000"), subject: "coffee" }, swap],
 		followUp: null,
-		about: [0, 0],
 	});
 	const other = await draftGoals(
 		"coffee 5000 a week and gym swap",
@@ -463,7 +417,6 @@ test("a tweak leaves other goals and a changed period alone", async () => {
 	modelReplies({
 		goals: [{ ...delivery("65000"), period: "month" }],
 		followUp: null,
-		about: [1],
 	});
 	const monthly = await draftGoals("monthly instead", TODAY, drafted);
 	assert.ok("goals" in monthly);
@@ -497,7 +450,6 @@ test("a saving tweak changes the target and keeps the model's date", async () =>
 			},
 		],
 		followUp: null,
-		about: [1],
 	});
 	const result = await draftGoals("make it 150k", TODAY, saved);
 	assert.ok("goals" in result);

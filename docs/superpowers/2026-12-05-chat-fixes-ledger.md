@@ -1,0 +1,85 @@
+# Chat fixes ledger
+
+Shared record for the chat fixes, issues #122 to #132. Every session reads this first and updates its own row and notes before it stops.
+
+Status values: `todo`, `brainstorm`, `plan`, `build`, `review`, `committed` (built, verified and committed locally), `pushed`.
+
+## Rules
+
+- Each session commits its own step when it is built and verified: small commits, one-line message, no co-author or other trailers.
+- No pushing and no pull requests unless Márk says so.
+- Write the commit hashes in the step's notes.
+
+## Steps
+
+| Step | Issue | What | Brainstorm | Status | Spec | Plan | Verified |
+|---|---|---|---|---|---|---|---|
+| 1 | #127 | Weekly breakdown of monthly or yearly figures | no | committed | none | none | API tests (539), type-check, lint and a real-model replay pass |
+| 2 | #122 | Goal chat reply: goal card, plain reply or question | yes (2 questions, built directly) | committed | none | none | API tests (543), mobile tests (215), type-check, lint and a real-model replay pass |
+| 3 | #123 | Tweaks like "make that 12000" applied in code | no | committed | none | none | API tests (546), type-check, lint and a real-model replay pass |
+| 4 | #124 | Gist line on the card, no canned sentence | yes | todo | | | |
+| 5 | #128 | Goal chat gets its own rate limit | no | todo | | | |
+| 6 | #125 | Ask Moosa gets structured goals | no | todo | | | |
+| 7 | #126 | Ask Moosa hands off to the goal chat | yes | todo | | | |
+| 8 | #129 | Loading states in both chats | no | todo | | | |
+| 9 | #130 | "Use instead of one of mine" as a drawer | no | todo | | | |
+| 10 | #131 | Message entrance animation and typing indicator | yes | todo | | | |
+| 11 | #132 | Tab switch transitions | no | todo | | | |
+
+Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled `later`.
+
+## Decisions
+
+| Date | Decision | Step |
+|---|---|---|
+| 5 Dec | A monthly or yearly figure is broken down to a week in code: month × 12 ÷ 52, year ÷ 52, rounded to 100 Ft. "monthly instead" with no amount keeps the month. | 1 |
+| 5 Dec | The goal card drops "You said". The model writes a short gist line; it reuses the `originalWords` field, so no database change. No canned sentence above the card. | 4 |
+| 5 Dec | No real token streaming: a simple entrance animation is enough. | 10 |
+| 5 Dec | Page transitions means tab switches only. | 11 |
+| 5 Dec | Saving goals stay "amount by a date" for the demo; the gist line carries the purpose. | 4, #133 |
+| 5 Dec | A message with a change and a question gets the card plus a short model-written line above it (`goal_drafts` gains an optional `body`; it replaces the stock sentence when present). | 2, 4 |
+| 5 Dec | Only an amount is applied in code. A tweak with a period word and no amount ("monthly instead") is left to the model, which keeps the month figure the user first gave (40 000 a month, not 9 200 × 52 ÷ 12). | 3 |
+| 5 Dec | A goal code can't use asks for the missing piece ("By when would you like to have 15 000 Ft saved?") instead of filling a default. With no date given, the model asks by when instead of inventing one. | 2 |
+
+## Open questions
+
+| Question | Step | Answer |
+|---|---|---|
+| Which other requests should Ask Moosa hand off to the goal chat, besides saving tips and "set this up"? | 7 | |
+
+## Uncommitted work in the tree
+
+| Files | Step | Since |
+|---|---|---|
+| `docs/FEATURES_LATER.md` (one routing-log line), this ledger | none | 5 Dec |
+
+## Notes per step
+
+### Step 1 (#127)
+
+- Built: `weekly()` in `apps/api/src/lib/goal-draft.ts`, a draft schema that also accepts `year`, one prompt line telling the model not to convert amounts, and one test.
+- Flaw fixed: a monthly figure is converted only when the message itself has an amount and says month (`month|havi|honap`). A yearly figure is always converted, because a goal cannot be yearly.
+- Real-model replay: "300k a month" gives 69 200 Ft a week; "yearly budget 600000" gives 11 500 a week; "actually lets make that 12000" with no history gives 12 000 a month (no longer divided); "monthly instead" keeps 40 000 a month; "make it 8000" after a weekly draft gives 8 000 a month.
+- Left for step 3 (#123): in the last two cases the model takes the period from the first user message ("40000 a month"), not from the weekly goal it drafted. Step 3 applies tweaks in code and fixes this. Without history, a bare "make that 12000" still comes back as monthly from the model.
+- Commit: `93185c8`.
+
+### Step 2 (#122)
+
+- Built in `apps/api/src/lib/goal-draft.ts`: `followUp` is now the model's own reply (a question, a plain answer or, next to goals, a one-line answer to the user's question, returned as `body`). A goal already on an earlier card is dropped in code (`STILL_THERE` when nothing else is left). An unusable goal gets `missingPiece()`, never the canned line; it never quotes an amount nobody said. A saving date already past is moved a year ahead (`ahead()`: "by summer" in December gives June 2027). The canned `FOLLOW_UP` now shows only when the model fails or returns nothing.
+- `packages/shared/src/goal-chat.ts`: optional `body` on `goal_drafts`. `apps/api/src/lib/goal-chat.ts` delivers it; `apps/mobile/lib/goal-chat.ts` shows it in place of the stock sentence. Step 4 removes the stock sentence itself.
+- Real-model replay: "thanks", "ok" → "You're welcome!"; "would that be better for my budget?" → plain answer, no card; "what if i made it 10000, would that be better…" → 10 000 card plus one line; "actually id like to save it on car maintenance" → "By when would you like to have 15 000 Ft saved?"; then "by summer" → saving card for 2027-06-21; "I want to save money" → a question; "hi" → a greeting. No-history goals (onboarding) unchanged, except a saving goal with no date ("Spórolni akarok 200 ezer forintot") now asks by when instead of getting a model-chosen date.
+- Found, not fixed: #134 (junk food on gym days gives only a swap with free words; was already so on main).
+- Money in model lines reads "10,000 HUF", not "10 000 Ft"; left for step 4's tone work.
+- Commit: `2db2dd7`.
+
+### Step 3 (#123)
+
+- Built in `apps/api/src/lib/goal-draft.ts`: `tweaked()`. When the message has an amount and the model returns a limit with the same subject as one on the last goal card (or a saving goal after a saving card), the amount from the message replaces the model's, and the period is the one the message names, else the card's. It runs before `weekly()`, so "make it 40000 a month" still becomes 9 200 a week. `lastDraft()` reads the last Moosa turn that holds goals. Swaps, other subjects and the saving date stay as the model gives them.
+- Not covered: if the model returns no goal at all for a tweak, nothing is drafted in code (a question with a number, like "would 10000 be better?", is still the model's call). Date tweaks on a saving goal stay with the model. Without history, a bare "make that 12000" still comes back monthly from the model (no card to tweak).
+- Real-model replay: "actually lets make that 12000" after 15 000/week → 12 000 a week; "make it 8000" after 9 200/week (first asked as "40000 a month") → 8 000 a week; "monthly instead" → 40 000 a month; "what if i made it 10000, would that be better for my budget?" → 10 000/week card plus one line; "would that be better for my budget?" → plain answer, no card; "make it 150k" after a 100 000 saving card → 150 000 by 2027-06-21.
+- Commit: `5ba81b9`.
+
+## How to verify
+
+- API steps: API tests, type-check, lint, then replay the exact messages from the issue against the real model with a small `tsx --env-file=.env` script calling `draftGoals` or `answerFor`.
+- Mobile steps: type-check and lint; the feel is checked on Márk's phone and recorded here.

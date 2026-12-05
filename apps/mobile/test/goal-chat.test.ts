@@ -64,22 +64,16 @@ test("goal chat: a follow-up question becomes Moosa's reply, with no cards", () 
 	});
 });
 
-test("goal chat: one drafted goal is offered as one card", () => {
-	const reply = draftReply({ goals: [limit] });
+test("goal chat: drafted goals come with no stock sentence, at most three", () => {
+	assert.deepEqual(draftReply({ goals: [limit] }), {
+		text: "",
+		suggestions: [limit],
+	});
 	assert.equal(
-		reply.text,
-		"Here's a goal from what you said. You could add it, or use it instead of one you have.",
+		draftReply({ goals: [limit, limit, limit, limit] }).suggestions.length,
+		3,
 	);
-	assert.deepEqual(reply.suggestions, [limit]);
-});
-
-test("goal chat: several drafted goals are counted, at most three", () => {
-	const reply = draftReply({ goals: [limit, limit, limit, limit] });
-	assert.equal(
-		reply.text,
-		"Here are 3 goals from what you said. You could add one, or use it instead of one you have.",
-	);
-	assert.equal(reply.suggestions.length, 3);
+	assert.equal(draftReply({ goals: [limit], body: "Yes." }).text, "Yes.");
 });
 
 test("goal chat: a goal can be added only while there are fewer than three", () => {
@@ -122,7 +116,7 @@ test("goal thread: text, drafts and a follow-up become bubbles in order", () => 
 				key: "2",
 				seq: 2,
 				kind: "drafts",
-				text: "Here's a goal from what you said. You could add it, or use it instead of one you have.",
+				text: "",
 				cards: [{ card: delivery, used: false }],
 				live: true,
 			},

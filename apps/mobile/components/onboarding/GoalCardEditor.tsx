@@ -48,7 +48,7 @@ export function GoalCardEditor({
 			<Text variant="amount">{title}</Text>
 			{card.originalWords && !open ? (
 				<Text variant="body" tone="muted" numberOfLines={2}>
-					{`You said: “${card.originalWords}”`}
+					{card.originalWords}
 				</Text>
 			) : null}
 			{incomplete && !open ? (
@@ -93,7 +93,7 @@ function Fields({
 	const words = (
 		<Field
 			onCard
-			label="In your words"
+			label="Title"
 			lines={2}
 			value={card.originalWords}
 			onChangeText={(originalWords) => onChange({ ...card, originalWords })}

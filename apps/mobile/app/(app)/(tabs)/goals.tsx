@@ -79,7 +79,7 @@ export default function Goals() {
 						<Text variant="label">{kind}</Text>
 						<Text variant="amount">{title}</Text>
 						<Text variant="body" tone="muted">
-							{`You said: “${goal.originalWords}”`}
+							{goal.originalWords}
 						</Text>
 					</Card>
 				);

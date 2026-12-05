@@ -23,26 +23,28 @@ export function ChatBubble({
 	const you = from === "you";
 	return (
 		<View style={[styles.row, you ? styles.right : styles.left]}>
-			<View
-				accessible
-				accessibilityLabel={
-					thinking ? "Moosa is thinking" : `${you ? "You" : "Moosa"}: ${text}`
-				}
-				style={[styles.bubble, you ? styles.you : styles.moosa]}
-			>
-				{thinking ? (
-					<View style={styles.thinking}>
-						<ActivityIndicator color={colors.onDark} />
-						<Text variant="body" tone="onDarkMuted">
-							Shaping your goals
+			{thinking || text ? (
+				<View
+					accessible
+					accessibilityLabel={
+						thinking ? "Moosa is thinking" : `${you ? "You" : "Moosa"}: ${text}`
+					}
+					style={[styles.bubble, you ? styles.you : styles.moosa]}
+				>
+					{thinking ? (
+						<View style={styles.thinking}>
+							<ActivityIndicator color={colors.onDark} />
+							<Text variant="body" tone="onDarkMuted">
+								Shaping your goals
+							</Text>
+						</View>
+					) : (
+						<Text variant="body" tone={you ? "default" : "onDark"}>
+							{text}
 						</Text>
-					</View>
-				) : (
-					<Text variant="body" tone={you ? "default" : "onDark"}>
-						{text}
-					</Text>
-				)}
-			</View>
+					)}
+				</View>
+			) : null}
 			{children}
 		</View>
 	);

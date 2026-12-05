@@ -228,7 +228,7 @@ function ClosedCard({ card }: { card: CreateGoal }) {
 			<Text variant="amount">{title}</Text>
 			{card.originalWords ? (
 				<Text variant="body" tone="muted" numberOfLines={2}>
-					{`You said: “${card.originalWords}”`}
+					{card.originalWords}
 				</Text>
 			) : null}
 		</Card>

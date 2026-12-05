@@ -22,12 +22,7 @@ export function draftReply(
 } {
 	if ("followUp" in res) return { text: res.followUp, suggestions: [] };
 	const suggestions = res.goals.slice(0, MAX_GOAL_CARDS);
-	const text = res.body
-		? res.body
-		: suggestions.length === 1
-			? "Here's a goal from what you said. You could add it, or use it instead of one you have."
-			: `Here are ${suggestions.length} goals from what you said. You could add one, or use it instead of one you have.`;
-	return { text, suggestions };
+	return { text: res.body ?? "", suggestions };
 }
 
 /** Another goal fits only while there are fewer than three. */
