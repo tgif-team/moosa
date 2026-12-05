@@ -1,4 +1,8 @@
-import { moosaAnswerSchema, moosaMessageSchema } from "@moosa/shared";
+import {
+	inboxRefreshSchema,
+	moosaAnswerSchema,
+	moosaMessageSchema,
+} from "@moosa/shared";
 
 export type InboxMessage = { seq: number; senderId: string; content: string };
 export type ThreadItem = {
@@ -55,4 +59,23 @@ export function awaitingAnswer(
 ): boolean {
 	if (ackSeq === null) return false;
 	return !items.some((i) => i.from === "moosa" && i.seq > ackSeq);
+}
+
+export function latestRefreshSeq(messages: InboxMessage[]): number | null {
+	let best: number | null = null;
+	for (const m of messages) {
+		if (m.senderId !== "system") continue;
+		let json: unknown;
+		try {
+			json = JSON.parse(m.content);
+		} catch {
+			continue;
+		}
+		if (
+			inboxRefreshSchema.safeParse(json).success &&
+			(best === null || m.seq > best)
+		)
+			best = m.seq;
+	}
+	return best;
 }

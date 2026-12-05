@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { awaitingAnswer, threadItems } from "../lib/inbox.ts";
+import { awaitingAnswer, latestRefreshSeq, threadItems } from "../lib/inbox.ts";
 
 const answer = (seq: number, body = "Hi") => ({
 	seq,
@@ -65,4 +65,36 @@ test("awaitingAnswer waits for a moosa item after the ack", () => {
 	assert.equal(awaitingAnswer([moosa(2)], 3), true);
 	assert.equal(awaitingAnswer([moosa(4)], 3), false);
 	assert.equal(awaitingAnswer([mine], 3), true);
+});
+
+const refresh = (
+	seq: number,
+	senderId = "system",
+	content = '{"type":"refresh"}',
+) => ({
+	seq,
+	senderId,
+	content,
+});
+
+test("latestRefreshSeq picks the highest system refresh", () => {
+	assert.equal(latestRefreshSeq([refresh(2), refresh(7), refresh(5)]), 7);
+});
+
+test("latestRefreshSeq ignores refreshes not sent by the system", () => {
+	assert.equal(latestRefreshSeq([refresh(3, "u1"), refresh(4, "moosa")]), null);
+});
+
+test("latestRefreshSeq ignores system notices and invalid json", () => {
+	assert.equal(
+		latestRefreshSeq([
+			refresh(1, "system", '{"roomId":"x","senderId":"y","seq":1}'),
+			refresh(2, "system", "nope"),
+		]),
+		null,
+	);
+});
+
+test("latestRefreshSeq is null for no messages", () => {
+	assert.equal(latestRefreshSeq([]), null);
 });
