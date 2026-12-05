@@ -95,7 +95,7 @@ export default function Today() {
 					onOpenWeek={openWeek}
 				/>
 			)}
-			<TrainedToday />
+			{day === "Today" ? <TrainedToday /> : null}
 			{query.isError ? (
 				<ErrorState
 					message={
