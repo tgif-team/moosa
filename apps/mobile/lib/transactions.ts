@@ -33,7 +33,7 @@ export function useTransaction(id: string) {
 				queryKey: reviewKey,
 			});
 			for (const [, review] of reviews) {
-				const hit = review?.timeline.find((t) => t.id === id);
+				const hit = review?.timeline?.find((t) => t.id === id);
 				// The answer (#65) arrives with the request; until then it is hidden.
 				if (hit) return { ...hit, purchaseContext: null, contextOpen: false };
 			}
