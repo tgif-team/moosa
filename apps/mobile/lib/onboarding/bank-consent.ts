@@ -3,7 +3,9 @@
  * here and don't hard-code it. Every claim is checked against the server
  * (apps/api/src/routes/bank.ts, apps/api/src/lib/bank/*): 89 days of history,
  * refresh on open and every 6 hours, purchases only, last 4 digits and a hash
- * per account, consent of 90 days at most, disconnect deletes what it added.
+ * per account, consent of 90 days at most, disconnect deletes what it added,
+ * and the AI reads purchases only while "Let the AI read your purchase
+ * details" is on in Settings (apps/api/src/lib/settings.ts).
  * Voice: docs/DESIGN.md. Hackathon demo wording, not reviewed by a lawyer.
  */
 export const bankConsent = {
@@ -26,7 +28,7 @@ export const bankConsent = {
 		},
 		{
 			title: "Where it goes",
-			body: "Your purchases are stored on Moosa's server. An AI (Mistral) sees a summary of your spending to suggest small habits.",
+			body: "Your purchases are stored on Moosa's server. An AI (Mistral) reads them to find your habits. You can turn this off in Settings.",
 		},
 		{
 			title: "You're in control",
