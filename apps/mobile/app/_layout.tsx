@@ -7,6 +7,7 @@ import { Stack } from "expo-router";
 import { useRef } from "react";
 import { AppState, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { LaunchFrame } from "@/components/ui/LoadingMark";
 import { authClient } from "@/lib/auth-client";
 
 const queryClient = new QueryClient();
@@ -25,25 +26,29 @@ export default function RootLayout() {
 
 	const loaded = useRef(false);
 	if (!isPending) loaded.current = true;
-	if (!loaded.current) return null;
 
+	// Until the session is known the app is not mounted, as before; the launch
+	// frame (#174) stands in for the blank frame, then fades out over it.
 	return (
 		<GestureHandlerRootView style={styles.root}>
-			<QueryClientProvider client={queryClient}>
-				<Stack screenOptions={{ headerShown: false }}>
-					<Stack.Protected guard={!session}>
-						<Stack.Screen name="welcome" />
-						<Stack.Screen name="start" />
-						<Stack.Screen name="login" />
-						<Stack.Screen name="register" />
-					</Stack.Protected>
-					{/* Without redirectTo, a signed-out user falls through to the first
-				    unguarded route by name length, which is the /ui preview. */}
-					<Stack.Protected guard={!!session} redirectTo="/welcome">
-						<Stack.Screen name="(app)" />
-					</Stack.Protected>
-				</Stack>
-			</QueryClientProvider>
+			{loaded.current ? (
+				<QueryClientProvider client={queryClient}>
+					<Stack screenOptions={{ headerShown: false }}>
+						<Stack.Protected guard={!session}>
+							<Stack.Screen name="welcome" />
+							<Stack.Screen name="start" />
+							<Stack.Screen name="login" />
+							<Stack.Screen name="register" />
+						</Stack.Protected>
+						{/* Without redirectTo, a signed-out user falls through to the first
+					    unguarded route by name length, which is the /ui preview. */}
+						<Stack.Protected guard={!!session} redirectTo="/welcome">
+							<Stack.Screen name="(app)" />
+						</Stack.Protected>
+					</Stack>
+				</QueryClientProvider>
+			) : null}
+			<LaunchFrame ready={loaded.current} />
 		</GestureHandlerRootView>
 	);
 }

@@ -54,6 +54,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Ask Moosa acts from the conversation: cards the user confirms with one tap (purchase context up to 7 days back, goals, pattern answers) and lookups of older purchases, past days and Pause reasons | Issue #146, branch `feat/146-agentic-chat`; spec docs/superpowers/specs/2026-12-05-agentic-chat-design.md. The tap is a dotwire message and the room is the action log; no new table. Consent wording changed (`docs/CONSENT.md`, Ask Moosa row) |
 | 5 Dec | A profile that updates itself: what Moosa knows about you with where each line came from, a way to take a line back, new habits looked for after onboarding, and a 'Fine for me' pattern scoring as a treat on purpose | Issue #144, branch `feat/144-profile`; spec docs/superpowers/specs/2026-12-05-self-evolving-profile-design.md. Computed on read, no new table; the rule is in `docs/SCORE.md` ('What Moosa learned'); weights do not move |
 | 5 Dec | A way to bring back a pattern answered "Fine for me" after the Undo card is gone | Tier 3 L29, after the demo (Péter); the API side is in #94 |
+| 5 Dec | A gentle loading moment built on the Spark M logo, in place of the blank frame at app start and the plain spinner | Issue #174 (Máté), after the demo. `LoadingMark` and `LaunchFrame`; the one motion loop allowed, in `docs/DESIGN.md` (Motion) |
 
 ## Tier 1: makes the demo much stronger
 
