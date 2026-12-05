@@ -117,6 +117,8 @@ Not yet seen: the real Mistral model answering these two prompts.
 
 Your daily check-in (mood, how the day was) does not move the score directly; it is context for the insight and for the habit links. The exception is purchase context (below), which counts under Conscious choices.
 
+**The morning check-in (#66)** asks how yesterday felt: a five-step scale (rough, low, okay, good, great), up to three tags (tired, stressed, rushed, busy, social, calm, focused, special) and an optional sentence. It is stored per Budapest calendar day. The card always asks about the calendar "Yesterday", whatever the hour: a check-in at 00:30 belongs to the day that just ended. The score never reads it (a test in `apps/api/test/checkin-routes.test.ts` proves the score is identical with and without one). The feel and tags are part of the review's cache key, so saving one rewrites that day's insight: the AI is asked to reflect the day in the user's words and never to link the feel to spending, and without the AI the engine's insight opens with "You called it a rough day: tired and stressed." The sentence never goes to the AI.
+
 ## Purchase context (#65)
 
 Before a day's score settles, Moosa asks about the purchases that pulled it down. The user answers with one tap and, if they like, a few words.

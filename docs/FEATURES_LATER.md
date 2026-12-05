@@ -55,6 +55,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | A profile that updates itself: what Moosa knows about you with where each line came from, a way to take a line back, new habits looked for after onboarding, and a 'Fine for me' pattern scoring as a treat on purpose | Issue #144, branch `feat/144-profile`; spec docs/superpowers/specs/2026-12-05-self-evolving-profile-design.md. Computed on read, no new table; the rule is in `docs/SCORE.md` ('What Moosa learned'); weights do not move |
 | 5 Dec | A way to bring back a pattern answered "Fine for me" after the Undo card is gone | Tier 3 L29, after the demo (Péter); the API side is in #94 |
 | 5 Dec | A gentle loading moment built on the Spark M logo, in place of the blank frame at app start and the plain spinner | Issue #174 (Máté), after the demo. `LoadingMark` and `LaunchFrame`; the one motion loop allowed, in `docs/DESIGN.md` (Motion) |
+| 5 Dec | Morning check-in (#66) follow-ups: a one-line "Yesterday" summary under the hero's number on the first open of the day; the check-in mood in the onboarding consent wording; the mood as a hint for the `rough_day` answer (docs/SCORE.md) | Tier 3, no issue yet (issue freeze). Logged by #66 |
 
 ## Tier 1: makes the demo much stronger
 
