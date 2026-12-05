@@ -18,7 +18,9 @@ const { db, eq, reviewCache, sql, transactions, user } = await import(
 	"@moosa/db"
 );
 const { app } = await import("../../src/app");
-const { getTodayReview } = await import("../../src/lib/review/service");
+const { cachedRows, getTodayReview, storeDays } = await import(
+	"../../src/lib/review/service"
+);
 const { todayIn } = await import("../../src/lib/review/dates");
 const { addDays } = await import("../../src/lib/score/util");
 const { EXCEPTION_TASK } = await import("../../src/lib/review/exception-ai");
@@ -276,6 +278,43 @@ test("a client one day ahead of the server still gets a window", {
 		assert.equal(body.range.length, 28);
 		assert.equal(body.days.length, 7);
 		assert.equal(body.days.at(-1)?.date, tomorrow);
+	} finally {
+		stub.restore();
+	}
+});
+
+test("a stale background run does not overwrite a newer row", {
+	skip,
+}, async () => {
+	await clearCache();
+	const stub = stubModel("answer");
+	const open = yesterday;
+	const first = addDays(open, -1);
+	try {
+		stub.onFirstInsight = async () => {
+			const rows = await cachedRows(ME, first, first);
+			const row = rows.get(first);
+			assert.ok(row);
+			await storeDays(ME, [
+				{
+					date: first,
+					fingerprint: "newer-fingerprint",
+					review: row.review as never,
+					insightSource: "rules",
+				},
+			]);
+		};
+		let bg: Promise<void> | undefined;
+		await getTodayReview(ME, open, now, {
+			onBackground: (p) => {
+				bg = p;
+			},
+			deliver: async () => {},
+		});
+		await bg;
+		const row = (await cachedRows(ME, first, first)).get(first);
+		assert.equal(row?.fingerprint, "newer-fingerprint");
+		assert.equal(row?.insightSource, "rules");
 	} finally {
 		stub.restore();
 	}

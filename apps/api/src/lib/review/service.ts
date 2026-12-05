@@ -348,6 +348,8 @@ export async function todayBackground(
 					day.kinds,
 				);
 				if (insight.source !== "llm") continue;
+				const latest = (await cachedRows(userId, d, d)).get(d);
+				if (latest && latest.fingerprint !== day.fingerprint) continue;
 				await storeDays(userId, [
 					{
 						date: d,
