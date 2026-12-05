@@ -51,13 +51,13 @@ export default function AppLayout() {
 	useEffect(() => {
 		if (anyGoals) void clearPendingGoal();
 	}, [anyGoals]);
-	useMoosaOpen(anyGoals);
 
 	// "Delete my data" waiting (#120): its own screen, nothing else runs. A
 	// failed lookup lets the app open rather than lock everyone out.
 	const deletion = useAccountDeletion();
 	const pending = deletion.data?.deletion ?? null;
 	usePushRegistration(anyGoals && !pending && !deletion.isPending);
+	useMoosaOpen(anyGoals && !pending && !deletion.isPending);
 	useGymPushOpen(anyGoals && !pending && !deletion.isPending);
 
 	if (pending) return <DeletionPending deletion={pending} />;
