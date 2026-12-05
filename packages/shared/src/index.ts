@@ -4,6 +4,7 @@ export * from "./chat";
 export * from "./common";
 export * from "./context";
 export * from "./goal";
+export * from "./habits";
 export * from "./import";
 export * from "./onboarding";
 export * from "./post";

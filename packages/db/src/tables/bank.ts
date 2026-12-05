@@ -1,6 +1,8 @@
 import {
 	boolean,
+	date,
 	index,
+	integer,
 	pgTable,
 	text,
 	timestamp,
@@ -32,6 +34,8 @@ export const bankConnections = pgTable(
 		lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
 		/** Set after a rate limit: no automatic fetch before this. */
 		backoffUntil: timestamp("backoff_until", { withTimezone: true }),
+		/** First day a successful fetch covered: these days count as data days. */
+		fetchedFrom: date("fetched_from"),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
@@ -80,7 +84,10 @@ export const bankEntries = pgTable(
 	],
 );
 
-/** A bank login in progress. Single use, short lived. */
+/**
+ * A bank login in progress. Single use, short lived. Once used it is kept
+ * with its result for a while, so the app can safely send it again.
+ */
 export const bankAuthStates = pgTable("bank_auth_states", {
 	state: text("state").primaryKey(),
 	userId: text("user_id")
@@ -90,4 +97,13 @@ export const bankAuthStates = pgTable("bank_auth_states", {
 	country: text("country").notNull(),
 	returnUrl: text("return_url").notNull(),
 	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	/** When /complete took it; null while unused. */
+	consumedAt: timestamp("consumed_at", { withTimezone: true }),
+	connectionId: uuid("connection_id").references(() => bankConnections.id, {
+		onDelete: "cascade",
+	}),
+	/** The first fetch's result, for a repeated /complete. */
+	imported: integer("imported").notNull().default(0),
+	linked: integer("linked").notNull().default(0),
+	warning: text("warning"),
 });
