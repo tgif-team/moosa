@@ -169,6 +169,17 @@ test("history is the run of close messages before the question", () => {
 		recentHistory([mine(1, HISTORY_GAP_MS + 1, "x")], "u1", at),
 		[],
 	);
+	assert.equal(
+		recentHistory(
+			[mine(1, HISTORY_GAP_MS + 1, "x")],
+			"u1",
+			at,
+			undefined,
+			undefined,
+			HISTORY_GAP_MS + 2,
+		).length,
+		1,
+	);
 });
 
 test("history is capped by turns and by characters", () => {

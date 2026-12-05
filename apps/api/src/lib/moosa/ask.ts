@@ -275,6 +275,7 @@ export function recentHistory(
 	at: Date,
 	beforeSeq?: number,
 	toTurn: (m: ThreadMessage, userId: string) => HistoryTurn | null = turnOf,
+	gapMs = HISTORY_GAP_MS,
 ): HistoryTurn[] {
 	const out: HistoryTurn[] = [];
 	let chars = 0;
@@ -285,7 +286,7 @@ export function recentHistory(
 		const turn = toTurn(m, userId);
 		if (!turn) continue;
 		const t = Date.parse(m.time);
-		if (newer - t > HISTORY_GAP_MS) break;
+		if (newer - t > gapMs) break;
 		if (
 			out.length >= HISTORY_MAX_TURNS ||
 			chars + turn.text.length > HISTORY_MAX_CHARS
@@ -301,6 +302,7 @@ export function recentHistory(
 export async function fetchThread(
 	userId: string,
 	roomId?: string,
+	limit = 50,
 ): Promise<ThreadMessage[]> {
 	try {
 		const { dotwire, inboxRoomId } = await import("../../dotwire");
@@ -308,7 +310,7 @@ export async function fetchThread(
 			roomId ?? inboxRoomId(userId),
 			{
 				asUserId: userId,
-				limit: 50,
+				limit,
 			},
 		);
 		return messages;
