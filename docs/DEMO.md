@@ -50,7 +50,7 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 
 ## Real vs mocked
 
-**State on Sat 5 Dec, about 03:00.** To be re-checked at the Saturday 12:00 integration. "On `main`" means merged; the full loop has not been run together. Open pull request: #42 (calendar connection).
+**State on Sat 5 Dec, about 04:00.** To be re-checked at the Saturday 12:00 integration. "On `main`" means merged; the full loop has not been run together.
 
 | Part | In the demo | State now |
 | --- | --- | --- |
@@ -63,11 +63,11 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 | Pause question and saved reflection | Real | On `main`; Mistral wired, rule question without a key |
 | MoosPause checkout overlay | Real | On `main`; **not signed in** to the server yet (#21) |
 | Bank CSV import | Real parser, invented sample file | API on `main`; layouts not checked against a real export |
-| App screens (onboarding, Today, detail, reflections) | Real | App shell, goals tab and design system on `main`; onboarding is a placeholder (#12), Today (#13) and detail (#14) not built |
+| App screens (onboarding, Today, detail, reflections) | Real | App shell, goals tab, Today (#45) and design system on `main`; onboarding is a placeholder (#12), detail (#14) not built |
 | Transactions | **Mocked**: seeded persona, about 120 over six weeks | On `main` |
-| Your own bank account | Not in the script yet | `tools/bank-sync` on branch `kertai` (#44); tried with made-up data only |
+| Your own bank account | Not in the script yet | API on branch `kertai` (#46), tried with a faked bank only; stopgap tool `tools/bank-sync` |
 | Bank notifications | **Mocked**: injector. We do not read notifications | On `main`; message formats are guesses (#4) |
-| Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is in #42 |
+| Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is on `main` (#42), not in the script |
 | Persona | **Mocked**: invented student | On `main` |
 
 ## Open points
