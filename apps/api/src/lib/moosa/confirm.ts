@@ -129,7 +129,7 @@ export async function runAction(
 		if (action.verdict === "fine" || !answered.draft)
 			return {
 				ok: true,
-				body: `Got it. I won't bring up ${card.title.charAt(0).toLowerCase()}${card.title.slice(1)} again.${action.verdict === "fine" ? " It now counts as a treat on purpose in your score." : ""}`,
+				body: `Got it. I won't bring up ${card.title.charAt(0).toLowerCase()}${card.title.slice(1)} again.${action.verdict === "fine" ? " It now counts as a treat on purpose in your score, up to any limit you've set for it." : ""}`,
 			};
 		const offered = goalCards([answered.draft], await d.goals(userId));
 		if ("line" in offered) return { ok: true, body: `Noted. ${offered.line}` };

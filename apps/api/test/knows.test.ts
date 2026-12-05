@@ -105,7 +105,7 @@ test("patterns: fine and yes read differently; a faded one keeps its line withou
 	assert.equal(fine?.evidence, "4 of your last 5 long Tuesdays");
 	assert.equal(
 		fine?.effect,
-		"Counts as a treat on purpose in your score. Moosa doesn't nudge about it.",
+		"Counts as a treat on purpose in your score, up to any limit you've set for it. Moosa doesn't nudge about it.",
 	);
 	assert.equal(yes?.text, "You want to change fast food on long Tuesdays.");
 	assert.equal(faded?.evidence, null);

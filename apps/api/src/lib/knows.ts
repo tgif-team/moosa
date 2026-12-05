@@ -111,7 +111,7 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 			source: "Your answer about this pattern.",
 			effect:
 				p.verdict === "fine"
-					? "Counts as a treat on purpose in your score. Moosa doesn't nudge about it."
+					? "Counts as a treat on purpose in your score, up to any limit you've set for it. Moosa doesn't nudge about it."
 					: null,
 			remove: { type: "pattern", id: p.id },
 			link: "patterns",
