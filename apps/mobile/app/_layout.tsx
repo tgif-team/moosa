@@ -5,9 +5,11 @@ import {
 } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { useRef } from "react";
-import { AppState, StyleSheet } from "react-native";
+import { AppState, LogBox, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { authClient } from "@/lib/auth-client";
+
+LogBox.ignoreLogs(["ImageBackground is deprecated"]);
 
 const queryClient = new QueryClient();
 

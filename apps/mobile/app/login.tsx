@@ -19,9 +19,13 @@ export default function Login() {
 		setPending(true);
 		try {
 			const res = await authClient.signIn.email({ email, password });
-			if (res.error) setError(res.error.message ?? "Login failed");
+			if (res.error)
+				setError(
+					res.error.message ??
+						"Moosa couldn't log you in. Check your details and try again.",
+				);
 		} catch {
-			setError("Login failed");
+			setError("Moosa couldn't log you in. Check your details and try again.");
 		} finally {
 			setPending(false);
 		}

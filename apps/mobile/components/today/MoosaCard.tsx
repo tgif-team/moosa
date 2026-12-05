@@ -16,6 +16,7 @@ function Inbox({ inbox }: { inbox: string }) {
 				accessibilityRole="button"
 				accessibilityLabel="Open Ask Moosa"
 				onPress={() => router.push("/moosa")}
+				style={({ pressed }) => [pressed && styles.pressed]}
 			>
 				<Card variant="highlight" style={styles.card}>
 					<Text variant="label">
@@ -37,7 +38,7 @@ function Inbox({ inbox }: { inbox: string }) {
 				accessibilityRole="button"
 				accessibilityLabel="Dismiss"
 				hitSlop={12}
-				style={styles.dismiss}
+				style={({ pressed }) => [styles.dismiss, pressed && styles.pressed]}
 				onPress={() => setDismissed(message.id)}
 			>
 				<Text variant="label">✕</Text>
@@ -54,4 +55,5 @@ export function MoosaCard() {
 const styles = StyleSheet.create({
 	card: { gap: space.sm },
 	dismiss: { position: "absolute", top: space.lg, right: space.lg },
+	pressed: { opacity: 0.7 },
 });

@@ -30,7 +30,12 @@ export function TabBar({ state, descriptors, navigateToTab }: TabBarProps) {
 							onPress={() => {
 								if (!active) navigateToTab(route.key);
 							}}
-							style={[base.pill, styles.item, active && styles.activeItem]}
+							style={({ pressed }) => [
+								base.pill,
+								styles.item,
+								active && styles.activeItem,
+								pressed && styles.pressed,
+							]}
 						>
 							<Text
 								variant="label"
@@ -72,4 +77,5 @@ const styles = StyleSheet.create({
 	},
 	activeItem: { backgroundColor: colors.onDark },
 	inactive: { opacity: 0.6 },
+	pressed: { opacity: 0.7 },
 });

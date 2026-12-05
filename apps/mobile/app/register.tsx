@@ -28,9 +28,15 @@ export default function Register() {
 		setPending(true);
 		try {
 			const res = await authClient.signUp.email({ name, email, password });
-			if (res.error) setError(res.error.message ?? "Registration failed");
+			if (res.error)
+				setError(
+					res.error.message ??
+						"Moosa couldn't create your account. Check your details and try again.",
+				);
 		} catch {
-			setError("Registration failed");
+			setError(
+				"Moosa couldn't create your account. Check your details and try again.",
+			);
 		} finally {
 			setPending(false);
 		}

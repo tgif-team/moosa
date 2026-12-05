@@ -44,10 +44,11 @@ export function PillTabs<T extends string>({
 						onPress={() => onChange(o)}
 						// The pill is about 28pt tall; reach 44pt without growing it.
 						hitSlop={PILL_HIT_SLOP}
-						style={[
+						style={({ pressed }) => [
 							base.pill,
 							styles.item,
 							bg ? { backgroundColor: bg } : null,
+							pressed && styles.pressed,
 						]}
 					>
 						<Text variant="label" style={{ color: fg }}>
@@ -63,4 +64,5 @@ export function PillTabs<T extends string>({
 const styles = StyleSheet.create({
 	track: { flexDirection: "row", alignSelf: "flex-start", padding: 3 },
 	item: { paddingHorizontal: space.md, paddingVertical: 6 },
+	pressed: { opacity: 0.7 },
 });

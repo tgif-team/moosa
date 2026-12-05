@@ -17,6 +17,7 @@ import { space } from "@/lib/theme";
 export default function Today() {
 	const [day, setDay] = useState<ReviewDay>("Yesterday");
 	const query = useReview(day);
+	useReview(day === "Today" ? "Yesterday" : "Today");
 	const review = query.data;
 	// The spinner belongs to the pull only; a background refetch stays quiet.
 	const [pulled, setPulled] = useState(false);
@@ -93,6 +94,7 @@ export default function Today() {
 							<GoalCheckIns checkIns={review.goalCheckIns} day={day} />
 						</Section>
 					) : null}
+					<PausesLink />
 					<Section title="Purchases">
 						<Timeline
 							timeline={review.timeline}
@@ -100,15 +102,19 @@ export default function Today() {
 						/>
 					</Section>
 				</>
-			) : query.isPending ? (
+			) : (
 				<>
-					<Card variant="alt" style={styles.placeholderShort} />
-					<Card variant="alt" style={styles.placeholderTall} />
-					<Card variant="alt" style={styles.placeholderShort} />
+					{query.isPending ? (
+						<>
+							<Card variant="alt" style={styles.placeholderShort} />
+							<Card variant="alt" style={styles.placeholderTall} />
+							<Card variant="alt" style={styles.placeholderShort} />
+						</>
+					) : null}
+					<PausesLink />
 				</>
-			) : null}
+			)}
 			<AskMoosaLink />
-			<PausesLink />
 		</Screen>
 	);
 }
