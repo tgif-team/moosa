@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 import {
+	askAboutSchema,
 	dailyReviewSchema,
 	goalCheckInSchema,
+	purchaseContextResponseSchema,
 	scoreContributorDetailSchema,
 	tierForScore,
 } from "../src/index";
@@ -165,4 +167,34 @@ test("goalCheckInSchema accepts swap and save_toward check-ins", () => {
 
 test("dailyReviewSchema converts to JSON schema without throwing", () => {
 	assert.doesNotThrow(() => z.toJSONSchema(dailyReviewSchema));
+});
+
+test("#102: askAbout takes both reasons (optional for older payloads); the context answer carries its day", () => {
+	const ask = {
+		transactionId: ID,
+		merchant: "Burger King",
+		amount: huf("3900"),
+		reason: "off_goal",
+	};
+	assert.ok(ok(askAboutSchema, ask), "reasons is optional");
+	assert.ok(
+		ok(askAboutSchema, { ...ask, reasons: ["off_goal", "late_night"] }),
+	);
+	assert.ok(!ok(askAboutSchema, { ...ask, reasons: [] }));
+	assert.ok(!ok(askAboutSchema, { ...ask, reasons: ["rough"] }));
+	const day = {
+		context: null,
+		date: "2026-12-04",
+		score: 37,
+		tier: tierForScore(37),
+		provisional: true,
+		askAbout: [ask],
+		askLeft: 1,
+		askTotal: 3,
+	};
+	assert.ok(ok(purchaseContextResponseSchema, day));
+	assert.ok(!ok(purchaseContextResponseSchema, { ...day, askTotal: 4 }));
+	assert.ok(!ok(purchaseContextResponseSchema, { ...day, askLeft: -1 }));
+	const { askLeft: _, ...old } = day;
+	assert.ok(!ok(purchaseContextResponseSchema, old), "askLeft is required");
 });

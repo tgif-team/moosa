@@ -343,6 +343,8 @@ export async function loadReviewWindow(
 export type TimelineItem = Transaction & {
 	context: ContextSnapshot;
 	fixedCost: boolean;
+	/** #102: the saved answer's kind (null: a note only); absent when unanswered. */
+	contextKind?: PurchaseContextKind | null;
 };
 
 /** The reviewed day's transactions, oldest first, with their context. */
@@ -353,9 +355,16 @@ export function timelineFor(
 	const fixed = new Set(input.fixedCosts?.transactionIds ?? []);
 	return w.transactions
 		.filter((x) => x.date === input.date)
-		.map((x) => ({
-			...x.transaction,
-			context: x.context,
-			fixedCost: fixed.has(x.transaction.id),
-		}));
+		.map((x) => {
+			const id = x.transaction.id;
+			const answered = w.purchaseContext?.has(id) ?? false;
+			return {
+				...x.transaction,
+				context: x.context,
+				fixedCost: fixed.has(id),
+				...(answered
+					? { contextKind: w.purchaseContext?.get(id) ?? null }
+					: {}),
+			};
+		});
 }

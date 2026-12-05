@@ -7,7 +7,12 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
-import type { PurchaseContext, TodayResponse } from "@moosa/shared";
+import {
+	type PurchaseContext,
+	type PurchaseContextResponse,
+	purchaseContextResponseSchema,
+	type TodayResponse,
+} from "@moosa/shared";
 
 process.env.DATABASE_URL ??=
 	"postgres://postgres:postgres@localhost:5433/moosa";
@@ -139,8 +144,13 @@ test("a quick answer moves yesterday's score in place and settles it", {
 	assert.notEqual(r1.score, null, "past the learning period");
 	assert.equal(r1.provisional, true);
 	assert.deepEqual(
-		r1.askAbout.map((a) => [a.merchant, a.reason]),
-		[["Burger King", "late_night"]],
+		r1.askAbout.map((a) => [a.merchant, a.reason, a.reasons]),
+		[["Burger King", "late_night", ["late_night"]]],
+	);
+	assert.deepEqual([r1.askLeft, r1.askTotal], [1, 1]);
+	assert.equal(
+		r1.timeline.find((t) => t.id === ids.late)?.contextKind,
+		undefined,
 	);
 
 	const saved = await put(ids.late, { kind: "planned", source: "card" });
@@ -151,12 +161,34 @@ test("a quick answer moves yesterday's score in place and settles it", {
 		{ kind: "planned", note: null, source: "card", by: "user" },
 	);
 
+	// #102: the day comes back with the answer, the same as the next GET.
+	const day = purchaseContextResponseSchema.parse(saved.body);
+	assert.deepEqual(day, saved.body, "nothing stripped by the schema");
+
 	const after = await call("GET", "/api/review");
 	assert.equal(after.headers.get("x-review-cache"), "miss", "recomputed");
 	const r2 = (await after.json()) as TodayResponse;
 	assert.ok((r2.score ?? 0) > (r1.score ?? 0), `${r2.score} > ${r1.score}`);
 	assert.equal(r2.provisional, false);
 	assert.deepEqual(r2.askAbout, []);
+	assert.deepEqual([r2.askLeft, r2.askTotal], [0, 1]);
+	assert.equal(
+		r2.timeline.find((t) => t.id === ids.late)?.contextKind,
+		"planned",
+	);
+	assert.deepEqual(
+		{ ...day, context: undefined },
+		{
+			context: undefined,
+			date: r2.date,
+			score: r2.score,
+			tier: r2.tier,
+			provisional: r2.provisional,
+			askAbout: r2.askAbout,
+			askLeft: r2.askLeft,
+			askTotal: r2.askTotal,
+		},
+	);
 	const again = await call("GET", "/api/review");
 	assert.equal(again.headers.get("x-review-cache"), "hit");
 
@@ -178,6 +210,9 @@ test("delete removes the answer and the score goes back", {
 }, async () => {
 	const res = await call("DELETE", `/api/transactions/${ids.late}/context`);
 	assert.equal(res.status, 200);
+	const day = purchaseContextResponseSchema.parse(
+		await res.json(),
+	) as PurchaseContextResponse;
 	const rows = await db
 		.select()
 		.from(purchaseContext)
@@ -185,6 +220,16 @@ test("delete removes the answer and the score goes back", {
 	assert.equal(rows.length, 0);
 	const r = (await (await call("GET", "/api/review")).json()) as TodayResponse;
 	assert.equal(r.provisional, true);
+	assert.deepEqual(day, {
+		context: null,
+		date: r.date,
+		score: r.score,
+		tier: r.tier,
+		provisional: true,
+		askAbout: r.askAbout,
+		askLeft: 1,
+		askTotal: 1,
+	});
 });
 
 test("purchases older than yesterday and other people's are refused calmly", {

@@ -1,10 +1,11 @@
 // Purchase context (#65) in the review: "for now", what to ask about, the
-// fingerprint, the insight input, the 2-day window and the note classifier.
+// fingerprint, the insight input, the 2-day window and the note classifier;
+// #102: three in all, the ask counts and the kind on timeline rows.
 // Pure: no database, the model is faked.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildPersona } from "@moosa/db";
-import type { PurchaseContextKind } from "@moosa/shared";
+import { type PurchaseContextKind, todayResponseSchema } from "@moosa/shared";
 import {
 	CONTEXT_CLOSED_MESSAGE,
 	contextOpen,
@@ -16,11 +17,19 @@ import { INSIGHT_TASK, insightInput } from "../../src/lib/review/insight";
 import {
 	buildWindow,
 	type RawWindow,
+	type ReviewWindow,
 	scoreInputFor,
+	timelineFor,
 } from "../../src/lib/review/load";
 import { fingerprint } from "../../src/lib/review/service";
 import { dayKinds, settleState } from "../../src/lib/review/settle";
 import { computeDailyReview } from "../../src/lib/score/index";
+import {
+	addDays,
+	makeBuilder,
+	input as scoreInput,
+	steadyHistory,
+} from "../score/helpers";
 
 const D = "2026-12-03";
 const goalId = "00000000-0000-4000-9000-00000000000b";
@@ -74,7 +83,12 @@ test("yesterday is 'for now' while a costly purchase is unanswered, until the da
 	);
 	assert.equal(nextDay.provisional, true);
 	assert.deepEqual(sameDay, nextDay);
-	assert.deepEqual(after, { provisional: false, askAbout: [] });
+	assert.deepEqual(after, {
+		provisional: false,
+		askAbout: [],
+		askLeft: 0,
+		askTotal: 0,
+	});
 });
 
 test("answering settles the day: kinds and note-only answers both count as answered", () => {
@@ -89,6 +103,8 @@ test("answering settles the day: kinds and note-only answers both count as answe
 	assert.deepEqual(settleState(after.w, after.input, after.review, now), {
 		provisional: false,
 		askAbout: [],
+		askLeft: 0,
+		askTotal: asked.length,
 	});
 	const partly = reviewOf(personaRaw(answers.slice(0, 1)));
 	const left = settleState(partly.w, partly.input, partly.review, now);
@@ -224,4 +240,100 @@ test("with no key, an unclear answer, a bad kind, a failure or a timeout the not
 		20,
 	);
 	assert.equal(await slow(noteInput), null);
+});
+
+test("three in all (#102): five penalised purchases ask about the top three, askLeft 3→2→1→0, never a fourth", () => {
+	const day = "2026-11-30";
+	const ids: Record<string, string> = {};
+	const { b, add } = makeBuilder();
+	steadyHistory(add, "2026-10-01", addDays(day, -1));
+	const gym = { hoursBooked: 4, workout: true };
+	ids.offGoal = add(day, "19:00", 4500, "fast_food", "McDonald's", gym);
+	ids.both = add(day, "23:10", 3900, "fast_food", "Burger King", gym);
+	ids.night1 = add(day, "22:30", 2000, "shopping", "Amazon", gym);
+	ids.night2 = add(day, "23:50", 2600, "entertainment", "Steam", gym);
+	ids.night3 = add(day, "23:55", 1500, "shopping", "Zara", gym);
+	const base = scoreInput(b, day);
+	const now = at("2026-12-01T10:00:00Z"); // the day after: still open
+	const answers = new Map<string, PurchaseContextKind | null>();
+	const step = () => {
+		const kinds = Object.fromEntries(
+			[...answers].filter(([, k]) => k !== null),
+		) as Record<string, PurchaseContextKind>;
+		const i = { ...base, purchaseContext: kinds };
+		const w = { purchaseContext: answers } as ReviewWindow;
+		return settleState(w, i, computeDailyReview(i), now);
+	};
+	const top = [ids.both, ids.offGoal, ids.night2];
+	const seen = new Set<string>();
+	const lefts: number[] = [];
+	const order: [string, PurchaseContextKind | null][] = [
+		[ids.both, "planned"], // its cost goes, but it stays in the set
+		[ids.offGoal, null], // a note alone counts as answered
+		[ids.night2, "impulse"],
+	];
+	for (let n = 0; n <= order.length; n++) {
+		const s = step();
+		for (const a of s.askAbout) seen.add(a.transactionId);
+		lefts.push(s.askLeft);
+		assert.equal(s.askTotal, 3);
+		assert.equal(s.askLeft, s.askAbout.length);
+		assert.deepEqual(
+			s.askAbout.map((a) => a.transactionId),
+			top.filter((id) => !answers.has(id)),
+		);
+		assert.equal(s.provisional, s.askLeft > 0);
+		if (n < order.length) answers.set(...order[n]);
+	}
+	assert.deepEqual(lefts, [3, 2, 1, 0]);
+	assert.deepEqual([...seen].sort(), [...top].sort(), "never a fourth");
+	// The day after has passed: settled, nothing to ask, even unanswered.
+	answers.clear();
+	const later = settleState(
+		{ purchaseContext: answers } as ReviewWindow,
+		base,
+		computeDailyReview(base),
+		at("2026-12-02T10:00:00Z"),
+	);
+	assert.deepEqual(later, {
+		provisional: false,
+		askAbout: [],
+		askLeft: 0,
+		askTotal: 0,
+	});
+});
+
+test("timeline rows carry the saved answer's kind (#102): the kind, null for a note only, absent when unanswered", () => {
+	const plain = reviewOf(personaRaw());
+	const now = at("2026-12-04T09:00:00Z");
+	const [first] = settleState(plain.w, plain.input, plain.review, now).askAbout;
+	assert.ok(first, "the persona's day asks about a purchase");
+	// Any other purchase of the day can carry a note too.
+	const second = timelineFor(plain.w, plain.input).find(
+		(r) => r.id !== first.transactionId,
+	);
+	assert.ok(second);
+	const { w, input, review } = reviewOf(
+		personaRaw([
+			{ transactionId: first.transactionId, kind: "treat" },
+			{ transactionId: second.id, kind: null },
+		]),
+	);
+	const rows = timelineFor(w, input);
+	const byId = new Map(rows.map((r) => [r.id, r]));
+	assert.equal(byId.get(first.transactionId)?.contextKind, "treat");
+	assert.equal(byId.get(second.id)?.contextKind, null);
+	const others = rows.filter(
+		(r) => r.id !== first.transactionId && r.id !== second.id,
+	);
+	assert.ok(others.length > 0);
+	assert.ok(others.every((r) => !("contextKind" in r)));
+	const body = {
+		...review,
+		timeline: rows,
+		...settleState(w, input, review, now),
+	};
+	const parsed = todayResponseSchema.safeParse(body);
+	assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
+	assert.deepEqual(parsed.data, body, "nothing stripped by the schema");
 });

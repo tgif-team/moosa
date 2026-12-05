@@ -9,6 +9,7 @@ import {
 	aiDecisions,
 	type StoredEventKind,
 	type StoredGoalDecision,
+	storedDecisions,
 } from "../../src/lib/review/ai-decide";
 import {
 	goalCandidates,
@@ -515,4 +516,59 @@ test("an invalid exception answer leaves the title to the keywords and asks agai
 	const model = birthdayModel();
 	await decide(w, ON, mem.store, model.ask);
 	assert.equal(model.sent.length, 1);
+});
+
+test("stored decisions only (#102): asks nothing, writes nothing, and matches a full load once decided", async () => {
+	const hell = tx("Hell Energy shop", null);
+	const lidl = tx("Lidl", "groceries");
+	const anna = event("Anna's 21st", "2026-12-03T17:00:00Z");
+	const mem = memoryStore();
+	mem.live.add(anna.id as string);
+	const w = windowOf([hell, lidl], [junk], [anna]);
+	const writes = { goals: 0, kinds: 0 };
+	const readOnly: AiDecisionStore = {
+		...mem.store,
+		saveGoalDecisions: async () => {
+			writes.goals++;
+		},
+		saveEventKinds: async () => {
+			writes.kinds++;
+		},
+	};
+
+	// Nothing stored yet: the rules decide, as a full load with no answer would.
+	const before = { ...w, ...(await storedDecisions(ME, w, ON, readOnly)) };
+	assert.equal(scoreInputFor(before, "2026-12-03").goalMatches, undefined);
+	assert.deepEqual(scoreInputFor(before, "2026-12-03").exceptionDays, []);
+
+	// A full load decides and stores; stored-only then gives the same input.
+	const model: AiAsk = async <T>(opts: {
+		task: string;
+		input: Record<string, unknown>;
+	}) =>
+		(opts.input.titles
+			? {
+					events: (opts.input.titles as { ref: string }[]).map((t) => ({
+						ref: t.ref,
+						kind: "birthday",
+					})),
+				}
+			: countsAll(opts.input)) as T;
+	const full = await decide(w, ON, mem.store, model);
+	assert.deepEqual(scoreInputFor(full, "2026-12-03").goalMatches, {
+		[hell.id]: [junk.id],
+	});
+	assert.equal(scoreInputFor(full, "2026-12-03").exceptionDays?.length, 1);
+	const stored = { ...w, ...(await storedDecisions(ME, w, ON, readOnly)) };
+	assert.deepEqual(
+		scoreInputFor(stored, "2026-12-03"),
+		scoreInputFor(full, "2026-12-03"),
+	);
+	assert.deepEqual(writes, { goals: 0, kinds: 0 });
+
+	// The switches still apply: off ignores what is stored.
+	assert.deepEqual(await storedDecisions(ME, w, OFF, readOnly), {
+		goalDecisions: undefined,
+		eventKinds: undefined,
+	});
 });

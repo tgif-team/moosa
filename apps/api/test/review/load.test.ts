@@ -257,6 +257,8 @@ test("seeded persona maps to a full-stage review with a timeline", () => {
 		timeline: timelineFor(w, input),
 		provisional: false,
 		askAbout: [],
+		askLeft: 0,
+		askTotal: 0,
 	};
 	assert.ok(body.timeline.some((t) => t.category === "delivery"));
 	const parsed = todayResponseSchema.safeParse(body);

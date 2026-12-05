@@ -138,6 +138,25 @@ export type AiDecisions = {
 	eventKinds?: Map<string, string | null>;
 };
 
+/** Stored rows → decisions for the window's purchases and the goals' current words. */
+function goalDecisionsOf(
+	w: ReviewWindow,
+	rows: StoredGoalDecision[],
+): GoalDecisions {
+	const goals = w.goals.filter((g) => g.type !== "save_toward");
+	const hashes = new Map(goals.map((g) => [g.id, goalWordsHash(g)]));
+	const inWindow = new Set(w.transactions.map((x) => x.transaction.id));
+	const out: GoalDecisions = new Map();
+	for (const r of rows) {
+		if (!inWindow.has(r.transactionId)) continue;
+		if (hashes.get(r.goalId) !== r.wordsHash) continue;
+		const m = out.get(r.transactionId) ?? new Map<string, GoalDecision>();
+		m.set(r.goalId, { counts: r.counts, side: r.side });
+		out.set(r.transactionId, m);
+	}
+	return out;
+}
+
 /** Goal matches for the window: stored ones for the goals' current words, plus one call for the rest. */
 export async function decideGoalMatches(
 	userId: string,
@@ -147,18 +166,7 @@ export async function decideGoalMatches(
 	const goals = w.goals.filter((g) => g.type !== "save_toward");
 	if (goals.length === 0 || w.transactions.length === 0) return new Map();
 	const hashes = new Map(goals.map((g) => [g.id, goalWordsHash(g)]));
-	const inWindow = new Set(w.transactions.map((x) => x.transaction.id));
-	const toMap = (rows: StoredGoalDecision[]): GoalDecisions => {
-		const out: GoalDecisions = new Map();
-		for (const r of rows) {
-			if (!inWindow.has(r.transactionId)) continue;
-			if (hashes.get(r.goalId) !== r.wordsHash) continue;
-			const m = out.get(r.transactionId) ?? new Map<string, GoalDecision>();
-			m.set(r.goalId, { counts: r.counts, side: r.side });
-			out.set(r.transactionId, m);
-		}
-		return out;
-	};
+	const toMap = (rows: StoredGoalDecision[]) => goalDecisionsOf(w, rows);
 	const stored = toMap(await deps.store.goalDecisions(userId));
 	const transactions = w.transactions.map((x) => x.transaction);
 	const candidates = goalCandidates(transactions, goals, {
@@ -255,4 +263,38 @@ export async function aiDecisions(
 			: undefined,
 	]);
 	return { goalDecisions, eventKinds };
+}
+
+/**
+ * #102: the same two decisions from storage only: nothing is asked and
+ * nothing is written, so it answers at once. Undecided purchases and
+ * events stay with the rules, exactly as a full load would leave them when
+ * the model gives no answer. Used where waiting is wrong (the score right
+ * after a context answer); the next full load decides the rest.
+ */
+export async function storedDecisions(
+	userId: string,
+	w: ReviewWindow,
+	settings: PrivacySettings,
+	store: AiDecisionStore = dbDecisionStore,
+): Promise<AiDecisions> {
+	const [goalRows, eventRows] = await Promise.all([
+		settings.aiUsesPurchaseDetails ? store.goalDecisions(userId) : undefined,
+		settings.aiUsesCalendar ? store.eventKinds(userId) : undefined,
+	]);
+	let eventKinds: Map<string, string | null> | undefined;
+	if (eventRows) {
+		const byHash = new Map(eventRows.map((r) => [r.titleHash, r.kind]));
+		eventKinds = new Map();
+		for (const e of w.events as EventForAi[]) {
+			if (!e.id) continue;
+			const kind = byHash.get(titleHash(e.title));
+			if (kind !== undefined)
+				eventKinds.set(e.id, kind === "none" ? null : kind);
+		}
+	}
+	return {
+		goalDecisions: goalRows ? goalDecisionsOf(w, goalRows) : undefined,
+		eventKinds,
+	};
 }

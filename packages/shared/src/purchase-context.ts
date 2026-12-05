@@ -65,13 +65,29 @@ export const putPurchaseContextSchema = z
 	});
 export type PutPurchaseContext = z.infer<typeof putPurchaseContextSchema>;
 
+/** Why a purchase pulled its day down. */
+export const askReasonSchema = z.enum(["off_goal", "late_night"]);
+export type AskReason = z.infer<typeof askReasonSchema>;
+
 /** A purchase that pulled a day down, which the review asks about. */
 export const askAboutSchema = z.object({
 	transactionId: idSchema,
 	merchant: z.string().min(1),
 	amount: moneySchema,
-	reason: z.enum(["off_goal", "late_night"]),
+	/** The primary reason: `off_goal` when both hold (kept for older clients). */
+	reason: askReasonSchema,
+	/**
+	 * #102: every reason that holds, primary first: `["off_goal",
+	 * "late_night"]` for a late-night purchase against a goal. The server
+	 * always sends it; optional so older payloads still parse.
+	 */
+	reasons: z.array(askReasonSchema).min(1).max(2).optional(),
 });
 export type AskAbout = z.infer<typeof askAboutSchema>;
 
+/**
+ * At most this many purchases are asked about per day, in all (#102, D1):
+ * the day's costliest penalised purchases ranked before any answer, so
+ * answering one never brings in another.
+ */
 export const ASK_ABOUT_MAX = 3;
