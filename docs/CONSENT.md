@@ -38,6 +38,10 @@ Consequences for #46:
 | Disconnect in the app | **Not there yet.** The API has it; the screen is #53 |
 | Enable Banking | A Finnish account information provider supervised by the FIN-FSA. Its [end-user terms](https://tilisy.enablebanking.com/terms) say account data passes through and is not stored there. Access can be withdrawn at [Data Sharing Consents](https://enablebanking.com/data-sharing-consents/) |
 
+### Location (#147)
+
+"Use your location when Moosa speaks up" in Settings, Privacy, is off by default and kept on the phone only. The phone asks for location permission (while using the app, never in the background) only when you turn it on. The position is read only at the moment Moosa speaks up, sent to our server for that one pick of a nearby place, and never stored or sent to anyone else (not to Mistral or the Clef model). The nudge is stored as usual, with the place it names and the walk in minutes, which roughly shows where you were. With it off, or if nothing fitting is open near you, Moosa names places near campus.
+
 ### Other data
 
 | Data | What the code does |
