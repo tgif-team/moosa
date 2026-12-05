@@ -9,13 +9,14 @@ import {
 	type MoosaAnswerReason,
 	type MoosaCard,
 	moosaAnswerSchema,
+	moosaProposalSchema,
 	PURCHASE_CONTEXT_KINDS,
 	parseMoosaCard,
 	type ReviewRangeItem,
 } from "@moosa/shared";
 import { z } from "zod";
 import { type Answer, decide } from "../decide";
-import { draftGoals } from "../goal-draft";
+import { draftGoals, FOLLOW_UP } from "../goal-draft";
 import { confirmedHabits } from "../habits/store";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
@@ -672,8 +673,12 @@ export async function answerFor(
 	const userGoals = [...refs.goals.values()];
 	const draftIt = async () => {
 		const result = await d.draft(question, localDate(at), history);
-		if ("followUp" in result)
-			return out(result.followUp, "answered", "mistral");
+		if ("followUp" in result) {
+			const said = result.followUp.trim();
+			if (!guardAnswer(said, pack) || asksUser(said))
+				return out(FOLLOW_UP, "answered", "guard");
+			return out(said, /\?$/.test(said) ? "clarify" : "answered", "mistral");
+		}
 		const acted = goalCards(result.goals, userGoals);
 		if ("line" in acted) return out(acted.line, acted.reason, "mistral");
 		const [first] = acted.cards;
@@ -739,6 +744,17 @@ export async function askMoosa(
 		console.warn("[moosa] ask failed", e instanceof Error ? e.name : "error");
 		outcome = { body: ASK_FALLBACK, reason: "unavailable", by: "error" };
 	}
+	if (
+		outcome.cards?.some(
+			(card) =>
+				!moosaProposalSchema.safeParse({
+					type: "proposal",
+					asked: seq ?? 0,
+					...card,
+				}).success,
+		)
+	)
+		outcome = { body: ASK_FALLBACK, reason: "blocked", by: "guard" };
 	const { body, reason, by, pack } = outcome;
 	console.info("[moosa] ask", reason, by);
 	try {

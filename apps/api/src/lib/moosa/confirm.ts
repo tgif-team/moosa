@@ -6,6 +6,8 @@ import {
 	type MoosaCard,
 	type MoosaProposal,
 	type MoosaResult,
+	moosaProposalSchema,
+	moosaResultSchema,
 	parseMoosaCard,
 } from "@moosa/shared";
 import { addGoal, MAX_GOALS, removeGoal, updateGoal } from "../goals";
@@ -197,7 +199,10 @@ async function confirmOnce(
 	seq: number,
 	d: ConfirmDeps,
 ): Promise<MoosaResult | null> {
-	const send = async (r: MoosaResult) => {
+	const send = async (given: MoosaResult) => {
+		const r = moosaResultSchema.safeParse(given).success
+			? given
+			: { ...given, body: given.ok ? "Done." : ACT_FAILED };
 		try {
 			await d.deliver(userId, JSON.stringify(r));
 		} catch {
@@ -244,10 +249,9 @@ async function confirmOnce(
 	});
 	for (const next of ran.followUps ?? [])
 		try {
-			await d.deliver(
-				userId,
-				JSON.stringify({ type: "proposal", asked: card.asked, ...next }),
-			);
+			const proposal = { type: "proposal", asked: card.asked, ...next };
+			if (!moosaProposalSchema.safeParse(proposal).success) continue;
+			await d.deliver(userId, JSON.stringify(proposal));
 		} catch {
 			console.warn("[moosa] result undelivered");
 		}

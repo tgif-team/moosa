@@ -8,6 +8,7 @@ import {
 	moosaProposalSchema,
 } from "@moosa/shared";
 import type { Answer } from "../../src/lib/decide";
+import { FOLLOW_UP } from "../../src/lib/goal-draft";
 import {
 	ASK_AI_OFF,
 	ASK_BUSY,
@@ -515,6 +516,41 @@ test("a goal request is drafted in the thread", async () => {
 		"By when?",
 	);
 	assert.equal(sent(ask.calls).body, "By when?");
+});
+
+test("a drafter follow-up is guarded before it is sent", async () => {
+	const bad = fakes({
+		ask: async () => goalAct(),
+		draft: async () => ({ followUp: "Try saving 987654 Ft." }),
+	});
+	assert.equal(
+		await askMoosa("u1", "save some money", bad.deps, at),
+		FOLLOW_UP,
+	);
+	assert.equal(sent(bad.calls).body, FOLLOW_UP);
+	const own = fakes({
+		ask: async () => goalAct(),
+		draft: async () => ({
+			followUp: "How much a week would you like to spend on coffee?",
+		}),
+	});
+	await askMoosa("u1", "less coffee", own.deps, at);
+	assert.equal(sent(own.calls).reason, "clarify");
+});
+
+test("a card that does not fit its shape is not sent", async () => {
+	const f = fakes({
+		decide: topic("goal"),
+		ask: async () => goalAct(),
+		draft: async () => ({
+			goals: [{ ...coffee, subject: "c".repeat(400) }],
+		}),
+	});
+	await askMoosa("u1", "less coffee please", f.deps, at);
+	assert.equal(f.calls.sent.length, 1);
+	const answer = sent(f.calls);
+	assert.equal(answer.body, ASK_FALLBACK);
+	assert.equal(answer.reason, "blocked");
 });
 
 test("a goal request still works when the model is down", async () => {
