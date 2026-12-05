@@ -291,7 +291,7 @@ const FINE: FinePattern = {
 };
 
 test("fine patterns merge into the purchase context; the user's answer wins; none means identical input", () => {
-	const base = raw();
+	const base = { ...raw(), reflections: [] };
 	const delivery = base.transactions[0].id;
 	const w = buildWindow({ ...base, finePatterns: [FINE] }, D, D);
 	const fine = scoreInputFor(w, D);
@@ -324,7 +324,7 @@ test("fine patterns merge into the purchase context; the user's answer wins; non
 });
 
 test("a note-only answer keeps the purchase out of the fine rule", () => {
-	const base = raw();
+	const base = { ...raw(), reflections: [] };
 	const delivery = base.transactions[0].id;
 	const input = scoreInputFor(
 		buildWindow(

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { type FinePattern, fineKinds } from "../../src/lib/review/fine";
 import {
 	addDays,
+	at,
 	GOAL_LIMIT,
 	input,
 	limitGoal,
@@ -64,4 +65,35 @@ test("a broken fine pattern is skipped and the good one still covers", () => {
 	const { kinds } = fineKinds(i, [broken, FINE]);
 	assert.equal(kinds[delivery], "treat");
 	assert.deepEqual(fineKinds(i, [broken]), { kinds: {}, labels: {} });
+});
+
+test("a purchase made after a Pause is left out of the rule", () => {
+	const { i, delivery, otherDay } = scenario();
+	const paused = {
+		...i,
+		reflections: [
+			{
+				category: "delivery",
+				alignment: "off_goal" as const,
+				decision: "continued" as const,
+				total: { amount: "5000", currency: "HUF" },
+				reason: "",
+				reflectedAt: at(D, "20:55"),
+				transactionId: delivery,
+			},
+		],
+	};
+	const both = [
+		FINE,
+		{
+			...FINE,
+			key: "any",
+			situation: { ...FINE.situation, kind: "long_since_food" as const },
+		},
+	];
+	const { kinds, labels } = fineKinds(paused, both);
+	assert.equal(kinds[delivery], undefined);
+	assert.equal(labels[delivery], undefined);
+	assert.equal(kinds[otherDay], "treat");
+	assert.equal(fineKinds(i, [FINE]).kinds[delivery], "treat");
 });

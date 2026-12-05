@@ -46,7 +46,7 @@ export function fineKinds(
 	usable.forEach(({ p, goal }) => {
 		for (const day of days.values())
 			for (const x of swapHits(day, goal).avoid)
-				if (!(x.t.id in kinds)) {
+				if (!x.reflection && !(x.t.id in kinds)) {
 					kinds[x.t.id] = "treat";
 					labels[x.t.id] = p.situation.label;
 				}
