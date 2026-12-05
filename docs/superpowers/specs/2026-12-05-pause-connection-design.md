@@ -15,7 +15,7 @@
   - **Unreachable server:** keep and retry (outbox in `chrome.storage.local`). Signed out: send and store nothing.
   - **"Left, then bought it anyway":** handled silently in the score. No blocking, no message that accuses anyone.
   - **Abandoned Pause** (tab closed): inferred from a check with no reflection. No new event.
-  - **Live update on the phone:** refetch, no push.
+  - **Live update on the phone:** refetch, no push in #21. The live card comes later from #57/#58 (`docs/superpowers/specs/2026-12-05-moosa-live-line-design.md`); refetch stays the fallback.
 - **Open assumptions** (each gets a concrete check in the handoff):
   - Responses to extension pages and the service worker expose the `set-auth-token` header without CORS changes, thanks to `host_permissions`.
   - better-auth's origin check receives `Origin: chrome-extension://<id>` from extension fetches.
