@@ -24,6 +24,8 @@ export const INCOME_LABELS: Readonly<Record<string, string>> = {
 	own_account: "From your own account",
 	other_income: "Other income",
 	interest: "Interest",
+	student_loan: "Student loan",
+	benefit: "State benefit",
 };
 
 /** The answers offered for a payment out to someone, in this order. */
@@ -93,3 +95,37 @@ export const directionQuerySchema = z.object({ direction: directionSchema });
 export function incomeLabel(category: string): string {
 	return INCOME_LABELS[category] ?? category.replace(/_/g, " ");
 }
+
+export const incomeStreamSchema = z.object({
+	key: counterpartyKeySchema,
+	name: z.string().nullable(),
+	kind: z.string().nullable(),
+	assumed: z.boolean(),
+	rhythm: z.enum(["weekly", "biweekly", "monthly"]),
+	typical: moneySchema,
+	count: z.number().int().positive(),
+	next: dateTimeSchema,
+});
+export type IncomeStream = z.infer<typeof incomeStreamSchema>;
+
+/** The month's money picture: a budget, where it came from, and the pace. */
+export const budgetSchema = z.object({
+	/** "yours" when the user set it, "income" when Moosa worked it out. */
+	source: z.enum(["yours", "income"]).nullable(),
+	monthly: moneySchema.nullable(),
+	/** Regular income a month and rent and bills a month, when known. */
+	income: moneySchema.nullable(),
+	fixed: moneySchema.nullable(),
+	/** Everyday spending since the 1st, rent and bills left out. */
+	spent: moneySchema.nullable(),
+	daysLeft: z.number().int().min(0),
+	payday: dateTimeSchema.nullable(),
+	streams: z.array(incomeStreamSchema),
+});
+export type Budget = z.infer<typeof budgetSchema>;
+
+export const setBudgetSchema = z.object({
+	/** Whole currency units; null goes back to Moosa's figure. */
+	amount: z.number().int().positive().max(100_000_000).nullable(),
+	currency: z.string().length(3).optional(),
+});

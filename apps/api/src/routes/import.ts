@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { zValidator } from "@hono/zod-validator";
 import {
 	db,
 	importRuns,
+	moneyIn,
 	transactionFlags,
 	transactions as transactionsTable,
 } from "@moosa/db";
@@ -20,6 +22,7 @@ import { dedupe } from "../lib/import/dedupe";
 import { history, userSummary } from "../lib/import/history";
 import { llmHeaderMapper } from "../lib/import/llm";
 import { buildSummary } from "../lib/import/summary";
+import { applyLabels } from "../lib/money/store";
 import { refreshLater } from "../lib/moosa/refresh";
 
 const userId = async (headers: Headers) =>
@@ -98,6 +101,7 @@ export const importer = new Hono()
 			};
 			if (dryRun) return c.json(result, 200);
 
+			let incomesStored = 0;
 			await db.transaction(async (tx) => {
 				const [run] = await tx
 					.insert(importRuns)
@@ -111,6 +115,35 @@ export const importer = new Hono()
 						skipped: analysed.skipped,
 					})
 					.returning({ id: importRuns.id });
+				// Money in (#199): same file again adds nothing (refHash is unique).
+				const seen = new Map<string, number>();
+				const incomeRows = analysed.incomes.map((i) => {
+					const base = `csv|${i.day}|${i.amount}|${i.currency}|${i.payerKey}`;
+					const nth = seen.get(base) ?? 0;
+					seen.set(base, nth + 1);
+					return {
+						userId: me,
+						accountId: null,
+						importRunId: run?.id ?? null,
+						refHash: createHash("sha256")
+							.update(`${base}|${nth}`)
+							.digest("hex"),
+						amount: i.amount,
+						currency: i.currency,
+						payerName: i.payerName,
+						payerKey: i.payerKey,
+						category: i.category,
+						occurredAt: i.occurredAt,
+					};
+				});
+				for (let i = 0; i < incomeRows.length; i += CHUNK) {
+					const stored = await tx
+						.insert(moneyIn)
+						.values(incomeRows.slice(i, i + CHUNK))
+						.onConflictDoNothing()
+						.returning({ id: moneyIn.id });
+					incomesStored += stored.length;
+				}
 				for (let i = 0; i < fresh.length; i += CHUNK) {
 					const batch = fresh.slice(i, i + CHUNK);
 					const inserted = await tx
@@ -138,6 +171,10 @@ export const importer = new Hono()
 					);
 				}
 			});
+			if (incomesStored > 0)
+				await applyLabels(me).catch((e) =>
+					console.warn("applying labels after import failed", e),
+				);
 			if (fresh.length > 0) refreshLater(me);
 			return c.json(result, 201);
 		},

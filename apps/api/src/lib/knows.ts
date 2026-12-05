@@ -1,5 +1,6 @@
 import { db } from "@moosa/db";
 import {
+	type Budget,
 	categoryLabel,
 	categoryWords,
 	type Direction,
@@ -17,6 +18,7 @@ import {
 import { habitRows } from "./habits/store";
 import { userSummary } from "./import/history";
 import { formatMoney } from "./money";
+import { budgetFor } from "./money/budget";
 import { peopleFor } from "./money/store";
 import { dbPatternStore } from "./patterns/store";
 
@@ -51,6 +53,7 @@ export type KnowsInput = {
 		name: string | null;
 		count: number;
 	}[];
+	budget: Budget | null;
 };
 
 const cut = (s: string, n: number) =>
@@ -167,6 +170,57 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 		});
 	}
 
+	const b = input.budget;
+	if (b) {
+		for (const st of b.streams) {
+			if (!st.assumed || !st.kind) continue;
+			const every =
+				st.rhythm === "monthly"
+					? "a month"
+					: st.rhythm === "biweekly"
+						? "every two weeks"
+						: "a week";
+			lines.push({
+				id: `stream:${st.key}`,
+				kind: "people",
+				text: cut(
+					`${st.name ?? "Someone"} pays you about ${formatMoney(Number(st.typical.amount), st.typical.currency)} ${every}: ${incomeLabel(st.kind).toLowerCase()}, Moosa thinks.`,
+					200,
+				),
+				evidence: `Assumed from your last ${st.count} payments`,
+				source: "Worked out from your money in.",
+				effect: "Counts toward your budget. It never moves your score.",
+				remove: { type: "person", key: st.key, direction: "in" },
+				link: null,
+			});
+		}
+		if (b.monthly) {
+			const yours = b.source === "yours";
+			lines.push({
+				id: "budget",
+				kind: "people",
+				text: cut(
+					`Your budget is about ${formatMoney(Number(b.monthly.amount), b.monthly.currency)} a month${yours ? "." : ": your regular income minus rent and bills."}`,
+					200,
+				),
+				evidence:
+					!yours && b.income
+						? cut(
+								`${formatMoney(Number(b.income.amount), b.income.currency)} in${b.fixed ? `, ${formatMoney(Number(b.fixed.amount), b.fixed.currency)} in bills` : ""}`,
+								120,
+							)
+						: null,
+				source: yours
+					? "You set it."
+					: "Worked out from your money in. Change it on Today.",
+				effect:
+					"Shown on Today with what's left this month. Your score doesn't use it.",
+				remove: null,
+				link: null,
+			});
+		}
+	}
+
 	const s = input.summary;
 	if (s?.currency && s.learning.stage !== "learning") {
 		const { currency } = s;
@@ -252,6 +306,7 @@ const defaults: KnowsDeps = {
 		}),
 	summary: userSummary,
 	people: peopleFor,
+	budget: budgetFor,
 };
 
 const EMPTY: KnowsInput = {
@@ -261,6 +316,7 @@ const EMPTY: KnowsInput = {
 	pauses: [],
 	summary: null,
 	people: [],
+	budget: null,
 };
 
 export async function knowsFor(

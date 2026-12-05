@@ -6,6 +6,7 @@ import {
 	db,
 	eq,
 	inArray,
+	isNull,
 	moneyIn,
 	sql,
 	transactions,
@@ -21,6 +22,7 @@ import {
 import type { BankIncome } from "../bank/map";
 import { merchantKey } from "../import/normalise";
 import { localDay } from "../import/values";
+import { detectStreams } from "./recurring";
 
 export const SNOOZE_DAYS = 3;
 const ASK_DAYS = 60;
@@ -136,6 +138,28 @@ export async function applyLabels(userId: string): Promise<number> {
 			.returning({ id: moneyIn.id });
 		changed += rows.length;
 	}
+	return changed + (await assumeRegular(userId));
+}
+
+/**
+ * A regular payer the user hasn't answered about gets Moosa's guess (pay
+ * from a company is salary), so it isn't asked and counts in the budget.
+ * The user's answer always wins: labels are applied before this.
+ */
+export async function assumeRegular(userId: string): Promise<number> {
+	const rows = await db.query.moneyIn.findMany({
+		where: (m, { eq }) => eq(m.userId, userId),
+	});
+	let changed = 0;
+	for (const s of detectStreams(rows)) {
+		if (!s.assumed || !s.kind) continue;
+		const done = await db
+			.update(moneyIn)
+			.set({ category: s.kind })
+			.where(and(inArray(moneyIn.id, s.ids), isNull(moneyIn.category)))
+			.returning({ id: moneyIn.id });
+		changed += done.length;
+	}
 	return changed;
 }
 
@@ -186,6 +210,16 @@ export async function removeLabel(
 			),
 		)
 		.returning();
+	if (!gone && direction === "in") {
+		// "Not right" on a payer Moosa guessed: keep it out of the budget and
+		// stop guessing, without asking again.
+		await setLabel(userId, key, {
+			direction,
+			category: "other_income",
+			note: null,
+		});
+		return true;
+	}
 	if (!gone?.category) return Boolean(gone);
 	if (direction === "out") {
 		const ids = (await bankPurchases(userId))

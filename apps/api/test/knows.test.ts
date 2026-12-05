@@ -13,6 +13,7 @@ const EMPTY: KnowsInput = {
 	pauses: [],
 	summary: null,
 	people: [],
+	budget: null,
 };
 const h = (id: string, answer: string | null) => ({
 	id,
@@ -177,6 +178,7 @@ test("one source failing leaves the others standing", async (t) => {
 		pauses: async () => [],
 		summary: async () => null,
 		people: async () => [],
+		budget: async () => null,
 	});
 	assert.deepEqual(
 		out.lines.map((l) => l.id),

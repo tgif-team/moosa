@@ -71,3 +71,18 @@ export const counterpartyLabels = pgTable(
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.key, t.direction] })],
 );
+
+/**
+ * The user's own monthly budget (#199). Without a row, Moosa uses regular
+ * income minus rent and bills. Context only: the score doesn't read it.
+ */
+export const budgets = pgTable("budgets", {
+	userId: text("user_id")
+		.primaryKey()
+		.references(() => user.id, { onDelete: "cascade" }),
+	amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+	currency: text("currency").notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+});

@@ -6,9 +6,11 @@ import {
 	directionQuerySchema,
 	idSchema,
 	moneyInQuerySchema,
+	setBudgetSchema,
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
+import { budgetFor, setBudget } from "../lib/money/budget";
 import {
 	asksFor,
 	counterpartyOf,
@@ -30,6 +32,23 @@ export const money = new Hono()
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		return c.json(await moneyInOn(me, c.req.valid("query").date));
+	})
+	.get("/budget", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		return c.json(await budgetFor(me));
+	})
+	.put("/budget", zValidator("json", setBudgetSchema), async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const { amount, currency } = c.req.valid("json");
+		const known = await budgetFor(me);
+		await setBudget(
+			me,
+			amount,
+			currency ?? known.monthly?.currency ?? known.spent?.currency ?? "HUF",
+		);
+		return c.json(await budgetFor(me));
 	})
 	.get("/ask", async (c) => {
 		const me = await userId(c.req.raw.headers);
