@@ -28,6 +28,9 @@ function Inbox({ inbox }: { inbox: string }) {
 			{message.evidence ? (
 				<Text variant="caption">{message.evidence}</Text>
 			) : null}
+			{message.option ? (
+				<Text variant="body">{message.option.line}</Text>
+			) : null}
 		</Card>
 	);
 }

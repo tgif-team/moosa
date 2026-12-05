@@ -74,6 +74,8 @@ A short, separate step on its own account, not the persona's: in onboarding's he
 | Bank notifications | **Mocked**: injector, a demo tool only. We do not read notifications and no longer plan to in the hackathon | On `main`, in the hidden demo menu |
 | Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is on `main` (#42), not in the script |
 | Persona | **Mocked**: invented student | On `main` |
+| Places to eat near campus | **Hand-made list**, not live data: prices and hours checked 5 Dec; where no shop or restaurant price was found it is a delivery-listing price, likely higher than in the shop; many hours are delivery hours; walking times are estimates; no partnerships | In PR (#72); shown on the nudge card, only to users whose purchases show they are on campus |
+| Patterns ("4 of your last 5 long Tuesdays") | The detector is real rules; the persona's habit it finds is **planted** in invented data | API on `main` (#67); no screen yet (#68) |
 
 ## Open points
 

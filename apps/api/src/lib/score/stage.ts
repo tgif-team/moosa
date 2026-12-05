@@ -30,11 +30,18 @@ export function stageFor(
 		purchasesCounted: purchases,
 		purchasesNeeded: LEARNING_PURCHASES_NEEDED,
 	};
-	const stage: ScoreStage =
-		days <= LEARNING_DAYS_NEEDED || purchases < LEARNING_PURCHASES_NEEDED
-			? "learning"
-			: days < FULL_STAGE_DAYS
-				? "early"
-				: "full";
-	return { stage, learning };
+	return { stage: stageOf(days, purchases), learning };
+}
+
+/**
+ * The stage rule on its own, shared with the import summary so onboarding
+ * and the Today screen never disagree.
+ */
+export function stageOf(daysWithData: number, purchases: number): ScoreStage {
+	if (
+		daysWithData <= LEARNING_DAYS_NEEDED ||
+		purchases < LEARNING_PURCHASES_NEEDED
+	)
+		return "learning";
+	return daysWithData < FULL_STAGE_DAYS ? "early" : "full";
 }

@@ -19,6 +19,7 @@ import { keptLine, loadRoom } from "../pause/room";
 import { matchGoals, type PauseCategory } from "../pause/rules";
 import { loadNow } from "./now";
 import { composeNudge, guardNudge } from "./nudge";
+import { loadOption } from "./option";
 
 const LOOP_WINDOW_MS = 3 * 3_600_000;
 const JUST_NOW_MS = 30 * 60_000;
@@ -42,6 +43,7 @@ export type SpeakResult =
 export type SpeakDeps = {
 	loadNow: typeof loadNow;
 	composeNudge: typeof composeNudge;
+	loadOption: typeof loadOption;
 	findCheck(
 		userId: string,
 		checkId: string,
@@ -101,6 +103,7 @@ export const purchaseBody = (t: {
 const defaults: SpeakDeps = {
 	loadNow,
 	composeNudge,
+	loadOption,
 	findCheck: async (userId, checkId) => {
 		const [row] = await db
 			.select({
@@ -228,6 +231,7 @@ export async function speak(
 	let goalId: string | null = null;
 	let evidence: string | null = null;
 	let decision: Record<string, unknown> | null = null;
+	let option: MoosaMessage["option"] = null;
 
 	if (trigger.type === "reflection") {
 		const check = await d.findCheck(userId, trigger.checkId);
@@ -288,10 +292,10 @@ export async function speak(
 		}
 	} else {
 		const isOpen = trigger.type === "open";
-		const plan = await d.composeNudge(
-			await d.loadNow(userId, isOpen ? new Date() : (opts.at ?? new Date())),
-			{ force: isOpen ? false : !!opts.force },
-		);
+		const at = isOpen ? new Date() : (opts.at ?? new Date());
+		const plan = await d.composeNudge(await d.loadNow(userId, at), {
+			force: isOpen ? false : !!opts.force,
+		});
 		if (!plan.send)
 			return { sent: false, reason: plan.reason, decision: plan.decision };
 		kind = "nudge";
@@ -300,6 +304,13 @@ export async function speak(
 		goalId = plan.goal?.id ?? null;
 		evidence = plan.evidence;
 		decision = plan.decision;
+		try {
+			option = await d.loadOption(userId, at, plan.decision.outcome);
+		} catch {
+			// A nudge without a place is better than no nudge.
+			console.warn("[moosa] no option");
+		}
+		if (option) decision = { ...decision, option };
 	}
 
 	const row = await d.insertMessage({
@@ -319,6 +330,7 @@ export async function speak(
 		body,
 		goalWords,
 		evidence,
+		...(option && { option }),
 		createdAt: row.createdAt.toISOString(),
 	};
 	let seq: number;

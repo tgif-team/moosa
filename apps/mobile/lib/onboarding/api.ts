@@ -1,10 +1,18 @@
 import type {
 	ActivitiesResponse,
+	BankCompleteResponse,
+	BankConnect,
+	BankConnectionsResponse,
+	BankConnectResponse,
+	BankListResponse,
 	CreateGoal,
 	Goal,
 	GoalDrafts,
 	HabitSummary,
 	ImportResult,
+	NoticedHabitAnswer,
+	NoticedHabitResponse,
+	NoticedHabitsResponse,
 	OnboardingState,
 	OnboardingUpdate,
 	TodayResponse,
@@ -36,8 +44,9 @@ async function settle<T>(request: Promise<Res>): Promise<Result<T>> {
 	}
 }
 
-// The calendar API (#40) is not in the typed client yet: plain fetch with the
-// same cookie the typed client sends. Switch to `api.api.calendar` once #40 lands.
+// The calendar API (#40), and the bank and habits routes (#46) while their
+// shapes settle, use plain fetch with the same cookie the typed client sends.
+// Switch to `api.api.*` once they are on main.
 async function raw(path: string, init: RequestInit = {}): Promise<Res> {
 	return fetch(`${API_URL}${path}`, {
 		...init,
@@ -110,6 +119,45 @@ export const onboardingApi = {
 		settle<null>(
 			raw(`/api/calendar/sources/${encodeURIComponent(id)}`, {
 				method: "DELETE",
+			}),
+		),
+
+	bankConnections: () =>
+		settle<BankConnectionsResponse>(raw("/api/bank/connections")),
+	banks: (country = "HU") =>
+		settle<BankListResponse>(
+			raw(`/api/bank/banks?country=${encodeURIComponent(country)}`),
+		),
+	connectBank: (json: BankConnect) =>
+		settle<BankConnectResponse>(
+			raw("/api/bank/connect", {
+				method: "POST",
+				body: JSON.stringify(json),
+			}),
+		),
+	completeBank: (code: string, state: string) =>
+		settle<BankCompleteResponse>(
+			raw("/api/bank/complete", {
+				method: "POST",
+				body: JSON.stringify({ code, state }),
+			}),
+		),
+	removeBank: (id: string) =>
+		settle<{ ok: true }>(
+			raw(`/api/bank/connections/${encodeURIComponent(id)}`, {
+				method: "DELETE",
+			}),
+		),
+
+	noticedHabits: () =>
+		settle<NoticedHabitsResponse>(
+			raw("/api/habits/noticed", { method: "POST", body: "{}" }),
+		),
+	answerHabit: (id: string, answer: NoticedHabitAnswer) =>
+		settle<NoticedHabitResponse>(
+			raw(`/api/habits/noticed/${encodeURIComponent(id)}`, {
+				method: "PUT",
+				body: JSON.stringify({ answer }),
 			}),
 		),
 };

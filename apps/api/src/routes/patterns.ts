@@ -1,0 +1,52 @@
+import { zValidator } from "@hono/zod-validator";
+import { idSchema, patternVerdictInputSchema } from "@moosa/shared";
+import { Hono, type MiddlewareHandler } from "hono";
+import { auth } from "../auth";
+import { detectPatterns } from "../lib/patterns/detect";
+import {
+	makePatternService,
+	type PatternService,
+} from "../lib/patterns/service";
+
+type Env = { Variables: { userId: string } };
+
+type UserIdOf = (headers: Headers) => Promise<string | undefined>;
+
+const sessionUser: UserIdOf = async (headers) =>
+	(await auth.api.getSession({ headers }))?.user.id;
+
+const notFound = { error: "Pattern not found" };
+
+export function patternsRoute(
+	service: PatternService,
+	userIdOf: UserIdOf = sessionUser,
+) {
+	// Auth before validation, so a signed-out client always gets 401.
+	const requireUser: MiddlewareHandler<Env> = async (c, next) => {
+		const userId = await userIdOf(c.req.raw.headers);
+		if (!userId) return c.json({ error: "Unauthorized" }, 401);
+		c.set("userId", userId);
+		await next();
+	};
+	return new Hono<Env>()
+		.use("*", requireUser)
+		.get("/", async (c) => c.json(await service.list(c.get("userId"))))
+		.post(
+			"/:id/verdict",
+			zValidator("json", patternVerdictInputSchema),
+			async (c) => {
+				const id = idSchema.safeParse(c.req.param("id")).data;
+				if (!id) return c.json(notFound, 404);
+				const result = await service.verdict(
+					c.get("userId"),
+					id,
+					c.req.valid("json").verdict,
+				);
+				return result ? c.json(result) : c.json(notFound, 404);
+			},
+		);
+}
+
+export const patterns = patternsRoute(
+	makePatternService({ detect: detectPatterns }),
+);

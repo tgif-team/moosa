@@ -37,6 +37,7 @@ const SETTLE_DAYS = 5;
  */
 const JUST_NOW_MS = 30 * 60_000;
 const CHUNK = 500;
+const DAY_MS = 86_400_000;
 
 type ConnectionRow = typeof bankConnections.$inferSelect;
 
@@ -72,6 +73,7 @@ async function toWire(row: ConnectionRow, now: Date): Promise<BankConnection> {
 			last4: a.last4,
 			currency: a.currency,
 		})),
+		syncing: firstFetches.has(row.id),
 	};
 }
 
@@ -152,21 +154,26 @@ type Window = {
 	now: Date;
 };
 
-/** Brings one account up to date. Returns how many purchases were added. */
+/** New purchases saved, and ones we already had that were matched instead. */
+export type SyncResult = { imported: number; linked: number };
+
+/** Brings one account up to date. */
 async function store(
 	userId: string,
 	connectionId: string,
 	accountId: string,
 	purchases: BankPurchase[],
 	{ from, since, now }: Window,
-): Promise<number> {
+): Promise<SyncResult> {
 	return db.transaction(async (tx) => {
 		// Two syncs of one connection must not both add the same entry.
-		await tx
+		const [exists] = await tx
 			.select({ id: bankConnections.id })
 			.from(bankConnections)
 			.where(eq(bankConnections.id, connectionId))
 			.for("update");
+		// Removed while the bank was answering ("Not my account"): keep nothing.
+		if (!exists) return { imported: 0, linked: 0 };
 		const known = await tx
 			.select({
 				refHash: bankEntries.refHash,
@@ -259,11 +266,13 @@ async function store(
 
 		const links: (typeof bankEntries.$inferInsert)[] = [];
 		const fresh: BankPurchase[] = [];
+		let linked = 0;
 		for (const p of added) {
 			const match = spare
 				.get(dayKey(p.cents, p.currency, merchantKey(p), p.day))
 				?.shift();
-			if (match)
+			if (match) {
+				linked++;
 				links.push({
 					accountId,
 					refHash: p.refHash,
@@ -271,7 +280,7 @@ async function store(
 					owned: false,
 					pending: p.pending,
 				});
-			else if (since && now.getTime() - since.getTime() <= JUST_NOW_MS) {
+			} else if (since && now.getTime() - since.getTime() <= JUST_NOW_MS) {
 				const justNow = p.day === localDay(now);
 				fresh.push(justNow ? { ...p, occurredAt: now, dateOnly: false } : p);
 			} else fresh.push(p);
@@ -355,17 +364,23 @@ async function store(
 		}
 		for (let i = 0; i < links.length; i += CHUNK)
 			await tx.insert(bankEntries).values(links.slice(i, i + CHUNK));
-		return fresh.length;
+		return { imported: fresh.length, linked };
 	});
 }
 
-const inFlight = new Map<string, Promise<number>>();
+const inFlight = new Map<string, Promise<SyncResult>>();
+/** Connections whose first fetch after a login is still running. */
+const firstFetches = new Set<string>();
 
 export function syncConnection(
 	client: BankClient,
 	row: ConnectionRow,
-	{ psu = null, now = new Date() }: { psu?: Psu | null; now?: Date } = {},
-): Promise<number> {
+	{
+		psu = null,
+		now = new Date(),
+		first = false,
+	}: { psu?: Psu | null; now?: Date; first?: boolean } = {},
+): Promise<SyncResult> {
 	const running = inFlight.get(row.id);
 	if (running) return running;
 	const run = (async () => {
@@ -385,22 +400,35 @@ export function syncConnection(
 			.update(bankConnections)
 			.set({ lastAttemptAt: now })
 			.where(eq(bankConnections.id, row.id));
-		// With the user waiting, only look at recent days once history is in.
-		const days = psu && row.lastSyncedAt ? RECENT_DAYS : HISTORY_DAYS;
-		const from = new Date(now.getTime() - days * 86_400_000)
+		// The first fetch after a (re)connect gets the whole history. Later, with
+		// the user waiting, only recent days, but back to the last sync at least.
+		const sinceLast = row.lastSyncedAt
+			? Math.ceil((now.getTime() - row.lastSyncedAt.getTime()) / DAY_MS) + 1
+			: HISTORY_DAYS;
+		const days =
+			first || !psu
+				? HISTORY_DAYS
+				: Math.min(HISTORY_DAYS, Math.max(RECENT_DAYS, sinceLast));
+		const from = new Date(now.getTime() - days * DAY_MS)
 			.toISOString()
 			.slice(0, 10);
-		let added = 0;
+		// The covered period may only reach back past `from` when the last sync
+		// joins this one; otherwise the days between were never fetched.
+		const joins =
+			row.lastSyncedAt !== null && localDay(row.lastSyncedAt) >= from;
+		const total: SyncResult = { imported: 0, linked: 0 };
 		try {
 			for (const account of await accountsOf(row.id)) {
 				const entries = await client.transactions(account.uid, from, psu);
-				added += await store(
+				const done = await store(
 					row.userId,
 					row.id,
 					account.id,
 					toPurchases(entries),
 					{ from, since: row.lastSyncedAt, now },
 				);
+				total.imported += done.imported;
+				total.linked += done.linked;
 			}
 		} catch (e) {
 			if (e instanceof BankFailure && e.code === "session_expired")
@@ -416,13 +444,35 @@ export function syncConnection(
 		}
 		await db
 			.update(bankConnections)
-			.set({ lastSyncedAt: now })
+			.set({
+				lastSyncedAt: now,
+				fetchedFrom: joins
+					? sql`least(${bankConnections.fetchedFrom}, ${from}::date)`
+					: from,
+			})
 			.where(eq(bankConnections.id, row.id));
-		if (added > 0) void announceRecentPurchases(row.userId, now);
-		return added;
-	})().finally(() => inFlight.delete(row.id));
+		if (total.imported > 0) void announceRecentPurchases(row.userId, now);
+		return total;
+	})().finally(() => {
+		inFlight.delete(row.id);
+		firstFetches.delete(row.id);
+	});
 	inFlight.set(row.id, run);
+	if (first) firstFetches.add(row.id);
 	return run;
+}
+
+/**
+ * The days the user's bank connections were fetched for: each counts as a
+ * day with data, like a statement's period (docs/SCORE.md "Head start").
+ */
+export async function bankPeriods(userId: string) {
+	const rows = await connectionRows(userId);
+	return rows.flatMap((r) =>
+		r.fetchedFrom && r.lastSyncedAt
+			? [{ from: r.fetchedFrom, to: localDay(r.lastSyncedAt) }]
+			: [],
+	);
 }
 
 /** Removes the connection and the purchases it added. */
@@ -430,6 +480,13 @@ export async function deleteConnection(client: BankClient, row: ConnectionRow) {
 	// Revoke at the bank; an already dead session must not block the removal.
 	await client.deleteSession(row.sessionId).catch(() => {});
 	await db.transaction(async (tx) => {
+		// Waits for a sync that is saving, so the purchases it adds are seen
+		// below and removed too (they have no cascade from their bank entry).
+		await tx
+			.select({ id: bankConnections.id })
+			.from(bankConnections)
+			.where(eq(bankConnections.id, row.id))
+			.for("update");
 		await tx
 			.delete(transactions)
 			.where(
