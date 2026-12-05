@@ -49,6 +49,7 @@ Consequences for #46:
 | Account | Name, email, hashed password; sign-in sessions keep IP address and browser details |
 | AI (Mistral, only if the server has a key) | Goal text; goals, items and total at a Pause; score summaries with spending totals (so bank-derived numbers, not bank merchant names) |
 | Second AI service (berget.ai) | Merchant name from an injected notification, only if `DECISION_API_KEY` is set. The production compose file does not pass it |
+| Ask Moosa (chat) | Your questions and Moosa's answers are stored by the chat service (dotwire). Only while "Let the AI read your purchase details" is on: the question text and the day's breakdown (score, goal amounts, week scores, confirmed habits; no merchant strings, calendar titles or Pause reasons) go to Mistral, and the question text to the second AI service (berget.ai, the Clef decision model) |
 | Retention | Nothing is deleted automatically |
 | Delete the account | **Not possible** |
 
