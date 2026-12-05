@@ -2,12 +2,18 @@ import { createHash } from "node:crypto";
 import { DotwireHostClient, PresendResult } from "@dotwire/host";
 import { db } from "@moosa/db";
 import { MOOSA_SENDER_ID } from "@moosa/shared";
+import { goalChatLater } from "./lib/goal-chat";
 import { maskSwears } from "./lib/mask";
 import { askLater } from "./lib/moosa/ask";
 import { moosaPostSend } from "./lib/moosa/push";
 
 export const inboxRoomId = (userId: string) => {
 	const h = createHash("sha256").update(`inbox:${userId}`).digest("hex");
+	return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
+
+export const goalRoomId = (userId: string) => {
+	const h = createHash("sha256").update(`goals:${userId}`).digest("hex");
 	return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 
@@ -24,6 +30,8 @@ export const dotwire: DotwireHostClient = new DotwireHostClient({
 		if (senderUserId === MOOSA_SENDER_ID) return moosaPostSend(ctx);
 		if (roomId === inboxRoomId(senderUserId))
 			return askLater(senderUserId, ctx.content, seq);
+		if (roomId === goalRoomId(senderUserId))
+			return goalChatLater(senderUserId, ctx.content, seq);
 		const dm = await db.query.dms.findFirst({
 			where: (d, { eq }) => eq(d.id, roomId),
 		});

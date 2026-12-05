@@ -3,7 +3,7 @@ import { db, dms } from "@moosa/db";
 import { createDmSchema, LOBBY_ROOM_ID } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
-import { dotwire, inboxRoomId, memberToken } from "../dotwire";
+import { dotwire, goalRoomId, inboxRoomId, memberToken } from "../dotwire";
 import { nudgeOnOpen } from "../lib/moosa/open";
 
 export const chat = new Hono()
@@ -14,6 +14,7 @@ export const chat = new Hono()
 		await dotwire.setUserRole(userId, "member");
 		await dotwire.addRoomMembers(LOBBY_ROOM_ID, [userId]);
 		await dotwire.addRoomMembers(inboxRoomId(userId), [userId]);
+		await dotwire.addRoomMembers(goalRoomId(userId), [userId]);
 		nudgeOnOpen(userId);
 		return c.json({ token: await memberToken(userId) });
 	})
@@ -35,6 +36,7 @@ export const chat = new Hono()
 		return c.json({
 			lobby: LOBBY_ROOM_ID,
 			inbox: inboxRoomId(me),
+			goals: goalRoomId(me),
 			dms: rows.map((r, i) => ({
 				id: r.id,
 				peer: peers.find((p) => p.id === peerIds[i]) ?? null,
