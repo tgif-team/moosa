@@ -37,13 +37,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
 | 5 Dec | A screen to look back on saved Pause reasons, including the times you left it (demo step 2:35) | New issue #51 |
 | 5 Dec | Today design pass: hero gradient that reacts to the phone's tilt, goal cards with more distinction, readable hero text, all text checked with the design skills | New issue #52 |
-| 5 Dec | Patterns with evidence and a Yes / Tweak / Fine answer (L3) | New issues #67 (server) and #68 (phone); shares the "similar days" calculation with #57 |
-| 5 Dec | 7-day score line and weekly goal check-in (L15, L16) | New issue #69 |
-| 5 Dec | Write back to Moosa and ask about your own data (L22) | New issue #70, builds on #57 and #58 |
-| 5 Dec | Mark a purchase as planned; AI goal matching and AI exception days in place of keyword rules | New issue #65 |
-| 5 Dec | Morning review with a 20-second daily check-in (L1, L2) | New issue #66 |
-| 5 Dec | Pause that knows your day and limit, shows earlier reasons, safer typing (L7) | New issue #71 |
-| 5 Dec | Nudges name a real nearby alternative from a curated list (L13) | New issue #72 |
+| 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count. Nudges fire on app open (dotwire token, 30 min cooldown) and from the demo button |
 
 ## Tier 1: makes the demo much stronger
 
