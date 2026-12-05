@@ -52,14 +52,18 @@ export function Hero({
 				{ minHeight: height + insets.top, paddingTop: insets.top + space.md },
 			]}
 		>
-			{/* Film grain: a small tile that repeats, so it is never stretched. */}
-			<Image
-				source={grain}
-				resizeMode="repeat"
-				style={styles.grain}
+			{/* Film grain: a small tile that repeats, so it is never stretched.
+			    The wrapper is pinned to the hero's four edges. A percentage size on
+			    the image itself would be measured inside the hero's padding and
+			    stop short of the right and bottom edges. */}
+			<View
+				pointerEvents="none"
+				style={styles.grainLayer}
 				accessible={false}
-				importantForAccessibility="no"
-			/>
+				importantForAccessibility="no-hide-descendants"
+			>
+				<Image source={grain} resizeMode="repeat" style={styles.grain} />
+			</View>
 			{children}
 		</View>
 	);
@@ -75,12 +79,14 @@ const styles = StyleSheet.create({
 		backgroundColor: colors.ink,
 		backgroundImage: NIGHT,
 	},
-	grain: {
+	grainLayer: {
 		position: "absolute",
 		top: 0,
+		right: 0,
+		bottom: 0,
 		left: 0,
-		width: "100%",
-		height: "100%",
 		opacity: 0.55,
 	},
+	// The layer has no padding, so 100% here is the whole hero.
+	grain: { width: "100%", height: "100%" },
 });
