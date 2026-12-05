@@ -4,6 +4,10 @@ moosa is a personal finance application built for AI Builders Hackathon, by Star
 
 Plan: [docs/MVP.md](docs/MVP.md) · Later: [docs/FEATURES_LATER.md](docs/FEATURES_LATER.md) · Product: [docs/PRD.md](docs/PRD.md) · Tasks: [MVP milestone](https://github.com/tgif-team/moosa/milestone/1)
 
+## Requirements
+
+Node 24.8.0 or newer (`.nvmrc`): the API signs with SLH-DSA keys, which older Node can't generate or load.
+
 ## Team
 
 | Who | GitHub | Good at | Not for |
