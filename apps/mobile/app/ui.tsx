@@ -56,6 +56,8 @@ export default function UiPreview() {
 	const [score, setScore] = useState(72);
 	// A new run mounts the number and the bars again, so they count up.
 	const [run, setRun] = useState(0);
+	// The "for now" look (#105): faint until the day settles.
+	const [unfinished, setUnfinished] = useState(false);
 
 	const hero = (
 		<Hero>
@@ -75,6 +77,7 @@ export default function UiPreview() {
 					value={score}
 					unit="/100"
 					countFrom={0}
+					unfinished={unfinished}
 					onDark
 				/>
 			</View>
@@ -117,7 +120,13 @@ export default function UiPreview() {
 					Motion
 				</Text>
 				<Card style={styles.stack}>
-					<RollingNumber key={run} value={score} unit="/100" countFrom={0} />
+					<RollingNumber
+						key={run}
+						value={score}
+						unit="/100"
+						countFrom={0}
+						unfinished={unfinished}
+					/>
 					<ScoreBar
 						key={`score-${run}`}
 						value={scoreFraction(score)}
@@ -157,6 +166,11 @@ export default function UiPreview() {
 						variant="secondary"
 						label="Count up again"
 						onPress={() => setRun((n) => n + 1)}
+					/>
+					<Button
+						variant="secondary"
+						label={unfinished ? "Finish the number" : "Make it unfinished"}
+						onPress={() => setUnfinished((on) => !on)}
 					/>
 				</Card>
 

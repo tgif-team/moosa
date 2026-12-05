@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ComponentRef, useLayoutEffect, useRef, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import Animated, {
 	useAnimatedStyle,
@@ -144,8 +144,17 @@ function StillBar({
 function MovingBar(props: ScoreBarProps) {
 	const { value, onDark = false, accessibilityLabel } = props;
 	const [width, setWidth] = useState(0);
+	const wrap = useRef<ComponentRef<typeof View>>(null);
+	// Measured before the first paint, so a bar that is mounted again (another
+	// day in the hero) is drawn full at once and does not blink empty for a
+	// frame. `onLayout` stays for a later change of width.
+	useLayoutEffect(() => {
+		const measured = wrap.current?.getBoundingClientRect().width;
+		if (measured) setWidth(measured);
+	}, []);
 	return (
 		<View
+			ref={wrap}
 			accessible
 			accessibilityRole="progressbar"
 			accessibilityLabel={accessibilityLabel}

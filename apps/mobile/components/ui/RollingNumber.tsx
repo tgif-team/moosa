@@ -1,9 +1,12 @@
+import { useEffect } from "react";
 import { StyleSheet, TextInput, type TextInputProps, View } from "react-native";
 import Animated, {
 	useAnimatedProps,
 	useAnimatedStyle,
+	useSharedValue,
+	withTiming,
 } from "react-native-reanimated";
-import { useMoving } from "@/lib/motion";
+import { timing, useMoving } from "@/lib/motion";
 import { fewerDigits, rollText } from "@/lib/motion-math";
 import { colors, type } from "@/lib/theme";
 import { Text } from "./Text";
@@ -13,6 +16,11 @@ const Digits = Animated.createAnimatedComponent(TextInput);
 // setting enlarges this number only this far, which keeps "100 /100" on one
 // line beside a tag.
 const MAX_SCALE = 1.25;
+// How strongly an unfinished number is drawn. On the hero this is exactly
+// `onDarkFaint` (white at 60%): 3.1:1 at the brightest point of the glow,
+// enough for a number this size. Raise it to 0.85 (`onDarkMuted`) if it does
+// not carry on a projector.
+const UNFINISHED = 0.6;
 
 export type RollingNumberProps = {
 	/** A whole number, such as a score. */
@@ -24,6 +32,11 @@ export type RollingNumberProps = {
 	 * is simply there, and only later changes move.
 	 */
 	countFrom?: number;
+	/**
+	 * Drawn faint: a score that can still change ("for now"). When it turns
+	 * off, the digits come up to full strength over `timing.finish`.
+	 */
+	unfinished?: boolean;
 };
 
 // The hero size of BigNumber for a number that moves (#104): it counts up
@@ -40,6 +53,7 @@ export function RollingNumber({
 	unit,
 	onDark = false,
 	countFrom,
+	unfinished = false,
 }: RollingNumberProps) {
 	const to = Math.round(value);
 	const { value: at, fade } = useMoving(to, {
@@ -51,7 +65,15 @@ export function RollingNumber({
 		// `text` is the native prop behind `value`; React Native does not type it.
 		return { text, defaultValue: text } as Partial<TextInputProps>;
 	});
-	const shown = useAnimatedStyle(() => ({ opacity: fade.get() }));
+	// Only the strength of the digits changes, never their colour, so the
+	// finish is an opacity change like every other fade here.
+	const strength = useSharedValue(unfinished ? UNFINISHED : 1);
+	useEffect(() => {
+		strength.set(withTiming(unfinished ? UNFINISHED : 1, timing.finish));
+	}, [unfinished, strength]);
+	const shown = useAnimatedStyle(() => ({
+		opacity: fade.get() * strength.get(),
+	}));
 
 	return (
 		<View
