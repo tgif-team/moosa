@@ -7,6 +7,7 @@ import { ErrorState, Loading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { DOTWIRE_URL } from "@/lib/config";
 import { useGoals } from "@/lib/goals";
+import { useGymPushOpen } from "@/lib/gym";
 import { usePushRegistration } from "@/lib/moosa";
 import { clearPendingGoal } from "@/lib/onboarding/pending-store";
 import { base, colors, space } from "@/lib/theme";
@@ -49,6 +50,7 @@ export default function AppLayout() {
 	}, [anyGoals]);
 
 	usePushRegistration(anyGoals);
+	useGymPushOpen(anyGoals);
 
 	if (goals.data === undefined) {
 		return (
@@ -85,6 +87,7 @@ export default function AppLayout() {
 					<Stack.Screen name="goals-settings" options={sheetOptions} />
 					<Stack.Screen name="pattern-goal" options={sheetOptions} />
 					<Stack.Screen name="week" options={sheetOptions} />
+					<Stack.Screen name="gym-week" options={sheetOptions} />
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />
