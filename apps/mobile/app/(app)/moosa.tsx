@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/RevealText";
 import { Typing } from "@/components/ui/Typing";
 import { authClient } from "@/lib/auth-client";
+import { localDate } from "@/lib/display";
 import { goalsKey, useGoals } from "@/lib/goals";
 import {
 	actionFor,
@@ -61,9 +62,10 @@ import {
 } from "@/lib/inbox";
 import { useClearInbox, useInboxId } from "@/lib/moosa";
 import { patternsKey } from "@/lib/patterns-data";
-import { reviewKey, useReview } from "@/lib/review";
+import { dayFrom, reviewKey, useReviewToday } from "@/lib/review";
 import { base, colors, HERO_HEIGHT, space } from "@/lib/theme";
 import { transactionsKey } from "@/lib/transactions";
+import { dateOf } from "@/lib/week";
 
 const TYPING_MS = 20_000;
 const BUSY_MS = 20_000;
@@ -81,8 +83,9 @@ const RETRY_OLDER_MS = 5_000;
 // loaded they fall back to the neutral two.
 function useEmptySuggestions(): string[] {
 	const goals = useGoals().data;
-	const yesterday = useReview("Yesterday").data;
-	const today = useReview("Today").data;
+	const week = useReviewToday().data;
+	const yesterday = dayFrom(week, dateOf("Yesterday", localDate(new Date())));
+	const today = dayFrom(week, dateOf("Today", localDate(new Date())));
 	const limit = goals?.find((g) => g.type === "limit");
 	let latest: { name: string; day: string; at: string } | null = null;
 	for (const [day, review] of [

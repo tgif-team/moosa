@@ -18,14 +18,15 @@ import {
 	contributorLabel,
 	formatTime,
 	keepAmountsTogether,
+	localDate,
 	scoreFraction,
 	subjectWords,
 	tierTone,
 } from "@/lib/display";
-import { useReview } from "@/lib/review";
+import { dayFrom, useReviewToday } from "@/lib/review";
 import { space } from "@/lib/theme";
 import { breakdownCopy, breakdownTags, weightLine } from "@/lib/today-copy";
-import type { DaySelection } from "@/lib/week";
+import { type DaySelection, dateOf } from "@/lib/week";
 
 type Item = TodayResponse["timeline"][number];
 
@@ -40,7 +41,10 @@ export default function ContributorPanel() {
 		day: DaySelection;
 	}>();
 	const router = useRouter();
-	const review = useReview(day ?? "Yesterday").data;
+	const review = dayFrom(
+		useReviewToday().data,
+		dateOf(day ?? "Yesterday", localDate(new Date())),
+	);
 	const c = review?.contributors.find((x) => x.key === key);
 
 	if (!review || !c) {

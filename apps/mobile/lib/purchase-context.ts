@@ -2,7 +2,12 @@ import type { PurchaseContextKind } from "@moosa/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
-import { applyAnswer, isDayReview } from "./day-card";
+import {
+	applyAnswer,
+	applyAnswerToToday,
+	isDayReview,
+	isTodayReview,
+} from "./day-card";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
 
@@ -30,7 +35,11 @@ export function useSaveContext() {
 			client.setQueriesData(
 				{ queryKey: reviewKey },
 				(cached: unknown): unknown =>
-					isDayReview(cached) ? applyAnswer(cached, saved) : cached,
+					isDayReview(cached)
+						? applyAnswer(cached, saved)
+						: isTodayReview(cached)
+							? applyAnswerToToday(cached, saved)
+							: cached,
 			);
 			return Promise.all([
 				client.invalidateQueries({ queryKey: reviewKey }),

@@ -48,7 +48,7 @@ export const clientsFor = (setups: BankSetups, userId: string) => {
 	};
 };
 
-/** Before a review: bring in what the bank has, waiting a few seconds at most. */
+/** Before a review: bring in what the bank has. */
 export const refreshBankOnOpen: MiddlewareHandler = async (c, next) => {
 	const setups = readSetups();
 	if ((setups.default || setups.production) && c.req.method === "GET") {
@@ -59,7 +59,7 @@ export const refreshBankOnOpen: MiddlewareHandler = async (c, next) => {
 			await refreshStaleBanks(userId, clientsFor(setups, userId), {
 				psu,
 				everyMs: psu ? PRESENT_EVERY_MS : BACKGROUND_EVERY_MS,
-				budgetMs: 5000,
+				budgetMs: 0,
 			});
 		}
 	}

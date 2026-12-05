@@ -4,11 +4,12 @@ import {
 	QueryClientProvider,
 } from "@tanstack/react-query";
 import { Stack } from "expo-router";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { AppState, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LaunchFrame } from "@/components/ui/LoadingMark";
 import { authClient } from "@/lib/auth-client";
+import { todayCache } from "@/lib/today-cache-device";
 
 const queryClient = new QueryClient();
 
@@ -23,6 +24,13 @@ focusManager.setEventListener((handleFocus) => {
 
 export default function RootLayout() {
 	const { data: session, isPending } = authClient.useSession();
+
+	const userId = session?.user.id;
+	const previousUserId = useRef(userId);
+	useEffect(() => {
+		if (previousUserId.current && !userId) todayCache.clear();
+		previousUserId.current = userId;
+	}, [userId]);
 
 	const loaded = useRef(false);
 	if (!isPending) loaded.current = true;

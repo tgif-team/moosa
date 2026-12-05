@@ -2,6 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import {
 	reviewQuerySchema,
 	reviewRangeQuerySchema,
+	reviewTodayQuerySchema,
 	weekQuerySchema,
 } from "@moosa/shared";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
@@ -11,13 +12,19 @@ import {
 	rangeError,
 	reviewDateError,
 } from "../lib/review/dates";
-import { getDailyReview, getReviewRange } from "../lib/review/service";
+import {
+	getDailyReview,
+	getReviewRange,
+	getTodayReview,
+} from "../lib/review/service";
 import { weekStartError } from "../lib/review/weekly";
 import { getWeekSummary } from "../lib/review/weekly-service";
 
 type Env = { Variables: { userId: string } };
 
 // Auth before validation, so a signed-out client always gets 401.
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const requireUser: MiddlewareHandler<Env> = async (c, next) => {
 	const session = await auth.api.getSession({ headers: c.req.raw.headers });
 	if (!session) return c.json({ error: "Unauthorized" }, 401);
@@ -71,6 +78,23 @@ export const review = new Hono<Env>()
 			);
 			c.header("X-Review-Cache", `hits=${hits}; misses=${misses}`);
 			return c.json({ from, to, days });
+		},
+	)
+	.get(
+		"/today",
+		zValidator("query", reviewTodayQuerySchema, invalid),
+		async (c) => {
+			const now = new Date();
+			const { date } = c.req.valid("query");
+			const error = reviewDateError(date, new Date(now.getTime() + DAY_MS));
+			if (error) return c.json({ error }, 400);
+			const { hits, misses, ...body } = await getTodayReview(
+				c.get("userId"),
+				date,
+				now,
+			);
+			c.header("X-Review-Cache", `hits=${hits}; misses=${misses}`);
+			return c.json(body);
 		},
 	)
 	.get("/week", zValidator("query", weekQuerySchema, invalid), async (c) => {

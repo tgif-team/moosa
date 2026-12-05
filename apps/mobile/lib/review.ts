@@ -3,7 +3,7 @@ import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
 import { localDate } from "./display";
-import type { DaySelection } from "./week";
+import { todayCache } from "./today-cache-device";
 
 // Every review query starts with this key. After anything that changes a
 // day's purchases (an injected notification, a reset to seed) call
@@ -13,22 +13,23 @@ export const reviewKey = ["review"] as const;
 export const REVIEW_DAYS = ["Yesterday", "Today"] as const;
 export type ReviewDay = (typeof REVIEW_DAYS)[number];
 
-export function useReview(selection: DaySelection) {
+export { dayFrom } from "./today-day";
+
+export function useReviewToday() {
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
-	// Yesterday is the server's default day. Today is a partial day, recomputed
-	// as purchases arrive, and needs its date spelled out; so does an older day
-	// picked from the week.
-	const date =
-		selection === "Yesterday"
-			? undefined
-			: selection === "Today"
-				? localDate(new Date())
-				: selection;
+	const today = localDate(new Date());
 	return useQuery({
-		queryKey: [...reviewKey, userId, date ?? "yesterday"],
-		queryFn: () =>
-			parseResponse(api.api.review.$get({ query: date ? { date } : {} })),
+		queryKey: [...reviewKey, userId, "today", today],
+		queryFn: async () => {
+			const data = await parseResponse(
+				api.api.review.today.$get({ query: { date: today } }),
+			);
+			if (userId !== undefined) todayCache.write(userId, data);
+			return data;
+		},
+		initialData: () => (userId ? todayCache.read(userId, today) : undefined),
+		initialDataUpdatedAt: 0,
 		enabled: userId !== undefined,
 		retry: 1,
 	});

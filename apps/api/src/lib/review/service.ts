@@ -1,13 +1,17 @@
 import { createHash } from "node:crypto";
 import { and, db, eq, reviewCache, sql } from "@moosa/db";
-import type {
-	DailyReview,
-	DayFeel,
-	ReviewRangeItem,
-	TodayResponse,
+import {
+	type DailyReview,
+	type DayFeel,
+	type ReviewRangeItem,
+	type ReviewTodayResponse,
+	TODAY_FULL_DAYS,
+	TODAY_RANGE_DAYS,
+	type TodayResponse,
 } from "@moosa/shared";
 import { dayFeels } from "../checkin";
 import { confirmedHabitRows } from "../habits/store";
+import { refreshLater } from "../moosa/refresh";
 import { computeDailyReview, type ScoreInput } from "../score/index";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
@@ -15,6 +19,7 @@ import { todayIn } from "./dates";
 import { composeInsight, insightLlm, withFeel } from "./insight";
 import {
 	loadReviewWindow,
+	loadStoredWindow,
 	type ReviewWindow,
 	scoreInputFor,
 	timelineFor,
@@ -68,7 +73,7 @@ export function fingerprint(
 }
 
 /** The user's setting and, with it on, their confirmed habits. */
-async function insightContext(
+export async function insightContext(
 	userId: string,
 ): Promise<InsightContext & { habits: string[] }> {
 	const ai = await aiUsesPurchaseDetails(userId);
@@ -82,7 +87,7 @@ async function insightContext(
 
 type CacheRow = typeof reviewCache.$inferSelect;
 
-async function cachedRows(userId: string, from: string, to: string) {
+export async function cachedRows(userId: string, from: string, to: string) {
 	const rows = await db
 		.select()
 		.from(reviewCache)
@@ -96,39 +101,48 @@ async function cachedRows(userId: string, from: string, to: string) {
 	return new Map(rows.map((r) => [r.date, r]));
 }
 
-/**
- * Stores one day's review. A rules insight never replaces a stored AI one for
- * the same data (#135): a range request that read the cache before the daily
- * request stored its text would otherwise undo it.
- */
-export async function storeReview(
+export type DayRow = {
+	date: string;
+	fingerprint: string;
+	review: DailyReview;
+	insightSource: "rules" | "llm";
+};
+
+export async function storeDays(userId: string, rows: DayRow[]) {
+	if (rows.length === 0) return;
+	const computedAt = new Date();
+	await db
+		.insert(reviewCache)
+		.values(
+			rows.map((r) => ({
+				userId,
+				date: r.date,
+				fingerprint: r.fingerprint,
+				review: r.review as unknown as Record<string, unknown>,
+				insightSource: r.insightSource,
+				computedAt,
+			})),
+		)
+		.onConflictDoUpdate({
+			target: [reviewCache.userId, reviewCache.date],
+			set: {
+				fingerprint: sql`excluded.fingerprint`,
+				review: sql`excluded.review`,
+				insightSource: sql`excluded.insight_source`,
+				computedAt: sql`excluded.computed_at`,
+			},
+			setWhere: sql`not (review_cache.insight_source = 'llm' and review_cache.fingerprint = excluded.fingerprint and excluded.insight_source = 'rules')`,
+		});
+}
+
+export function storeReview(
 	userId: string,
 	date: string,
 	fp: string,
 	review: DailyReview,
 	insightSource: "rules" | "llm",
 ) {
-	const values = {
-		userId,
-		date,
-		fingerprint: fp,
-		review: review as unknown as Record<string, unknown>,
-		insightSource,
-		computedAt: new Date(),
-	};
-	await db
-		.insert(reviewCache)
-		.values(values)
-		.onConflictDoUpdate({
-			target: [reviewCache.userId, reviewCache.date],
-			set: {
-				fingerprint: values.fingerprint,
-				review: values.review,
-				insightSource: values.insightSource,
-				computedAt: values.computedAt,
-			},
-			setWhere: sql`excluded.insight_source = 'llm' or ${reviewCache.insightSource} <> 'llm' or ${reviewCache.fingerprint} <> excluded.fingerprint`,
-		});
+	return storeDays(userId, [{ date, fingerprint: fp, review, insightSource }]);
 }
 
 export type ReviewOutcome = {
@@ -157,47 +171,40 @@ function insightOnce(
 	return running;
 }
 
-/** Fresh if the inputs did not change; recomputed (and stored) otherwise. */
-async function reviewFor(
-	userId: string,
+export function computeDay(
 	w: ReviewWindow,
 	date: string,
 	cached: CacheRow | undefined,
-	withLlm: boolean,
-	context: InsightContext & { habits: string[] },
+	context: InsightContext,
 	now: Date,
 	dayFeel?: DayFeel,
-): Promise<{ review: DailyReview; input: ScoreInput; hit: boolean }> {
-	const { habits } = context;
+) {
 	const input: ScoreInput = {
 		...scoreInputFor(w, date),
 		reviewIsToday: date === todayIn(now),
 	};
 	const kinds = dayKinds(w, input);
 	const fp = fingerprint(input, context, dayFeel);
-	const write = (review: DailyReview) =>
-		insightOnce(`${userId}|${date}|${fp}`, () =>
-			composeInsight(review, undefined, undefined, habits, kinds, dayFeel),
-		);
 	if (cached && cached.fingerprint === fp) {
 		const review = cached.review as unknown as DailyReview;
-		// A range request stores the rules insight; upgrade it once an LLM is wired.
-		if (!withLlm || cached.insightSource === "llm" || !insightLlm.isLive)
-			return { review, input, hit: true };
-		const insight = await write(review);
-		const upgraded = { ...review, insight: insight.text };
-		if (insight.source === "llm")
-			await storeReview(userId, date, fp, upgraded, "llm");
-		return { review: upgraded, input, hit: true };
+		return {
+			review,
+			raw: review,
+			input,
+			kinds,
+			fingerprint: fp,
+			hit: true,
+		};
 	}
-	const computed = computeDailyReview(input);
-	// The score is computed without the check-in; only the wording sees it.
-	const insight = withLlm
-		? await write(computed)
-		: { text: withFeel(computed.insight, dayFeel), source: "rules" as const };
-	const review = { ...computed, insight: insight.text };
-	await storeReview(userId, date, fp, review, insight.source);
-	return { review, input, hit: false };
+	const raw = computeDailyReview(input);
+	return {
+		review: { ...raw, insight: withFeel(raw.insight, dayFeel) },
+		raw,
+		input,
+		kinds,
+		fingerprint: fp,
+		hit: false,
+	};
 }
 
 /**
@@ -217,16 +224,52 @@ export async function getDailyReview(
 		insightContext(userId),
 		dayFeels(userId, date, date),
 	]);
-	const { review, input, hit } = await reviewFor(
-		userId,
-		w,
-		date,
-		cached.get(date),
-		context.ai,
-		context,
-		now,
-		feels.get(date),
-	);
+	const cachedRow = cached.get(date);
+	const dayFeel = feels.get(date);
+	const day = computeDay(w, date, cachedRow, context, now, dayFeel);
+	const { input, hit } = day;
+	let review = day.review;
+	const write = (source: DailyReview) =>
+		insightOnce(`${userId}|${date}|${day.fingerprint}`, () =>
+			composeInsight(
+				source,
+				undefined,
+				undefined,
+				context.habits,
+				day.kinds,
+				dayFeel,
+			),
+		);
+	if (!hit) {
+		const insight = context.ai
+			? await write(day.raw)
+			: { text: review.insight, source: "rules" as const };
+		review = { ...review, insight: insight.text };
+		await storeDays(userId, [
+			{
+				date,
+				fingerprint: day.fingerprint,
+				review,
+				insightSource: insight.source,
+			},
+		]);
+	} else if (
+		context.ai &&
+		cachedRow?.insightSource !== "llm" &&
+		insightLlm.isLive
+	) {
+		const insight = await write(review);
+		review = { ...review, insight: insight.text };
+		if (insight.source === "llm")
+			await storeDays(userId, [
+				{
+					date,
+					fingerprint: day.fingerprint,
+					review,
+					insightSource: "llm",
+				},
+			]);
+	}
 	return {
 		body: {
 			...review,
@@ -252,22 +295,28 @@ export async function getReviewDays(
 		dayFeels(userId, from, to),
 	]);
 	const days: WeekDay[] = [];
-	let hits = 0;
+	const misses: DayRow[] = [];
 	for (let d = from; d <= to; d = addDays(d, 1)) {
-		const { review, input, hit } = await reviewFor(
-			userId,
+		const { review, input, hit, fingerprint } = computeDay(
 			w,
 			d,
 			cached.get(d),
-			false,
 			context,
 			now,
 			feels.get(d),
 		);
-		if (hit) hits++;
+		if (!hit)
+			misses.push({
+				date: d,
+				fingerprint,
+				review,
+				insightSource: "rules",
+			});
 		days.push({ review, purchases: timelineFor(w, input).length });
 	}
-	return { days, ai: context.ai, hits, misses: days.length - hits };
+	await storeDays(userId, misses);
+	const hits = days.length - misses.length;
+	return { days, ai: context.ai, hits, misses: misses.length };
 }
 
 /** GET /api/review/range: score, tier and stage per day, oldest first. */
@@ -286,5 +335,148 @@ export async function getReviewRange(
 		})),
 		hits,
 		misses,
+	};
+}
+
+const running = new Set<string>();
+
+export async function todayBackground(
+	userId: string,
+	from: string,
+	date: string,
+	served: Map<string, string>,
+	now: Date,
+	deliver?: (userId: string) => Promise<void>,
+): Promise<void> {
+	const key = `${userId}:${date}`;
+	if (running.has(key)) return;
+	running.add(key);
+	try {
+		const w = await loadReviewWindow(userId, from, date);
+		const [cached, context, feels] = await Promise.all([
+			cachedRows(userId, from, date),
+			insightContext(userId),
+			dayFeels(userId, from, date),
+		]);
+		const changedRows: DayRow[] = [];
+		const live = new Map<string, ReturnType<typeof computeDay>>();
+		for (let d = from; d <= date; d = addDays(d, 1)) {
+			const day = computeDay(w, d, cached.get(d), context, now, feels.get(d));
+			live.set(d, day);
+			if (!day.hit && day.fingerprint !== served.get(d))
+				changedRows.push({
+					date: d,
+					fingerprint: day.fingerprint,
+					review: day.review,
+					insightSource: "rules",
+				});
+		}
+		await storeDays(userId, changedRows);
+		let changed = changedRows.length > 0;
+		if (context.ai && insightLlm.isLive) {
+			for (const d of [addDays(date, -1), date]) {
+				const day = live.get(d);
+				if (!day || d > todayIn(now)) continue;
+				const row = cached.get(d);
+				if (day.hit && row?.insightSource === "llm") continue;
+				const insight = await insightOnce(
+					`${userId}|${d}|${day.fingerprint}`,
+					() =>
+						composeInsight(
+							day.review,
+							undefined,
+							undefined,
+							context.habits,
+							day.kinds,
+							feels.get(d),
+						),
+				);
+				if (insight.source !== "llm") continue;
+				const latest = (await cachedRows(userId, d, d)).get(d);
+				if (latest && latest.fingerprint !== day.fingerprint) continue;
+				await storeDays(userId, [
+					{
+						date: d,
+						fingerprint: day.fingerprint,
+						review: { ...day.review, insight: insight.text },
+						insightSource: "llm",
+					},
+				]);
+				changed = true;
+			}
+		}
+		if (changed) refreshLater(userId, deliver);
+	} finally {
+		running.delete(key);
+	}
+}
+
+export async function getTodayReview(
+	userId: string,
+	date: string,
+	now: Date = new Date(),
+	deps: {
+		onBackground?: (p: Promise<void>) => void;
+		deliver?: (userId: string) => Promise<void>;
+	} = {},
+): Promise<ReviewTodayResponse & { hits: number; misses: number }> {
+	const from = addDays(date, -(TODAY_RANGE_DAYS - 1));
+	const [w, cached, context, feels] = await Promise.all([
+		loadStoredWindow(userId, from, date),
+		cachedRows(userId, from, date),
+		insightContext(userId),
+		dayFeels(userId, from, date),
+	]);
+	const served = new Map<string, string>();
+	const misses: DayRow[] = [];
+	const range: ReviewRangeItem[] = [];
+	const days: TodayResponse[] = [];
+	for (let d = from; d <= date; d = addDays(d, 1)) {
+		const day = computeDay(w, d, cached.get(d), context, now, feels.get(d));
+		const { review, input } = day;
+		served.set(d, day.fingerprint);
+		if (!day.hit)
+			misses.push({
+				date: d,
+				fingerprint: day.fingerprint,
+				review,
+				insightSource: "rules",
+			});
+		range.push({
+			date: review.date,
+			stage: review.stage,
+			score: review.score,
+			tier: review.tier,
+		});
+		if (
+			days.length < TODAY_FULL_DAYS &&
+			range.length > TODAY_RANGE_DAYS - TODAY_FULL_DAYS
+		)
+			days.push({
+				...review,
+				timeline: timelineFor(w, input),
+				...settleState(w, input, review, now),
+			});
+	}
+	await storeDays(userId, misses);
+	const background = todayBackground(
+		userId,
+		from,
+		date,
+		served,
+		now,
+		deps.deliver,
+	).catch((err) => {
+		console.warn(
+			`today background failed: ${err instanceof Error ? err.name : "error"}`,
+		);
+	});
+	if (deps.onBackground) deps.onBackground(background);
+	return {
+		date,
+		range,
+		days,
+		hits: range.length - misses.length,
+		misses: misses.length,
 	};
 }

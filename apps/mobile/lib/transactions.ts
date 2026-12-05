@@ -1,8 +1,8 @@
-import type { TodayResponse } from "@moosa/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { isDayReview, isTodayReview } from "./day-card";
 import { localDate, matchPause, previousDate } from "./display";
 import { reviewKey } from "./review";
 
@@ -29,13 +29,16 @@ export function useTransaction(id: string) {
 		// The Today timeline already holds this purchase and its context, so the
 		// screen opens filled in while the request confirms it.
 		placeholderData: () => {
-			const reviews = queryClient.getQueriesData<TodayResponse>({
+			const reviews = queryClient.getQueriesData<unknown>({
 				queryKey: reviewKey,
 			});
 			for (const [, review] of reviews) {
-				// The week strip's range and the weekly check-in share this key
-				// but carry no timeline, so those are skipped.
-				const hit = review?.timeline?.find((t) => t.id === id);
+				const timelines = isDayReview(review)
+					? [review.timeline]
+					: isTodayReview(review)
+						? review.days.map((day) => day.timeline)
+						: [];
+				const hit = timelines.flat().find((t) => t.id === id);
 				// The answer (#65) arrives with the request; until then it is hidden.
 				if (hit)
 					return {

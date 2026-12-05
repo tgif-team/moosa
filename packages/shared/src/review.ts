@@ -129,3 +129,16 @@ export const reviewRangeResponseSchema = z.object({
 });
 
 export type ReviewRangeResponse = z.infer<typeof reviewRangeResponseSchema>;
+
+export const TODAY_RANGE_DAYS = 28;
+export const TODAY_FULL_DAYS = 7;
+
+export const reviewTodayQuerySchema = z.object({ date: dateSchema });
+
+export const reviewTodayResponseSchema = z.object({
+	date: dateSchema,
+	range: z.array(reviewRangeItemSchema).length(TODAY_RANGE_DAYS),
+	days: z.array(todayResponseSchema).length(TODAY_FULL_DAYS),
+});
+
+export type ReviewTodayResponse = z.infer<typeof reviewTodayResponseSchema>;

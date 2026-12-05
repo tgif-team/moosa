@@ -12,22 +12,6 @@ import { createWeekStore } from "./week-store";
 export const weekStore = createWeekStore(SecureStore);
 
 /**
- * Score and tier for each day from `from` to `to` ("YYYY-MM-DD"), oldest
- * first. Keyed under `reviewKey`, so invalidating the review refreshes it too.
- */
-export function useReviewRange(from: string, to: string) {
-	const { data: session } = authClient.useSession();
-	const userId = session?.user.id;
-	return useQuery({
-		queryKey: [...reviewKey, userId, "range", from, to],
-		queryFn: () =>
-			parseResponse(api.api.review.range.$get({ query: { from, to } })),
-		enabled: userId !== undefined,
-		retry: 1,
-	});
-}
-
-/**
  * The week starting on Monday `start`, summed up for the check-in. With
  * `frozen` the query stops fetching (it is disabled), so invalidating the
  * review after Adjust or Drop doesn't reload 28 days and reword the week for
