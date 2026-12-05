@@ -76,6 +76,7 @@ One response for the Today screen:
 | Job | How |
 |---|---|
 | The numbers | Plain, tested maths. Every point can be explained, and the demo cannot hallucinate a score |
+| Whether a demanding day explains a purchase (#145) | The decision model answers one yes/no question per qualifying purchase. Rules still compute the score: the AI decides only whether that purchase gets the same treatment as a "Rough day" answer, and your own answer always wins (see "Hard-day purchases") |
 | Deciding what counts toward a goal ("junk food", "things I don't need") | Rules for the clear cases; AI reads unclear purchases and the goal's own words (see below) |
 | Spotting planned exceptions from calendar titles | A keyword list, then AI for the titles it misses (see below) |
 | The insight and the "try tomorrow" | AI, written only from the computed breakdown |
@@ -121,7 +122,7 @@ Before a day's score settles, Moosa asks about the purchases that pulled it down
 
 **Which purchases: at most three per day in all** (decided in #102). A day's ask set is its purchases that Conscious choices penalised (off-goal, late-night impulse), leaving out purchases made after a Pause, ranked by their cost *before any answer* (off-goal and late-night together 28 points, off-goal 16, late-night 12; then the larger amount, then the earlier, then the id), and cut at three. Answers never change the set: an answered purchase stays in it and counts toward the three, so answering one never brings in a fourth. Purchases outside the set are never asked about and keep their cost (they can still be answered from the transaction screen). The review returns the set's unanswered purchases, in rank order, as `askAbout`, with `askTotal` (the set's size, 0–3) and `askLeft` (unanswered in it, always `askAbout.length`) so the card can draw a true progress bar. Each item's `reason` is the primary one (`off_goal` when both hold); `reasons` lists every reason that holds (`["off_goal", "late_night"]`).
 
-**The answers and their points.** Code decides the points from the kind; the AI never sets points. (A hard-day decision, #145 below, can only pick the kind `rough_day` for an unanswered purchase; code still sets the points.)
+**The answers and their points.** Code decides the points from the kind; the AI never sets points. (A hard-day decision, #145 below, can only give an unanswered purchase the same treatment as `rough_day`; code still sets the points, and a kind you pick replaces it.)
 
 | Answer | Kind | What it does to that purchase |
 |---|---|---|
@@ -149,7 +150,7 @@ Context can only soften: Conscious choices never ends up lower than the day with
 
 ## Day load (#145)
 
-How demanding a day was for **this** user, measured against their own recent days, never against a fixed line ("7 booked hours", "after 18:00"): someone who always works until 19:00 has a normal day when they work until 19:00. `dayLoad` in `apps/api/src/lib/score/day-load.ts` is pure and tested. The score reads it only through the hard-day decision below.
+How demanding a day was for **this** user, measured against their own recent days, never against a fixed line ("7 booked hours", "after 18:00"): someone who always works until 19:00 has a normal day when they work until 19:00. `dayLoad` in `apps/api/src/lib/score/day-load.ts` is pure and tested. It is Moosa's one idea of a hard day: the hard-day purchases and the care patterns below both read it (`hardEnough` and `hardDayKinds` in `score/hard-day.ts`), and nothing else does.
 
 - **The day:** booked hours (timed calendar events starting that day, as `hoursBooked`), first start and last end (local time; an event past midnight belongs to the day it starts), number of events, a deadline due that day or the next, all-day events and a workout. All-day events book no hours. A workout is reported but adds no load, so "on gym days" stays a gym day, not an excuse.
 - **Your usual:** the 28 days before, from the first day the calendar has anything. The same weekday when there are 3 or more; otherwise every busy day in the window. Fewer than 3 comparable days: facts only, no heaviness.
@@ -185,9 +186,30 @@ With "Let the AI read your calendar" off, nothing goes to the model (the facts c
 
 **Your answer wins.** A kind you pick (on the card or the transaction screen) replaces the AI's in the score, either way. A note alone keeps the AI's excuse. The ask set does not change when you answer, so answering never brings in a fourth purchase.
 
-**A habit is not an excuse.** When the same weekday and category were excused (by you with "Rough day", or by Moosa) 3 or more times in the 4 weeks before, the purchase is a pattern, not a hard day: no automatic excuse (it is asked as usual). Moosa's pattern lane says so once, kindly, and offers a plan. (Local rule for now; it will use the pattern lane's `isRecurringHardDayHabit` once merged.)
+**A habit is not an excuse.** When fast food or delivery keeps coming on the same kind of hard day, it is a pattern, not a one-off (care patterns, below). A purchase that belongs to one of your hard-day patterns gets no automatic excuse and no "Rough day" suggestion: it costs and is asked about like any other penalised purchase, and the Patterns tab says so once, kindly, with a plan for those days. You can still answer "Rough day" yourself.
 
 **Stored.** Table `hard_day_decisions`: one row per purchase with the probability, the heaviness and confidence it was decided on, and the source (`model` or `fallback`). First decision wins; only the decision is kept, never what the model was shown. `GET /api/review` decides the undecided penalised purchases of the reviewed days while it loads (one model call per purchase, side by side, each within `decide()`'s 5-second budget); the fast answer after a context tap (`dayAfterAnswer`) reads stored decisions only, so both give the same score. `REVIEW_CACHE_VERSION` is `review-v7`.
+
+## Care patterns: when a hard day keeps happening (#145)
+
+The Patterns tab (`apps/api/src/lib/patterns/care.ts`) looks for convenience food (fast food, delivery) that the day explains, and words it with credit first and a better option for next time (a listed place near campus when one honestly fits, else a general idea).
+
+**What counts as a hard day here: the same as for the score.** `defaultHardDays` reads each day's load and calls it hard only when `hardEnough` does (heaviness 0.2 or more, confidence 0.5 or more). Then `hardDayKinds` names it:
+
+- **long**: the schedule alone (booked hours, a later end, an earlier start, without the deadline part) reaches a heaviness of 0.2 against your own usual days;
+- **deadline**: the day load has a deadline due that day or the next.
+
+No fixed hours anywhere. A long day that comes every week is your usual for that weekday, so it is not "long" here: only the first weeks of a calendar, before there are 3 same weekdays to compare with, can call it long.
+
+**The groups.** Long days on one weekday ("long Thursdays"), deadline days, and long days in general, each with fast food and with delivery. A group is a pattern with at least 3 days and 60% of its days, at least 1.5× as common as on your other days, and a chance of 3% or less of being luck. At most 2 hard-day patterns and 1 training-day pattern. Pattern keys stay as before (`long_weekday:thu:delivery`, `deadline:delivery`, `long_day:fast_food`), so your answers on them carry over; `PATTERNS_VERSION` is `patterns-v4`.
+
+**How a habit stops the excuse** (`isRecurringHardDayHabit`, with `hardDayHabits` from the stored patterns). A purchase on a hard day belongs to a habit when you have a hard-day care pattern that is still detected, for the purchase's category and the day's kind: a "long Thursdays" pattern matches a long Thursday, "deadline days" a deadline day, "long days" any long day. Then the hard-day decision is ignored for that purchase (see "A habit is not an excuse" above).
+
+- **"Fine for me" wins.** A category you marked "Fine for me" is never a habit, so a hard day may still explain it.
+- **Both paths read the same habits.** `GET /api/review` and the fast answer after a context tap (`storedDecisions`) read the stored patterns the same way, so they give the same score. Habits are read only when a hard-day decision exists for the window.
+- A pattern that is no longer detected stops counting at once.
+
+**Not changed here.** The situational patterns ("long Tuesdays" as a plain pattern) and the nudges' similar days still use the older "5 or more class hours is a long day".
 
 ## Needs from other lanes
 

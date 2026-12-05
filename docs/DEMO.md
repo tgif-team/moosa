@@ -25,7 +25,7 @@ Why two accounts: the fresh one shows onboarding and the CSV head start. The per
 | 0:50 | A: head start | Pick the CSV | "Moosa learns you before it scores you: at least 7 days and 10 purchases. Until then there is no score, because we don't make one up. If you bring your history, you don't wait." |
 | 1:10 | A: what we found | Show the summary, confirm, land on the first score | "Six weeks of statements become your own baseline. You are compared with your usual, not with other people." |
 | 1:25 | B: Today | Show the score, its tier and the goal check-in | "This is our student persona's yesterday: red, off rhythm. Delivery went over this week's limit. That is information, not a verdict." |
-| 1:40 | B: breakdown | Show the four contributors and today's room | "Goals, spending rhythm, conscious choices, day fit. Each has a reason. Plain maths makes the number." |
+| 1:40 | B: breakdown | Show the four contributors and today's room | "Goals, spending rhythm, conscious choices, day fit. Each has a reason. Plain maths makes the number. The AI only judges whether a hard day explains a quick dinner, like you tapping 'Rough day', and your own answer always wins." |
 | 1:55 | B: transaction detail | Open the late delivery, show the context chips | "Here is the why: deadline night." |
 | 2:10 | Chrome | Go to checkout | "Now the moment before the next purchase." |
 | 2:20 | Pause | Read the question, type one sentence, choose **Leave it** | "Pause asks about your own goal. It never blocks you." |
