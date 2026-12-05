@@ -61,7 +61,12 @@ export function BankRow({
 			<Text variant="amount" numberOfLines={2} style={styles.name}>
 				{bank.name}
 			</Text>
-			{bank.sandbox ? <Tag label="Test bank" variant="soft" /> : null}
+			{/* Tag aligns itself to the top; the wrapper centres it in the row. */}
+			{bank.sandbox ? (
+				<View>
+					<Tag label="Test bank" variant="soft" />
+				</View>
+			) : null}
 			<Text variant="title" tone="muted">
 				›
 			</Text>
