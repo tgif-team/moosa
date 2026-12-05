@@ -311,9 +311,14 @@ export async function speak(
 }
 
 export function speakLater(userId: string, trigger: MoosaTrigger): void {
-	void speak(userId, trigger).catch((e) =>
-		console.warn("[moosa] failed", e instanceof Error ? e.name : "error"),
-	);
+	void speak(userId, trigger)
+		.then((r) => {
+			if (trigger.type === "open")
+				console.info(`[moosa] open ${r.sent ? "sent" : r.reason}`);
+		})
+		.catch((e) =>
+			console.warn("[moosa] failed", e instanceof Error ? e.name : "error"),
+		);
 }
 
 export async function announceRecentPurchases(
