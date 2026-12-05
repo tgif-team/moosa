@@ -60,7 +60,7 @@ export const bankConsent = {
 
 /** "Where it goes" after "Connect without AI": only nudges use the AI (see settings-copy.ts aiSwitchNote). */
 export const WHERE_IT_GOES_NO_AI =
-	"Your purchases are stored on Moosa's server. Only nudges use the AI, with your day's spending, usual categories and your next shop. You can turn this on in Settings.";
+	"Your purchases are stored on Moosa's server. Only nudges use the AI, with your day's spending and usual spending categories, never shop names. You can turn this on in Settings.";
 
 /** The setting a bank button saves before the bank list opens. */
 export function bankAiSetting(ai: boolean): { aiUsesPurchaseDetails: boolean } {

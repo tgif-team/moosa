@@ -30,8 +30,8 @@ export const settingsCopy = {
  */
 export function aiSwitchNote(on: boolean): string {
 	return on
-		? "If you turn it off, your habits, insights and Pause questions use simple rules and get plainer. Nudges still use the AI with your day's spending, usual categories and your next shop."
-		: "It's off: your habits, insights and Pause questions use simple rules, without the AI. Nudges still use the AI with your day's spending, usual categories and your next shop.";
+		? "If you turn it off, your habits, insights and Pause questions use simple rules and get plainer. Nudges still use the AI with your day's spending and usual spending categories, never shop names."
+		: "It's off: your habits, insights and Pause questions use simple rules, without the AI. Nudges still use the AI with your day's spending and usual spending categories, never shop names.";
 }
 
 /** What the calendar switch means right now (approved wording for off, #65). */
