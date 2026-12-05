@@ -10,6 +10,7 @@ import {
 import { coveredPeriods, history } from "../import/history";
 import { getUserGoals } from "../pause/goals";
 import { aiUsesPurchaseDetails } from "../settings";
+import { budapestWeekday, habitFitsDay } from "./day";
 import { type HabitAsker, noticeHabits } from "./phrase";
 
 type Row = typeof noticedHabits.$inferSelect;
@@ -124,6 +125,23 @@ export async function answerHabit(
  */
 export async function confirmedHabits(userId: string): Promise<string[]> {
 	return (await confirmedHabitRows(userId)).map((r) => r.text);
+}
+
+/**
+ * Confirmed habits that fit the day of `at` (#188): a habit tied to another
+ * weekday, or to the weekend on a weekday, is left out.
+ */
+export async function confirmedHabitsOn(
+	userId: string,
+	at: Date,
+): Promise<string[]> {
+	const day = budapestWeekday(at);
+	const rows = await db.query.noticedHabits.findMany({
+		columns: { text: true, factKey: true },
+		where: (h, { and, eq }) => and(eq(h.userId, userId), eq(h.answer, "yes")),
+		orderBy: (h, { asc }) => asc(h.position),
+	});
+	return rows.filter((r) => habitFitsDay(r.factKey, day)).map((r) => r.text);
 }
 
 /** The same, with their ids (the review cache keys on them). */
