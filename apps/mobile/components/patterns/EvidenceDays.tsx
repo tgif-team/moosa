@@ -2,8 +2,8 @@ import type { PatternEvidenceDay } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { ListRow, Text } from "@/components/ui";
-import { evidenceRow, visibleDays } from "@/lib/patterns";
+import { ListRow, ScoreBar, Text } from "@/components/ui";
+import { dayShares, evidenceRow, visibleDays } from "@/lib/patterns";
 import { base, space } from "@/lib/theme";
 import { Chevron } from "./Chevron";
 
@@ -14,6 +14,9 @@ export function EvidenceDays({ days }: { days: PatternEvidenceDay[] }) {
 	const router = useRouter();
 	const [expanded, setExpanded] = useState(false);
 	const shown = visibleDays(days, expanded);
+	// Against the biggest of all the days, not only the ones shown, so a bar
+	// keeps its length when "Show all" opens.
+	const shares = dayShares(days);
 	return (
 		<View style={styles.section}>
 			<View style={[base.row, styles.header]}>
@@ -32,7 +35,7 @@ export function EvidenceDays({ days }: { days: PatternEvidenceDay[] }) {
 					</Pressable>
 				) : null}
 			</View>
-			{shown.map((day) => {
+			{shown.map((day, i) => {
 				const row = evidenceRow(day);
 				return (
 					<ListRow
@@ -40,7 +43,21 @@ export function EvidenceDays({ days }: { days: PatternEvidenceDay[] }) {
 						title={row.title}
 						subtitle={row.subtitle}
 						money={row.money}
-						trailing={<Chevron />}
+						trailing={
+							<View style={[base.row, styles.end]}>
+								{/* What the day came to, as a length (#96). The amount
+								    is already in the row's words, so the bar is not
+								    read out. */}
+								<View
+									style={styles.amount}
+									accessibilityElementsHidden
+									importantForAccessibility="no-hide-descendants"
+								>
+									<ScoreBar value={shares[i] ?? 0} />
+								</View>
+								<Chevron />
+							</View>
+						}
 						onPress={() =>
 							router.push({
 								pathname: "/transaction/[id]",
@@ -58,5 +75,7 @@ const styles = StyleSheet.create({
 	// No room above: it is the first thing under the hero, as on Today.
 	section: { gap: space.sm },
 	header: { minHeight: 20 },
+	end: { gap: space.md },
+	amount: { width: 64 },
 	pressed: { opacity: 0.6 },
 });

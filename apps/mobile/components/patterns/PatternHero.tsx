@@ -3,13 +3,16 @@ import { Animated, StyleSheet, View } from "react-native";
 import { ProfileButton } from "@/components/settings/ProfileButton";
 import { BigNumber, Hero, Logo, ScoreBar, Stat, Text } from "@/components/ui";
 import {
+	occasions,
 	patternCount,
 	patternFraction,
+	patternKind,
 	patternSummary,
 	patternTitle,
 	weeklyAbout,
 } from "@/lib/patterns";
 import { HERO_HEIGHT, space } from "@/lib/theme";
+import { OccasionBar } from "./OccasionBar";
 
 const LEAD_HEIGHT = 300;
 
@@ -69,14 +72,20 @@ export function PatternHero({
 function Lead({ pattern }: { pattern: Pattern }) {
 	const count = patternCount(pattern);
 	const weekly = weeklyAbout(pattern.weeklyCost);
+	const segments = occasions(pattern);
 	return (
 		<>
+			{/* What kind of situation it is (#96), so switching patterns visibly
+			    changes the hero. A quiet line, never a colour of its own. */}
+			<Text variant="label" tone="onDarkMuted" style={styles.kind}>
+				{patternKind(pattern.situation)}
+			</Text>
 			<Text
 				variant="title"
 				tone="onDark"
 				numberOfLines={2}
 				accessibilityRole="header"
-				style={styles.title}
+				style={styles.named}
 			>
 				{patternTitle(pattern)}
 			</Text>
@@ -85,7 +94,13 @@ function Lead({ pattern }: { pattern: Pattern }) {
 				<View style={styles.count}>
 					<BigNumber value={count.value} unit={count.unit} onDark />
 				</View>
-				<ScoreBar value={patternFraction(pattern)} onDark />
+				{/* One segment per occasion (#96); too many to tell apart falls
+				    back to the plain bar. */}
+				{segments ? (
+					<OccasionBar filled={segments} onDark />
+				) : (
+					<ScoreBar value={patternFraction(pattern)} onDark />
+				)}
 			</View>
 			{weekly || pattern.typicalTime ? (
 				<View style={styles.stats}>
@@ -113,6 +128,8 @@ const styles = StyleSheet.create({
 		justifyContent: "space-between",
 	},
 	title: { marginTop: space.xxl },
+	kind: { marginTop: space.xxl },
+	named: { marginTop: space.xs },
 	count: { marginTop: space.md, marginBottom: space.sm },
 	stats: { flexDirection: "row", gap: space.xl, marginTop: space.lg },
 });
