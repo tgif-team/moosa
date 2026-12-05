@@ -31,11 +31,6 @@ export const contextCopy = {
 	noteOnly: "Your words are saved. Pick an answer too if one fits.",
 } as const;
 
-/** The card's one line, for the day being reviewed. */
-export function settleLine(dayWord: "yesterday" | "today"): string {
-	return `A few purchases pulled ${dayWord} down. What was going on?`;
-}
-
 export function kindLabel(kind: PurchaseContextKind): string {
 	return CONTEXT_CHOICES.find((c) => c.kind === kind)?.label ?? kind;
 }
