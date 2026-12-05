@@ -123,14 +123,21 @@ function limitPart(p: Prepared, day: DayData, g: LimitGoal): GoalPart | null {
 export function swapHits(day: DayData, g: SwapGoal) {
 	const s = parseSituation(g.situation);
 	const f = day.features;
+	const weekday = weekdayIndex(day.date);
 	const named = s.workout || s.longDay || s.deadline || s.night || s.weekend;
 	const dayFits =
 		!named ||
 		(s.workout && !!f?.workout) ||
 		(s.longDay && !!f?.longDay) ||
 		(s.deadline && !!f?.deadline) ||
-		(s.weekend && weekdayIndex(day.date) >= 5);
-	const applies = (x: Purchase) => dayFits || (s.night && x.night);
+		(s.weekend && weekday >= 5);
+	// Weekdays and times of day come without any of the features above.
+	const timed = s.weekdays.length > 0 || s.bands.length > 0;
+	const inTime = (x: Purchase) =>
+		(!s.weekdays.length || s.weekdays.includes(weekday)) &&
+		(!s.bands.length || s.bands.some((b) => b === x.context?.timeOfDay));
+	const applies = (x: Purchase) =>
+		timed ? inTime(x) : dayFits || (s.night && x.night);
 	return {
 		avoid: matching(day, g.id, "avoid").filter(applies),
 		prefer: matching(day, g.id, "prefer").filter(applies),

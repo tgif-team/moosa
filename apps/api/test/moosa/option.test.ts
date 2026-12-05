@@ -34,3 +34,18 @@ test("no history, no category or a night hour gives no place", () => {
 		null,
 	);
 });
+
+test("real purchases with no sign of the campus get no place", () => {
+	const elsewhere = purchases
+		.filter((p) => !/corvinus/i.test(p.merchantRaw))
+		.map((p) => ({ ...p, locationType: null }));
+	assert.equal(
+		optionFrom({ at, category: "fast_food", goals: [], purchases: elsewhere }),
+		null,
+	);
+	// A bank statement has no places, but the campus canteen on it is enough.
+	const bank = purchases.map((p) => ({ ...p, locationType: null }));
+	assert.ok(
+		optionFrom({ at, category: "fast_food", goals: [], purchases: bank }),
+	);
+});

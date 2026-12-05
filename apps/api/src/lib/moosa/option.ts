@@ -30,6 +30,14 @@ const names = (rows: OptionPurchase[]) =>
 		r.merchantName ? [r.merchantName, r.merchantRaw] : [r.merchantRaw],
 	);
 
+/**
+ * The list covers one campus. Imported and bank purchases carry no place, so
+ * without a sign that the user is there we name nothing.
+ */
+const onCampus = (p: OptionPurchase) =>
+	p.locationType === "campus" ||
+	/corvinus/i.test(`${p.merchantName ?? ""} ${p.merchantRaw}`);
+
 /** Pure. `purchases` may include anything; only those before `at` count. */
 export function optionFrom(input: {
 	at: Date;
@@ -45,6 +53,7 @@ export function optionFrom(input: {
 			at.getTime() - p.occurredAt.getTime() <= LOOKBACK_DAYS * DAY_MS &&
 			Number(p.amount) > 0,
 	);
+	if (!past.some(onCampus)) return null;
 	const usual = past.filter((p) => p.category === category);
 	const currency = usual.at(-1)?.currency;
 	const costs = usual
