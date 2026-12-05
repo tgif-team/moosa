@@ -2,6 +2,7 @@ import type { PurchaseContextKind } from "@moosa/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
+import { applyAnswer, isDayReview } from "./day-card";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
 
@@ -13,8 +14,10 @@ export type ContextSave = {
 };
 
 /**
- * Saves the answer to "What was going on?" (#65). The day's score can
- * move, so the review and the purchase are fetched again.
+ * Saves the answer to "What was going on?" (#65). The save comes back with
+ * the day's new score (#102), which is written over the cached day at once,
+ * so the hero moves with the tap. The review and the purchase are then
+ * fetched again for everything else (the breakdown, the insight).
  */
 export function useSaveContext() {
 	const client = useQueryClient();
@@ -23,10 +26,16 @@ export function useSaveContext() {
 			parseResponse(
 				api.api.transactions[":id"].context.$put({ param: { id }, json }),
 			),
-		onSuccess: () =>
-			Promise.all([
+		onSuccess: (saved) => {
+			client.setQueriesData(
+				{ queryKey: reviewKey },
+				(cached: unknown): unknown =>
+					isDayReview(cached) ? applyAnswer(cached, saved) : cached,
+			);
+			return Promise.all([
 				client.invalidateQueries({ queryKey: reviewKey }),
 				client.invalidateQueries({ queryKey: transactionsKey }),
-			]),
+			]);
+		},
 	});
 }
