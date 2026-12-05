@@ -4,10 +4,13 @@ import {
 	type MoosaMessage,
 	moosaMessageSchema,
 } from "@moosa/shared";
+import { isPendingDeletion } from "../pending-deletion";
 
 const EXPO_URL = "https://exp.host/--/api/v2/push/send";
 
 type PushDeps = {
+	/** An account waiting to be deleted gets no pushes (#120). */
+	pending?: (userId: string) => Promise<boolean>;
 	tokens?: (userId: string) => Promise<string[]>;
 	fetch?: typeof fetch;
 	dropToken?: (token: string) => Promise<void>;
@@ -31,6 +34,12 @@ export async function pushNudge(
 	deps: PushDeps = {},
 ): Promise<void> {
 	try {
+		// Its push tokens were removed at the request too; a failed lookup
+		// doesn't silence everyone else.
+		const pending = await (deps.pending ?? isPendingDeletion)(userId).catch(
+			() => false,
+		);
+		if (pending) return;
 		const tokens = await (deps.tokens ?? tokensOf)(userId);
 		if (tokens.length === 0) return;
 		const res = await (deps.fetch ?? fetch)(EXPO_URL, {

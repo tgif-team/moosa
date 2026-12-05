@@ -6,6 +6,7 @@
 import { db } from "@moosa/db";
 import type { Context, MiddlewareHandler } from "hono";
 import { auth } from "../../auth";
+import { isPendingDeletion, pendingDeletionIds } from "../pending-deletion";
 import { bankClient, mayConnect, type Psu, readConfig } from "./client";
 import { refreshStaleBanks } from "./store";
 
@@ -34,7 +35,11 @@ export const refreshBankOnOpen: MiddlewareHandler = async (c, next) => {
 	if (config && c.req.method === "GET") {
 		const session = await auth.api.getSession({ headers: c.req.raw.headers });
 		const userId = session?.user.id;
-		if (userId && mayConnect(config, userId)) {
+		if (
+			userId &&
+			mayConnect(config, userId) &&
+			!(await isPendingDeletion(userId))
+		) {
 			const psu = psuFrom(c);
 			await refreshStaleBanks(userId, bankClient(config), {
 				psu,
@@ -46,16 +51,23 @@ export const refreshBankOnOpen: MiddlewareHandler = async (c, next) => {
 	await next();
 };
 
+/** Users with a bank connection, except those waiting to be deleted (#120). */
+export async function scheduledBankUsers(): Promise<string[]> {
+	const rows = await db.query.bankConnections.findMany({
+		columns: { userId: true },
+	});
+	const pending = await pendingDeletionIds();
+	return [...new Set(rows.map((r) => r.userId))].filter(
+		(id) => !pending.has(id),
+	);
+}
+
 /** Keeps connections current while nobody has the app open. */
 export function startBankSchedule() {
 	const tick = async () => {
 		const config = readConfig();
 		if (!config) return;
-		const rows = await db.query.bankConnections.findMany({
-			columns: { userId: true },
-		});
-		const users = new Set(rows.map((r) => r.userId));
-		for (const userId of users)
+		for (const userId of await scheduledBankUsers())
 			if (mayConnect(config, userId))
 				await refreshStaleBanks(userId, bankClient(config), {
 					psu: null,

@@ -1,4 +1,5 @@
 export * from "./auth-schema";
+export * from "./tables/account-deletion";
 export * from "./tables/activity";
 export * from "./tables/ai-decisions";
 export * from "./tables/bank";
