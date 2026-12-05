@@ -147,6 +147,16 @@ Context can only soften: Conscious choices never ends up lower than the day with
 
 **Later.** `source: "chat"` is reserved for "Ask Moosa" (#70): when the conversation learns what was behind a purchase it writes into the same table through the same logic (`savePurchaseContext` in `apps/api/src/lib/purchase-context/service.ts`), with the same window and the same points. The check-in's mood (#66) is a future input to `rough_day`, for example to suggest that answer on a day the user said was hard.
 
+## Day load (#145, not used by the score yet)
+
+How demanding a day was for **this** user, measured against their own recent days, never against a fixed line ("7 booked hours", "after 18:00"): someone who always works until 19:00 has a normal day when they work until 19:00. `dayLoad` in `apps/api/src/lib/score/day-load.ts` is pure and tested; nothing scores with it yet (the next step feeds it, with the purchase, to the AI decision).
+
+- **The day:** booked hours (timed calendar events starting that day, as `hoursBooked`), first start and last end (local time; an event past midnight belongs to the day it starts), number of events, a deadline due that day or the next, all-day events and a workout. All-day events book no hours. A workout is reported but adds no load, so "on gym days" stays a gym day, not an excuse.
+- **Your usual:** the 28 days before, from the first day the calendar has anything. The same weekday when there are 3 or more; otherwise every busy day in the window. Fewer than 3 comparable days: facts only, no heaviness.
+- **Heaviness 0–1:** each signal as a deviation from your median in units of your spread (IQR ÷ 1.349, at least 1 hour or 60 minutes), minus a half-unit dead zone, only heavier counting, capped at 4. `load = 0.45 · hours + 0.35 · later end + 0.20 · earlier start + 0.5 · deadline × (1 − how often your comparable days had one)`, `heaviness = 1 − e^(−load)`. A usual day is 0; finishing at 19:00 instead of a regular 16:30 is 0.5; far past your usual on every count approaches 1.
+- **Confidence:** comparable days ÷ 4 (same weekday) or ÷ 10 (all busy days), at most 1.
+- **Facts** for the reason line and the AI, never with event titles: "Booked until 19:00, 2½ hours later than you usually finish", "11½ hours booked, more than on 4 of your last 4 Tuesdays (usually 3 hours)".
+
 ## Needs from other lanes
 
 - **Shared contract (`packages/shared/src/score.ts`), additive:** stage (`learning | early | full`), learning progress, tier, the four contributors with value and reason, goal check-ins, today's room. Needs Márk's OK before it changes.
