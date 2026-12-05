@@ -37,10 +37,13 @@ This file is a running list. Any new idea goes through the same three questions:
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
 | 5 Dec | A screen to look back on saved Pause reasons, including the times you left it (demo step 2:35) | New issue #51 |
 | 5 Dec | Today design pass: hero gradient that reacts to the phone's tilt, goal cards with more distinction, readable hero text, all text checked with the design skills | New issue #52 |
+| 5 Dec | One settings structure: profile avatar on every tab, a Settings page with your profile on top, goals and onboarding answers editable later, Connections as a sub-page | New issue #73 (builds on #53). Profile photo upload is Tier 3 L25 |
+| 5 Dec | Change goals after onboarding by chatting with Moosa: it answers with goal cards to add or swap in | Issue #73 (its own glass layer, opened from a "Change goals with Moosa" card on the Goals tab, on the existing goal draft endpoint; the gear by "Your goals" opens a layer to edit or remove a goal). A Moosa that remembers the conversation and sees your current goals needs a new AI endpoint: raise it with #70 (Ask Moosa) |
 | 5 Dec | Real bank accounts (own Revolut via Expo Go) next to the sandbox test bank; Mistral training off first | Issue #74 |
 | 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count. Nudges fire on app open (dotwire token, 30 min cooldown) and from the demo button |
 | 5 Dec | Use dotwire for a live Today: the phone refreshes when a purchase arrives | New issue #81. Related ideas not built: friend check-in and ask-a-friend at checkout (need a friend picker), widgets and Live Activities (need a dev build, not Expo Go) |
 | 5 Dec | L22 Chat with the companion: ask about your own spending and get answers from your data | Issue #70 (Ask Moosa: thread in the inbox room, Clef checks the topic, Mistral answers from a privacy-safe pack) |
+| 5 Dec | Instead of a plain "planned" toggle, ask what was behind the purchases that pulled a day down (planned, needed, rough day, treat, impulse, plus a few words), with the score "for now" until answered | Issue #65 part 1 (`docs/SCORE.md` "Purchase context"); `source: "chat"` reserved for #70, check-in mood as a future `rough_day` input in #66 |
 
 ## Tier 1: makes the demo much stronger
 
@@ -54,7 +57,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L6 | Richer onboarding | A few prompted questions about your life and routine, not just one goal box. Goals stay editable later. | |
 | L7 | Pause: smarter context | The pause uses today's score, budget left, and recent reflections, and shows past reasons for similar purchases. | Builds on the MVP extension. |
 | L8 | Demo controls [D9] | Hidden menu: time travel, set location, reset to seed. | MVP has inject and reset only. |
-| L25 | Ask a friend | When MoosPause stops a purchase at checkout, the user can tap to ask a friend whether to go ahead. | Needs friend accounts and a friend picker, which the app doesn't have; nice to have, not essential. Noted with #81 in the routing log. |
+| L26 | Ask a friend | When MoosPause stops a purchase at checkout, the user can tap to ask a friend whether to go ahead. | Needs friend accounts and a friend picker, which the app doesn't have; nice to have, not essential. Noted with #81 in the routing log. |
 
 ## Tier 2: real data instead of seeded
 
@@ -81,6 +84,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L21 | Privacy controls [§9.2] | Per-source off switch, one-tap delete my profile. |
 | L22 | Chat with the companion | Ask about your spending. |
 | L23 | Pattern decay [P5] | |
+| L25 | Profile photo | Upload your own picture for the Settings avatar. Needs an upload endpoint, storage and an image picker. Initials until then (#73). |
 
 Moved into the MVP on 5 Dec: CSV import of spending history [D8], as the onboarding head start.
 

@@ -5,7 +5,8 @@ import {
 } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { useRef } from "react";
-import { AppState } from "react-native";
+import { AppState, StyleSheet } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { authClient } from "@/lib/auth-client";
 
 const queryClient = new QueryClient();
@@ -27,20 +28,24 @@ export default function RootLayout() {
 	if (!loaded.current) return null;
 
 	return (
-		<QueryClientProvider client={queryClient}>
-			<Stack screenOptions={{ headerShown: false }}>
-				<Stack.Protected guard={!session}>
-					<Stack.Screen name="welcome" />
-					<Stack.Screen name="start" />
-					<Stack.Screen name="login" />
-					<Stack.Screen name="register" />
-				</Stack.Protected>
-				{/* Without redirectTo, a signed-out user falls through to the first
+		<GestureHandlerRootView style={styles.root}>
+			<QueryClientProvider client={queryClient}>
+				<Stack screenOptions={{ headerShown: false }}>
+					<Stack.Protected guard={!session}>
+						<Stack.Screen name="welcome" />
+						<Stack.Screen name="start" />
+						<Stack.Screen name="login" />
+						<Stack.Screen name="register" />
+					</Stack.Protected>
+					{/* Without redirectTo, a signed-out user falls through to the first
 				    unguarded route by name length, which is the /ui preview. */}
-				<Stack.Protected guard={!!session} redirectTo="/welcome">
-					<Stack.Screen name="(app)" />
-				</Stack.Protected>
-			</Stack>
-		</QueryClientProvider>
+					<Stack.Protected guard={!!session} redirectTo="/welcome">
+						<Stack.Screen name="(app)" />
+					</Stack.Protected>
+				</Stack>
+			</QueryClientProvider>
+		</GestureHandlerRootView>
 	);
 }
+
+const styles = StyleSheet.create({ root: { flex: 1 } });

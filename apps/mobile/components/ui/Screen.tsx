@@ -19,6 +19,8 @@ export type ScreenProps = {
 	tabBar?: boolean;
 	/** Pull to refresh. Only applies when the screen scrolls. */
 	refresh?: { refreshing: boolean; onRefresh: () => void };
+	/** The page has a text field: it scrolls clear of the keyboard (iOS). */
+	keyboard?: boolean;
 };
 
 export function Screen({
@@ -27,6 +29,7 @@ export function Screen({
 	scroll = true,
 	tabBar = true,
 	refresh,
+	keyboard = false,
 }: ScreenProps) {
 	const insets = useSafeAreaInsets();
 	const hasHero = hero !== undefined && hero !== null;
@@ -76,6 +79,9 @@ export function Screen({
 			style={base.screen}
 			onScroll={follow ? onScroll : undefined}
 			scrollEventThrottle={16}
+			automaticallyAdjustKeyboardInsets={keyboard}
+			keyboardShouldPersistTaps={keyboard ? "handled" : undefined}
+			keyboardDismissMode={keyboard ? "interactive" : undefined}
 			contentContainerStyle={{ paddingTop, paddingBottom }}
 			refreshControl={
 				refresh ? (

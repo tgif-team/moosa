@@ -227,9 +227,11 @@ test("left then a matching buy the same day earns no left points", () => {
 	assert.ok(choices(left) <= choices(base));
 	assert.ok(
 		contributor(left, "conscious_choices").reason.includes(
-			"Came back for delivery later",
+			"Came back for food delivery later",
 		) ||
-			!contributor(left, "conscious_choices").reason.includes("Left delivery"),
+			!contributor(left, "conscious_choices").reason.includes(
+				"Left food delivery",
+			),
 	);
 });
 
@@ -540,4 +542,25 @@ test("fixed costs are left out of flexible spending", () => {
 	);
 	assert.equal(contributor(i, "spending_rhythm").value, NEUTRAL);
 	assert.equal(review(i).score, TYPICAL_SCORE);
+});
+
+test("a limit on a category key reads in words, with the app's amounts (#65)", () => {
+	const goal = {
+		...limitGoal,
+		subject: "fast_food",
+		cap: { amount: "8000", currency: "HUF" },
+	};
+	const i = scenario(
+		(add) => {
+			typicalDay(add);
+			add(D, "19:00", 8480, "fast_food", "Burger King", null);
+		},
+		{ goals: [goal] },
+	);
+	const goals = contributor(i, "goals");
+	assert.equal(
+		goals.reason,
+		"Fast food went over this week's limit (8 480 Ft of 8 000 Ft)",
+	);
+	assert.equal(review(i).todaysRoom?.label, "fast food");
 });

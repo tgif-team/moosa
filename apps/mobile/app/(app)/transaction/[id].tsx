@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
+import { ContextPicker } from "@/components/today/ContextPicker";
 import {
 	BackButton,
 	BigNumber,
@@ -20,6 +21,7 @@ import {
 	sourceLabel,
 	splitMoney,
 } from "@/lib/display";
+import { contextCopy } from "@/lib/purchase-context-copy";
 import { HERO_HEIGHT, space } from "@/lib/theme";
 import { isNotFound, usePauseFor, useTransaction } from "@/lib/transactions";
 
@@ -108,6 +110,19 @@ export default function TransactionDetail() {
 							</Card>
 						</Section>
 					) : null}
+					{/* #65: only while the purchase can still take context (today
+					    or yesterday); hidden while the Today placeholder shows. */}
+					{purchase.contextOpen ? (
+						<Section title={contextCopy.section}>
+							<Card style={styles.context}>
+								<ContextPicker
+									transactionId={purchase.id}
+									saved={purchase.purchaseContext}
+									source="transaction"
+								/>
+							</Card>
+						</Section>
+					) : null}
 					<Section title="Details">
 						<Card style={styles.details}>
 							<View style={styles.pair}>
@@ -163,6 +178,7 @@ const styles = StyleSheet.create({
 	moment: { gap: space.md },
 	chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
 	pause: { gap: space.lg },
+	context: { gap: space.md },
 	details: { gap: space.lg },
 	pair: { gap: space.xs },
 	placeholderTall: { height: 120, marginTop: space.xl },

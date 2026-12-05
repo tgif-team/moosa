@@ -67,6 +67,8 @@ export const PAUSE_CONTINUED_FITTING_POINTS = 6;
 export const OFF_GOAL_IMPULSE_POINTS = -16;
 export const PLANNED_PURCHASE_POINTS = 6;
 export const LATE_NIGHT_IMPULSE_POINTS = -12;
+/** A "rough day" answer (#65) keeps this share of the off-goal and late-night costs. */
+export const ROUGH_DAY_PENALTY_FACTOR = 0.5;
 /** Local hours counted as late night: from LATE_NIGHT_START to LATE_NIGHT_END (exclusive). */
 export const LATE_NIGHT_START = 22;
 export const LATE_NIGHT_END = 4;

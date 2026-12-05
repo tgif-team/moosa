@@ -1,4 +1,10 @@
-import type { ContextSnapshot, Goal, Money, Transaction } from "@moosa/shared";
+import type {
+	ContextSnapshot,
+	Goal,
+	Money,
+	PurchaseContextKind,
+	Transaction,
+} from "@moosa/shared";
 
 /**
  * A Pause reflection, mirroring `DayReflection` from the Pause API
@@ -48,8 +54,14 @@ export type ScoreInput = {
 	goals: Goal[];
 	/** Pause reflections over the same window (not only the reviewed day). */
 	reflections?: ScoreReflection[];
-	/** Purchases the user marked as planned. */
+	/** Purchases marked as planned. Same as `purchaseContext` kind "planned". */
 	plannedTransactionIds?: string[];
+	/**
+	 * transactionId → what the user said was going on (#65, docs/SCORE.md
+	 * "Purchase context"). Code alone turns a kind into points; a kind can
+	 * only soften a purchase's cost, never add one.
+	 */
+	purchaseContext?: Record<string, PurchaseContextKind>;
 	/** Planned exception days over the same window. */
 	exceptionDays?: ExceptionDay[];
 	/** Rent, bills and other fixed costs, left out of flexible spending. */

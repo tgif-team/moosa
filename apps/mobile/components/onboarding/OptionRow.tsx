@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "@/components/ui";
+import { Text, useOnDark } from "@/components/ui";
 import { base, colors, radius, space } from "@/lib/theme";
 
 export type OptionRowProps = {
@@ -11,8 +11,10 @@ export type OptionRowProps = {
 };
 
 // One answer in a pick-one list: a white row with a radio mark on the right.
-// Selected gets an ink outline and a filled mark with a check.
+// Selected gets an ink outline and a filled mark with a check. On dark glass
+// the row is translucent white and the outline and mark are white.
 export function OptionRow({ label, selected, onPress, hint }: OptionRowProps) {
+	const dark = useOnDark();
 	return (
 		<Pressable
 			accessibilityRole="radio"
@@ -23,7 +25,8 @@ export function OptionRow({ label, selected, onPress, hint }: OptionRowProps) {
 				base.card,
 				base.row,
 				styles.row,
-				selected && styles.selected,
+				dark && styles.rowDark,
+				selected && (dark ? styles.selectedDark : styles.selected),
 				pressed && styles.pressed,
 			]}
 		>
@@ -31,9 +34,15 @@ export function OptionRow({ label, selected, onPress, hint }: OptionRowProps) {
 				<Text variant="amount">{label}</Text>
 				{hint ? <Text variant="label">{hint}</Text> : null}
 			</View>
-			<View style={[styles.mark, selected && styles.markOn]}>
+			<View
+				style={[
+					styles.mark,
+					dark && styles.markDark,
+					selected && (dark ? styles.markOnDark : styles.markOn),
+				]}
+			>
 				{selected ? (
-					<Text variant="caption" tone="onDark">
+					<Text variant="caption" tone={dark ? "default" : "onDark"}>
 						✓
 					</Text>
 				) : null}
@@ -45,6 +54,8 @@ export function OptionRow({ label, selected, onPress, hint }: OptionRowProps) {
 const styles = StyleSheet.create({
 	row: { minHeight: 52, borderWidth: 1.5, borderColor: "transparent" },
 	selected: { borderColor: colors.text },
+	rowDark: { backgroundColor: colors.onDarkTrack },
+	selectedDark: { borderColor: colors.onDark },
 	pressed: { opacity: 0.8 },
 	text: { flex: 1, gap: 2, marginRight: space.md },
 	mark: {
@@ -57,4 +68,6 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 	},
 	markOn: { backgroundColor: colors.text, borderColor: colors.text },
+	markDark: { borderColor: colors.onDarkLine },
+	markOnDark: { backgroundColor: colors.onDark, borderColor: colors.onDark },
 });

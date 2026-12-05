@@ -9,28 +9,9 @@ import { Animated, Image, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { alpha, colors, HERO_HEIGHT, radius, space } from "@/lib/theme";
 import { tilt, useTiltWhileFocused } from "@/lib/tilt";
+import { glow } from "./glass";
 
 const grain = require("../../assets/images/grain.png");
-
-// How a glow fades from its centre to its edge: fast at first, then a long
-// soft tail, so no ring shows where it ends.
-const FALLOFF = [
-	[0, 1],
-	[15, 0.86],
-	[30, 0.67],
-	[45, 0.47],
-	[60, 0.29],
-	[75, 0.14],
-	[90, 0.04],
-	[100, 0],
-] as const;
-
-function glow(color: string, strength: number, shape: string): string {
-	const stops = FALLOFF.map(
-		([at, share]) => `${alpha(color, strength * share)} ${at}%`,
-	);
-	return `radial-gradient(${shape}, ${stops.join(", ")})`;
-}
 
 // The night sky, drawn rather than baked: sizes and positions are shares of
 // the hero, so it keeps its shape at any height. Each glow is its own layer,

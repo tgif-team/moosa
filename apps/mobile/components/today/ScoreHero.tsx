@@ -1,11 +1,9 @@
 import type { TodayResponse } from "@moosa/shared";
-import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
-import { SettingsButton } from "@/components/settings/SettingsButton";
+import { StyleSheet, View } from "react-native";
+import { ProfileButton } from "@/components/settings/ProfileButton";
 import {
 	BigNumber,
 	Hero,
-	Logo,
 	PillTabs,
 	ScoreBar,
 	Stat,
@@ -20,6 +18,7 @@ import {
 	sumMoney,
 	tierTone,
 } from "@/lib/display";
+import { contextCopy } from "@/lib/purchase-context-copy";
 import { REVIEW_DAYS, type ReviewDay } from "@/lib/review";
 import { space } from "@/lib/theme";
 
@@ -37,7 +36,6 @@ export function ScoreHero({
 	review,
 	loading,
 }: ScoreHeroProps) {
-	const router = useRouter();
 	return (
 		<Hero>
 			<View style={styles.top}>
@@ -47,21 +45,7 @@ export function ScoreHero({
 					onChange={onDayChange}
 					onDark
 				/>
-				<View style={styles.end}>
-					<SettingsButton />
-					{/* The hidden way into the demo controls: hold the logo. It is not a
-					    control of the product, so screen readers only see the logo. */}
-					<Pressable
-						accessible={false}
-						onLongPress={() => router.push("/demo")}
-						delayLongPress={500}
-						hitSlop={12}
-						// The dim is the only sign the hold is being counted.
-						style={({ pressed }) => pressed && styles.held}
-					>
-						<Logo onDark size={28} />
-					</Pressable>
-				</View>
+				<ProfileButton />
 			</View>
 			{review ? (
 				review.score === null || review.tier === null ? (
@@ -151,7 +135,9 @@ function Scored({
 				<View style={styles.number}>
 					<BigNumber value={String(score)} unit="/100" onDark />
 				</View>
-				{review.stage === "early" ? (
+				{review.provisional ? (
+					<Tag variant="soft" label={contextCopy.forNow} />
+				) : review.stage === "early" ? (
 					<Tag variant="soft" label="early score" />
 				) : null}
 			</View>
@@ -189,13 +175,11 @@ function MoneyStat({
 }
 
 const styles = StyleSheet.create({
-	held: { opacity: 0.6 },
 	top: {
 		flexDirection: "row",
 		justifyContent: "space-between",
 		alignItems: "center",
 	},
-	end: { flexDirection: "row", alignItems: "center", gap: space.md },
 	title: { marginTop: space.xxl },
 	score: { marginTop: space.lg, marginBottom: space.sm },
 	scoreRow: {

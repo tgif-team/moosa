@@ -30,7 +30,7 @@ Four contributors, each 0–100, each shown as a bar with a one-line reason.
 |---|---|---|---|
 | **Goals** (lead) | 40% | Pace toward each active goal for the week or month; swaps followed; purchases inside a goal's "avoid" | The goal you set |
 | **Spending rhythm** | 25% | Yesterday's flexible spending (rent and fixed bills excluded) | Your own usual for that weekday |
-| **Conscious choices** | 20% | Pause reflections (leaving it, or continuing with a reason), purchases you marked as planned, late-night impulse buys | Your own recent habits |
+| **Conscious choices** | 20% | Pause reflections (leaving it, or continuing with a reason), what you said was behind a purchase (purchase context, below), late-night impulse buys | Your own recent habits |
 | **Day fit** | 15% | How spending held up given the day you had (long day, deadline, training) | Your own pattern on similar days |
 
 Rules that keep it fair:
@@ -76,14 +76,74 @@ One response for the Today screen:
 | Job | How |
 |---|---|
 | The numbers | Plain, tested maths. Every point can be explained, and the demo cannot hallucinate a score |
-| Deciding what counts toward a goal ("junk food", "things I don't need") | AI reads the purchase and the goal's own words |
-| Spotting planned exceptions from calendar titles | AI |
+| Deciding what counts toward a goal ("junk food", "things I don't need") | Rules for the clear cases; AI reads unclear purchases and the goal's own words (see below) |
+| Spotting planned exceptions from calendar titles | A keyword list, then AI for the titles it misses (see below) |
 | The insight and the "try tomorrow" | AI, written only from the computed breakdown |
 | Linking habits to the score ("on gym days you score 9 points higher") | Statistics over your history, shown only after at least 5 days with and 5 days without the habit, worded as "tends to", never as cause. Later feature |
 
+## AI goal matching and AI exception days (#65)
+
+Both run while the review loads (`apps/api/src/lib/review/ai-decide.ts`) and are awaited: functionality first, a speed pass later. Each is at most **one** Mistral call per review load, with the client's own 10-second budget, and the two run side by side. With no `MISTRAL_API_KEY`, or when a call fails, the rules decide.
+
+**Goal matching** follows "Let the AI read your purchase details". Off: the phrase rules (`score/match.ts`) decide everything and stored AI decisions are ignored.
+
+- The rules always decide a **clear** pair: the purchase's category is the goal's, or a known brand names it (Burger King against "junk food").
+- A purchase–goal pair is **unclear**, and goes to the AI, when it is not clear and one of these holds (`goal-ai.ts`, `isCandidate`):
+  1. the rules matched only on one of the goal's own words in the merchant name;
+  2. the purchase has no known category (none, "other", or not a preset, and no known brand);
+  3. the goal's words name no known category ("sugary snacks", "impulse buys");
+  4. the purchase's category is a close neighbour of the goal's: fast food, delivery and restaurants; restaurants with bars or coffee; bars, entertainment and shopping.
+- Never sent: fixed costs (rent, bills), savings goals, pairs already decided for the goal's current words. At most 60 purchases per call, newest first; the rest are asked on a later load.
+- The AI gets the goal's type and words and, per purchase, the merchant name (or the statement text with every word holding a digit removed), the category and the goals to decide. No amounts, dates or ids. It returns, per purchase and goal, whether it counts and, for a swap, the side (avoid or prefer).
+- Its answer is checked strictly: a purchase is taken only when every goal asked for it has exactly one valid answer. Otherwise that purchase stays with the rules, is not stored, and is asked again next time.
+- The engine gets the result through `ScoreInput.goalMatches`. A purchase listed there keeps the rules' answer for the goals the AI did not decide.
+
+**Exception days** follow "Let the AI read your calendar" (on by default, chosen when connecting a calendar, changeable in Settings). Off: the keyword list only (`exceptions.ts`). On: the keyword list still runs first; the distinct titles it misses, except Moodle deadlines, go to the AI (titles only, no times or dates, at most 80 per call), which names a kind (birthday, party, trip, concert, wedding, celebration) or none. "Anna's 21st" becomes a birthday. The score's label stays the kind, never the title.
+
+**Stored decisions, so a score never flickers:**
+
+| Table | Key | Kept |
+| --- | --- | --- |
+| `goal_match_decisions` | purchase, goal, hash of the goal's words | counts, side. Editing the goal's words decides again |
+| `calendar_event_kinds` | calendar event, hash of its title | the kind (or `none`). Reused by the title's hash when a calendar link refresh gives the event a new id; rows for events that no longer exist are deleted on the next review load |
+
+A stored decision is reused even without a key, so the score does not move when the key goes away. Only undecided items are sent. `REVIEW_CACHE_VERSION` is `review-v6` (readable category words and app-style amounts in the reasons; before that `review-v5`, after merging purchase context).
+
+Not yet seen: the real Mistral model answering these two prompts.
+
 ## What check-ins do
 
-Your daily check-in (mood, how the day was) does not move the score directly; it is context for the insight and for the habit links. The exception is marking a purchase as planned, which counts under Conscious choices.
+Your daily check-in (mood, how the day was) does not move the score directly; it is context for the insight and for the habit links. The exception is purchase context (below), which counts under Conscious choices.
+
+## Purchase context (#65)
+
+Before a day's score settles, Moosa asks about the purchases that pulled it down. The user answers with one tap and, if they like, a few words.
+
+**Which purchases.** The reviewed day's purchases that Conscious choices penalised (off-goal, late-night impulse), costliest first (off-goal and late-night together 28 points, off-goal 16, late-night 12; then the larger amount), at most 3, leaving out purchases made after a Pause and ones already answered. The review returns them as `askAbout`.
+
+**The answers and their points.** Code decides the points from the kind; the AI never sets points.
+
+| Answer | Kind | What it does to that purchase |
+|---|---|---|
+| Planned it | `planned` | The off-goal (−16) and late-night (−12) costs go, +6, counts as a conscious choice (a goal's cost is halved by its share) |
+| Needed it | `needed` | Same as planned |
+| A treat, on purpose | `treat` | Same as planned |
+| Rough day | `rough_day` | The off-goal and late-night costs are halved (−8, −6); no +6; not a conscious choice |
+| Just wanted it | `impulse` | No change. Being honest is never punished, and never rewarded with points |
+
+Context can only soften: Conscious choices never ends up lower than the day with no answers, and never higher than the day where every answered purchase counted as planned. A note alone moves no points.
+
+**A note alone.** With "Let the AI read your purchase details" on, Mistral reads the note with the purchase (merchant, amount, category), the kinds of that day's calendar events (never titles) and the user's goals in their own words, and picks the closest kind (or "unclear"). Code checks the answer against the five kinds. With the setting off, no key, a timeout (5 s) or no clear answer, only the note is kept. A kind the user picked is never replaced by the AI.
+
+**The 2-day window.** Only purchases from today and yesterday (Europe/Budapest) take context; older ones have settled (400, "This purchase has settled. You can add context to purchases from today and yesterday.").
+
+**"For now".** A day counts as settled once its asked purchases are answered (a note alone counts), or once the day after it has fully passed. Until then the review says `provisional: true` and Today shows "for now" next to the number and the "Before your score settles" card. This is worked out on every request, never cached.
+
+**Insight.** With the AI setting on, the day's kinds (never the note) go to the model that words the insight: a rough day makes it gentle, an impulse answer is thanked for its honesty, never shamed.
+
+**Storage and API.** Table `purchase_context` (one row per purchase, editable): kind (or none), note (at most 280 characters), source (`card`, `transaction` or `chat`), decided by (`user` or `ai`), created and updated. `PUT /api/transactions/:id/context {kind?, note?, source?}`, `DELETE` the same path, and `GET /api/transactions/:id` returns `purchaseContext` and `contextOpen`. An answer with a kind changes the review's fingerprint, so the cached review is recomputed.
+
+**Later.** `source: "chat"` is reserved for "Ask Moosa" (#70): when the conversation learns what was behind a purchase it writes into the same table through the same logic (`savePurchaseContext` in `apps/api/src/lib/purchase-context/service.ts`), with the same window and the same points. The check-in's mood (#66) is a future input to `rough_day`, for example to suggest that answer on a day the user said was hard.
 
 ## Needs from other lanes
 

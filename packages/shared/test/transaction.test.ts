@@ -3,8 +3,12 @@ import { test } from "node:test";
 import { z } from "zod";
 import {
 	CATEGORY_PRESETS,
+	categoryLabel,
 	categorySchema,
+	categoryWords,
 	createTransactionSchema,
+	readableKeys,
+	sentenceCase,
 	transactionSchema,
 } from "../src/index";
 
@@ -56,4 +60,19 @@ test("createTransactionSchema drops id", () => {
 
 test("categorySchema is representable as JSON schema", () => {
 	assert.doesNotThrow(() => z.toJSONSchema(categorySchema));
+});
+
+test("category keys read as words (#65)", () => {
+	assert.equal(categoryLabel("fast_food"), "Fast food");
+	assert.equal(categoryLabel("delivery"), "Food delivery");
+	assert.equal(categoryLabel("night_snacks"), "Night snacks");
+	assert.equal(categoryWords("fast_food"), "fast food");
+	assert.equal(categoryWords("Wolt"), "Wolt");
+	assert.equal(categoryWords("late snacks"), "late snacks");
+	assert.equal(
+		readableKeys("Up to 8 000 Ft a week on fast_food"),
+		"Up to 8 000 Ft a week on fast food",
+	);
+	assert.equal(readableKeys("No keys here"), "No keys here");
+	assert.equal(sentenceCase("fast food went over"), "Fast food went over");
 });

@@ -1,8 +1,8 @@
 import { CATEGORY_PRESETS, type Money } from "@moosa/shared";
 import { z } from "zod";
 import { askOrNull, llmIsLive, type SeamDeps } from "../llm-seam";
+import { formatMoney } from "../money";
 import { BANNED_WORDS, numbersIn } from "../review/insight";
-import { fmtMoney } from "../score/util";
 import type { DetectedPattern } from "./types";
 
 /**
@@ -55,7 +55,7 @@ export function ruleSentence(p: Worded): string {
 	const count = `${p.matched} of your last ${p.of} ${p.situation.label} included ${categoryName(p.category)}.`;
 	const weekly = rounded(p.weeklyCost);
 	if (Number(weekly.amount) <= 0) return count;
-	return `${count} That is about ${fmtMoney(Number(weekly.amount), weekly.currency)} a week.`;
+	return `${count} That is about ${formatMoney(Number(weekly.amount), weekly.currency)} a week.`;
 }
 
 export const EXPLAIN_TASK = [

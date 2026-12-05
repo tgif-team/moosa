@@ -37,6 +37,8 @@ Keep them current as you go: a new idea from the user is routed (existing issue,
 - When creating a GitHub issue, end the title with a recommended person: `<title> [rec: <first name>]`. Pick from the Team table in `README.md` by matching the task to what each person is good at. Two people only when the task really needs both: `[rec: Márk + Péter]`.
 - It is a recommendation, not an assignment: don't set the assignee unless the user asks. People claim issues by assigning themselves.
 - If one person would be recommended for most open issues, say so to the user instead of piling everything on them.
+- **Every problem you find gets its own issue, no matter how small:** a bug, wrong or unclear text, a flaky test, a gap in a feature, something broken on `main` that isn't yours. If you aren't fixing it in your current change, open an issue for it (several small ones can share one issue as a checklist).
+- **The team doesn't read pull request descriptions.** Never leave something a person has to act on, decide or check only in a PR description, a commit message or chat: put it in an issue too. A PR description only says what is in the PR.
 
 ## Working style
 

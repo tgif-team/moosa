@@ -34,7 +34,8 @@ export function useTransaction(id: string) {
 			});
 			for (const [, review] of reviews) {
 				const hit = review?.timeline.find((t) => t.id === id);
-				if (hit) return hit;
+				// The answer (#65) arrives with the request; until then it is hidden.
+				if (hit) return { ...hit, purchaseContext: null, contextOpen: false };
 			}
 			return undefined;
 		},

@@ -16,13 +16,14 @@ import {
 	scoreInputFor,
 	timelineFor,
 } from "./load";
+import { dayKinds, settleState } from "./settle";
 
 /**
  * Bump when the engine, the loader or the insight rules change in a way
  * that changes reviews for the same data: every cached review is then
  * recomputed on its next read.
  */
-export const REVIEW_CACHE_VERSION = "review-v2";
+export const REVIEW_CACHE_VERSION = "review-v6";
 
 /**
  * What the insight's wording depends on besides the day: the user's
@@ -131,13 +132,20 @@ async function reviewFor(
 ): Promise<{ review: DailyReview; input: ScoreInput; hit: boolean }> {
 	const { habits } = context;
 	const input = scoreInputFor(w, date);
+	const kinds = dayKinds(w, input);
 	const fp = fingerprint(input, context);
 	if (cached && cached.fingerprint === fp) {
 		const review = cached.review as unknown as DailyReview;
 		// A range request stores the rules insight; upgrade it once an LLM is wired.
 		if (!withLlm || cached.insightSource === "llm" || !insightLlm.isLive)
 			return { review, input, hit: true };
-		const insight = await composeInsight(review, undefined, undefined, habits);
+		const insight = await composeInsight(
+			review,
+			undefined,
+			undefined,
+			habits,
+			kinds,
+		);
 		const upgraded = { ...review, insight: insight.text };
 		if (insight.source === "llm")
 			await store(userId, date, fp, upgraded, "llm");
@@ -145,7 +153,7 @@ async function reviewFor(
 	}
 	const computed = computeDailyReview(input);
 	const insight = withLlm
-		? await composeInsight(computed, undefined, undefined, habits)
+		? await composeInsight(computed, undefined, undefined, habits, kinds)
 		: { text: computed.insight, source: "rules" as const };
 	const review = { ...computed, insight: insight.text };
 	await store(userId, date, fp, review, insight.source);
@@ -161,6 +169,7 @@ async function reviewFor(
 export async function getDailyReview(
 	userId: string,
 	date: string,
+	now: Date = new Date(),
 ): Promise<ReviewOutcome> {
 	const [w, cached, context] = await Promise.all([
 		loadReviewWindow(userId, date, date),
@@ -176,7 +185,11 @@ export async function getDailyReview(
 		context,
 	);
 	return {
-		body: { ...review, timeline: timelineFor(w, input) },
+		body: {
+			...review,
+			timeline: timelineFor(w, input),
+			...settleState(w, input, review, now),
+		},
 		cache: hit ? "hit" : "miss",
 	};
 }

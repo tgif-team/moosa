@@ -1,7 +1,7 @@
 import type { TodayResponse } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { Empty, ListRow, Tag } from "@/components/ui";
-import { contextChips, formatTime } from "@/lib/display";
+import { contextChips, formatTime, subjectWords } from "@/lib/display";
 
 type Item = TodayResponse["timeline"][number];
 
@@ -12,7 +12,7 @@ function goalTags(checkIns: TodayResponse["goalCheckIns"]) {
 	const tags = new Map<string, string>();
 	for (const c of checkIns) {
 		if (c.type === "save_toward") continue;
-		const label = c.type === "limit" ? c.subject : "swap";
+		const label = c.type === "limit" ? subjectWords(c.subject) : "swap";
 		for (const id of c.transactionIds) if (!tags.has(id)) tags.set(id, label);
 	}
 	return tags;

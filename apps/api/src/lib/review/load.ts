@@ -1,5 +1,10 @@
-import { db } from "@moosa/db";
-import type { ContextSnapshot, Goal, Transaction } from "@moosa/shared";
+import { db, eq, purchaseContext } from "@moosa/db";
+import type {
+	ContextSnapshot,
+	Goal,
+	PurchaseContextKind,
+	Transaction,
+} from "@moosa/shared";
 import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
@@ -14,12 +19,16 @@ import {
 	type ScoreReflection,
 } from "../score/index";
 import { addDays, localParts } from "../score/util";
+import { privacySettings } from "../settings";
+import { type AiDecideDeps, aiDecisions } from "./ai-decide";
 import {
 	type CalendarEventLike,
 	detectExceptionDays,
 	type ExceptionDayDetector,
+	exceptionDaysWith,
 } from "./exceptions";
 import { detectFixedCosts } from "./fixed-costs";
+import { type GoalDecisions, goalMatchesFor } from "./goal-ai";
 
 /**
  * Builds the score engine's input (`ScoreInput`) for a user and day from
@@ -72,6 +81,13 @@ export type RawWindow = {
 	workouts: { startedAt: Date }[];
 	goals: Goal[];
 	reflections: DayReflection[];
+	/** #65: the user's answers; kind null when only a note was kept. */
+	purchaseContexts?: StoredContext[];
+};
+
+export type StoredContext = {
+	transactionId: string;
+	kind: PurchaseContextKind | null;
 };
 
 export type WindowTransaction = {
@@ -89,19 +105,33 @@ export type ReviewWindow = {
 	events: RawEvent[];
 	goals: Goal[];
 	reflections: DayReflection[];
+	/** AI goal matches for the goals' current words (#65), with "purchase details" on. */
+	goalDecisions?: GoalDecisions;
+	/** eventId → the AI's exception kind, null for an ordinary day (#65), with "calendar" on. */
+	eventKinds?: Map<string, string | null>;
+	/**
+	 * #65 purchase context: transactionId → the user's answer (null when only
+	 * a note was kept, which answers the question but moves no points).
+	 */
+	purchaseContext?: Map<string, PurchaseContextKind | null>;
 };
 
 export type ReviewSeams = {
 	exceptionDays?: ExceptionDayDetector;
-	plannedTransactionIds?: (w: ReviewWindow, date: string) => string[];
 };
 
-/**
- * SEAM: purchases the user marked as planned. Nothing stores that yet
- * (no table, no API), so it is always empty. Wire it here when the
- * "mark as planned" action exists.
- */
-export const noPlannedPurchases = (): string[] => [];
+/** Kinds for the given purchases, keys sorted so the fingerprint is stable (#65). */
+function kindsFor(
+	w: ReviewWindow,
+	ids: string[],
+): Record<string, PurchaseContextKind> {
+	const out: Record<string, PurchaseContextKind> = {};
+	for (const id of [...ids].sort()) {
+		const kind = w.purchaseContext?.get(id);
+		if (kind) out[id] = kind;
+	}
+	return out;
+}
 
 const localDay = (d: Date) =>
 	localParts(d.toISOString(), REVIEW_TIME_ZONE).date;
@@ -169,6 +199,9 @@ export function buildWindow(
 		events: raw.events,
 		goals: [...raw.goals].sort((a, b) => a.id.localeCompare(b.id)),
 		reflections: raw.reflections,
+		purchaseContext: new Map(
+			(raw.purchaseContexts ?? []).map((c) => [c.transactionId, c.kind]),
+		),
 	};
 }
 
@@ -192,8 +225,11 @@ export function scoreInputFor(
 	const inDay = (d: string) => d >= start && d <= date;
 	const txs = w.transactions.filter((x) => inDay(x.date));
 	const transactions = txs.map((x) => x.transaction);
-	const detectExceptions = seams.exceptionDays ?? detectExceptionDays;
-	const planned = seams.plannedTransactionIds ?? noPlannedPurchases;
+	const detectExceptions =
+		seams.exceptionDays ??
+		(w.eventKinds?.size
+			? exceptionDaysWith(w.eventKinds)
+			: detectExceptionDays);
 	return {
 		date,
 		timeZone: REVIEW_TIME_ZONE,
@@ -203,16 +239,18 @@ export function scoreInputFor(
 		reflections: w.reflections
 			.filter((r) => inDay(localParts(r.reflectedAt, REVIEW_TIME_ZONE).date))
 			.map(toScoreReflection),
-		plannedTransactionIds: planned(w, date),
+		purchaseContext: kindsFor(
+			w,
+			transactions.map((t) => t.id),
+		),
 		exceptionDays: detectExceptions(w.events, REVIEW_TIME_ZONE).filter((e) =>
 			inDay(e.date),
 		),
 		fixedCosts: {
 			transactionIds: detectFixedCosts(transactions, REVIEW_TIME_ZONE),
 		},
-		// SEAM: AI goal matching (SCORE.md "Where AI does the work") is not
-		// built; the engine's own phrase rules decide what counts toward a goal.
-		goalMatches: undefined,
+		// AI goal matching (#65): purchases the AI decided; the rules do the rest.
+		goalMatches: goalMatchesFor(transactions, w.goals, w.goalDecisions),
 	};
 }
 
@@ -238,7 +276,13 @@ export async function loadRawWindow(
 					),
 			}),
 			db.query.calendarEvents.findMany({
-				columns: { kind: true, title: true, startsAt: true, endsAt: true },
+				columns: {
+					id: true,
+					kind: true,
+					title: true,
+					startsAt: true,
+					endsAt: true,
+				},
 				where: (e, { and, eq, gte, lt }) =>
 					and(
 						eq(e.userId, userId),
@@ -255,6 +299,14 @@ export async function loadRawWindow(
 			getReflectionsInRange(userId, start, to, REVIEW_TIME_ZONE),
 		]);
 	const dateOnly = await dateOnlyIds(transactions.map((t) => t.id));
+	// #65: the user's answers to "what was going on?" (kinds and whether answered).
+	const purchaseContexts = await db
+		.select({
+			transactionId: purchaseContext.transactionId,
+			kind: purchaseContext.kind,
+		})
+		.from(purchaseContext)
+		.where(eq(purchaseContext.userId, userId));
 	return {
 		transactions: transactions.map((t) => ({
 			...t,
@@ -264,17 +316,28 @@ export async function loadRawWindow(
 		workouts,
 		goals,
 		reflections,
+		purchaseContexts,
 	};
 }
 
+/**
+ * The window plus the AI's decisions (#65): stored ones reused, the
+ * undecided asked and awaited (see `ai-decide.ts`), per the user's switches.
+ */
 export async function loadReviewWindow(
 	userId: string,
 	from: string,
 	to: string,
+	deps: AiDecideDeps = {},
 ): Promise<ReviewWindow> {
 	// Calendar links older than 6 h are re-fetched first (≤ 3 s, never fails).
 	await refreshStaleCalendars(userId, { fetcher: fetchCalendar });
-	return buildWindow(await loadRawWindow(userId, from, to), from, to);
+	const [raw, settings] = await Promise.all([
+		loadRawWindow(userId, from, to),
+		privacySettings(userId),
+	]);
+	const w = buildWindow(raw, from, to);
+	return { ...w, ...(await aiDecisions(userId, w, settings, deps)) };
 }
 
 export type TimelineItem = Transaction & {

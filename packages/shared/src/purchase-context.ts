@@ -1,0 +1,77 @@
+import { z } from "zod";
+import { dateTimeSchema, idSchema, moneySchema } from "./common";
+
+/**
+ * Purchase context (#65): what was going on behind a purchase, in the
+ * user's own quick answer. Code turns the kind into points
+ * (docs/SCORE.md, "Purchase context"); the AI never sets points.
+ *
+ * - #65 asks on Today's "Before your score settles" card and on the
+ *   transaction detail screen.
+ * - #70 ("Ask Moosa") will write into the same table through the same
+ *   logic, with `source: "chat"` (reserved here, not accepted by the route).
+ * - #66's check-in mood is a future input to `rough_day`.
+ */
+export const PURCHASE_CONTEXT_KINDS = [
+	"planned",
+	"needed",
+	"rough_day",
+	"treat",
+	"impulse",
+] as const;
+
+export const purchaseContextKindSchema = z.enum(PURCHASE_CONTEXT_KINDS);
+export type PurchaseContextKind = z.infer<typeof purchaseContextKindSchema>;
+
+export const purchaseContextSourceSchema = z.enum([
+	"card",
+	"transaction",
+	"chat",
+]);
+export type PurchaseContextSource = z.infer<typeof purchaseContextSourceSchema>;
+
+export const PURCHASE_CONTEXT_NOTE_MAX = 280;
+
+/** A stored answer. `kind` is null when only a note was kept. */
+export const purchaseContextSchema = z.object({
+	kind: purchaseContextKindSchema.nullable(),
+	note: z.string().nullable(),
+	source: purchaseContextSourceSchema,
+	decidedBy: z.enum(["user", "ai"]),
+	updatedAt: dateTimeSchema,
+});
+export type PurchaseContext = z.infer<typeof purchaseContextSchema>;
+
+/**
+ * PUT /api/transactions/:id/context. At least one of `kind` and `note`;
+ * `note: null` (or empty) clears the note, and a row left with neither is
+ * removed. With only a note, a kind the user picked earlier is kept;
+ * otherwise, with the AI setting on, the AI picks the closest kind.
+ */
+export const putPurchaseContextSchema = z
+	.object({
+		kind: purchaseContextKindSchema.optional(),
+		note: z
+			.string()
+			.trim()
+			.max(PURCHASE_CONTEXT_NOTE_MAX)
+			.nullable()
+			.optional(),
+		source: z.enum(["card", "transaction"]).optional(),
+	})
+	.strict()
+	.refine((b) => b.kind !== undefined || b.note !== undefined, {
+		message: "Pick an answer or add a few words.",
+	});
+export type PutPurchaseContext = z.infer<typeof putPurchaseContextSchema>;
+
+/** A purchase that pulled a day down, which the review asks about. */
+export const askAboutSchema = z.object({
+	transactionId: idSchema,
+	merchant: z.string().min(1),
+	amount: moneySchema,
+	reason: z.enum(["off_goal", "late_night"]),
+});
+export type AskAbout = z.infer<typeof askAboutSchema>;
+
+export const ASK_ABOUT_MAX = 3;

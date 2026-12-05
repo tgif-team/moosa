@@ -5,14 +5,18 @@
  * refresh on open and every 6 hours, purchases only, last 4 digits and a hash
  * per account, consent of 90 days at most, disconnect deletes what it added,
  * and the AI reads purchases only while "Let the AI read your purchase
- * details" is on in Settings (apps/api/src/lib/settings.ts).
+ * details" is on in Settings (apps/api/src/lib/settings.ts). Since #65 the
+ * head-start step asks for that setting as an active choice, the way the
+ * calendar step asks for `aiUsesCalendar` (calendar-ai.ts).
  * Voice: docs/DESIGN.md. Hackathon demo wording, not reviewed by a lawyer.
  */
 export const bankConsent = {
-	/** Card on the head-start step, above the "Connect your bank" button. */
+	/** Card on the head-start step, above the two bank buttons. */
 	connectCardTitle: "Your bank, read-only",
-	/** The head-start step's main button. */
-	connectButton: "Connect your bank",
+	/** The head-start step's main button: connect, with the AI reading purchases. */
+	connectButton: "Connect and let Moosa learn from it",
+	/** The quieter button under it: connect, with the AI switch off. */
+	connectPlainButton: "Connect without AI",
 	connectCardBody:
 		"Moosa reads your purchases from about the last 3 months, then new ones a few times a day. It can't move money.",
 	/** "Before you go" screen, shown after picking a bank. */
@@ -53,3 +57,25 @@ export const bankConsent = {
 	failed:
 		"Connecting didn't work this time. You could try again, or import a file instead.",
 } as const;
+
+/** "Where it goes" after "Connect without AI": nothing goes to the AI. */
+export const WHERE_IT_GOES_NO_AI =
+	"Your purchases are stored on Moosa's server. No AI reads them. You can turn this on in Settings.";
+
+/** The setting a bank button saves before the bank list opens. */
+export function bankAiSetting(ai: boolean): { aiUsesPurchaseDetails: boolean } {
+	return { aiUsesPurchaseDetails: ai };
+}
+
+/**
+ * The "Before you go" rows for the choice made. With the AI on (or no
+ * choice on record) the approved wording, word for word.
+ */
+export function beforeRows(
+	ai: boolean | null,
+): ReadonlyArray<{ title: string; body: string }> {
+	if (ai !== false) return bankConsent.rows;
+	return bankConsent.rows.map((row) =>
+		row.title === "Where it goes" ? { ...row, body: WHERE_IT_GOES_NO_AI } : row,
+	);
+}

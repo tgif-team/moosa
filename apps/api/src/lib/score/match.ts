@@ -152,14 +152,53 @@ export function parsePhrase(phrase: string): GoalPhrase {
 	return { categories, keywords, exact: text.replace(/ /g, "_") };
 }
 
-export function phraseMatches(p: GoalPhrase, t: Transaction): boolean {
-	const cat = t.category ? normalise(t.category).replace(/ /g, "_") : null;
-	if (cat && (p.categories.has(cat) || cat === p.exact)) return true;
-	const merchant = normalise(`${t.merchantName ?? ""} ${t.merchantRaw}`);
+const categoryOf = (t: Transaction) =>
+	t.category ? normalise(t.category).replace(/ /g, "_") : null;
+
+const merchantOf = (t: Transaction) =>
+	normalise(`${t.merchantName ?? ""} ${t.merchantRaw}`);
+
+/**
+ * How a goal phrase matches a purchase: "strong" on its category or a known
+ * brand, "weak" on one of the phrase's own words in the merchant name only
+ * (a guess, so AI goal matching may decide those again), null not at all.
+ */
+export type MatchStrength = "strong" | "weak";
+
+export function phraseStrength(
+	p: GoalPhrase,
+	t: Transaction,
+): MatchStrength | null {
+	const cat = categoryOf(t);
+	if (cat && (p.categories.has(cat) || cat === p.exact)) return "strong";
+	const merchant = merchantOf(t);
 	for (const c of p.categories) {
-		if ((BRANDS[c] ?? []).some((b) => hasWords(merchant, b))) return true;
+		if ((BRANDS[c] ?? []).some((b) => hasWords(merchant, b))) return "strong";
 	}
-	return p.keywords.some((k) => hasWords(merchant, k));
+	return p.keywords.some((k) => hasWords(merchant, k)) ? "weak" : null;
+}
+
+export function phraseMatches(p: GoalPhrase, t: Transaction): boolean {
+	return phraseStrength(p, t) !== null;
+}
+
+/**
+ * The purchase's known category: its own if it is a preset other than
+ * "other", else from a known brand, else null.
+ */
+export function knownCategory(t: Transaction): string | null {
+	const cat = categoryOf(t);
+	if (
+		cat &&
+		cat !== "other" &&
+		(CATEGORY_PRESETS as readonly string[]).includes(cat)
+	)
+		return cat;
+	const merchant = merchantOf(t);
+	for (const [c, brands] of Object.entries(BRANDS)) {
+		if (brands.some((b) => hasWords(merchant, b))) return c;
+	}
+	return null;
 }
 
 export type MatchSide = "subject" | "avoid" | "prefer";

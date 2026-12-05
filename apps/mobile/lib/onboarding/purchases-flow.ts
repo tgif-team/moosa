@@ -51,12 +51,21 @@ export type FlowState = {
 	connection: BankConnection | null;
 	/** Connected, purchases still coming in. */
 	pending: boolean;
+	/**
+	 * The AI choice made with the bank button (#65): true for "Connect and
+	 * let Moosa learn from it", false for "Connect without AI", null before
+	 * either was tapped. Saved as `aiUsesPurchaseDetails` before the bank list.
+	 */
+	ai: boolean | null;
 };
 
 export type FlowEvent =
 	| { type: "availability"; available: boolean }
 	| { type: "open_file" }
-	| { type: "open_banks" }
+	/** A bank button, after its AI choice was saved. */
+	| { type: "open_banks"; ai: boolean }
+	/** Back to the two bank buttons from the file or "Your history is in". */
+	| { type: "choose_bank" }
 	| { type: "back" }
 	| { type: "file_scanning" }
 	| { type: "file_found"; file: PickedFile; summary: HabitSummary }
@@ -103,6 +112,7 @@ export function initialFlow(saved: {
 		imported: saved.imported,
 		connection: saved.connection,
 		pending: saved.pending,
+		ai: null,
 	};
 	if (saved.imported) return { ...base, phase: { kind: "imported" } };
 	if (saved.connection && saved.pending)
@@ -133,12 +143,18 @@ export function flowStep(s: FlowState, e: FlowEvent): FlowState {
 			return { ...s, phase: { kind: "file" }, message: null };
 		case "open_banks":
 			if (s.bank !== "available") return s;
-			return { ...s, phase: { kind: "banks" }, message: null };
+			return { ...s, phase: { kind: "banks" }, ai: e.ai, message: null };
+		case "choose_bank":
+			if (s.bank !== "available") return s;
+			return { ...s, phase: { kind: "main" }, message: null };
 		case "back":
 			if (p.kind === "before" && !p.busy)
 				return { ...s, phase: { kind: "banks" }, message: null };
 			if (p.kind === "banks" || p.kind === "file")
 				return { ...s, phase: home(s), message: null };
+			// The bank buttons opened from "Your history is in" go back there.
+			if (p.kind === "main" && s.imported)
+				return { ...s, phase: { kind: "imported" }, message: null };
 			if (p.kind === "found" && p.source.kind === "file" && !p.busy)
 				return { ...s, phase: home(s), message: null };
 			if (p.kind === "habits") return { ...s, phase: { kind: "imported" } };

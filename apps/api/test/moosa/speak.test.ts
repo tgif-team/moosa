@@ -123,8 +123,8 @@ test("purchase without open nudge uses purchaseBody", async () => {
 		deps,
 	);
 	assert.ok(r.sent);
-	assert.equal(r.message.body, "Bistro X · 2,800 HUF");
-	assert.equal(purchaseBody(tx), "Bistro X · 2,800 HUF");
+	assert.equal(r.message.body, "Bistro X, 2 800 Ft");
+	assert.equal(purchaseBody(tx), "Bistro X, 2 800 Ft");
 	assert.equal(calls.decide, 0);
 });
 

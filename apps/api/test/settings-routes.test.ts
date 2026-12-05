@@ -89,31 +89,48 @@ test("settings: signed out, default on, saved, bad body", {
 	const out = settingsRouter({ userId: async () => null });
 	assert.equal((await out.request("/privacy")).status, 401);
 
+	const both = (purchases: boolean, calendar: boolean) => ({
+		aiUsesPurchaseDetails: purchases,
+		aiUsesCalendar: calendar,
+	});
 	const first = await settings.request("/privacy");
 	assert.equal(first.status, 200);
-	assert.deepEqual(await first.json(), { aiUsesPurchaseDetails: true });
+	assert.deepEqual(await first.json(), both(true, true));
 
-	assert.deepEqual(await setAi(false), { aiUsesPurchaseDetails: false });
+	assert.deepEqual(await setAi(false), both(false, true));
 	assert.deepEqual(await (await settings.request("/privacy")).json(), {
-		aiUsesPurchaseDetails: false,
+		...both(false, true),
 	});
-	assert.deepEqual(await setAi(true), { aiUsesPurchaseDetails: true });
+	assert.deepEqual(await setAi(true), both(true, true));
 
-	for (const body of [
-		{},
-		{ aiUsesPurchaseDetails: "no" },
-		{ aiUsesPurchaseDetails: false, extra: 1 },
-	]) {
-		const res = await settings.request("/privacy", {
+	// The calendar switch on its own leaves the purchases switch alone.
+	const put = (body: unknown) =>
+		settings.request("/privacy", {
 			method: "PUT",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(body),
 		});
+	const cal = await put({ aiUsesCalendar: false });
+	assert.equal(cal.status, 200);
+	assert.deepEqual(await cal.json(), both(true, false));
+	assert.deepEqual(
+		await (await put({ aiUsesCalendar: true })).json(),
+		both(true, true),
+	);
+
+	for (const body of [
+		{},
+		{ aiUsesPurchaseDetails: "no" },
+		{ aiUsesCalendar: 1 },
+		{ aiUsesPurchaseDetails: false, extra: 1 },
+	]) {
+		const res = await put(body);
 		assert.equal(res.status, 400, JSON.stringify(body));
 	}
-	assert.deepEqual(await (await settings.request("/privacy")).json(), {
-		aiUsesPurchaseDetails: true,
-	});
+	assert.deepEqual(
+		await (await settings.request("/privacy")).json(),
+		both(true, true),
+	);
 });
 
 test("habits and the review follow the setting", { skip }, async () => {

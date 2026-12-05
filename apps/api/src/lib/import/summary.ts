@@ -1,6 +1,10 @@
 // Habit summary: plain numbers and a few friendly sentences, computed
 // deterministically (no LLM), so the confirmation screen never makes things up.
-import type { HabitSummary, LearningStage } from "@moosa/shared";
+import {
+	categoryLabel,
+	type HabitSummary,
+	type LearningStage,
+} from "@moosa/shared";
 import { stageOf } from "../score/stage";
 import { localDay, localTime } from "./values";
 
@@ -28,25 +32,6 @@ const DAY_NAMES: Record<Weekday, string> = {
 	sat: "Saturdays",
 	sun: "Sundays",
 };
-const LABELS: Record<string, string> = {
-	fast_food: "Fast food",
-	delivery: "Food delivery",
-	restaurant: "Eating out",
-	groceries: "Groceries",
-	coffee: "Coffee",
-	bars: "Bars",
-	transport: "Transport",
-	shopping: "Shopping",
-	entertainment: "Entertainment",
-	fitness: "Fitness",
-	canteen: "Canteen",
-	subscription: "Subscriptions",
-	rent: "Rent",
-	utilities: "Utilities",
-	phone: "Phone",
-	insurance: "Insurance",
-	other: "Other",
-};
 
 /**
  * docs/SCORE.md "Learning period", exactly as the score engine decides it
@@ -60,9 +45,8 @@ export function learningStage(
 	return stageOf(daysWithData, purchases);
 }
 
-export const categoryLabel = (category: string) =>
-	LABELS[category] ??
-	category.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+/** The shared labels ("Fast food"), one list for the server and the app. */
+export { categoryLabel };
 
 const DAY_MS = 86_400_000;
 const dayNumber = (day: string) =>

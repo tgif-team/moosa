@@ -4,8 +4,8 @@ import type {
 	ScoreContributorDetail,
 	TodaysRoom,
 } from "@moosa/shared";
+import { formatMoney } from "../money";
 import { NEUTRAL } from "./constants";
-import { fmtMoney } from "./util";
 
 const TRY_TOMORROW: Record<ContributorKey, { low: string; high: string }> = {
 	goals: {
@@ -40,7 +40,7 @@ export function placeholderInsight(
 		.map((c) => ({ c, impact: ((c.value as number) - NEUTRAL) * c.weight }))
 		.sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact));
 	const roomText = room
-		? ` Today's room for ${room.label}: ${fmtMoney(Number(room.amount.amount), currency)}.`
+		? ` Today's room for ${room.label}: ${formatMoney(Number(room.amount.amount), currency)}.`
 		: "";
 	if (ranked.length === 0 || Math.abs(ranked[0].impact) < 1)
 		return `A typical day, close to your usual.${roomText}`;

@@ -1,12 +1,16 @@
 import { zValidator } from "@hono/zod-validator";
-import { type PrivacySettings, privacySettingsSchema } from "@moosa/shared";
+import {
+	type PrivacySettings,
+	privacySettingsUpdateSchema,
+} from "@moosa/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
 import { privacySettings, savePrivacySettings } from "../lib/settings";
 
 /**
- * The user's settings. GET and PUT /api/settings/privacy:
- * { aiUsesPurchaseDetails: boolean }, on by default.
+ * The user's settings. GET /api/settings/privacy:
+ * { aiUsesPurchaseDetails: boolean, aiUsesCalendar: boolean }, both on by
+ * default. PUT takes either or both and returns all of them.
  */
 
 type Env = { Variables: { userId: string } };
@@ -35,10 +39,13 @@ export function settingsRouter(deps: SettingsDeps = {}) {
 		})
 		.put(
 			"/privacy",
-			zValidator("json", privacySettingsSchema.strict(), (r, c) => {
+			zValidator("json", privacySettingsUpdateSchema, (r, c) => {
 				if (!r.success)
 					return c.json(
-						{ error: "Send aiUsesPurchaseDetails as true or false." },
+						{
+							error:
+								"Send aiUsesPurchaseDetails or aiUsesCalendar as true or false.",
+						},
 						400,
 					);
 			}),
