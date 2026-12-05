@@ -68,7 +68,7 @@ export function nudgeTemplate(now: NowContext, words: string | null): string {
 		(outcome
 			? `Something filling before the usual ${outcome.replaceAll("_", " ")} stop?`
 			: "Something filling before your usual stop?") +
-		(words ? ` (You said: "${words}")` : "")
+		(words ? ` (You said: "${words.slice(0, 100)}")` : "")
 	);
 }
 

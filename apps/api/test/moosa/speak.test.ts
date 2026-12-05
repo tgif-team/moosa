@@ -202,6 +202,33 @@ test("deliver failure resolves undelivered", async () => {
 	assert.equal(calls.seqs.length, 0);
 });
 
+test("seq write failure after delivery still resolves delivered", async () => {
+	const { deps, calls } = fakes({
+		setSeq: async () => {
+			throw new Error("db down");
+		},
+	});
+	const r = await speak("u1", { type: "reflection", checkId: "c1" }, {}, deps);
+	assert.ok(r.sent && r.delivered);
+	assert.equal(calls.delivered.length, 1);
+});
+
+test("long goal words still yield a valid purchase follow body", async () => {
+	const long = "x".repeat(400);
+	const { deps } = fakes({
+		openNudge: async () => ({ ...nudge, goalWords: long }),
+		decide: loop("followed", 0.8),
+	});
+	const r = await speak(
+		"u1",
+		{ type: "purchase", transactionId: "t1" },
+		{},
+		deps,
+	);
+	assert.ok(r.sent);
+	moosaMessageSchema.parse(r.message);
+});
+
 test("demo nudge not sent when composer declines", async () => {
 	const { deps, calls } = fakes({
 		composeNudge: async () => ({

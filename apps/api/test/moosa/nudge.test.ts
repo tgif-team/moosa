@@ -81,6 +81,11 @@ test("template when ask returns null", async () => {
 	assert.equal(plan.body, nudgeTemplate(now, "eat better on gym days"));
 });
 
+test("nudge template caps long goal words", () => {
+	const body = nudgeTemplate(now, "x".repeat(400));
+	assert.ok(body.length <= 300);
+});
+
 test("goal none still sends without goal", async () => {
 	const plan = await composeNudge(
 		now,

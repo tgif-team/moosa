@@ -7,6 +7,7 @@ import {
 	purchaseChecks,
 	purchaseReflections,
 	sql,
+	transactionFlags,
 	transactions,
 } from "@moosa/db";
 import { MOOSA_SENDER_ID, type MoosaMessage } from "@moosa/shared";
@@ -247,7 +248,7 @@ export async function speak(
 					drafted && guardNudge(drafted.body, input)
 						? drafted.body
 						: nudge.goalWords
-							? `That fits "${nudge.goalWords}".`
+							? `That fits "${nudge.goalWords.slice(0, 100)}".`
 							: "Nice choice.";
 				goalWords = nudge.goalWords;
 				goalId = nudge.goalId;
@@ -290,9 +291,9 @@ export async function speak(
 		evidence,
 		createdAt: row.createdAt.toISOString(),
 	};
+	let seq: number;
 	try {
-		const seq = await d.deliver(userId, JSON.stringify(message));
-		await d.setSeq(row.id, seq);
+		seq = await d.deliver(userId, JSON.stringify(message));
 	} catch {
 		console.warn(`[moosa] undelivered ${kind}`);
 		return {
@@ -301,6 +302,11 @@ export async function speak(
 			message,
 			...(decision && { decision }),
 		};
+	}
+	try {
+		await d.setSeq(row.id, seq);
+	} catch {
+		console.warn("[moosa] seq not saved");
 	}
 	return {
 		sent: true,
@@ -330,8 +336,12 @@ export async function announceRecentPurchases(
 		const rows = await db
 			.select({ id: transactions.id })
 			.from(transactions)
+			.innerJoin(
+				transactionFlags,
+				sql`${transactionFlags.transactionId} = ${transactions.id}`,
+			)
 			.where(
-				sql`${transactions.userId} = ${userId} and ${transactions.source} = 'bank' and ${transactions.occurredAt} >= ${since} and not exists (select 1 from ${moosaMessages} where ${moosaMessages.trigger}->>'transactionId' = ${transactions.id}::text)`,
+				sql`${transactions.userId} = ${userId} and ${transactions.source} = 'bank' and ${transactionFlags.dateOnly} = false and ${transactions.occurredAt} >= ${since} and ${transactions.occurredAt} <= ${now.toISOString()} and not exists (select 1 from ${moosaMessages} where ${moosaMessages.kind} = 'purchase' and ${moosaMessages.trigger}->>'transactionId' = ${transactions.id}::text)`,
 			)
 			.orderBy(desc(transactions.occurredAt))
 			.limit(MAX_PURCHASE_MESSAGES_PER_SYNC);
