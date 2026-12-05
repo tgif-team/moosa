@@ -15,6 +15,8 @@ const APP_WIDE = isRunningInExpoGo();
 
 // The launch frame holds the bar light while it covers the screen, whatever
 // the screen under it asks for; the last ask is applied when the frame lets go.
+// In builds of Moosa this works too while no native screen is mounted, and the
+// first frames before JavaScript are covered by plugins/with-launch-status-bar.
 const hold = makeStatusBarHold((style) =>
 	StatusBar.setBarStyle(
 		style === "light" ? "light-content" : "dark-content",
@@ -23,11 +25,11 @@ const hold = makeStatusBarHold((style) =>
 );
 
 export function holdStatusBar(style: "light" | "dark") {
-	if (APP_WIDE) hold.hold(style);
+	hold.hold(style);
 }
 
 export function releaseStatusBar() {
-	if (APP_WIDE) hold.release();
+	hold.release();
 }
 
 /**

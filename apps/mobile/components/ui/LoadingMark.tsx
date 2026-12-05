@@ -1,3 +1,4 @@
+import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -27,6 +28,10 @@ import { useOnDark } from "./tone";
 // glow behind it breathes, swelling and settling in opacity. Nothing else
 // moves. With Reduce Motion on the glow fades in and stays still.
 
+// The native splash stays until the launch frame has drawn the same mark:
+// hidden on the first frame, the mark blinks out while its image loads (#206).
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
 const SIZES = {
 	/** In-page loads, inside `Loading`. The size of the plain mark. */
 	small: 32,
@@ -48,12 +53,15 @@ export type LoadingMarkProps = {
 	onDark?: boolean;
 	/** Whether the glow is showing. App start keeps it off for the wait. */
 	glowing?: boolean;
+	/** The mark's image is there to be seen. */
+	onLogoLoadEnd?: () => void;
 };
 
 export function LoadingMark({
 	size = "small",
 	onDark,
 	glowing = true,
+	onLogoLoadEnd,
 }: LoadingMarkProps) {
 	const surfaceDark = useOnDark();
 	const dark = onDark ?? surfaceDark;
@@ -110,7 +118,12 @@ export function LoadingMark({
 					glowStyle,
 				]}
 			/>
-			<Logo variant="mark" onDark={dark} size={logo} />
+			<Logo
+				variant="mark"
+				onDark={dark}
+				size={logo}
+				onLoadEnd={onLogoLoadEnd}
+			/>
 		</View>
 	);
 }
@@ -152,6 +165,8 @@ export function LaunchFrame({ ready }: { ready: boolean }) {
 		const timer = setTimeout(
 			() => {
 				setLeaving(true);
+				// In case the image never reported: the splash must not stay.
+				SplashScreen.hide();
 				releaseStatusBar();
 				opacity.set(
 					withTiming(0, timing.fade, (done) => {
@@ -174,7 +189,13 @@ export function LaunchFrame({ ready }: { ready: boolean }) {
 			accessibilityRole="progressbar"
 			accessibilityLabel="Moosa"
 		>
-			<LoadingMark size="large" onDark glowing={shownAt !== null} />
+			<LoadingMark
+				size="large"
+				onDark
+				glowing={shownAt !== null}
+				// A frame after the load, so the image has been drawn.
+				onLogoLoadEnd={() => requestAnimationFrame(() => SplashScreen.hide())}
+			/>
 		</Animated.View>
 	);
 }

@@ -13,9 +13,16 @@ export type LogoProps = {
 	variant?: "mark" | "wordmark";
 	onDark?: boolean;
 	size?: number;
+	/** The image has loaded (or failed to). */
+	onLoadEnd?: () => void;
 };
 
-export function Logo({ variant = "mark", onDark = false, size }: LogoProps) {
+export function Logo({
+	variant = "mark",
+	onDark = false,
+	size,
+	onLoadEnd,
+}: LogoProps) {
 	const height = size ?? (variant === "mark" ? 32 : 24);
 	const width = variant === "mark" ? height : height * WORDMARK_RATIO;
 	const source =
@@ -31,6 +38,7 @@ export function Logo({ variant = "mark", onDark = false, size }: LogoProps) {
 			source={source}
 			style={{ width, height }}
 			resizeMode="contain"
+			onLoadEnd={onLoadEnd}
 			accessibilityRole="image"
 			accessibilityLabel="Moosa"
 		/>
