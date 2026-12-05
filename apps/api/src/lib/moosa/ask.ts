@@ -27,6 +27,7 @@ import { getReviewRange } from "../review/service";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
 import { goalHandOff, proposalsFor } from "./act";
+import { runLookup } from "./lookup";
 import { loadNow, type NowContext } from "./now";
 import {
 	loadPurchases,
@@ -310,12 +311,12 @@ export function suggestionsFor(pack: AskPack): string[] {
 	return out.slice(0, 3);
 }
 
-export function guardAnswer(body: string, pack: AskPack): boolean {
+export function guardAnswer(body: string, allowedFacts: unknown): boolean {
 	if (body.trim().length === 0 || body.length > MAX_ANSWER_CHARS) return false;
 	const words = new Set(body.toLowerCase().match(/[a-z]+/g) ?? []);
 	if (BANNED_WORDS.some((w) => words.has(w))) return false;
 	const allowed = new Set(
-		numbersIn(JSON.stringify(pack)).flatMap((n) => [
+		numbersIn(JSON.stringify(allowedFacts)).flatMap((n) => [
 			n,
 			String(Math.round(Number(n))),
 		]),
@@ -459,6 +460,12 @@ export type AskDeps = {
 	ask: (
 		input: Record<string, unknown>,
 	) => Promise<z.infer<typeof askSchema> | null>;
+	lookup: (
+		userId: string,
+		lookup: AskReply["lookup"],
+		at: Date,
+		refs: AskRefs,
+	) => Promise<Record<string, unknown>>;
 	deliver: (userId: string, content: string) => Promise<unknown>;
 };
 
@@ -562,6 +569,7 @@ const defaults: AskDeps = {
 	loadPack,
 	ask: (input) =>
 		askOrNull({ task: ASK_TASK, input, schema: askSchema, model: ASK_MODEL }),
+	lookup: runLookup,
 	deliver: async (userId, content) => {
 		const { dotwire, inboxRoomId } = await import("../../dotwire");
 		const roomId = inboxRoomId(userId);
@@ -635,7 +643,19 @@ export async function answerFor(
 		return { body: ASK_NO_ADVICE, reason: "advice", by: "clef", pack };
 	if (confidence >= TOPIC_CONFIDENCE && choice === "other")
 		return { body: ASK_REDIRECT, reason: "off_topic", by: "clef", pack };
-	const drafted = await d.ask({ question, history, ...pack });
+	let drafted = await d.ask({ question, history, ...pack });
+	let allowed: unknown = pack;
+	if (drafted?.kind === "lookup" && drafted.lookup.what !== "none") {
+		const found = await d.lookup(userId, drafted.lookup, at, refs);
+		allowed = { ...pack, found };
+		drafted = await d.ask({
+			question,
+			history,
+			...pack,
+			lookupDone: true,
+			found,
+		});
+	}
 	const out = (
 		body: string,
 		reason: MoosaAnswerReason,
@@ -665,11 +685,11 @@ export async function answerFor(
 		case "today_pending":
 			return out(todayPending(pack), "today_pending", "mistral");
 		case "no_data":
-			return guardAnswer(drafted.body, pack) && !asksUser(drafted.body)
+			return guardAnswer(drafted.body, allowed) && !asksUser(drafted.body)
 				? out(drafted.body.trim(), "no_data", "mistral")
 				: out(ASK_NO_DATA, "no_data", "guard");
 		default:
-			return guardAnswer(drafted.body, pack)
+			return guardAnswer(drafted.body, allowed)
 				? out(drafted.body.trim(), "answered", "mistral")
 				: out(ASK_FALLBACK, "blocked", "guard");
 	}

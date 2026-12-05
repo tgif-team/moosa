@@ -966,18 +966,69 @@ test("with the AI switch off nothing is loaded", async () => {
 	assert.equal(await askMoosa("u1", "Why?", f.deps, at), ASK_AI_OFF);
 });
 
-test("a lookup is no data for now", async () => {
-	const f = fakes({
-		ask: async () => ({
-			kind: "lookup",
-			body: "x",
-			lookup: { ...NO_LOOKUP, what: "purchases" },
+const lookupReply = (): AskReply => ({
+	kind: "lookup",
+	body: "x",
+	lookup: { ...NO_LOOKUP, what: "purchases" },
+	action: NO_ACTION,
+});
+
+test("a lookup is run and the model answers from what was found", async () => {
+	const replies: AskReply[] = [
+		lookupReply(),
+		{
+			kind: "answer",
+			body: "12 orders, 61 240 Ft in all.",
+			lookup: NO_LOOKUP,
 			action: NO_ACTION,
-		}),
+		},
+	];
+	const f = fakes();
+	f.deps.ask = async (input) => {
+		f.calls.asked.push(input);
+		return replies.shift() ?? null;
+	};
+	f.deps.lookup = async () => ({
+		what: "purchases",
+		count: 12,
+		total: "61240.00",
+		rows: [],
 	});
+	await askMoosa("u1", "what did I spend in October?", f.deps, at);
+	assert.equal(sent(f.calls).body, "12 orders, 61 240 Ft in all.");
+	assert.equal(f.calls.asked[1].lookupDone, true);
+	assert.equal((f.calls.asked[1].found as { count: number }).count, 12);
+});
+
+test("a second lookup is no data", async () => {
+	const f = fakes();
+	f.deps.ask = async (input) => {
+		f.calls.asked.push(input);
+		return lookupReply();
+	};
+	f.deps.lookup = async () => ({ what: "purchases", count: 0 });
 	await askMoosa("u1", "what did I spend in October?", f.deps, at);
 	assert.equal(sent(f.calls).reason, "no_data");
 	assert.equal(sent(f.calls).body, ASK_NO_DATA);
+	assert.equal(f.calls.asked.length, 2);
+});
+
+test("a number that is in neither the pack nor what was found is blocked", async () => {
+	const replies: AskReply[] = [
+		lookupReply(),
+		{
+			kind: "answer",
+			body: "99 999 Ft in all.",
+			lookup: NO_LOOKUP,
+			action: NO_ACTION,
+		},
+	];
+	const f = fakes();
+	f.deps.ask = async () => replies.shift() ?? null;
+	f.deps.lookup = async () => ({ what: "purchases", count: 12 });
+	await askMoosa("u1", "what did I spend in October?", f.deps, at);
+	assert.equal(sent(f.calls).reason, "blocked");
+	assert.equal(sent(f.calls).body, ASK_FALLBACK);
 });
 
 test("a card after the question ends the clarify reply", async () => {
