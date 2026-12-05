@@ -1,6 +1,6 @@
 # Moosa demo (draft)
 
-Owner: Márton (#18). Scope follows [MVP.md](MVP.md), the score follows [SCORE.md](SCORE.md). Patterns and nudges from PRD section 10 are **not** in this script.
+Owner: Márton (#18). Scope follows [MVP.md](MVP.md), the score follows [SCORE.md](SCORE.md). Patterns (the Patterns tab, #68) and Moosa's nudges (#57, #58, with nearby places from #77) are both on `main` now, but they are **not** in this script: whether they go into the three minutes is an open product decision (see Open points).
 
 Names: the product is **Moosa**, the checkout feature is **Pause**, the Chrome extension that delivers it is **MoosPause**.
 
@@ -8,8 +8,8 @@ Names: the product is **Moosa**, the checkout feature is **Pause**, the Chrome e
 
 | What | State before we start |
 | --- | --- |
-| Simulator A | A fresh account, on the first onboarding screen. The sample bank CSV is already in the simulator's Files |
-| Simulator B | The demo persona account: reset to seed that day, one goal saved by hand: **limit, delivery, 10,000 Ft a week**, on Today |
+| Simulator A | Signed out, on the first onboarding screen (the fresh account is made live, at 0:30). The demo bank CSV (`tools/demo-csv/revolut-demo.csv`) is already in the simulator's Files. Notifications already allowed for the app |
+| Simulator B | The demo persona account: reset to seed that morning, which also sets its one goal, **limit, delivery, 10 000 Ft a week** (#143). Today opened once after the reset |
 | Chrome | MoosPause loaded, signed in as the persona, demo mode **off**, a webshop product page open |
 | API and database | Running locally. The app and MoosPause now default to the deployed server, so point them at the local one |
 
@@ -21,8 +21,9 @@ Why two accounts: the fresh one shows onboarding and the CSV head start. The per
 | --- | --- | --- | --- |
 | 0:00 | Title | Nothing | "Your bank app tells you what you spent. It never tells you why. Moosa connects spending with your day, and helps you decide, guilt-free." |
 | 0:15 | A: onboarding | Type: "I waste money on delivery and I want to spend less on it" | "You set a goal in your own words." |
-| 0:35 | A: goal cards | Change one number, save | "AI turns it into a goal you can read and change. You stay in control." |
-| 0:50 | A: head start | Pick the CSV | "Moosa learns you before it scores you: at least 7 days and 10 purchases. Until then there is no score, because we don't make one up. If you bring your history, you don't wait." |
+| 0:30 | A: save your goal | Sign up: name, email, password (paste them; have them ready) | "Saving it makes your account. Nothing before this needed one." |
+| 0:45 | A: goal cards | Change one number, save | "AI turns it into a goal you can read and change. You stay in control." |
+| 0:55 | A: head start | Pick the CSV | "Moosa learns you before it scores you: at least 7 days and 10 purchases. Until then there is no score, because we don't make one up. If you bring your history, you don't wait." |
 | 1:10 | A: what we found | Show the summary, confirm, land on the first score | "Six weeks of statements become your own baseline. You are compared with your usual, not with other people." |
 | 1:25 | B: Today | Show the score, its tier and the goal check-in | "This is our student persona's yesterday: red, off rhythm. Delivery went over this week's limit. That is information, not a verdict." |
 | 1:40 | B: breakdown | Show the four contributors and today's room | "Goals, spending rhythm, conscious choices, day fit. Each has a reason. Plain maths makes the number." |
@@ -34,11 +35,11 @@ Why two accounts: the fresh one shows onboarding and the CSV head start. The per
 
 Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhythm).
 
-### Bank connection step (decided 5 Dec, **not built yet**, needs #46)
+### Bank connection step (decided 5 Dec; in the app since #80, end-to-end run still open in #46)
 
-A short, separate step on its own account, not the persona's: in onboarding's head start step choose "Connect your bank", log in to the **sandbox test bank**, come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." Where it goes in the three minutes (instead of the CSV at 0:50, or after the close) is to be settled in rehearsal. If #46 is not ready, the CSV step stays and the bank connection is mentioned only.
+A short, separate step on its own account, not the persona's: in onboarding's head start step choose "Connect your bank", log in to the **sandbox test bank**, come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." The app side and the bank code are on `main` and deployed (#80). Not done yet (#46): one run with the sandbox test bank from the app against the live server, end to end. Real banks for allow-listed team accounts are in an open PR (#153). Where the step goes in the three minutes (instead of the CSV at 0:55, or after the close) is to be settled in rehearsal. If the sandbox run fails, the CSV step stays and the bank connection is mentioned only.
 
-**What the persona shows on Sun 6 Dec** (checked 4 Dec with the score code from #25, seed unchanged): 33, red. Goals 25 (13,500 of 10,000 Ft), spending rhythm 60, conscious choices 32 (unplanned delivery), day fit 45 (deadline, 1.6× similar days). It needs the goal above: with a weekly cap of 15,000 Ft or more, or no goal, the day is yellow (50–52). The number changes with the demo date and if the seed or score code changes.
+**What the persona shows on Sun 6 Dec** (checked Sat 5 Dec on `main` plus #143: a reset run as if on Sun 6 Dec 08:00, rules only, no Mistral key): 33, red, Off rhythm. Goals 25 (13 500 of 10 000 Ft), spending rhythm 60 (16 130 Ft, close to a usual Saturday), conscious choices 32 (unplanned delivery, 6 220 Ft), day fit 45 (deadline coming, 1.6× similar days). The reset sets the goal this needs: with a weekly cap of 15 000 Ft or more, or no goal, the day is yellow (50–52). The number changes with the demo date, with a Mistral key (AI goal matching and exception days, #65), and if the seed or score code changes. A Pause or a goal rehearsed on the persona also moves it (one rehearsal moved Friday's 30 to 41) until the next reset.
 
 ## Fallback path
 
@@ -46,52 +47,62 @@ A short, separate step on its own account, not the persona's: in onboarding's he
 | --- | --- |
 | AI call is slow or down | Remove `MISTRAL_API_KEY`, restart the API: rule-based or mock answers are used. Say so |
 | CSV import fails | Skip to simulator B and say what the head start does |
-| Data looks wrong or the score is off | Reset to seed (debug menu, #17, or `pnpm db:seed <email>`) |
-| A new transaction is needed | Inject a fake bank notification (hidden demo menu: long-press the logo on Today) |
+| Data looks wrong or the score is off | Reset to seed (hidden demo menu, or `pnpm db:seed <email>`), then open Today once |
+| A new transaction is needed | Inject a fake bank notification (hidden demo menu: long-press the **profile avatar**, top right on Today, Goals or Patterns) |
 | The bank connection fails or the test bank is down | Use the CSV head start and say the bank connection exists |
 | MoosPause cannot reach the API | Turn demo mode on. The Pause still works, but the reason is **not saved**, so skip the 2:35 step |
 | MoosPause does not trigger | Show the backup screen recording |
+| The demo nudge comes back "Not sent" | Skip the nudge; it depends on #114 |
 | Venue network is down | Run everything locally |
 
 ## Real vs mocked
 
-**State on Sat 5 Dec, after #50, read from the code on `main`.** To be re-checked at the Saturday 12:00 integration. "On `main`" means merged; the full loop has not been run together.
+**State on Sat 5 Dec, about 16:30, read from the code on `main` (4c947af).** "On `main`" means merged; the full loop has still not been run end to end by someone who did not build it.
 
 | Part | In the demo | State now |
 | --- | --- | --- |
-| Goal save and edit | Real | API on `main` |
-| Goal text to goal cards | Real, Mistral | On `main`; keyword rules without a key. **Not yet run against Mistral** |
+| Goal save and edit | Real | On `main`; also from Settings and by chatting with Moosa (#73) |
+| Goal text to goal cards | Real, Mistral | On `main`; keyword rules without a key. **Not yet run against Mistral** (#18) |
 | Daily score, four contributors, learning period | Real, deterministic rules | On `main` |
-| Deciding which purchase counts toward a goal | Real: rules for clear cases, Mistral for unclear ones (with "purchase details" on); each answer stored | `feat/65-smarter-score` (#65); rules only without a key. **Not yet run against Mistral.** With a key the persona's 33 on Sun 6 Dec can move: re-check |
-| Spotting planned exceptions in the calendar | Real: keyword list, plus Mistral for titles it misses (with "Let the AI read your calendar" on); each answer stored | `feat/65-smarter-score` (#65); keywords only without a key. **Not yet run against Mistral** |
+| Deciding which purchase counts toward a goal | Real: rules for clear cases, Mistral for unclear ones (with "purchase details" on); each answer stored | On `main` (#65, merged in #83); rules only without a key. **Not yet run against Mistral.** With a key the persona's 33 can move: re-check after the reset |
+| Spotting planned exceptions in the calendar | Real: keyword list, plus Mistral for titles it misses (with "Let the AI read your calendar" on); each answer stored | On `main` (#65, #83); keywords only without a key. **Not yet run against Mistral** |
+| What was behind a purchase ("planned", "treat"...) | Real; an answer returns the day's new score at once, three asks a day in all | API on `main` (#65, #102); the one-tap day card on Today is still being built (#107) |
 | Score insight wording | Real, Mistral | Wired on `main`; rule-written text without a key |
-| Pause question and saved reflection | Real | On `main`; Mistral wired, rule question without a key |
-| MoosPause checkout overlay | Real | On `main`; **not signed in** to the server yet and in demo mode by default (#21) |
-| Bank CSV import | Real parser, invented sample file | API on `main`; layouts not checked against a real export |
-| App screens (onboarding, Today, detail, reflections) | Real | Onboarding (#47), Today (#45), transaction detail (#48), goals tab and the hidden demo menu (#50) on `main`; the saved pauses screen is not built (#51) |
+| Pause question and saved reflection | Real | On `main`; Mistral wired, rule question without a key; the question knows your day and your limit (#71) |
+| MoosPause checkout overlay | Real | On `main`; signs in to your Moosa account and saves to the server; demo mode is **off** by default (#21, merged in #60) |
+| Bank CSV import | Real parser, invented sample file | On `main`; layouts not checked against a real export. Demo file: `tools/demo-csv/revolut-demo.csv` (#143) |
+| App screens | Real | On `main`: onboarding with the bank connection as the main head start (#80), Today (#45, design pass #59), transaction detail (#48), Your pauses (#51), Patterns tab (#68), your week and the weekly check-in (#69), Settings (#73), Ask Moosa (#70), hidden demo menu (#50). Today's score reveal and day card are still being built (#101) |
 | Transactions | **Mocked**: seeded persona, about 120 over six weeks | On `main` |
-| Bank connection | Real flow, **sandbox test bank** (disclosed) | API on `main` (#49), tried with a faked bank only; not switched on on the server; the app does not use it yet (#46) |
+| Bank connection | Real flow, **sandbox test bank** (disclosed) | API (#49) and app (#80) on `main` and deployed; not yet run end to end from the app against the live server (#46). Real banks for allow-listed accounts in an open PR (#153) |
+| Habits the AI noticed in your history | Real, Mistral; you confirm or reject each | On `main` (#80) |
 | Bank notifications | **Mocked**: injector, a demo tool only. We do not read notifications and no longer plan to in the hackathon | On `main`, in the hidden demo menu |
 | Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is on `main` (#42), not in the script |
 | Persona | **Mocked**: invented student | On `main` |
-| Places to eat near campus | **Hand-made list**, not live data: prices and hours checked 5 Dec; where no shop or restaurant price was found it is a delivery-listing price, likely higher than in the shop; many hours are delivery hours; walking times are estimates; no partnerships | In PR (#72); shown on the nudge card, only to users whose purchases show they are on campus |
-| Patterns ("4 of your last 5 long Tuesdays") | The detector is real rules; the persona's habit it finds is **planted** in invented data | API on `main` (#67); no screen yet (#68) |
+| Moosa's nudges | Real: rules decide, Clef and Mistral word it, delivered live and by push | On `main` (#57, #58); not in the script. The demo nudge button can come back "Not sent" (#114, being fixed) |
+| Places to eat near campus | **Hand-made list**, not live data: prices and hours checked 5 Dec; where no shop or restaurant price was found it is a delivery-listing price, likely higher than in the shop; many hours are delivery hours; walking times are estimates; no partnerships | On `main` (#72, merged in #77); shown on the nudge card, only to users whose purchases show they are on campus. More places in an open PR (#157) |
+| Patterns ("4 of your last 5 long Tuesdays") | The detector is real rules; the persona's habit it finds is **planted** in invented data | On `main`: API (#67) and the Patterns tab (#68); not in the script |
 
 ## Open points
 
-- [ ] Sample CSV: the one in the tests ends on 29 Nov. The demo file must run up to the day before the demo, or the first score has an empty "yesterday"
+- [x] Sample CSV: `tools/demo-csv/revolut-demo.csv` runs from Mon 26 Oct to Sat 5 Dec (#143). If the demo day moves, regenerate it (see Before going on stage)
 - [x] "Show the saved reflection" (2:35): the Your pauses screen (#51), reached from Today by the "Your pauses" row under the purchases
-- [ ] Bank step: where it goes in the three minutes (#46). The sandbox application and the server settings are in place
+- [ ] Bank step: where it goes in the three minutes, and one end-to-end run with the sandbox test bank from the app against the live server (#46). The sandbox application and the server settings are in place
 - [ ] Goal drafting has not been run against the real Mistral model (on #18's checklist)
-- [ ] The seed does not create the persona's goal, and reset keeps goals: save it once during setup, by hand rather than from an AI draft, so the cap is exact
-- [ ] Red tier label: `SCORE.md` says "Off rhythm", the design note on #12 says "heavier day". Pick one
+- [x] The persona's goal: the reset now replaces the account's goals with exactly limit, delivery, 10 000 Ft a week (#143)
+- [x] Red tier label: decided in #109, the app keeps the API words In rhythm / Steady / Off rhythm
 - [ ] Two simulators or one with an account switch: rehearse and keep what fits in 3 minutes
+- [ ] Patterns and nudges are both on `main`: whether either goes into the three minutes, and what it replaces, is a product decision
 
 ## Before going on stage
 
 - [ ] Database schema pushed for everything merged (`pnpm db:push`)
-- [ ] Reset to seed on the same day as the demo, then check the persona shows red with the delivery reason
-- [ ] Fresh account on simulator A (import not yet run)
+- [ ] Reset the persona to seed on the demo morning, **after the last rehearsal** (hidden demo menu or `pnpm db:seed <email>`). Since #143 a reset gives the same state every time: the persona's purchases, calendar and workouts, exactly one goal (limit, delivery, 10 000 Ft a week; any other goal on the account is removed), and no Pause checks or reflections, purchase answers, Moosa messages (so the 2-a-day nudge limit starts again), noticed habits or cached reviews. Rehearse the Pause on another account if you don't want to reset afterwards
+- [ ] The reset does not clear Moosa's chat on the phone: if rehearsal nudges or Ask Moosa messages still show, use "Clear conversation" on the Moosa screen
+- [ ] After the reset, open Today once on simulator B and wait for the score (with a Mistral key the first review waits for Mistral). Check it shows red with the delivery reason
+- [ ] Simulator A: allow notifications before going on stage. The app asks as soon as the account has a goal, so the prompt would pop up over the goal cards or the first score. Sign in once with any account that has a goal, choose Allow, sign out; the permission stays with the app until it is reinstalled
+- [ ] Simulator A: put the demo CSV into Files. If the demo is not on Sun 6 Dec, regenerate it first: `node tools/demo-csv/make.mjs` (runs up to yesterday; or give the last day, e.g. `node tools/demo-csv/make.mjs 2026-12-05`). Drag `tools/demo-csv/revolut-demo.csv` onto the simulator window, save it to On My iPhone in Files, and check it shows in the head start's file picker
+- [ ] Simulator A: signed out, on the first onboarding screen; the name, email and password for the sign-up ready to paste
+- [ ] The nudge moment, if it goes into the script, depends on #114
 - [ ] Two clean run-throughs by someone who did not build that part
 - [ ] `pnpm typecheck` and `pnpm lint` pass
 - [ ] Backup screen recording made
@@ -109,6 +120,6 @@ A short, separate step on its own account, not the persona's: in onboarding's he
 | 5 | B: transaction detail | The late delivery with its context chips | 10 s |
 | 6 | Chrome | Product page, click to checkout, MoosPause opens | 15 s |
 | 7 | Pause | Read the question, type one sentence, choose **Leave it** | 15 s |
-| 8 | B: app | The saved reflection (needs #51; skip if not built) | 10 s |
+| 8 | B: app | The saved reflection on Your pauses | 10 s |
 
 Rules: a caption on the first frame, "Demo data: invented persona, test bank"; no real names, emails or bank details on screen; hide the simulator's status bar notifications; check the persona shows the same score as on the demo day. Keep the file on the presenting laptop, outside the repo.
