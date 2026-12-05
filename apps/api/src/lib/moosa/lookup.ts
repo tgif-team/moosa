@@ -94,6 +94,8 @@ export function rangeFromWords(
 		const y = addDays(today, -1);
 		return { from: y, to: y };
 	}
+	const exact = exactRange(q, today);
+	if (exact) return exact;
 	// "may" is mostly a verb: only "in May" names the month.
 	const named = MONTHS.map((m) =>
 		new RegExp(m === "may" ? "\\bin may\\b" : `\\b${m}\\b`).test(q),
@@ -104,6 +106,55 @@ export function rangeFromWords(
 		if (from > today) from = `${Number(today.slice(0, 4)) - 1}-${month}-01`;
 		const end = monthEnd(from);
 		return { from, to: end > today ? today : end };
+	}
+	return null;
+}
+
+const MONTH = `(${MONTHS.join("|")})`;
+const DASH = "\\s*[-–—]\\s*";
+
+/** A day of a month, in the past year (a later date is last year's). */
+function dayOf(day: string, month: string, today: string): string | null {
+	const m = MONTHS.indexOf(month);
+	const d = Number(day);
+	if (m < 0 || d < 1 || d > 31) return null;
+	let date = `${today.slice(0, 4)}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+	if (date > today) date = `${Number(today.slice(0, 4)) - 1}${date.slice(4)}`;
+	return asDate(date);
+}
+
+/**
+ * #238: the exact words `rangeWords` writes, so "Explain 3–9 November" from
+ * the money screen means those days, not the whole month.
+ */
+function exactRange(
+	q: string,
+	today: string,
+): { from: string; to: string } | null {
+	const two = q.match(
+		new RegExp(`\\b(\\d{1,2}) ${MONTH}${DASH}(\\d{1,2}) ${MONTH}\\b`),
+	);
+	if (two) {
+		const from = dayOf(two[1] as string, two[2] as string, today);
+		const to = dayOf(two[3] as string, two[4] as string, today);
+		if (from && to)
+			return from <= to
+				? { from, to }
+				: { from: `${Number(from.slice(0, 4)) - 1}${from.slice(4)}`, to };
+	}
+	const same = q.match(
+		new RegExp(`\\b(\\d{1,2})${DASH}(\\d{1,2}) ${MONTH}\\b`),
+	);
+	if (same) {
+		const to = dayOf(same[2] as string, same[3] as string, today);
+		const from =
+			to && asDate(`${to.slice(0, 8)}${(same[1] as string).padStart(2, "0")}`);
+		if (from && to && from <= to) return { from, to };
+	}
+	const one = q.match(new RegExp(`\\b(\\d{1,2}) ${MONTH}\\b`));
+	if (one) {
+		const date = dayOf(one[1] as string, one[2] as string, today);
+		if (date) return { from: date, to: date };
 	}
 	return null;
 }
