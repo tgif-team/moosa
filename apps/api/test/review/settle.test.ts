@@ -114,6 +114,7 @@ test("an answer with a kind changes the fingerprint, so the cached review is rec
 	assert.ok((planned.review.score ?? 0) > (plain.review.score ?? 0));
 	// A note alone moves no points, so the cached review stays valid.
 	assert.equal(fingerprint(noteOnly.input), fingerprint(plain.input));
+	assert.deepEqual(noteOnly.review, plain.review);
 	// The same answer on a range window gives the same input.
 	const range = scoreInputFor(
 		buildWindow(
