@@ -15,3 +15,13 @@ test("does not trust random web origins", async () => {
 	const ctx = await auth.$context;
 	assert.ok(!ctx.isTrustedOrigin("https://evil.example"));
 });
+
+test("trusts the MoosPause extension origin only", async () => {
+	const ctx = await auth.$context;
+	assert.ok(
+		ctx.isTrustedOrigin("chrome-extension://hlgmmndcjegkkmlldpcoajglcikjoekn"),
+	);
+	assert.ok(
+		!ctx.isTrustedOrigin("chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+	);
+});

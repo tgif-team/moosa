@@ -7,7 +7,7 @@ import {
 } from "./llm";
 import { type PauseCategory, type PauseInput, rulesQuestion } from "./rules";
 
-export const LLM_TIMEOUT_MS = 2500;
+export const LLM_TIMEOUT_MS = 6000;
 
 export type PauseQuestion = {
 	category: PauseCategory;

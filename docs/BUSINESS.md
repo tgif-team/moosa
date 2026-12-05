@@ -53,6 +53,13 @@ Read from the code on 4 Dec, including unmerged branches.
 - "You can delete your profile." There is no such function yet.
 - "GDPR compliant." There is no consent screen, privacy policy, retention period or impact assessment.
 - "We read your bank notifications."
+- "Moosa only gets your purchases." The server receives all transactions and keeps the purchases.
+- "Anyone can connect their bank." Real accounts are limited to the person who registered with Enable Banking.
+- "You can disconnect your bank in the app." The screen is not built yet (#53).
+- "We are a licensed provider." Enable Banking is; Moosa is not.
+- "Your data is anonymous."
+
+What may be connected, the consent wording and the facts behind it: [CONSENT.md](CONSENT.md).
 
 ## Fix before real users (proposals, not decided)
 

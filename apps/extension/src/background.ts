@@ -1,9 +1,11 @@
 // Background service worker: talks to the Moosa API and keeps the per-tab
 // cooldown (chrome.storage.session, cleared when the browser closes).
 
-import { createPurchaseCheck, sendReflection } from "./api/client";
+import { createPurchaseCheck } from "./api/client";
 import { COOLDOWN_MS } from "./config";
 import type { CooldownReply, Message, PurchaseCheckReply } from "./messages";
+import { FLUSH_ALARM, flushOutbox, recordOutcome } from "./outbox";
+import { lockStorage } from "./session";
 import { getSettings } from "./settings";
 
 const cooldownKey = (tabId: number) => `cooldown:${tabId}`;
@@ -23,14 +25,15 @@ async function handle(message: Message, tabId: number | undefined) {
 			const settings = await getSettings();
 			try {
 				const data = await createPurchaseCheck(settings, message.body);
+				void flushOutbox();
 				return { ok: true, data } satisfies PurchaseCheckReply;
 			} catch (error) {
 				return { ok: false, error: String(error) } satisfies PurchaseCheckReply;
 			}
 		}
 		case "reflection": {
-			const settings = await getSettings();
-			await sendReflection(settings, message.body);
+			await recordOutcome(message.body);
+			void flushOutbox();
 			return { ok: true };
 		}
 		case "cooldown-get": {
@@ -51,3 +54,10 @@ async function handle(message: Message, tabId: number | undefined) {
 chrome.tabs.onRemoved.addListener((tabId) => {
 	void chrome.storage.session.remove(cooldownKey(tabId));
 });
+
+void lockStorage();
+chrome.alarms.create(FLUSH_ALARM, { periodInMinutes: 5 });
+chrome.alarms.onAlarm.addListener((alarm) => {
+	if (alarm.name === FLUSH_ALARM) void flushOutbox();
+});
+void flushOutbox();

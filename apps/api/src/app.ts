@@ -10,13 +10,11 @@ import { goals } from "./routes/goals";
 import { habits } from "./routes/habits";
 import { importer } from "./routes/import";
 import { onboarding } from "./routes/onboarding";
-import { posts } from "./routes/posts";
 import { profile } from "./routes/profile";
 import { purchaseCheck, reflections } from "./routes/purchase-check";
 import { review } from "./routes/review";
 import { settings } from "./routes/settings";
 import { transactions } from "./routes/transactions";
-import { users } from "./routes/users";
 
 export const app = new Hono()
 	.basePath("/api")
@@ -33,12 +31,10 @@ export const app = new Hono()
 	.route("/onboarding", onboarding)
 	.route("/profile", profile)
 	.route("/transactions", transactions)
-	.route("/posts", posts)
 	.route("/purchase-check", purchaseCheck)
 	.route("/reflections", reflections)
 	.use("/review/*", refreshBankOnOpen)
 	.route("/review", review)
-	.route("/settings", settings)
-	.route("/users", users);
+	.route("/settings", settings);
 
 export type AppType = typeof app;

@@ -26,11 +26,17 @@ export const purchaseCheckResponseSchema = z.object({
 
 export type PurchaseCheckResponse = z.infer<typeof purchaseCheckResponseSchema>;
 
-export const reflectionSchema = z.object({
-	checkId: idSchema,
-	reason: z.string().trim().min(1).max(500),
-	decision: z.enum(["continued", "left"]),
-});
+export const reflectionSchema = z
+	.object({
+		checkId: idSchema,
+		reason: z.string().trim().max(500),
+		decision: z.enum(["continued", "left"]),
+	})
+	.superRefine((value, ctx) => {
+		if (value.decision === "continued" && value.reason === "") {
+			ctx.addIssue({ code: "custom", path: ["reason"], message: "Required" });
+		}
+	});
 
 export type Reflection = z.infer<typeof reflectionSchema>;
 
