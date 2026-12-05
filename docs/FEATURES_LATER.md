@@ -22,6 +22,9 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Onboarding asks about everyday life and spending; income later, in ranges | Issue #12 |
 | 5 Dec | Import spending history (CSV), calendar and activities to skip the learning period | New issue #24, UI in issue #12 |
 | 5 Dec | How the extension signs in and records events | New issue #21 |
+| 5 Dec | Onboarding must cover how real purchases arrive; claim only what works now | Issue #12 ("Your purchases" step: statement import now, live purchases marked coming soon); new issue #39 to add the Shortcut setup once #6 is tested |
+| 5 Dec | Always-on integrations so Moosa sees the user's real day (calendar now; more sources later); connecting is encouraged, skipping leaves a basic tracker | New issue #40 (phone calendar sync and calendar link), "Connect your day" step in #12. More sources (health, tasks, MCP-style connectors) stay in Tier 2 |
+| 5 Dec | Sign-up after the user has seen value | Issue #12 (welcome before sign-up); research on exact placement running |
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
 
 ## Tier 1: makes the demo much stronger
