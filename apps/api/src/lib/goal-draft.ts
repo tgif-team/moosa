@@ -93,6 +93,24 @@ const monthsAfter = (today: string, months: number) => {
 	return date.toISOString().slice(0, 10);
 };
 
+// "for a trip, 300000 by summer": what follows "for", up to the amount, the
+// date or the end of the clause.
+const PURPOSE =
+	/\bfor\s+((?:an?|the|my|our)\s+)?(\p{L}[\p{L}'’ -]*?)(?=\s*(?:[,.;:!?]|$)|\s+(?:by|until|before|in|within|next|this|of|with|and|so|because|to|that|when|i)\b|\s+\d)/giu;
+const NO_PURPOSE =
+	/^(?:something|anything|everything|stuff|things?|it|that|this|later|now|me|myself|us|future|next|(?:a few |one |two |three |six |twelve |several |some )?(?:days?|weeks?|months?|years?))$/;
+
+/** A short card title for a saving goal: "Save for a trip", else "Save money". */
+export function saveTitle(text: string): string {
+	for (const [, article = "", purpose = ""] of text.matchAll(PURPOSE)) {
+		const words = purpose.trim();
+		if (words.split(/\s+/).length > 4 || NO_PURPOSE.test(words.toLowerCase()))
+			continue;
+		return `Save for ${article.toLowerCase()}${words}`;
+	}
+	return "Save money";
+}
+
 /** Keyword rules, used when there is no AI key or the model fails. */
 export function ruleDraft(text: string, today: string): Reply {
 	const words = plain(text);
@@ -104,7 +122,7 @@ export function ruleDraft(text: string, today: string): Reply {
 	if (saving && amount) {
 		goals.push({
 			type: "save_toward",
-			originalWords: text,
+			originalWords: saveTitle(text),
 			target: money(amount),
 			by: monthsAfter(today, 6),
 		});
@@ -276,13 +294,15 @@ function ruleDraftWithHistory(
 	const own = ruleDraft(text, today);
 	if (own.goals.length || !earlier || !refines(text)) return own;
 	const joined = ruleDraft(`${text} ${earlier}`, today);
+	// A saving goal already has its short title from both messages.
 	return joined.goals.length
 		? {
 				...joined,
-				goals: joined.goals.map((goal) => ({
-					...goal,
-					originalWords: earlier,
-				})),
+				goals: joined.goals.map((goal) =>
+					goal.type === "save_toward"
+						? goal
+						: { ...goal, originalWords: earlier },
+				),
 			}
 		: own;
 }
