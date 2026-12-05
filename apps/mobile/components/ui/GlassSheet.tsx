@@ -92,7 +92,7 @@ export function GlassSheet({
 	footer?: ReactNode;
 	/** Full only: keep the newest content in view as it grows (a chat). */
 	followEnd?: boolean;
-	children?: ReactNode;
+	children?: ReactNode | ((close: () => void) => ReactNode);
 }) {
 	const full = variant === "full";
 	const router = useRouter();
@@ -288,7 +288,7 @@ export function GlassSheet({
 							}
 						>
 							{header}
-							{children}
+							{typeof children === "function" ? children(close) : children}
 						</ScrollView>
 						{footer ? (
 							<View
@@ -368,7 +368,7 @@ export function GlassSheet({
 							keyboardDismissMode="interactive"
 							showsVerticalScrollIndicator={false}
 						>
-							{children}
+							{typeof children === "function" ? children(close) : children}
 						</ScrollView>
 						{footer ? <View style={styles.panelFooter}>{footer}</View> : null}
 					</OnDark.Provider>

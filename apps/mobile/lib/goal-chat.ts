@@ -1,11 +1,16 @@
 import {
 	type CreateGoal,
+	type Goal,
 	type GoalDrafts,
 	MOOSA_SENDER_ID,
 	parseGoalChat,
 } from "@moosa/shared";
 import { type InboxMessage, SEPARATOR_GAP_MS } from "./inbox";
 import { MAX_GOAL_CARDS } from "./onboarding/goals";
+
+export const swapPick: { current: ((old: Goal) => void) | null } = {
+	current: null,
+};
 
 export const GREETING =
 	"What would you like to change? You could add a goal, or tell me what isn't working with one you have.";

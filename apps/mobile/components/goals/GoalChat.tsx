@@ -1,7 +1,8 @@
 import { useRoom } from "@dotwire/react";
 import type { CreateGoal, Goal } from "@moosa/shared";
+import { useRouter } from "expo-router";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { GoalCardEditor } from "@/components/onboarding/GoalCardEditor";
 import {
 	Card,
@@ -23,6 +24,7 @@ import {
 	GREETING,
 	goalThreadItems,
 	isStale,
+	swapPick,
 } from "@/lib/goal-chat";
 import { separatorKeys, separatorLabel } from "@/lib/inbox";
 import {
@@ -51,6 +53,7 @@ const SEND_FAILED = "Couldn't send. Try again.";
 export type GoalChatState = ReturnType<typeof useGoalChat>;
 
 export function useGoalChat(goals: Goal[], room: string) {
+	const router = useRouter();
 	const add = useAddGoal();
 	const update = useUpdateGoal();
 	const { data: session } = authClient.useSession();
@@ -179,26 +182,21 @@ export function useGoalChat(goals: Goal[], room: string) {
 		if (!card || !ready(item, i, card)) return;
 		const key = `${item.seq}:${i}`;
 		const goal = cleanCard(card);
-		Alert.alert("Use it instead of", undefined, [
-			...goals.map((old) => ({
-				text: describeGoal(old).title,
-				onPress: () => {
-					setSaving(key);
-					update.mutate(
-						{ id: old.id, goal },
-						{
-							onSuccess: () => {
-								edit(key, { used: true, open: false });
-								void mark(item, i, card, old);
-							},
-							onError: (e) => setNotice(errorText(e, LATER)),
-							onSettled: () => setSaving(null),
-						},
-					);
+		swapPick.current = (old) => {
+			setSaving(key);
+			update.mutate(
+				{ id: old.id, goal },
+				{
+					onSuccess: () => {
+						edit(key, { used: true, open: false });
+						void mark(item, i, card, old);
+					},
+					onError: (e) => setNotice(errorText(e, LATER)),
+					onSettled: () => setSaving(null),
 				},
-			})),
-			{ text: "Cancel", style: "cancel" as const },
-		]);
+			);
+		};
+		router.push("/goal-swap");
 	}
 
 	return {
