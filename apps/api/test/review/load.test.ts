@@ -258,3 +258,15 @@ test("seeded persona maps to a full-stage review with a timeline", () => {
 	assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
 	assert.deepEqual(parsed.data, body, "nothing stripped by the schema");
 });
+
+test("the AI setting and the confirmed habits are part of the fingerprint", () => {
+	const input = scoreInputFor(buildWindow(raw(), D, D), D);
+	const on = fingerprint(input, { ai: true, habitIds: ["a"] });
+	assert.equal(on, fingerprint(input, { ai: true, habitIds: ["a"] }));
+	assert.notEqual(on, fingerprint(input, { ai: false, habitIds: [] }));
+	assert.notEqual(on, fingerprint(input, { ai: true, habitIds: ["a", "b"] }));
+	assert.equal(
+		fingerprint(input, { ai: true, habitIds: ["b", "a"] }),
+		fingerprint(input, { ai: true, habitIds: ["a", "b"] }),
+	);
+});

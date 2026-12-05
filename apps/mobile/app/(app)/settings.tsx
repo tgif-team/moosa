@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
+import { PrivacyGroup } from "@/components/settings/PrivacyGroup";
 import { Avatar, GlassSheet, Group, GroupRow, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 import { showBank } from "@/lib/connections";
@@ -15,7 +16,7 @@ import { space } from "@/lib/theme";
 
 // Settings (#73), a full-height dark glass page like a Revolut profile: a
 // large centered avatar, name and email, then translucent groups of bare white
-// icon rows. Rows fill in as data arrives (each query refetches when the
+// icon rows, and the privacy switch. Rows fill in as data arrives (each query refetches when the
 // page opens), so there is no page-wide spinner.
 export default function Settings() {
 	const router = useRouter();
@@ -110,6 +111,8 @@ export default function Settings() {
 					onPress={() => router.push("/connections")}
 				/>
 			</Group>
+
+			<PrivacyGroup />
 
 			<Group>
 				<GroupRow

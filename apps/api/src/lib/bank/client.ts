@@ -44,6 +44,13 @@ export class BankFailure extends Error {
 	}
 }
 
+export type EbAspsp = {
+	name: string;
+	country: string;
+	logo?: string | null;
+	maximum_consent_validity?: number;
+};
+
 export type EbAccount = {
 	uid: string;
 	currency?: string | null;
@@ -151,10 +158,11 @@ export function bankClient(config: BankConfig, fetcher: typeof fetch = fetch) {
 	}
 
 	return {
-		async banks(country: string) {
-			const out = await call<{
-				aspsps: { name: string; maximum_consent_validity?: number }[];
-			}>("GET", `/aspsps?country=${country}&psu_type=personal`);
+		/** Banks for one country, or for every country without one. */
+		async banks(country?: string) {
+			const query = new URLSearchParams({ psu_type: "personal" });
+			if (country) query.set("country", country);
+			const out = await call<{ aspsps: EbAspsp[] }>("GET", `/aspsps?${query}`);
 			return out.aspsps;
 		},
 		startAuth(input: {

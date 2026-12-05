@@ -9,15 +9,17 @@ import { goalsKey } from "@/lib/goals";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	type DoneState,
+	doneCopy,
 	doneState,
 	goalsLeftToSave,
 	type ReviewLike,
 } from "@/lib/onboarding/done";
+import { confirmedHabits } from "@/lib/onboarding/purchases-flow";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
 import { space } from "@/lib/theme";
 
 export default function DoneStep() {
-	const { answers } = useOnboarding();
+	const { answers, setAnswers } = useOnboarding();
 	const step = useStep("done");
 	const queryClient = useQueryClient();
 	const [review, setReview] = useState<ReviewLike | null>(null);
@@ -27,19 +29,36 @@ export default function DoneStep() {
 	// Goals already saved by an earlier tap, so a retry never saves twice.
 	const saved = useRef<Goal[]>([]);
 
+	const bankPending = answers.bankPending;
 	useEffect(() => {
 		let live = true;
-		onboardingApi.review().then((res) => {
+		(async () => {
+			// The bank may have finished sending since the purchases step.
+			if (bankPending) {
+				const banks = await onboardingApi.bankConnections();
+				const still =
+					!banks.ok ||
+					banks.data.connections.some(
+						(c) => c.status === "active" && c.syncing,
+					);
+				if (live && !still) setAnswers({ bankPending: false });
+			}
+			const res = await onboardingApi.review();
 			if (!live) return;
 			if (res.ok) setReview(res.data);
 			setReviewLoaded(true);
-		});
+		})();
 		return () => {
 			live = false;
 		};
-	}, []);
+	}, [bankPending, setAnswers]);
 
-	const state: DoneState = doneState(review, answers.importStage);
+	const state: DoneState = doneState(review, answers.importStage, {
+		bankPending,
+		importedDays: answers.imported?.learning.daysWithData ?? null,
+	});
+	const copy = doneCopy(state);
+	const habits = confirmedHabits(answers.habits);
 	const cards = answers.draft.goalCards;
 
 	async function finish() {
@@ -68,18 +87,13 @@ export default function DoneStep() {
 		await queryClient.invalidateQueries({ queryKey: goalsKey });
 	}
 
-	const ready = state.kind === "ready";
 	return (
 		<StepScreen
-			title={ready ? "Your first score is ready" : "You're all set"}
-			why={
-				ready
-					? "Your history gave Moosa enough to score your days straight away."
-					: "We'll learn you for about a week. Your first score unlocks after that."
-			}
+			title={copy.title}
+			why={copy.why}
 			onBack={step.goBack}
 			primary={{
-				label: ready ? "See your score" : "Go to today",
+				label: copy.primary,
 				onPress: finish,
 				loading: finishing,
 				disabled: cards.length === 0,
@@ -107,11 +121,9 @@ export default function DoneStep() {
 								accessibilityLabel={`Learning you, day ${state.day} of ${state.total}`}
 							/>
 						</>
-					) : state.kind === "learning-unknown" ? (
-						reviewLoaded ? null : (
-							<BigNumber size="stat" value="" loading onDark />
-						)
-					) : (
+					) : state.kind === "learning-unknown" && !reviewLoaded ? (
+						<BigNumber size="stat" value="" loading onDark />
+					) : state.kind === "learning-unknown" ? null : (
 						<Logo onDark size={32} />
 					)}
 				</View>
@@ -130,6 +142,18 @@ export default function DoneStep() {
 					</Card>
 				);
 			})}
+			{habits.length ? (
+				<>
+					<Text variant="label" style={styles.section}>
+						What Moosa already knows about you
+					</Text>
+					{habits.map((h) => (
+						<Card key={h.id} variant="alt">
+							<Text variant="body">{h.text}</Text>
+						</Card>
+					))}
+				</>
+			) : null}
 		</StepScreen>
 	);
 }
@@ -137,4 +161,5 @@ export default function DoneStep() {
 const styles = StyleSheet.create({
 	hero: { gap: space.sm, marginTop: space.xl },
 	card: { gap: space.xs },
+	section: { marginTop: space.sm },
 });

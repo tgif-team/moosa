@@ -14,6 +14,8 @@ export type PauseLlmInput = {
 	goals: { type: "limit" | "swap" | "save_toward"; words: string }[];
 	rules: { alignment: PauseAlignment; goalWords: string | null };
 	similarPauses: { count: number; left: number; continued: number };
+	/** Habits the user confirmed in onboarding (#46), if any. */
+	knownHabits?: string[];
 };
 
 export type PauseLlmOutput = { alignment: PauseAlignment; question: string };
@@ -39,6 +41,7 @@ export const PAUSE_TASK = [
 	'If neutral: one light, curious check. Examples: "Do you want this right now?", "Quick pause. Is this what you need today?"',
 	'If similarPauses.count is above 0 you may kindly mention how a past pause ended (e.g. "last time you chose to leave it"), never as blame.',
 	"Do not comment on food quality, health, calories, weight or bodies. Do not mention any number except the total exactly as given.",
+	"knownHabits, if present, are habits the user confirmed about themselves; you may refer to one gently when it fits this purchase.",
 ].join("\n");
 
 const PAUSE_TEMPERATURE = 0.7;

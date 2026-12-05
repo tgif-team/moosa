@@ -27,6 +27,11 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Sign-up after the user has seen value | Issue #12 (welcome before sign-up); research on exact placement running |
 | 5 Dec | Open banking as the primary way to bring in real purchases, Shortcut as a secondary option | Issue #39 updated; onboarding's purchases step (#12) kept self-contained for it; `docs/MVP.md` decision 14. Becomes its own issue when the team's solution is on GitHub |
 | 5 Dec | Predictive model: foresee the next purchase from history, calendar and location, and push a better or cheaper nearby option before it happens | Tier 1 L4 (predictive nudges) and Tier 2 L13 (better options nearby), both rewritten with the examples; builds on L3 patterns. No issue yet: becomes one when someone picks it up after the MVP gate |
+| 5 Dec | Real purchases from your own bank account through Enable Banking | New issue #44, `tools/bank-sync` |
+| 5 Dec | Bank connection becomes the primary purchase source; the Shortcut and notification route is set aside | #6 and #39 closed, the idea kept as L9 below; #46 rewritten (server and app, Péter); `docs/MVP.md` decisions 14–16 |
+| 5 Dec | Manage connections (bank, calendar, statement import, MoosPause) after onboarding | New issue #53 |
+| 5 Dec | Consent wording and delete-my-data before anyone else connects a bank | New issue #54 |
+| 5 Dec | Close the unauthenticated template routes; make the tests run from one script | New issue #55 |
 | 5 Dec | Extension works without the phone: sign-in, register and goal setup in the popup | Issue #21 |
 | 5 Dec | Web view of the app inside the extension to mirror more features | Tier 2 L24. No issue yet |
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
@@ -34,6 +39,8 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Today design pass: hero gradient that reacts to the phone's tilt, goal cards with more distinction, readable hero text, all text checked with the design skills | New issue #52 |
 | 5 Dec | One settings structure: profile avatar on every tab, a Settings page with your profile on top, goals and onboarding answers editable later, Connections as a sub-page | New issue #73 (builds on #53). Profile photo upload is Tier 3 L25 |
 | 5 Dec | Change goals after onboarding by chatting with Moosa: it answers with goal cards to add or swap in | Issue #73 (its own glass layer, opened from a "Change goals with Moosa" card on the Goals tab, on the existing goal draft endpoint; the gear by "Your goals" opens a layer to edit or remove a goal). A Moosa that remembers the conversation and sees your current goals needs a new AI endpoint: raise it with #70 (Ask Moosa) |
+| 5 Dec | Real bank accounts (own Revolut via Expo Go) next to the sandbox test bank; Mistral training off first | Issue #74 |
+| 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count. Nudges fire on app open (dotwire token, 30 min cooldown) and from the demo button |
 
 ## Tier 1: makes the demo much stronger
 
@@ -52,7 +59,7 @@ This file is a running list. Any new idea goes through the same three questions:
 
 | # | Feature | What it is | Notes |
 |---|---|---|---|
-| L9 | Real bank notifications [D1] | Read and parse purchase notifications from 2 banks. | Depends on the MVP spike result. Likely route: iOS Shortcuts, see [DATA_SOURCES.md](DATA_SOURCES.md). |
+| L9 | Live purchases from notifications [D1] | A purchase shows up seconds after paying, from the bank's or Wallet's notification. | Set aside on 5 Dec (#6 and #39 closed): our app cannot read other apps' notifications; the only route found is an iOS Shortcuts automation the user sets up, never tested on a phone. The bank connection (#46) is the primary source instead and can show a payment within about a minute while the app is open. Worth revisiting for instant feedback; notes in [DATA_SOURCES.md](DATA_SOURCES.md). |
 | L10 | Real calendar [D4] | Device calendar and Moodle iCal URL. | |
 | L11 | Workouts [D5] | Health workouts, or a gym geofence. | |
 | L12 | Location and place matching [D3] | Where the purchase happened, shown on a map. | |
@@ -81,6 +88,8 @@ Moved into the MVP on 5 Dec: CSV import of spending history [D8], as the onboard
 
 | Risk | Owner | Plan |
 |---|---|---|
-| Real notification reading may not work in Expo on iOS | Spike owner | Injector stays as the demo path. |
+| Real notification reading may not work in Expo on iOS | Closed 5 Dec | Not pursued (L9). Purchases come from the bank connection and statement import; the injector is a demo tool. |
+| The bank connection has only run against a faked bank, and the deployed server has no Enable Banking settings yet | Péter (#46) | Statement import and the seeded persona carry the demo if it is not ready. |
+| Without an agreement with Enable Banking, real banks are limited to the registered person's own accounts | Márton (#54) | Sandbox test bank in the demo, said out loud; allow-list for the one real account. |
 | Extension checkout detection misses some shops | Lane D | Demo on 2–3 tested shops; list them in the demo script. |
 | Mistral latency during live demo | Lane B | Mock fallback and cached responses for the demo persona. |

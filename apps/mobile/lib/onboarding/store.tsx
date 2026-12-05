@@ -1,7 +1,9 @@
 import type {
+	BankConnection,
 	HabitSummary,
 	LearningStage,
 	LeftOver,
+	NoticedHabit,
 	OnboardingDraft,
 	OnboardingStep,
 	OnboardingUpdate,
@@ -18,6 +20,7 @@ import {
 	useState,
 } from "react";
 import { onboardingApi } from "./api";
+import { activeConnection } from "./bank";
 import type { CalendarSource } from "./calendar";
 import { nextStep, prevStep, progress, stepOf } from "./flow";
 import { type PendingGoal, shouldClearPending } from "./pending";
@@ -36,6 +39,12 @@ export type Answers = {
 	imported: HabitSummary | null;
 	importStage: LearningStage | null;
 	calendars: CalendarSource[];
+	/** The bank connected in onboarding, if any. */
+	bank: BankConnection | null;
+	/** Connected, but its purchases are still coming in. */
+	bankPending: boolean;
+	/** Habits Moosa noticed, with the user's answers. */
+	habits: NoticedHabit[];
 };
 
 const EMPTY: Answers = {
@@ -46,6 +55,9 @@ const EMPTY: Answers = {
 	imported: null,
 	importStage: null,
 	calendars: [],
+	bank: null,
+	bankPending: false,
+	habits: [],
 };
 
 type Load =
@@ -81,12 +93,13 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 		let live = true;
 		void attempt;
 		(async () => {
-			const [state, activities, summary, calendars, pending] =
+			const [state, activities, summary, calendars, banks, pending] =
 				await Promise.all([
 					onboardingApi.state(),
 					onboardingApi.activities(),
 					onboardingApi.importSummary(),
 					onboardingApi.calendarSources(),
+					onboardingApi.bankConnections(),
 					readPendingGoal(),
 				]);
 			if (!live) return;
@@ -99,6 +112,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 			const s = state.ok ? state.data : null;
 			const imported =
 				summary.ok && summary.data.purchases > 0 ? summary.data : null;
+			const bank = banks.ok ? activeConnection(banks.data.connections) : null;
 			setAnswersState({
 				draft: s?.draft ?? EMPTY.draft,
 				typicalSpending: s?.typicalSpending ?? null,
@@ -109,6 +123,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 				imported,
 				importStage: imported?.learning.stage ?? null,
 				calendars: calendars.ok ? calendars.data.sources : [],
+				bank,
+				bankPending: Boolean(bank?.syncing),
+				habits: [],
 			});
 			// Cards already drafted on the server: the pending words are used up.
 			const hasServerCards = (s?.draft?.goalCards.length ?? 0) > 0;
