@@ -73,7 +73,11 @@ after(async () => {
 	await (db.$client as { end: () => Promise<void> }).end();
 });
 
-type Stub = { insightCalls: number; restore: () => void };
+type Stub = {
+	insightCalls: number;
+	onFirstInsight?: () => Promise<void>;
+	restore: () => void;
+};
 
 function stubModel(mode: "answer" | "hang" | "throw"): Stub {
 	const realFetch = globalThis.fetch;
@@ -108,6 +112,7 @@ function stubModel(mode: "answer" | "hang" | "throw"): Stub {
 			};
 		else {
 			stub.insightCalls++;
+			if (stub.insightCalls === 1) await stub.onFirstInsight?.();
 			content = { insight: "A calm day. Try tomorrow: the same." };
 		}
 		return new Response(
@@ -239,6 +244,10 @@ test("GET /api/review/today over the app", { skip }, async () => {
 			(await get(`/api/review/today?date=${addDays(today, 3)}`)).status,
 			400,
 		);
+		assert.equal(
+			(await get(`/api/review/today?date=${addDays(today, 2)}`)).status,
+			400,
+		);
 		const res = await get(`/api/review/today?date=${today}`);
 		assert.equal(res.status, 200);
 		assert.match(
@@ -248,6 +257,25 @@ test("GET /api/review/today over the app", { skip }, async () => {
 		const body = reviewTodayResponseSchema.parse(await res.json());
 		assert.equal(body.range.length, 28);
 		assert.equal(body.days.length, 7);
+	} finally {
+		stub.restore();
+	}
+});
+
+test("a client one day ahead of the server still gets a window", {
+	skip,
+}, async () => {
+	const stub = stubModel("hang");
+	try {
+		const tomorrow = addDays(today, 1);
+		const res = await app.request(`/api/review/today?date=${tomorrow}`, {
+			headers: { authorization: `Bearer ${token}` },
+		});
+		assert.equal(res.status, 200, await res.clone().text());
+		const body = reviewTodayResponseSchema.parse(await res.json());
+		assert.equal(body.range.length, 28);
+		assert.equal(body.days.length, 7);
+		assert.equal(body.days.at(-1)?.date, tomorrow);
 	} finally {
 		stub.restore();
 	}
