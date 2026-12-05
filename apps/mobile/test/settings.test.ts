@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bankConsent } from "../lib/onboarding/bank-consent.ts";
-import { aiSwitchNote, settingsCopy } from "../lib/settings-copy.ts";
+import {
+	aiSwitchNote,
+	calendarSwitchNote,
+	settingsCopy,
+} from "../lib/settings-copy.ts";
 
 test("the switch note says what off means, in both states", () => {
 	for (const on of [true, false]) {
@@ -31,4 +35,19 @@ test("the approved wording is word for word", () => {
 	);
 	assert.equal(bankConsent.connectCardTitle, "Your bank, read-only");
 	assert.equal(bankConsent.connectButton, "Connect your bank");
+});
+
+test("the calendar switch: approved wording, and off says what replaces the AI", () => {
+	assert.equal(settingsCopy.calendarSwitch, "Let the AI read your calendar");
+	assert.equal(
+		settingsCopy.calendarWhat,
+		"When this is on, an AI (Mistral) reads your calendar event titles to spot birthdays, trips and other special days, so they don't count against you.",
+	);
+	assert.equal(
+		calendarSwitchNote(false),
+		"It's off: Moosa spots special days from a short word list instead.",
+	);
+	assert.match(calendarSwitchNote(true), /^If you turn it off/);
+	for (const on of [true, false])
+		assert.ok(!calendarSwitchNote(on).includes("·"), "no middle dots");
 });

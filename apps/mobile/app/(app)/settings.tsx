@@ -10,15 +10,21 @@ import {
 	Text,
 } from "@/components/ui";
 import { usePrivacySettings, useSavePrivacySettings } from "@/lib/settings";
-import { aiSwitchNote, settingsCopy } from "@/lib/settings-copy";
+import {
+	aiSwitchNote,
+	calendarSwitchNote,
+	settingsCopy,
+} from "@/lib/settings-copy";
 import { colors, HERO_HEIGHT, space } from "@/lib/theme";
 
-// One switch for now: whether the AI may read the user's purchases. It is on
-// by default; off, Moosa words habits, insights and Pause questions by rules.
+// Two switches, both on by default: whether the AI may read the user's
+// purchases (off: habits, insights, Pause questions and goal matching by
+// rules) and their calendar titles (off: special days from a word list).
 export default function Settings() {
 	const query = usePrivacySettings();
 	const save = useSavePrivacySettings();
 	const on = query.data?.aiUsesPurchaseDetails;
+	const calendarOn = query.data?.aiUsesCalendar;
 
 	return (
 		<Screen
@@ -37,7 +43,7 @@ export default function Settings() {
 				</Hero>
 			}
 		>
-			{on !== undefined ? (
+			{on !== undefined && calendarOn !== undefined ? (
 				<Section title={settingsCopy.privacySection}>
 					<Card style={styles.card}>
 						<View style={styles.row}>
@@ -58,12 +64,30 @@ export default function Settings() {
 						<Text variant="body" tone="muted">
 							{aiSwitchNote(on)}
 						</Text>
-						{save.isError ? (
-							<Text variant="label" tone="danger" accessibilityRole="alert">
-								{settingsCopy.saveFailed}
-							</Text>
-						) : null}
 					</Card>
+					<Card style={styles.card}>
+						<View style={styles.row}>
+							<Text variant="title" style={styles.label}>
+								{settingsCopy.calendarSwitch}
+							</Text>
+							<Switch
+								accessibilityLabel={settingsCopy.calendarSwitch}
+								value={calendarOn}
+								onValueChange={(next) => save.mutate({ aiUsesCalendar: next })}
+								trackColor={{ false: colors.line, true: colors.violet }}
+								ios_backgroundColor={colors.line}
+							/>
+						</View>
+						<Text variant="body">{settingsCopy.calendarWhat}</Text>
+						<Text variant="body" tone="muted">
+							{calendarSwitchNote(calendarOn)}
+						</Text>
+					</Card>
+					{save.isError ? (
+						<Text variant="label" tone="danger" accessibilityRole="alert">
+							{settingsCopy.saveFailed}
+						</Text>
+					) : null}
 				</Section>
 			) : query.isError ? (
 				<ErrorState
