@@ -57,7 +57,7 @@ export type Prepared = {
 	firstDataDate: string | null;
 };
 
-const categoryKey = (c: string | null | undefined) =>
+export const categoryKey = (c: string | null | undefined) =>
 	c ? normalise(c).replace(/ /g, "_") : null;
 
 function pickCurrency(input: ScoreInput): string {

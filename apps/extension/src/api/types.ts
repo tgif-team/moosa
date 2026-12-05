@@ -2,6 +2,8 @@
 // (packages/shared/src/purchase-check.ts). Type-only imports: no zod is bundled.
 
 export type {
+	CreateGoal,
+	Goal,
 	Money,
 	PurchaseCheckRequest,
 	PurchaseCheckResponse,

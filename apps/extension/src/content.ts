@@ -77,14 +77,14 @@ async function pause(intent: Intent): Promise<void> {
 	const result = await openOverlay({ question, summary: summarize(context) });
 
 	question.then((res) => {
-		// Fallback question: there is no check to attach the reflection to.
-		if (!res?.checkId) return;
-		// The contract needs a non-empty reason; "Leave it" can be chosen without one.
-		const reason = result.reason.slice(0, MAX_REASON_LENGTH);
-		if (!reason) return;
 		send({
 			type: "reflection",
-			body: { checkId: res.checkId, reason, decision: result.decision },
+			body: {
+				checkId: res?.checkId,
+				check: res?.checkId ? undefined : context,
+				reason: result.reason.slice(0, MAX_REASON_LENGTH),
+				decision: result.decision,
+			},
 		}).catch(() => {});
 	});
 
@@ -152,7 +152,10 @@ function replay(el: HTMLElement): void {
 	}
 }
 
-function summarize(ctx: PurchaseCheckRequest): string {
+function summarize(ctx: PurchaseCheckRequest): {
+	items: string[];
+	total: string | null;
+} {
 	const money = (m: Money) => {
 		const value = Number(m.amount);
 		try {
@@ -166,11 +169,9 @@ function summarize(ctx: PurchaseCheckRequest): string {
 		}
 	};
 	const first = ctx.items[0];
-	if (!first) return ctx.total ? `Total ${money(ctx.total)}` : "";
-	const what =
-		ctx.items.length > 1
-			? `${first.name} + ${ctx.items.length - 1} more`
-			: first.name;
-	const price = ctx.total ?? (ctx.items.length === 1 ? first.price : null);
-	return price ? `${what} · ${money(price)}` : what;
+	const items = first ? [first.name] : [];
+	if (ctx.items.length > 1) items.push(`+${ctx.items.length - 1} more`);
+	const price =
+		ctx.total ?? (ctx.items.length === 1 && first ? first.price : null);
+	return { items, total: price ? money(price) : null };
 }

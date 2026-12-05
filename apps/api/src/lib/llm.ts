@@ -22,6 +22,7 @@ export async function generateStructured<T>(opts: {
 	input: Record<string, unknown>;
 	schema: ZodType<T>;
 	fallback: T;
+	temperature?: number;
 }): Promise<T> {
 	const key = process.env.MISTRAL_API_KEY;
 	if (!key) {
@@ -53,7 +54,7 @@ export async function generateStructured<T>(opts: {
 					},
 					body: JSON.stringify({
 						model: MODEL,
-						temperature: 0,
+						temperature: opts.temperature ?? 0,
 						response_format: {
 							type: "json_schema",
 							json_schema: {

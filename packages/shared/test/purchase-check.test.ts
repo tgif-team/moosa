@@ -68,7 +68,23 @@ test("reflectionSchema validates decision and reason", () => {
 		ok(reflectionSchema, { ...reflection, decision: "abandoned" }),
 		false,
 	);
-	assert.equal(ok(reflectionSchema, { ...reflection, reason: "   " }), false);
+	assert.equal(
+		ok(reflectionSchema, {
+			...reflection,
+			decision: "continued",
+			reason: "   ",
+		}),
+		false,
+	);
+	assert.equal(
+		ok(reflectionSchema, { ...reflection, decision: "left", reason: "" }),
+		true,
+	);
+	assert.equal(
+		ok(reflectionSchema, { ...reflection, decision: "left", reason: "   " }),
+		true,
+	);
+	assert.ok(reflectionSchema.shape.reason);
 	assert.equal(
 		ok(reflectionSchema, { ...reflection, reason: "a".repeat(501) }),
 		false,

@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const extPath = join(here, "..", "dist-test");
 const shots = join(here, "..", "docs", "screenshots");
 const SHOP = "http://127.0.0.1:4599/shop";
-const BREATH = 4000;
+const BREATH = 6000;
 
 const results = [];
 function check(name, ok, evidence = "") {
@@ -23,11 +23,13 @@ function check(name, ok, evidence = "") {
 
 const fixtures = await serveFixtures(4599);
 const api = await serveFakeApi(4600);
-const slowApi = await serveFakeApi(4602, { delayMs: 5000 });
+const slowApi = await serveFakeApi(4602, { delayMs: 10000 });
 const profile = mkdtempSync(join(tmpdir(), "moospause-e2e-"));
 
 const context = await chromium.launchPersistentContext(profile, {
-	channel: "chromium",
+	...(process.env.CHROME_PATH
+		? { executablePath: process.env.CHROME_PATH }
+		: { channel: "chromium" }),
 	headless: !process.env.HEADED,
 	viewport: { width: 1280, height: 820 },
 	args: [
@@ -52,6 +54,8 @@ try {
 		await page.goto(url);
 		return page;
 	}
+
+	await setSettings({ mockMode: true });
 
 	// 1. Add to cart never triggers.
 	let page = await newPage(`${SHOP}/en/product.html`);
@@ -91,7 +95,7 @@ try {
 	const pill1 = await inOverlay(page, ".pill").textContent();
 	check(
 		"aligned question shown after breath (mock)",
-		/fits your fitness goal/i.test(q1),
+		/nice pick/i.test(q1),
 		`"${q1}" / pill "${pill1}"`,
 	);
 	check(
@@ -193,7 +197,7 @@ try {
 	const item2 = await inOverlay(page, ".item").textContent();
 	check(
 		"off-goal question for a couch (mock)",
-		/really want/i.test(q2),
+		/want this right now/i.test(q2),
 		`"${q2}" / pill "${pill2}" / item "${item2}"`,
 	);
 	await inOverlay(page, "textarea").fill(
@@ -244,6 +248,17 @@ try {
 
 	// 6. Real API mode against a recording fake server.
 	await setSettings({ mockMode: false, apiBaseUrl: "http://127.0.0.1:4600" });
+	const setLocal = (v) =>
+		worker.evaluate((x) => chrome.storage.local.set(x), v);
+	const getLocal = (k) =>
+		worker.evaluate(
+			async (key) => (await chrome.storage.local.get(key))[key],
+			k,
+		);
+	const sessionFor = (apiBaseUrl) => ({
+		session: { token: "t1", email: "e@x", name: "E", apiBaseUrl },
+	});
+	await setLocal(sessionFor("http://127.0.0.1:4600"));
 	page = await newPage(`${SHOP}/en/cart.html`);
 	await page.getByRole("button", { name: "Proceed to checkout" }).click();
 	await inOverlay(page, ".question").waitFor({
@@ -309,10 +324,57 @@ try {
 			rf.body.reason.startsWith("Running low"),
 		`${rf?.url} ${JSON.stringify(rf?.body)}`,
 	);
+	check(
+		"signed in: purchase-check carries the bearer token",
+		pc?.headers.authorization === "Bearer t1",
+		pc?.headers.authorization,
+	);
+	await page.close();
+
+	page = await newPage(`${SHOP}/en/cart.html`);
+	await page.getByRole("button", { name: "Proceed to checkout" }).click();
+	await inOverlay(page, ".question").waitFor({
+		state: "visible",
+		timeout: BREATH + 2000,
+	});
+	const leftCheckId = api.lastCheckId();
+	await inOverlay(page, ".leave").click();
+	await page.waitForTimeout(800);
+	const left = api.requests.find(
+		(r) => r.url === `/api/purchase-check/${leftCheckId}/reflection`,
+	);
+	check(
+		"Leave it with an empty reason sends decision left and reason ''",
+		left?.body.decision === "left" && left.body.reason === "",
+		JSON.stringify(left?.body),
+	);
+	await page.close();
+
+	await worker.evaluate(() =>
+		chrome.storage.local.remove(["session", "outbox"]),
+	);
+	const before = api.requests.length;
+	page = await newPage(`${SHOP}/en/cart.html`);
+	await page.getByRole("button", { name: "Proceed to checkout" }).click();
+	await inOverlay(page, ".question").waitFor({
+		state: "visible",
+		timeout: BREATH + 2000,
+	});
+	const qOut = await inOverlay(page, ".question").textContent();
+	await inOverlay(page, ".leave").click();
+	await page.waitForTimeout(800);
+	check(
+		"signed out: fallback question, zero API requests, empty outbox",
+		qOut === "Is this something you really want right now?" &&
+			api.requests.length === before &&
+			!(await getLocal("outbox"))?.length,
+		`"${qOut}", new requests ${api.requests.length - before}`,
+	);
 	await page.close();
 
 	// 7. API down -> fallback question, no error.
 	await setSettings({ apiBaseUrl: "http://127.0.0.1:4601" });
+	await setLocal(sessionFor("http://127.0.0.1:4601"));
 	page = await newPage(`${SHOP}/en/product.html`);
 	await page.getByRole("button", { name: "Buy now" }).click();
 	await inOverlay(page, ".question").waitFor({
@@ -331,22 +393,39 @@ try {
 		inOverlay(page, ".continue").click(),
 	]);
 	check("API down: Continue still works", true, page.url());
+	await page.waitForTimeout(500);
+	const queued = await getLocal("outbox");
+	check(
+		"API down: outcome queued in the outbox with its check",
+		queued?.length === 1 && Boolean(queued[0].check),
+		JSON.stringify(queued?.map((i) => ({ d: i.decision, c: !!i.check }))),
+	);
+	const sentBefore = api.requests.length;
+	await setSettings({ apiBaseUrl: "http://127.0.0.1:4600" });
+	await page.waitForTimeout(800);
+	check(
+		"session for another server: outbox not sent",
+		api.requests.length === sentBefore,
+		`${api.requests.length - sentBefore} new requests`,
+	);
 	await page.close();
 
-	// 8. API slower than 3 s -> fallback.
+	// 8. API slower than 8 s -> fallback.
 	await setSettings({ apiBaseUrl: "http://127.0.0.1:4602" });
+	await setLocal(sessionFor("http://127.0.0.1:4602"));
 	page = await newPage(`${SHOP}/en/product.html`);
 	const t0 = Date.now();
 	await page.getByRole("button", { name: "Buy now" }).click();
 	await inOverlay(page, ".question").waitFor({
 		state: "visible",
-		timeout: BREATH + 3000,
+		timeout: BREATH + 5000,
 	});
 	const q5 = await inOverlay(page, ".question").textContent();
 	check(
-		"slow API (5 s): fallback question right after the breath",
+		"slow API (10 s): fallback question once the 8 s limit passes",
 		q5 === "Is this something you really want right now?" &&
-			Date.now() - t0 < 5000,
+			slowApi.requests.length > 0 &&
+			Date.now() - t0 < 10000,
 		`${Date.now() - t0} ms, "${q5}"`,
 	);
 	await inOverlay(page, ".leave").click();
@@ -402,6 +481,8 @@ try {
 	// 11. Options page.
 	page = await context.newPage();
 	await page.setViewportSize({ width: 400, height: 640 });
+	await setSettings({ mockMode: false, apiBaseUrl: "http://127.0.0.1:4600" });
+	await worker.evaluate(() => chrome.storage.local.remove("session"));
 	await page.goto(`chrome-extension://${extId}/options.html`);
 	await page.waitForTimeout(300);
 	await page.screenshot({
@@ -411,7 +492,12 @@ try {
 	check(
 		"options page shows settings",
 		(await page.locator("#enabled").isChecked()) &&
-			(await page.locator("#mockMode").isChecked()),
+			!(await page.locator("#mockMode").isChecked()),
+	);
+	check(
+		"options page shows the sign-in form when signed out",
+		(await page.locator("#auth-form").isVisible()) &&
+			(await page.locator("#signed-in").isHidden()),
 	);
 	await page.close();
 } catch (error) {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dailyReviewSchema, tierForScore } from "@moosa/shared";
+import { PAUSE_LEFT_POINTS } from "../../src/lib/score/constants";
 import {
 	computeDailyReview,
 	explainScore,
@@ -196,6 +197,75 @@ test("leaving after a Pause is a clear plus", () => {
 	const c = left.contributors.find((x) => x.key === "conscious_choices");
 	assert.ok((c?.value ?? 0) >= NEUTRAL + 20);
 	assert.ok((left.score ?? 0) > (review(base).score ?? 0));
+});
+
+const refl = (
+	decision: "left" | "continued",
+	time: string,
+	category = "delivery",
+	amount: string | null = "5600",
+) => ({
+	category,
+	alignment: "off_goal" as const,
+	decision,
+	total: amount ? { amount, currency: "HUF" } : null,
+	reason: "test",
+	reflectedAt: at(D, time),
+});
+const choices = (i: ScoreInput) =>
+	contributor(i, "conscious_choices").value as number;
+const withDelivery =
+	(category = "delivery", merchant = "Wolt") =>
+	(add: ReturnType<typeof makeBuilder>["add"]) => {
+		typicalDay(add);
+		add(D, "20:30", 5600, category, merchant, null);
+	};
+
+test("left then a matching buy the same day earns no left points", () => {
+	const base = scenario(withDelivery());
+	const left = { ...base, reflections: [refl("left", "18:00")] };
+	assert.ok(choices(left) <= choices(base));
+	assert.ok(
+		contributor(left, "conscious_choices").reason.includes(
+			"Came back for delivery later",
+		) ||
+			!contributor(left, "conscious_choices").reason.includes("Left delivery"),
+	);
+});
+
+test("left then an unrelated buy keeps left points", () => {
+	const base = scenario(withDelivery("transport", "Bolt"));
+	const left = { ...base, reflections: [refl("left", "18:00")] };
+	assert.ok(choices(left) >= NEUTRAL + 20);
+});
+
+test("left then continued on the same thing earns no left points", () => {
+	const base = scenario(typicalDay);
+	const only = { ...base, reflections: [refl("continued", "18:10")] };
+	const both = {
+		...base,
+		reflections: [refl("left", "18:00"), refl("continued", "18:10")],
+	};
+	assert.equal(choices(both), choices(only));
+});
+
+test("leaving twice then buying once keeps one left plus", () => {
+	const base = scenario(withDelivery());
+	const two = {
+		...base,
+		reflections: [refl("left", "18:00"), refl("left", "19:00")],
+	};
+	assert.ok(choices(base) > 20 && choices(base) < 70);
+	assert.equal(choices(two) - choices(base), PAUSE_LEFT_POINTS);
+});
+
+test("left with no total is never cancelled", () => {
+	const base = scenario(withDelivery());
+	const left = {
+		...base,
+		reflections: [refl("left", "18:00", "delivery", null)],
+	};
+	assert.equal(choices(left) - choices(base), PAUSE_LEFT_POINTS);
 });
 
 test("a planned exception day raises expected spend and is not punished", () => {
