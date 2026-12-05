@@ -30,6 +30,7 @@ export type Purchase = {
 	planned: boolean;
 	/** What the user said was going on (#65), if anything; "rough_day" for a hard-day excuse (#145). */
 	said: PurchaseContextKind | null;
+	fine: string | null;
 	/** #145: the day-load reason when `said` is an automatic hard-day excuse, else null. */
 	auto: string | null;
 	night: boolean;
@@ -172,6 +173,7 @@ export function prepare(input: ScoreInput): Prepared {
 			fixed,
 			planned: plansLike(kind),
 			said: kind ?? null,
+			fine: input.fineLabels?.[t.id] ?? null,
 			auto,
 			night,
 			goals: matchGoals(t, input.goals, phrases, input.goalMatches?.[t.id]),

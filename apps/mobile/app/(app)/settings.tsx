@@ -10,6 +10,8 @@ import {
 	useCalendarSources,
 	useMoosPause,
 } from "@/lib/connections-data";
+import { knowsDetail } from "@/lib/knows";
+import { useKnows } from "@/lib/knows-data";
 import { useActivities, useOnboardingState } from "@/lib/settings-data";
 import {
 	activitiesDetail,
@@ -28,6 +30,7 @@ export default function Settings() {
 	const { data: session } = authClient.useSession();
 	const onboarding = useOnboardingState();
 	const activities = useActivities();
+	const knows = useKnows();
 	const bank = useBankConnections();
 	const calendar = useCalendarSources();
 	const pause = useMoosPause();
@@ -105,6 +108,13 @@ export default function Settings() {
 							params: { section: "activities" },
 						})
 					}
+				/>
+				<GroupRow
+					icon="sparkles"
+					title="What Moosa knows about you"
+					detail={knowsDetail(knows.data)}
+					chevron
+					onPress={() => router.push("/knows")}
 				/>
 			</Group>
 

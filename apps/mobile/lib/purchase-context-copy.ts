@@ -1,4 +1,9 @@
-import type { PurchaseContext, PurchaseContextKind } from "@moosa/shared";
+import {
+	PURCHASE_CONTEXT_KINDS,
+	PURCHASE_CONTEXT_LABELS,
+	type PurchaseContext,
+	type PurchaseContextKind,
+} from "@moosa/shared";
 
 /**
  * Purchase context (#65): the quick answers and their wording. Voice:
@@ -9,13 +14,10 @@ import type { PurchaseContext, PurchaseContextKind } from "@moosa/shared";
 export const CONTEXT_CHOICES: readonly {
 	kind: PurchaseContextKind;
 	label: string;
-}[] = [
-	{ kind: "planned", label: "Planned it" },
-	{ kind: "needed", label: "Needed it" },
-	{ kind: "rough_day", label: "Rough day" },
-	{ kind: "treat", label: "A treat, on purpose" },
-	{ kind: "impulse", label: "Just wanted it" },
-];
+}[] = PURCHASE_CONTEXT_KINDS.map((kind) => ({
+	kind,
+	label: PURCHASE_CONTEXT_LABELS[kind],
+}));
 
 export const NOTE_MAX = 280;
 

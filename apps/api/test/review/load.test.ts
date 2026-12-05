@@ -4,6 +4,7 @@ import { buildPersona } from "@moosa/db";
 import { type Goal, todayResponseSchema } from "@moosa/shared";
 import { buildContext } from "../../src/lib/context";
 import type { DayReflection } from "../../src/lib/pause/store";
+import type { FinePattern } from "../../src/lib/review/fine";
 import {
 	buildWindow,
 	LOOKBACK_DAYS,
@@ -276,4 +277,67 @@ test("the AI setting and the confirmed habits are part of the fingerprint", () =
 		fingerprint(input, { ai: true, habitIds: ["b", "a"] }),
 		fingerprint(input, { ai: true, habitIds: ["a", "b"] }),
 	);
+});
+
+const FINE: FinePattern = {
+	key: "deadline:delivery",
+	category: "delivery",
+	situation: {
+		kind: "deadline",
+		weekday: null,
+		timeOfDay: null,
+		label: "days before a deadline",
+	},
+};
+
+test("fine patterns merge into the purchase context; the user's answer wins; none means identical input", () => {
+	const base = { ...raw(), reflections: [] };
+	const delivery = base.transactions[0].id;
+	const w = buildWindow({ ...base, finePatterns: [FINE] }, D, D);
+	const fine = scoreInputFor(w, D);
+	assert.equal(fine.purchaseContext?.[delivery], "treat");
+	assert.equal(fine.fineLabels?.[delivery], "days before a deadline");
+
+	const answered = scoreInputFor(
+		buildWindow(
+			{
+				...base,
+				finePatterns: [FINE],
+				purchaseContexts: [{ transactionId: delivery, kind: "impulse" }],
+			},
+			D,
+			D,
+		),
+		D,
+	);
+	assert.equal(answered.purchaseContext?.[delivery], "impulse");
+	assert.equal("fineLabels" in answered, false);
+
+	const plain = scoreInputFor(buildWindow(base, D, D), D);
+	const empty = scoreInputFor(
+		buildWindow({ ...base, finePatterns: [] }, D, D),
+		D,
+	);
+	assert.deepEqual(empty, plain);
+	assert.equal("fineLabels" in plain, false);
+	assert.deepEqual(plain.purchaseContext, {});
+});
+
+test("a note-only answer keeps the purchase out of the fine rule", () => {
+	const base = { ...raw(), reflections: [] };
+	const delivery = base.transactions[0].id;
+	const input = scoreInputFor(
+		buildWindow(
+			{
+				...base,
+				finePatterns: [FINE],
+				purchaseContexts: [{ transactionId: delivery, kind: null }],
+			},
+			D,
+			D,
+		),
+		D,
+	);
+	assert.equal("fineLabels" in input, false);
+	assert.equal(input.purchaseContext?.[delivery], undefined);
 });

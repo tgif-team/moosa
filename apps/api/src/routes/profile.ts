@@ -7,6 +7,7 @@ import {
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
+import { knowsFor } from "../lib/knows";
 
 const userId = async (headers: Headers) =>
 	(await auth.api.getSession({ headers }))?.user.id;
@@ -23,6 +24,11 @@ const validate = zValidator("json", activitiesSchema, (result, c) => {
 });
 
 export const profile = new Hono()
+	.get("/knows", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		return c.json(await knowsFor(me));
+	})
 	.get("/activities", async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);

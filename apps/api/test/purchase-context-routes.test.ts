@@ -38,6 +38,9 @@ const { addDays } = await import("../src/lib/score/util");
 const { CONTEXT_CLOSED_MESSAGE } = await import(
 	"../src/lib/purchase-context/rules"
 );
+const { savePurchaseContext } = await import(
+	"../src/lib/purchase-context/service"
+);
 
 const online = await db.execute(sql`select 1`).then(
 	() => true,
@@ -250,6 +253,37 @@ test("purchases older than yesterday and other people's are refused calmly", {
 		400,
 		"chat is reserved for #70",
 	);
+});
+
+test("chat may reach a purchase from the last seven days; the cards may not", {
+	skip,
+}, async () => {
+	const chat = await savePurchaseContext(
+		me,
+		ids.old,
+		{ kind: "planned", note: "said in chat" },
+		"chat",
+	);
+	assert.equal(chat.ok, true);
+	const ctx = chat.ok ? chat.context : null;
+	assert.deepEqual(
+		[ctx?.source, ctx?.decidedBy, ctx?.kind],
+		["chat", "user", "planned"],
+	);
+	const card = await savePurchaseContext(
+		me,
+		ids.old,
+		{ kind: "planned" },
+		"card",
+	);
+	assert.deepEqual(card, {
+		ok: false,
+		status: 400,
+		error: CONTEXT_CLOSED_MESSAGE,
+	});
+	await db
+		.delete(purchaseContext)
+		.where(eq(purchaseContext.transactionId, ids.old));
 });
 
 test("a note alone: the AI picks a kind with the setting on, and only then", {

@@ -18,17 +18,26 @@ import { addDays, localParts } from "../score/util";
 /** Today and yesterday, Europe/Budapest. Older purchases have settled. */
 export const CONTEXT_WINDOW_DAYS = 2;
 
+export const CHAT_CONTEXT_WINDOW_DAYS = 7;
+
 export const CONTEXT_CLOSED_MESSAGE =
 	"This purchase has settled. You can add context to purchases from today and yesterday.";
+
+export const CHAT_CONTEXT_CLOSED_MESSAGE =
+	"That purchase has settled. I can add context to purchases from the last 7 days.";
 
 const localDay = (d: Date) =>
 	localParts(d.toISOString(), REVIEW_TIME_ZONE).date;
 
 /** Whether a purchase can still be given context. */
-export function contextOpen(occurredAt: Date, now: Date): boolean {
+export function contextOpen(
+	occurredAt: Date,
+	now: Date,
+	days = CONTEXT_WINDOW_DAYS,
+): boolean {
 	const day = localDay(occurredAt);
 	const today = todayIn(now);
-	return day <= today && day > addDays(today, -CONTEXT_WINDOW_DAYS);
+	return day <= today && day > addDays(today, -days);
 }
 
 /** What the AI sees to turn a note into a kind. Never calendar titles. */

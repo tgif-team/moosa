@@ -72,6 +72,7 @@ export type ScoreInput = {
 	 * only soften a purchase's cost, never add one.
 	 */
 	purchaseContext?: Record<string, PurchaseContextKind>;
+	fineLabels?: Record<string, string>;
 	/**
 	 * #145: transactionId → the hard-day decision's band (only purchases in
 	 * the excuse or ask band are listed). Built by the review loader from

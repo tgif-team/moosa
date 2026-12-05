@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import {
 	patternDraftResponseSchema,
 	patternGoalResponseSchema,
@@ -76,6 +76,82 @@ test("list, then a verdict on it, then taken back", async () => {
 		"00000000-0000-4000-8000-000000000999",
 	])
 		assert.equal((await post(bad, '{"verdict":"fine"}')).status, 404, bad);
+});
+
+describe("taking an answer back", () => {
+	const refreshed: string[] = [];
+	const fresh = patternsRoute(
+		makePatternService({
+			store: memoryStore(),
+			loadRaw: async () => emptyRaw(),
+			purchases: async () => purchasesOf([pattern]),
+			detect: () => ({ patterns: [pattern], learning: false }),
+			explainer: { write: async () => null, isLive: false },
+			goals: async () => [],
+		}),
+		async (h) => h.get("x-user") ?? undefined,
+		(u) => refreshed.push(u),
+	);
+	const list = async () =>
+		patternsResponseSchema.parse(
+			await (await fresh.request("/", { headers: { "x-user": "a" } })).json(),
+		);
+	const post = (id: string, body: string) =>
+		fresh.request(`/${id}/verdict`, {
+			method: "POST",
+			headers: { "content-type": "application/json", "x-user": "a" },
+			body,
+		});
+
+	test("taking a fine answer back lists the pattern again and tells Today", async () => {
+		const id = (await list()).patterns[0]?.id as string;
+		assert.equal((await post(id, '{"verdict":"fine"}')).status, 200);
+		assert.equal((await list()).patterns.length, 0);
+		const res = await fresh.request(`/${id}/verdict`, {
+			method: "DELETE",
+			headers: { "x-user": "a" },
+		});
+		assert.equal(res.status, 204);
+		assert.equal((await list()).patterns[0]?.verdict, "none");
+		assert.deepEqual(refreshed, ["a", "a"]);
+		assert.equal(
+			(
+				await fresh.request(`/${id}/verdict`, {
+					method: "DELETE",
+					headers: { "x-user": "a" },
+				})
+			).status,
+			204,
+		);
+	});
+
+	test("another user's pattern, a bad id and a signed-out call change nothing", async () => {
+		const id = (await list()).patterns[0]?.id as string;
+		const before = refreshed.length;
+		assert.equal(
+			(
+				await fresh.request(`/${id}/verdict`, {
+					method: "DELETE",
+					headers: { "x-user": "b" },
+				})
+			).status,
+			404,
+		);
+		assert.equal(
+			(
+				await fresh.request("/nope/verdict", {
+					method: "DELETE",
+					headers: { "x-user": "a" },
+				})
+			).status,
+			404,
+		);
+		assert.equal(
+			(await fresh.request(`/${id}/verdict`, { method: "DELETE" })).status,
+			401,
+		);
+		assert.equal(refreshed.length, before);
+	});
 });
 
 test("a draft, then its goal saved with the answer", async () => {

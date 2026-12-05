@@ -23,6 +23,14 @@ export const PURCHASE_CONTEXT_KINDS = [
 export const purchaseContextKindSchema = z.enum(PURCHASE_CONTEXT_KINDS);
 export type PurchaseContextKind = z.infer<typeof purchaseContextKindSchema>;
 
+export const PURCHASE_CONTEXT_LABELS: Record<PurchaseContextKind, string> = {
+	planned: "Planned it",
+	needed: "Needed it",
+	rough_day: "Rough day",
+	treat: "A treat, on purpose",
+	impulse: "Just wanted it",
+};
+
 export const purchaseContextSourceSchema = z.enum([
 	"card",
 	"transaction",

@@ -1,0 +1,401 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+	type Goal,
+	MOOSA_PROPOSAL_TTL_MS,
+	type MoosaProposal,
+} from "@moosa/shared";
+import { ASK_GOALS_FULL, ASK_ONLY_GOAL } from "../../src/lib/moosa/act";
+import {
+	ACT_FAILED,
+	CARD_EXPIRED,
+	CARD_GONE,
+	CARD_SUPERSEDED,
+	confirmAction,
+	inboxRoute,
+	PURCHASE_GONE,
+	type Ran,
+	runAction,
+} from "../../src/lib/moosa/confirm";
+import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../../src/lib/purchase-context/rules";
+
+const T = "2026-12-05T10:00:00.000Z";
+const proposal = (asked = 7): MoosaProposal => ({
+	type: "proposal",
+	asked,
+	body: "Want me to save that?",
+	title: "Wolt · 4 890 Ft · yesterday",
+	detail: "Planned it",
+	confirm: "Save",
+	action: {
+		type: "purchase_context",
+		transactionId: "00000000-0000-4000-8000-000000000001",
+		kind: "planned",
+		note: null,
+	},
+});
+const card = (seq: number, asked: number) => ({
+	seq,
+	senderId: "moosa",
+	time: T,
+	content: JSON.stringify(proposal(asked)),
+});
+const result = (seq: number, of: number, ok: boolean) => ({
+	seq,
+	senderId: "moosa",
+	time: T,
+	content: JSON.stringify({
+		type: "result",
+		seq: of,
+		ok,
+		body: "x",
+		action: null,
+	}),
+});
+
+type Over = Partial<Parameters<typeof confirmAction>[2]>;
+function deps(over: Over = {}) {
+	const sent: string[] = [];
+	const refreshed: string[] = [];
+	const ran: unknown[] = [];
+	const run = async (): Promise<Ran> => {
+		ran.push(1);
+		return { ok: true, body: "Saved." };
+	};
+	return {
+		sent,
+		refreshed,
+		ran,
+		deps: {
+			messageAt: async () => null,
+			messagesAfter: async () => [],
+			run,
+			deliver: async (_u: string, c: string) => {
+				sent.push(c);
+			},
+			refresh: (u: string) => {
+				refreshed.push(u);
+			},
+			now: () => new Date(Date.parse(T) + 60_000),
+			...over,
+		},
+	};
+}
+
+test("a tap on Moosa's card runs it once and answers", async () => {
+	const d = deps({ messageAt: async () => card(8, 7) });
+	const r = await confirmAction("u1", 8, d.deps);
+	assert.deepEqual(r, {
+		type: "result",
+		seq: 8,
+		ok: true,
+		body: "Saved.",
+		action: "purchase_context",
+	});
+	assert.equal(d.ran.length, 1);
+	assert.deepEqual(d.refreshed, ["u1"]);
+	assert.deepEqual(JSON.parse(d.sent[0] ?? ""), r);
+});
+
+test("a card that is missing, not Moosa's or not a card is refused", async () => {
+	for (const found of [
+		null,
+		{ ...card(8, 7), senderId: "u1" },
+		{
+			seq: 8,
+			senderId: "moosa",
+			time: T,
+			content: '{"type":"answer","body":"x"}',
+		},
+	]) {
+		const d = deps({ messageAt: async () => found });
+		assert.deepEqual(await confirmAction("u1", 8, d.deps), {
+			type: "result",
+			seq: 8,
+			ok: false,
+			body: CARD_GONE,
+			action: null,
+		});
+		assert.equal(d.ran.length, 0);
+	}
+});
+
+test("done, superseded and expired cards do nothing", async () => {
+	const done = deps({
+		messageAt: async () => card(8, 7),
+		messagesAfter: async () => [result(9, 8, true)],
+	});
+	assert.equal(await confirmAction("u1", 8, done.deps), null);
+	assert.equal(done.sent.length, 0);
+	const failedBefore = deps({
+		messageAt: async () => card(8, 7),
+		messagesAfter: async () => [result(9, 8, false)],
+	});
+	assert.equal((await confirmAction("u1", 8, failedBefore.deps))?.ok, true);
+	const newer = deps({
+		messageAt: async () => card(8, 7),
+		messagesAfter: async () => [card(12, 11)],
+	});
+	assert.equal(
+		(await confirmAction("u1", 8, newer.deps))?.body,
+		CARD_SUPERSEDED,
+	);
+	const sibling = deps({
+		messageAt: async () => card(8, 7),
+		messagesAfter: async () => [card(9, 7)],
+	});
+	assert.equal((await confirmAction("u1", 8, sibling.deps))?.ok, true);
+	const old = deps({
+		messageAt: async () => card(8, 7),
+		now: () => new Date(Date.parse(T) + MOOSA_PROPOSAL_TTL_MS + 1),
+	});
+	assert.equal((await confirmAction("u1", 8, old.deps))?.body, CARD_EXPIRED);
+});
+
+test("two taps at once run once; a throw is a calm line", async () => {
+	const d = deps({
+		messageAt: async () => card(8, 7),
+		run: async () => {
+			await new Promise((r) => setTimeout(r, 20));
+			d.ran.push(1);
+			return { ok: true, body: "Saved." };
+		},
+	});
+	const [a, b] = await Promise.all([
+		confirmAction("u1", 8, d.deps),
+		confirmAction("u1", 8, d.deps),
+	]);
+	assert.equal(d.ran.length, 1);
+	assert.ok((a === null) !== (b === null));
+	const boom = deps({
+		messageAt: async () => card(8, 7),
+		run: async () => {
+			throw new Error("db");
+		},
+	});
+	assert.deepEqual(await confirmAction("u1", 8, boom.deps), {
+		type: "result",
+		seq: 8,
+		ok: false,
+		body: ACT_FAILED,
+		action: "purchase_context",
+	});
+	assert.deepEqual(boom.refreshed, []);
+});
+
+test("a failed delivery never throws", async () => {
+	const d = deps({
+		messageAt: async () => card(8, 7),
+		deliver: async () => {
+			throw new Error("down");
+		},
+	});
+	assert.equal((await confirmAction("u1", 8, d.deps))?.ok, true);
+});
+
+test("saving context says what was saved and the day's new score", async () => {
+	const saved = { ok: true as const, context: null, date: "2026-12-05" };
+	const run = (over = {}) =>
+		runAction("u1", proposal(), {
+			saveContext: async () => saved,
+			dayAfter: async () => ({ score: 38 }) as never,
+			now: () => new Date("2026-12-06T10:00:00+01:00"),
+			...over,
+		});
+	assert.deepEqual(await run(), {
+		ok: true,
+		body: "Saved. Wolt · 4 890 Ft · yesterday: Planned it. Yesterday's score is now 38.",
+	});
+	assert.equal(
+		(await run({ saveContext: async () => ({ ...saved, date: "2026-12-06" }) }))
+			.body,
+		"Saved. Wolt · 4 890 Ft · yesterday: Planned it.",
+	);
+	assert.equal(
+		(
+			await run({
+				dayAfter: async () => {
+					throw new Error("x");
+				},
+			})
+		).body,
+		"Saved. Wolt · 4 890 Ft · yesterday: Planned it.",
+	);
+	assert.deepEqual(
+		await run({
+			saveContext: async () => ({ ok: false, status: 400, error: "x" }),
+		}),
+		{ ok: false, body: CHAT_CONTEXT_CLOSED_MESSAGE },
+	);
+	assert.deepEqual(
+		await run({
+			saveContext: async () => ({ ok: false, status: 404, error: "x" }),
+		}),
+		{ ok: false, body: PURCHASE_GONE },
+	);
+});
+
+test("only a confirm is routed to the executor", () => {
+	assert.deepEqual(inboxRoute('{"type":"confirm","seq":8}'), {
+		to: "confirm",
+		seq: 8,
+	});
+	for (const text of [
+		"why was yesterday red?",
+		'{"type":"proposal","asked":1}',
+		card(8, 7).content,
+		"{",
+	])
+		assert.deepEqual(inboxRoute(text), { to: "ask" });
+});
+
+const G1 = "66666666-6666-4666-8666-666666666666";
+const delivery = {
+	id: G1,
+	type: "limit",
+	originalWords: "x",
+	subject: "delivery",
+	cap: { amount: "10000", currency: "HUF" },
+	period: "week",
+} as Goal;
+const other = {
+	...delivery,
+	id: "77777777-7777-4777-8777-777777777777",
+	subject: "coffee",
+} as Goal;
+const goalCard = (action: MoosaProposal["action"]): MoosaProposal => ({
+	...proposal(),
+	action,
+});
+const { id: _id, ...newGoal } = delivery;
+
+test("goal actions are checked against the goals the user has", async () => {
+	let added = 0;
+	let removed = 0;
+	const base = {
+		addGoal: async () => {
+			added++;
+			return delivery;
+		},
+		removeGoal: async () => {
+			removed++;
+			return true;
+		},
+	};
+	const add = goalCard({ type: "goal_add", goal: newGoal as never });
+	assert.deepEqual(
+		await runAction("u1", add, {
+			...base,
+			goals: async () => [delivery, other, delivery],
+		}),
+		{ ok: false, body: "You already have three goals. Remove one first." },
+	);
+	assert.equal(added, 0);
+	const done = await runAction("u1", add, {
+		...base,
+		goals: async () => [delivery, other],
+	});
+	assert.equal(done.ok, true);
+	assert.match(
+		done.body,
+		/^Done\. \u201cAt most 10 000 Ft a week on food delivery\u201d is one of your goals now\.$/,
+	);
+	assert.equal(added, 1);
+	const update = goalCard({
+		type: "goal_update",
+		goalId: G1,
+		goal: newGoal as never,
+	});
+	assert.deepEqual(
+		await runAction("u1", update, { updateGoal: async () => null }),
+		{ ok: false, body: "I can't find that goal any more." },
+	);
+	assert.equal(
+		(await runAction("u1", update, { updateGoal: async () => delivery })).body,
+		"Done. Your goal now reads: At most 10 000 Ft a week on food delivery.",
+	);
+	const remove = goalCard({ type: "goal_remove", goalId: G1 });
+	assert.deepEqual(
+		await runAction("u1", remove, { ...base, goals: async () => [delivery] }),
+		{ ok: false, body: ASK_ONLY_GOAL },
+	);
+	assert.equal(removed, 0);
+	assert.deepEqual(
+		await runAction("u1", remove, {
+			...base,
+			goals: async () => [delivery, other],
+		}),
+		{
+			ok: true,
+			body: "Removed \u201cAt most 10 000 Ft a week on food delivery\u201d.",
+		},
+	);
+	assert.equal(removed, 1);
+});
+
+const patternCard = (verdict: "yes" | "tweak" | "fine"): MoosaProposal => ({
+	...proposal(),
+	title: "Fast food on long Tuesdays",
+	action: {
+		type: "pattern_answer",
+		patternId: "99999999-9999-4999-8999-999999999999",
+		verdict,
+	},
+});
+const swapDraft = {
+	type: "swap",
+	originalWords: "x",
+	situation: "long Tuesdays",
+	avoid: "fast_food",
+	prefer: "groceries",
+} as never;
+
+test("a pattern answer saves the verdict and offers the goal", async () => {
+	assert.deepEqual(
+		await runAction("u1", patternCard("fine"), {
+			verdict: async () => ({ draft: null }),
+		}),
+		{
+			ok: true,
+			body: "Got it. I won't bring up fast food on long Tuesdays again. It now counts as a treat on purpose in your score.",
+		},
+	);
+	const verdict = async () => ({ draft: swapDraft });
+	const offered = await runAction("u1", patternCard("yes"), {
+		verdict,
+		goals: async () => [delivery, other],
+	});
+	assert.equal(offered.ok, true);
+	assert.equal(offered.body, "Noted.");
+	assert.equal(offered.followUps?.length, 1);
+	assert.equal(offered.followUps?.[0]?.action.type, "goal_add");
+	assert.deepEqual(
+		await runAction("u1", patternCard("tweak"), {
+			verdict,
+			goals: async () => [delivery, other, delivery],
+		}),
+		{ ok: true, body: `Noted. ${ASK_GOALS_FULL}` },
+	);
+	assert.deepEqual(
+		await runAction("u1", patternCard("yes"), { verdict: async () => null }),
+		{ ok: false, body: "I can't find that pattern any more." },
+	);
+});
+
+test("cards that follow a result are sent after it with the same asked", async () => {
+	const next = { ...proposal(), body: "Add this goal?" };
+	const { type: _t, asked: _a, ...rest } = next;
+	const noted: Ran = { ok: true, body: "Noted.", followUps: [rest] };
+	const d = deps({
+		messageAt: async () => card(8, 7),
+		run: async () => noted,
+	});
+	await confirmAction("u1", 8, d.deps);
+	assert.equal(d.sent.length, 2);
+	assert.equal(JSON.parse(d.sent[0] ?? "").type, "result");
+	assert.deepEqual(JSON.parse(d.sent[1] ?? ""), {
+		type: "proposal",
+		asked: 7,
+		...rest,
+	});
+});

@@ -1,4 +1,4 @@
-import { db, eq, purchaseContext } from "@moosa/db";
+import { and, db, eq, patterns, purchaseContext } from "@moosa/db";
 import type {
 	AutoContext,
 	ContextSnapshot,
@@ -11,6 +11,7 @@ import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
 import { type HardDayHabit, isRecurringHardDayHabit } from "../patterns/care";
+import type { StoredData } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
 import { type DayReflection, getReflectionsInRange } from "../pause/store";
 import { dayLoad } from "../score/day-load";
@@ -36,6 +37,7 @@ import {
 	type ExceptionDayDetector,
 	exceptionDaysWith,
 } from "./exceptions";
+import { type FinePattern, fineKinds } from "./fine";
 import { detectFixedCosts } from "./fixed-costs";
 import { type GoalDecisions, goalMatchesFor } from "./goal-ai";
 
@@ -92,6 +94,7 @@ export type RawWindow = {
 	reflections: DayReflection[];
 	/** #65: the user's answers; kind null when only a note was kept. */
 	purchaseContexts?: StoredContext[];
+	finePatterns?: FinePattern[];
 };
 
 export type StoredContext = {
@@ -123,6 +126,7 @@ export type ReviewWindow = {
 	 * a note was kept, which answers the question but moves no points).
 	 */
 	purchaseContext?: Map<string, PurchaseContextKind | null>;
+	fine?: FinePattern[];
 	/**
 	 * #145: stored hard-day decisions for the window's purchases
 	 * (`review/hard-day.ts`): probability and whether the model or the rule
@@ -222,6 +226,7 @@ export function buildWindow(
 		purchaseContext: new Map(
 			(raw.purchaseContexts ?? []).map((c) => [c.transactionId, c.kind]),
 		),
+		fine: raw.finePatterns,
 	};
 }
 
@@ -250,7 +255,7 @@ export function scoreInputFor(
 		(w.eventKinds?.size
 			? exceptionDaysWith(w.eventKinds)
 			: detectExceptionDays);
-	return {
+	const base: ScoreInput = {
 		date,
 		timeZone: REVIEW_TIME_ZONE,
 		transactions,
@@ -272,6 +277,21 @@ export function scoreInputFor(
 		// AI goal matching (#65): purchases the AI decided; the rules do the rest.
 		goalMatches: goalMatchesFor(transactions, w.goals, w.goalDecisions),
 		...hardDayFor(w, date, txs),
+	};
+	if (!w.fine?.length) return base;
+	const { kinds, labels } = fineKinds(base, w.fine);
+	const stored = base.purchaseContext ?? {};
+	const fineIds = Object.keys(labels)
+		.filter((id) => !w.purchaseContext?.has(id))
+		.sort();
+	if (fineIds.length === 0) return base;
+	const ids = [...Object.keys(stored), ...fineIds].sort();
+	return {
+		...base,
+		purchaseContext: Object.fromEntries(
+			ids.map((id) => [id, stored[id] ?? kinds[id]]),
+		),
+		fineLabels: Object.fromEntries(fineIds.map((id) => [id, labels[id]])),
 	};
 }
 
@@ -367,6 +387,16 @@ export async function loadRawWindow(
 		})
 		.from(purchaseContext)
 		.where(eq(purchaseContext.userId, userId));
+	const finePatterns = (
+		await db
+			.select({ key: patterns.key, data: patterns.data })
+			.from(patterns)
+			.where(and(eq(patterns.userId, userId), eq(patterns.verdict, "fine")))
+	).map((r) => ({
+		key: r.key,
+		category: (r.data as StoredData).category,
+		situation: (r.data as StoredData).situation,
+	}));
 	return {
 		transactions: transactions.map((t) => ({
 			...t,
@@ -377,6 +407,7 @@ export async function loadRawWindow(
 		goals,
 		reflections,
 		purchaseContexts,
+		finePatterns,
 	};
 }
 

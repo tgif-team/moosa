@@ -1,8 +1,11 @@
 import {
 	inboxRefreshSchema,
+	MOOSA_PROPOSAL_TTL_MS,
+	type MoosaActionType,
 	type MoosaAnswerReason,
 	moosaAnswerSchema,
 	moosaMessageSchema,
+	parseMoosaCard,
 } from "@moosa/shared";
 
 export type InboxMessage = {
@@ -15,12 +18,22 @@ export type ThreadItem = {
 	key: string;
 	seq: number;
 	from: "moosa" | "me";
-	kind: "answer" | "message";
+	kind: "answer" | "message" | "proposal";
 	body: string;
 	reason?: MoosaAnswerReason;
 	suggestions?: string[];
 	time?: string;
+	card?: {
+		title: string;
+		detail: string | null;
+		confirm: string;
+		action: MoosaActionType;
+		asked: number;
+		state: CardState;
+		results: number;
+	};
 };
+export type CardState = "open" | "done" | "failed" | "closed";
 export type ThreadAction = {
 	kind: "settings" | "today" | "retry" | "goals";
 	label: string;
@@ -30,6 +43,7 @@ export const SUGGESTIONS = [
 	"Why was yesterday red?",
 	"How much room do I have for delivery this week?",
 	"How did this week go?",
+	"Yesterday's delivery was planned",
 ] as const;
 
 export const SEPARATOR_GAP_MS = 15 * 60_000;
@@ -37,6 +51,7 @@ export const SEPARATOR_GAP_MS = 15 * 60_000;
 function moosaBody(
 	content: string,
 ): Pick<ThreadItem, "kind" | "body" | "reason" | "suggestions"> | null {
+	if (parseMoosaCard(content)) return null;
 	let json: unknown;
 	try {
 		json = JSON.parse(content);
@@ -53,6 +68,7 @@ function moosaBody(
 			...(suggestions && { suggestions }),
 		};
 	}
+	if ((json as { kind?: unknown } | null)?.kind === "noticed") return null;
 	const message = moosaMessageSchema.safeParse(json);
 	return message.success ? { kind: "message", body: message.data.body } : null;
 }
@@ -78,31 +94,96 @@ export function questionBefore(
 	return best?.body ?? null;
 }
 
+export function confirmKey(seq: number, results: number): string {
+	return `confirm:${seq}:${results}`;
+}
+
+export function touchedBy(
+	action: MoosaActionType | null,
+): ("goals" | "review" | "transactions" | "patterns")[] {
+	if (action === "purchase_context") return ["review", "transactions"];
+	if (action === "pattern_answer") return ["patterns", "review"];
+	if (action) return ["goals", "review"];
+	return [];
+}
+
 export function threadItems(
 	messages: InboxMessage[],
 	userId: string | undefined,
+	now: Date = new Date(),
 ): ThreadItem[] {
 	const seen = new Set<number>();
 	const items: ThreadItem[] = [];
+	const outcomes = new Map<number, { ok: boolean; count: number }>();
 	for (const m of [...messages].sort((a, b) => a.seq - b.seq)) {
 		if (seen.has(m.seq)) continue;
 		seen.add(m.seq);
 		let item: ThreadItem | null = null;
 		if (m.senderId === "moosa") {
-			const line = moosaBody(m.content);
-			if (line !== null)
-				item = { key: String(m.seq), seq: m.seq, from: "moosa", ...line };
+			const card = parseMoosaCard(m.content);
+			if (card?.type === "proposal") {
+				item = {
+					key: String(m.seq),
+					seq: m.seq,
+					from: "moosa",
+					kind: "proposal",
+					body: card.body,
+					card: {
+						title: card.title,
+						detail: card.detail,
+						confirm: card.confirm,
+						action: card.action.type,
+						asked: card.asked,
+						state: "open",
+						results: 0,
+					},
+				};
+			} else if (card?.type === "result") {
+				const prev = outcomes.get(card.seq);
+				outcomes.set(card.seq, {
+					ok: card.ok || prev?.ok === true,
+					count: (prev?.count ?? 0) + 1,
+				});
+				item = {
+					key: String(m.seq),
+					seq: m.seq,
+					from: "moosa",
+					kind: "answer",
+					body: card.body,
+				};
+			} else {
+				const line = moosaBody(m.content);
+				if (line !== null)
+					item = { key: String(m.seq), seq: m.seq, from: "moosa", ...line };
+			}
 		} else if (userId !== undefined && m.senderId === userId) {
-			item = {
-				key: String(m.seq),
-				seq: m.seq,
-				from: "me",
-				kind: "message",
-				body: m.content,
-			};
+			if (parseMoosaCard(m.content)?.type !== "confirm")
+				item = {
+					key: String(m.seq),
+					seq: m.seq,
+					from: "me",
+					kind: "message",
+					body: m.content,
+				};
 		}
 		if (item)
 			items.push(m.time === undefined ? item : { ...item, time: m.time });
+	}
+	let newestAsked = -1;
+	for (const i of items) {
+		if (i.card) newestAsked = Math.max(newestAsked, i.card.asked);
+	}
+	for (const i of items) {
+		const card = i.card;
+		if (!card) continue;
+		const outcome = outcomes.get(i.seq);
+		const at = i.time === undefined ? Number.NaN : Date.parse(i.time);
+		const expired =
+			!Number.isNaN(at) && now.getTime() - at > MOOSA_PROPOSAL_TTL_MS;
+		card.results = outcome?.count ?? 0;
+		if (outcome?.ok) card.state = "done";
+		else if (card.asked < newestAsked || expired) card.state = "closed";
+		else if (outcome) card.state = "failed";
 	}
 	return items;
 }
@@ -158,7 +239,7 @@ export function awaitingAnswer(
 ): boolean {
 	if (ackSeq === null) return false;
 	return !items.some(
-		(i) => i.from === "moosa" && i.kind === "answer" && i.seq > ackSeq,
+		(i) => i.from === "moosa" && i.kind !== "message" && i.seq > ackSeq,
 	);
 }
 

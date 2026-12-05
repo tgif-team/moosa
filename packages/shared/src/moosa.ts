@@ -1,9 +1,16 @@
 import { z } from "zod";
 import { dateTimeSchema, idSchema, moneySchema } from "./common";
+import { createGoalSchema } from "./goal";
+import { purchaseContextKindSchema } from "./purchase-context";
 
 export const MOOSA_SENDER_ID = "moosa";
 
-export const moosaKindSchema = z.enum(["pause", "purchase", "nudge"]);
+export const moosaKindSchema = z.enum([
+	"pause",
+	"purchase",
+	"nudge",
+	"noticed",
+]);
 
 /** A real place to eat that a nudge can name (#72). */
 export const moosaOptionSchema = z.object({
@@ -67,6 +74,7 @@ export const moosaAnswerReasonSchema = z.enum([
 	"today_pending",
 	"unavailable",
 	"blocked",
+	"clarify",
 ]);
 
 export type MoosaAnswerReason = z.infer<typeof moosaAnswerReasonSchema>;
@@ -85,3 +93,89 @@ export const moosaAnswerSchema = z.object({
 export type MoosaAnswer = z.infer<typeof moosaAnswerSchema>;
 
 export const inboxRefreshSchema = z.object({ type: z.literal("refresh") });
+
+export const MOOSA_ACTION_TYPES = [
+	"purchase_context",
+	"goal_add",
+	"goal_update",
+	"goal_remove",
+	"pattern_answer",
+] as const;
+
+export type MoosaActionType = (typeof MOOSA_ACTION_TYPES)[number];
+
+export const moosaActionSchema = z.discriminatedUnion("type", [
+	z.object({
+		type: z.literal("purchase_context"),
+		transactionId: idSchema,
+		kind: purchaseContextKindSchema,
+		note: z.string().max(280).nullable(),
+	}),
+	z.object({ type: z.literal("goal_add"), goal: createGoalSchema }),
+	z.object({
+		type: z.literal("goal_update"),
+		goalId: idSchema,
+		goal: createGoalSchema,
+	}),
+	z.object({ type: z.literal("goal_remove"), goalId: idSchema }),
+	z.object({
+		type: z.literal("pattern_answer"),
+		patternId: idSchema,
+		verdict: z.enum(["yes", "tweak", "fine"]),
+	}),
+]);
+
+export type MoosaAction = z.infer<typeof moosaActionSchema>;
+
+export const moosaProposalSchema = z.object({
+	type: z.literal("proposal"),
+	asked: z.number().int().nonnegative(),
+	body: z.string().min(1).max(600),
+	title: z.string().min(1).max(300),
+	detail: z.string().max(300).nullable(),
+	confirm: z.string().min(1).max(40),
+	action: moosaActionSchema,
+});
+
+export type MoosaProposal = z.infer<typeof moosaProposalSchema>;
+
+export type MoosaCard = Omit<MoosaProposal, "type" | "asked">;
+
+export const moosaConfirmSchema = z.object({
+	type: z.literal("confirm"),
+	seq: z.number().int().nonnegative(),
+});
+
+export const moosaResultSchema = z.object({
+	type: z.literal("result"),
+	seq: z.number().int().nonnegative(),
+	ok: z.boolean(),
+	body: z.string().min(1).max(600),
+	action: z.enum(MOOSA_ACTION_TYPES).nullable(),
+});
+
+export type MoosaResult = z.infer<typeof moosaResultSchema>;
+
+export const MOOSA_PROPOSAL_TTL_MS = 24 * 3_600_000;
+
+export function parseMoosaCard(
+	content: string,
+): MoosaProposal | MoosaResult | z.infer<typeof moosaConfirmSchema> | null {
+	let json: unknown;
+	try {
+		json = JSON.parse(content);
+	} catch {
+		return null;
+	}
+	const type = (json as { type?: unknown } | null)?.type;
+	const schema =
+		type === "proposal"
+			? moosaProposalSchema
+			: type === "confirm"
+				? moosaConfirmSchema
+				: type === "result"
+					? moosaResultSchema
+					: null;
+	const parsed = schema?.safeParse(json);
+	return parsed?.success ? parsed.data : null;
+}

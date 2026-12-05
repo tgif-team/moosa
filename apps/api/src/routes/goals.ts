@@ -1,39 +1,13 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, db, eq, localDate, goals as table } from "@moosa/db";
-import {
-	type CreateGoal,
-	createGoalSchema,
-	type Goal,
-	goalInputSchema,
-	goalSchema,
-	idSchema,
-} from "@moosa/shared";
+import { db, localDate } from "@moosa/db";
+import { createGoalSchema, goalInputSchema, idSchema } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
 import { draftGoals } from "../lib/goal-draft";
-
-type Row = typeof table.$inferSelect;
-
-// `type` and `originalWords` are columns; every other field lives in `details`.
-const toRow = ({ type, originalWords, ...details }: CreateGoal) => ({
-	type,
-	originalWords,
-	details,
-});
-
-const toWire = (row: Row) =>
-	goalSchema.safeParse({
-		...row.details,
-		id: row.id,
-		type: row.type,
-		originalWords: row.originalWords,
-	});
+import { addGoal, removeGoal, toWire, updateGoal } from "../lib/goals";
 
 const userId = async (headers: Headers) =>
 	(await auth.api.getSession({ headers }))?.user.id;
-
-const mine = (user: string, goal: string) =>
-	and(eq(table.id, goal), eq(table.userId, user));
 
 const notFound = { error: "Goal not found" };
 
@@ -63,31 +37,22 @@ export const goals = new Hono()
 	.post("/", zValidator("json", createGoalSchema), async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
-		const [row] = await db
-			.insert(table)
-			.values({ ...toRow(c.req.valid("json")), userId: me })
-			.returning();
-		return c.json(toWire(row as Row).data as Goal, 201);
+		return c.json(await addGoal(me, c.req.valid("json")), 201);
 	})
 	.patch("/:id", zValidator("json", createGoalSchema), async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		const id = idSchema.safeParse(c.req.param("id")).data;
 		if (!id) return c.json(notFound, 404);
-		const [row] = await db
-			.update(table)
-			.set(toRow(c.req.valid("json")))
-			.where(mine(me, id))
-			.returning();
-		if (!row) return c.json(notFound, 404);
-		return c.json(toWire(row).data as Goal);
+		const goal = await updateGoal(me, id, c.req.valid("json"));
+		if (!goal) return c.json(notFound, 404);
+		return c.json(goal);
 	})
 	.delete("/:id", async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		const id = idSchema.safeParse(c.req.param("id")).data;
 		if (!id) return c.json(notFound, 404);
-		const [row] = await db.delete(table).where(mine(me, id)).returning();
-		if (!row) return c.json(notFound, 404);
+		if (!(await removeGoal(me, id))) return c.json(notFound, 404);
 		return c.body(null, 204);
 	});
