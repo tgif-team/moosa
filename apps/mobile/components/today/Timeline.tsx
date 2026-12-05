@@ -1,0 +1,64 @@
+import type { TodayResponse } from "@moosa/shared";
+import { Empty, ListRow, Tag } from "@/components/ui";
+import { contextChips, formatTime } from "@/lib/display";
+
+type Item = TodayResponse["timeline"][number];
+
+// Which goal a purchase counted toward, by transaction id. A limit goal is
+// named by its subject ("delivery"); a swap goal cannot say which side a
+// purchase was on, so it is only marked as part of the swap.
+function goalTags(checkIns: TodayResponse["goalCheckIns"]) {
+	const tags = new Map<string, string>();
+	for (const c of checkIns) {
+		if (c.type === "save_toward") continue;
+		const label = c.type === "limit" ? c.subject : "swap";
+		for (const id of c.transactionIds) if (!tags.has(id)) tags.set(id, label);
+	}
+	return tags;
+}
+
+function subtitle(item: Item, chips: number): string {
+	// The row is one line that ends in an ellipsis, so the merchant survives
+	// and the chips go first; they are capped to what usually fits.
+	return [
+		formatTime(item.occurredAt),
+		...contextChips(item.context).slice(0, chips),
+	].join(", ");
+}
+
+// The day's purchases, newest first, so one that just arrived is on top.
+export function Timeline({
+	timeline,
+	checkIns,
+}: {
+	timeline: TodayResponse["timeline"];
+	checkIns: TodayResponse["goalCheckIns"];
+}) {
+	if (timeline.length === 0) {
+		return <Empty title="No purchases on this day." />;
+	}
+	const tags = goalTags(checkIns);
+	return (
+		<>
+			{[...timeline].reverse().map((item) => {
+				const goal = tags.get(item.id);
+				const tagged = item.fixedCost || goal !== undefined;
+				return (
+					<ListRow
+						key={item.id}
+						title={item.merchantName ?? item.merchantRaw}
+						subtitle={subtitle(item, tagged ? 1 : 2)}
+						money={item.money}
+						trailing={
+							item.fixedCost ? (
+								<Tag variant="soft" label="fixed cost" />
+							) : goal ? (
+								<Tag label={goal} />
+							) : undefined
+						}
+					/>
+				);
+			})}
+		</>
+	);
+}
