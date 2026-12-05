@@ -41,6 +41,7 @@ function fakes(over: Partial<SpeakDeps> = {}) {
 		composeForce: [] as boolean[],
 	};
 	const deps: Partial<SpeakDeps> = {
+		loadOption: async () => null,
 		findCheck: async () => ({ site: "wolt.com", decision: "left" }),
 		findTransaction: async () => tx,
 		openNudge: async () => null,
@@ -284,4 +285,39 @@ test("open trigger never forces", async () => {
 	assert.deepEqual(calls.composeForce, [false]);
 	assert.equal(calls.inserted.length, 0);
 	assert.equal(calls.delivered.length, 0);
+});
+
+test("a nudge carries the place option, and goes out without it on failure", async () => {
+	const option = {
+		placeId: "p1",
+		name: "Bakery",
+		price: { amount: "1400", currency: "HUF" },
+		walkMinutes: 5,
+		line: "Bakery near campus.",
+	};
+	const plan = {
+		send: true,
+		body: "Hi",
+		goal: null,
+		evidence: null,
+		decision: { outcome: "fast_food" },
+	} as unknown as NudgePlan;
+	const run = (loadOption: SpeakDeps["loadOption"]) => {
+		const { deps } = fakes({
+			loadNow: async () => ({}) as NowContext,
+			composeNudge: async () => plan,
+			loadOption,
+		});
+		return speak("u1", { type: "open" }, {}, deps);
+	};
+
+	const withOption = await run(async () => option);
+	assert.ok(withOption.sent);
+	assert.deepEqual(moosaMessageSchema.parse(withOption.message).option, option);
+
+	const without = await run(async () => {
+		throw new Error("db down");
+	});
+	assert.ok(without.sent);
+	assert.equal(without.message.option, undefined);
 });
