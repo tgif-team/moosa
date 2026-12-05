@@ -20,7 +20,7 @@ import { draftGoals } from "../goal-draft";
 import { confirmedHabits } from "../habits/store";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
-import { dbPatternStore, fineCategoriesOf } from "../patterns/store";
+import { dbPatternStore } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
 import { CHAT_CONTEXT_WINDOW_DAYS } from "../purchase-context/rules";
 import { defaultReviewDate, todayIn } from "../review/dates";
@@ -28,8 +28,16 @@ import { BANNED_WORDS, insightInput, numbersIn } from "../review/insight";
 import { getReviewRange } from "../review/service";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
-import { goalCards, proposalsFor } from "./act";
-import { runLookup } from "./lookup";
+import {
+	ASK_WHICH_GOAL,
+	ASK_WHICH_KIND,
+	ASK_WHICH_PATTERN,
+	goalCards,
+	proposalsFor,
+	WHICH_PURCHASE,
+} from "./act";
+import { deliverAsMoosa } from "./deliver";
+import { rangeFromWords, runLookup } from "./lookup";
 import { loadNow, type NowContext } from "./now";
 import {
 	loadPurchases,
@@ -65,8 +73,9 @@ export const ASK_TASK = [
 	"You are Moosa, a calm money companion. Answer the user's question about their own spending, goals and days, using only the facts in the input.",
 	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed). Also: today (the date, the weekday, and ready-made dates: weekAgo, monthAgo, thisMonthFrom, lastMonthFrom, lastMonthTo), recent (the purchases of today and the six days before, newest first: ref, day, time, merchant, category, amount, currency, and said, which is what the user already said was behind it), a ref on each goal, patterns (things that keep repeating in the user's spending: ref, what, seen, and answer, the user's answer so far) and, only after a lookup, found (what the lookup returned).",
 	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say plainly what you cannot see instead of guessing. lookup when the question needs purchases older than recent, a total over more than the last 7 days, the reasons behind the score of a day other than yesterday, or what the user wrote at a Pause; then fill lookup. Never answer lookup when found is present. act when the user tells you what was behind a purchase, wants a goal added, changed or removed, says they want to spend less or save toward something, asks for saving tips, a plan or how much to save or spend, or tells you how they feel about a pattern; then fill action. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
-	"lookup: lookup.what is none unless kind is lookup. purchases: from and to are YYYY-MM-DD dates copied or counted from the dates in today; merchant or category only when the user names one, category being one of the presets. day: the date in from. pauses: what the user wrote at a Pause (a Pause is MoosPause stopping an online checkout); nothing else is needed. Fields that do not apply are null.",
+	"lookup: lookup.what is none unless kind is lookup. purchases: from and to are YYYY-MM-DD dates copied or counted from the dates in today (last month is lastMonthFrom to lastMonthTo); merchant or category only when the user names one, category being one of the presets. day: the date in from. pauses: what the user wrote at a Pause (a Pause is MoosPause stopping an online checkout); nothing else is needed. Fields that do not apply are null.",
 	"action: action.type is none unless kind is act. purchase_context: the user says why they made a purchase that is in recent; ref is that purchase's ref and contextKind the closest of planned (decided in advance), needed (a necessity), treat (a deliberate treat), rough_day (a hard day, comfort), impulse (just wanted it), or unclear when they do not say why. When you cannot tell which purchase they mean, or no purchase is named and none is in the history, ref is null. goal_draft: a new goal, or a change to a goal's amount, period or words, or a wish to spend less or save, or a request for tips or a plan; ref is null. goal_remove: the user wants a goal gone; ref is that goal's ref. pattern_answer: the user says a pattern in patterns is fine for them (verdict fine) or that they want to change it (verdict yes); ref is the pattern's ref. Fields that do not apply are null, unclear or none.",
+	"When found has a range, say it in the answer the way it is written (for example: From 1–30 November you spent…).",
 	"For act and lookup, body is one short neutral sentence. Never say that anything was saved, changed or removed: the app asks the user to confirm first. Name a day the way its day field does (today, yesterday, Thursday). Never write a date you worked out yourself.",
 	"body: English, plain text, at most 3 short sentences and 400 characters. Use only numbers that appear in the input, written the same way (a thousands separator is fine); never calculate new ones. Write HUF amounts as whole forints with a space between thousands and Ft, like 5 332 Ft, never 5332.00 HUF. If unsure, use no numbers. Do not comment on food quality, health, calories, weight or bodies.",
 	"Each amount keeps the meaning of its field name or reason: yesterday is what was spent on that subject yesterday, spentSoFar is the whole period to date and already includes yesterday, cap is the limit. Never add, subtract or compare amounts yourself: when you need an over or left figure use overBy or leftInPeriod, and do not call yesterday's amount the overspend. Prefer the contributors' reason sentences, which are already correct.",
@@ -313,14 +322,39 @@ export function suggestionsFor(pack: AskPack): string[] {
 	return out.slice(0, 3);
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * #197: "100k", "1.5m", "20e" (ezer) as plain numbers, so an amount the user
+ * wrote that way may come back as 100 000 Ft.
+ */
+export function shortAmounts(text: string): string[] {
+	return [
+		...text.matchAll(
+			/(\d+(?:[.,]\d+)?)\s?(k|e|ezer|m|millió|million)(?![a-z])/gi,
+		),
+	].map((m) => {
+		const n = Number((m[1] as string).replace(",", "."));
+		const unit = (m[2] as string).toLowerCase();
+		return String(Math.round(n * (unit.startsWith("m") ? 1e6 : 1e3)));
+	});
+}
+
 export function guardAnswer(body: string, allowedFacts: unknown): boolean {
 	if (body.trim().length === 0 || body.length > MAX_ANSWER_CHARS) return false;
 	const words = new Set(body.toLowerCase().match(/[a-z]+/g) ?? []);
 	if (BANNED_WORDS.some((w) => words.has(w))) return false;
+	// #197: ISO dates (YYYY-MM-DD) are for the model to read, never to repeat,
+	// so their parts are no licence for numbers. Clock times stay allowed: a
+	// purchase's time is a fact the user sees too.
+	const facts = JSON.stringify(allowedFacts, (k, v) =>
+		k === "ref" || (typeof v === "string" && ISO_DATE.test(v)) ? undefined : v,
+	);
 	const allowed = new Set(
-		numbersIn(
-			JSON.stringify(allowedFacts, (k, v) => (k === "ref" ? undefined : v)),
-		).flatMap((n) => [n, String(Math.round(Number(n)))]),
+		[...numbersIn(facts), ...shortAmounts(facts)].flatMap((n) => [
+			n,
+			String(Math.round(Number(n))),
+		]),
 	);
 	return numbersIn(body).every((n) => allowed.has(n));
 }
@@ -396,6 +430,36 @@ export function repliesToClarify(
 	}
 }
 
+const NOT_GOAL_CLARIFY = [ASK_WHICH_KIND, ASK_WHICH_PATTERN, ASK_WHICH_GOAL];
+
+/**
+ * #197: the newest Moosa line is a goal follow-up question ("By when…?"),
+ * so the reply is the missing piece of a goal, whatever it looks like alone.
+ */
+export function repliesToGoalClarify(
+	thread: ThreadMessage[],
+	seq?: number,
+): boolean {
+	const newest = thread
+		.filter(
+			(m) =>
+				m.senderId === MOOSA_SENDER_ID && (seq === undefined || m.seq < seq),
+		)
+		.sort((a, b) => b.seq - a.seq)[0];
+	if (!newest) return false;
+	try {
+		const a = moosaAnswerSchema.safeParse(JSON.parse(newest.content));
+		return (
+			a.success &&
+			a.data.reason === "clarify" &&
+			!NOT_GOAL_CLARIFY.includes(a.data.body) &&
+			!a.data.body.startsWith(WHICH_PURCHASE)
+		);
+	} catch {
+		return false;
+	}
+}
+
 export function recentHistory(
 	messages: ThreadMessage[],
 	userId: string,
@@ -447,7 +511,8 @@ export async function fetchThread(
 }
 
 export type AskRefs = {
-	purchases: Map<string, { id: string; title: string }>;
+	/** settled: a lookup row older than the chat window (#197). */
+	purchases: Map<string, { id: string; title: string; settled?: boolean }>;
 	goals: Map<string, Goal>;
 	patterns: Map<string, { id: string; what: string }>;
 };
@@ -504,10 +569,10 @@ async function recentOrNone(userId: string, today: string) {
 
 async function patternsOrNone(userId: string) {
 	try {
-		const rows = await dbPatternStore.list(userId);
-		const fine = fineCategoriesOf(rows);
-		return rows
-			.filter((r) => r.active && !fine.has(r.data.category))
+		// #197: "Fine for me" hides the pattern it answered, as the score
+		// covers only that one; other patterns of the category stay.
+		return (await dbPatternStore.list(userId))
+			.filter((r) => r.active && r.verdict !== "fine")
 			.sort((a, b) => a.key.localeCompare(b.key))
 			.map((r, i) => ({
 				ref: `n${i + 1}`,
@@ -580,12 +645,7 @@ const defaults: AskDeps = {
 		askOrNull({ task: ASK_TASK, input, schema: askSchema, model: ASK_MODEL }),
 	lookup: runLookup,
 	draft: draftGoals,
-	deliver: async (userId, content) => {
-		const { dotwire, inboxRoomId } = await import("../../dotwire");
-		const roomId = inboxRoomId(userId);
-		await dotwire.addRoomMembers(roomId, [userId, MOOSA_SENDER_ID]);
-		return dotwire.sendAsUser(roomId, MOOSA_SENDER_ID, content);
-	},
+	deliver: deliverAsMoosa,
 };
 
 const topicFallback = {
@@ -618,6 +678,7 @@ export async function answerFor(
 		return { body: ASK_AI_OFF, reason: "ai_off", by: "gate" };
 	const history = recentHistory(thread, userId, at, seq);
 	const topicSkipped = repliesToClarify(thread, seq);
+	const goalReply = repliesToGoalClarify(thread, seq);
 	const [answers, { pack, refs }] = await Promise.all([
 		topicSkipped
 			? topicFallback
@@ -655,7 +716,21 @@ export async function answerFor(
 	let drafted = await d.ask({ question, history, ...pack });
 	let allowed: unknown = pack;
 	if (drafted?.kind === "lookup" && drafted.lookup.what !== "none") {
-		const found = await d.lookup(userId, drafted.lookup, at, refs);
+		const asked = drafted.lookup;
+		const words =
+			asked.what === "purchases" ? rangeFromWords(question, todayIn(at)) : null;
+		const lookup = words ? { ...asked, ...words } : asked;
+		// #197: what the model asked for, and the dates used; never the words.
+		console.info(
+			"[moosa] lookup",
+			lookup.what,
+			lookup.from ?? "-",
+			lookup.to ?? "-",
+			words ? "dates:words" : asked.from ? "dates:model" : "dates:default",
+			lookup.category ?? "-",
+			lookup.merchant ? "merchant" : "-",
+		);
+		const found = await d.lookup(userId, lookup, at, refs);
 		allowed = { ...pack, found };
 		drafted = await d.ask({
 			question,
@@ -687,7 +762,19 @@ export async function answerFor(
 			: out(ASK_FALLBACK, "blocked", "guard");
 	};
 	if (!drafted)
-		return clefGoal ? draftIt() : out(ASK_FALLBACK, "unavailable", "mistral");
+		return clefGoal || goalReply
+			? draftIt()
+			: out(ASK_FALLBACK, "unavailable", "mistral");
+	// #197: after "By when…?", a reply the model can't place ("by the end of
+	// June") is the rest of the goal: the goal drafter reads it with history.
+	if (
+		goalReply &&
+		(["no_data", "off_topic", "unsupported_claim", "lookup"].includes(
+			drafted.kind,
+		) ||
+			(drafted.kind === "act" && drafted.action.type === "none"))
+	)
+		return draftIt();
 	switch (drafted.kind) {
 		case "off_topic":
 			return out(ASK_REDIRECT, "off_topic", "mistral");
@@ -702,6 +789,7 @@ export async function answerFor(
 				pack,
 				refs,
 				goals: userGoals,
+				history,
 			});
 			if ("line" in acted) return out(acted.line, acted.reason, "mistral");
 			const [first] = acted.cards;

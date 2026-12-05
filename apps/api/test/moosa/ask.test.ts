@@ -8,6 +8,7 @@ import {
 	moosaProposalSchema,
 } from "@moosa/shared";
 import type { Answer } from "../../src/lib/decide";
+import { ASK_WHICH_KIND } from "../../src/lib/moosa/act";
 import {
 	ASK_AI_OFF,
 	ASK_BUSY,
@@ -33,6 +34,7 @@ import {
 	NO_REFS,
 	recentHistory,
 	recentQuestions,
+	shortAmounts,
 	suggestionsFor,
 	todayPending,
 } from "../../src/lib/moosa/ask";
@@ -960,7 +962,20 @@ test("the pack gives today's dates, recent purchases and goal refs in id order",
 
 const WOLT_ID = "11111111-1111-4111-8111-111111111111";
 const withWolt = (): Awaited<ReturnType<AskDeps["loadPack"]>> => ({
-	pack,
+	pack: {
+		...pack,
+		recent: [
+			{
+				ref: "p2",
+				day: "yesterday",
+				time: "19:00",
+				merchant: "Wolt",
+				category: "food delivery",
+				amount: "4890.00",
+				currency: "HUF",
+			},
+		],
+	},
 	refs: {
 		...NO_REFS,
 		purchases: new Map([
@@ -1206,4 +1221,170 @@ test("a card after the question ends the clarify reply", async () => {
 	});
 	await askMoosa("u1", "and the Lidl one?", f.deps, at, 6);
 	assert.equal(decided.length, 1);
+});
+
+const lookupAsk = (over: Partial<AskReply["lookup"]> = {}) => ({
+	kind: "lookup" as const,
+	body: "",
+	lookup: {
+		...NO_LOOKUP,
+		what: "purchases" as const,
+		category: "delivery",
+		...over,
+	},
+	action: NO_ACTION,
+});
+const answerReply = (body: string) => ({
+	kind: "answer" as const,
+	body,
+	lookup: NO_LOOKUP,
+	action: NO_ACTION,
+});
+
+test("the words fix the lookup dates, even when the model sent none or wrong ones", async () => {
+	for (const sentDates of [
+		{ from: null, to: null },
+		{ from: "2026-01-01", to: "2026-01-31" },
+	]) {
+		const seen: AskReply["lookup"][] = [];
+		let calls = 0;
+		const f = fakes({
+			ask: async () =>
+				++calls === 1
+					? lookupAsk(sentDates)
+					: answerReply("Delivery was quiet."),
+			lookup: async (_u, lookup) => {
+				seen.push(lookup);
+				return { what: "purchases", count: 0 };
+			},
+		});
+		await askMoosa(
+			"u1",
+			"what did I spend on delivery last month?",
+			f.deps,
+			at,
+		);
+		assert.equal(seen.length, 1);
+		assert.equal(seen[0]?.from, "2026-11-01");
+		assert.equal(seen[0]?.to, "2026-11-30");
+	}
+});
+
+test("a lookup whose words name no range keeps the model's dates", async () => {
+	const seen: AskReply["lookup"][] = [];
+	let calls = 0;
+	const f = fakes({
+		ask: async () =>
+			++calls === 1
+				? lookupAsk({ from: "2026-11-10", to: "2026-11-12" })
+				: answerReply("Delivery was quiet."),
+		lookup: async (_u, lookup) => {
+			seen.push(lookup);
+			return { what: "purchases", count: 0 };
+		},
+	});
+	await askMoosa("u1", "how much on delivery on the 10th", f.deps, at);
+	assert.equal(seen[0]?.from, "2026-11-10");
+	assert.equal(seen[0]?.to, "2026-11-12");
+});
+
+const goalClarify = (body: string, reason = "clarify") => ({
+	seq: 4,
+	senderId: "moosa",
+	time: ago(50_000),
+	content: JSON.stringify({ type: "answer", body, reason }),
+});
+const noData = {
+	kind: "no_data" as const,
+	body: "",
+	lookup: NO_LOOKUP,
+	action: NO_ACTION,
+};
+const juneGoal = {
+	type: "save_toward",
+	originalWords: "x",
+	target: { amount: "100000", currency: "HUF" },
+	by: "2027-06-30",
+} as const;
+
+test("a reply to a goal follow-up goes to the goal drafter, not the no-data line", async () => {
+	let drafted = 0;
+	const f = fakes({
+		thread: async () => [
+			mine(3, 60_000, "I want to save 100k"),
+			goalClarify("By when would you like to save 100 000 Ft?"),
+		],
+		ask: async () => noData,
+		draft: async () => {
+			drafted++;
+			return { goals: [juneGoal] };
+		},
+	});
+	const out = await answerFor("u1", "by the end of June", f.deps, at, 5);
+	assert.equal(drafted, 1);
+	assert.notEqual(out.body, ASK_NO_DATA);
+	assert.ok(out.cards?.length);
+});
+
+test("the goal drafter also runs when the model is down after a goal follow-up", async () => {
+	let drafted = 0;
+	const f = fakes({
+		thread: async () => [
+			goalClarify("By when would you like to save 100 000 Ft?"),
+		],
+		ask: async () => null,
+		draft: async () => {
+			drafted++;
+			return { goals: [juneGoal] };
+		},
+	});
+	await answerFor("u1", "by the end of June", f.deps, at, 5);
+	assert.equal(drafted, 1);
+});
+
+test("after a clarify that is not about a goal, no_data stays the no-data line", async () => {
+	for (const body of [
+		"Which purchase do you mean? The latest is Wolt.",
+		ASK_WHICH_KIND,
+	]) {
+		let drafted = 0;
+		const f = fakes({
+			thread: async () => [goalClarify(body)],
+			ask: async () => noData,
+			draft: async () => {
+				drafted++;
+				return { goals: [juneGoal] };
+			},
+		});
+		const out = await answerFor("u1", "by the end of June", f.deps, at, 5);
+		assert.equal(drafted, 0);
+		assert.equal(out.body, ASK_NO_DATA);
+	}
+});
+
+test("guardAnswer: numbers inside ISO dates in the facts are no licence, clock times are", () => {
+	const facts = { today: "2026-12-05", recent: [{ time: "21:40" }] };
+	assert.ok(!guardAnswer("That was in 2026.", facts));
+	assert.ok(!guardAnswer("That was on the 12th.", facts));
+	assert.ok(guardAnswer("It was at 21:40.", facts));
+});
+
+test("shortAmounts reads k, m and e as plain numbers", () => {
+	assert.deepEqual(shortAmounts("save 100k by june"), ["100000"]);
+	assert.deepEqual(shortAmounts("1.5m"), ["1500000"]);
+	assert.deepEqual(shortAmounts("20e"), ["20000"]);
+	assert.deepEqual(shortAmounts("nothing here"), []);
+});
+
+test("a goal follow-up may write the amount in full when the question said 100k", async () => {
+	const f = fakes({
+		ask: async () => goalAct(),
+		draft: async () => ({
+			followUp: "By when would you like to save 100 000 Ft?",
+		}),
+	});
+	const out = await answerFor("u1", "save 100k by june", f.deps, at);
+	assert.equal(out.by, "mistral");
+	assert.equal(out.body, "By when would you like to save 100 000 Ft?");
+	assert.ok(guardAnswer("Save 100 000 Ft.", { question: "save 100k" }));
 });
