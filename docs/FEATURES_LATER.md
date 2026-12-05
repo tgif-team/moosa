@@ -38,6 +38,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | A screen to look back on saved Pause reasons, including the times you left it (demo step 2:35) | New issue #51 |
 | 5 Dec | Today design pass: hero gradient that reacts to the phone's tilt, goal cards with more distinction, readable hero text, all text checked with the design skills | New issue #52 |
 | 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count. Nudges fire on app open (dotwire token, 30 min cooldown) and from the demo button |
+| 5 Dec | Use dotwire for a live Today: the phone refreshes when a purchase arrives | New issue #81. Related ideas not built: friend check-in and ask-a-friend at checkout (need a friend picker), widgets and Live Activities (need a dev build, not Expo Go) |
 
 ## Tier 1: makes the demo much stronger
 
@@ -51,6 +52,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L6 | Richer onboarding | A few prompted questions about your life and routine, not just one goal box. Goals stay editable later. | |
 | L7 | Pause: smarter context | The pause uses today's score, budget left, and recent reflections, and shows past reasons for similar purchases. | Builds on the MVP extension. |
 | L8 | Demo controls [D9] | Hidden menu: time travel, set location, reset to seed. | MVP has inject and reset only. |
+| L9 | Ask a Friend | When a purchase gets gated at checkout, the user can tap to ask for external confirmation. Needs a friend system too that can be unnecessary for this app imo but would be cool ig |
 
 ## Tier 2: real data instead of seeded
 
