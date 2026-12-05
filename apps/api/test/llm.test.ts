@@ -116,6 +116,26 @@ describe("generateStructured", () => {
 		assert.equal(warn.mock.calls.length, 0);
 	});
 
+	it("sends the model it is given, and the small one by default", async () => {
+		queue.push(ok('{"answer":"a"}'), ok('{"answer":"b"}'));
+		await generateStructured({
+			task: "t",
+			input: {},
+			schema: answerSchema,
+			fallback,
+			model: "mistral-medium-latest",
+		});
+		await generateStructured({
+			task: "t",
+			input: {},
+			schema: answerSchema,
+			fallback,
+		});
+		const model = (i: number) => JSON.parse(calls[i].init.body as string).model;
+		assert.equal(model(0), "mistral-medium-latest");
+		assert.equal(model(1), "mistral-small-latest");
+	});
+
 	it("goalDraftsSchema reply validates", async () => {
 		const drafts = {
 			goals: [

@@ -18,6 +18,7 @@ import { aiUsesPurchaseDetails } from "../settings";
 import { loadNow, type NowContext } from "./now";
 
 export const ASK_LIMIT = 8;
+export const ASK_MODEL = "mistral-medium-latest";
 export const ASK_WINDOW_MS = 10 * 60_000;
 export const TOPIC_CONFIDENCE = 0.7;
 const MAX_ANSWER_CHARS = 500;
@@ -197,7 +198,8 @@ const defaults: AskDeps = {
 	aiOn: aiUsesPurchaseDetails,
 	decide,
 	loadPack,
-	ask: (input) => askOrNull({ task: ASK_TASK, input, schema: askSchema }),
+	ask: (input) =>
+		askOrNull({ task: ASK_TASK, input, schema: askSchema, model: ASK_MODEL }),
 	deliver: async (userId, content) => {
 		const { dotwire, inboxRoomId } = await import("../../dotwire");
 		const roomId = inboxRoomId(userId);

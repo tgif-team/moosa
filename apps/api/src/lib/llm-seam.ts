@@ -32,6 +32,7 @@ export async function askOrNull<T>(
 		input: Record<string, unknown>;
 		schema: ZodType<T>;
 		temperature?: number;
+		model?: string;
 	},
 	deps: SeamDeps = {},
 	signal?: AbortSignal,
