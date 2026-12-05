@@ -191,7 +191,9 @@ function purchaseEvents(
 		return [
 			{
 				points: PLANNED_PURCHASE_POINTS,
-				reason: `${SAID_PLANNED_WORDS[said] ?? "Planned"} ${what}`,
+				reason: x.fine
+					? `Fine for you (${x.fine}): ${what}`
+					: `${SAID_PLANNED_WORDS[said] ?? "Planned"} ${what}`,
 				ids: [x.t.id],
 			},
 		];

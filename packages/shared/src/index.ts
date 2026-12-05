@@ -7,6 +7,7 @@ export * from "./goal";
 export * from "./goal-chat";
 export * from "./habits";
 export * from "./import";
+export * from "./knows";
 export * from "./moosa";
 export * from "./onboarding";
 export * from "./pattern";

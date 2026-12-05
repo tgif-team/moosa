@@ -5,7 +5,12 @@ import { purchaseContextKindSchema } from "./purchase-context";
 
 export const MOOSA_SENDER_ID = "moosa";
 
-export const moosaKindSchema = z.enum(["pause", "purchase", "nudge"]);
+export const moosaKindSchema = z.enum([
+	"pause",
+	"purchase",
+	"nudge",
+	"noticed",
+]);
 
 /** A real place to eat that a nudge can name (#72). */
 export const moosaOptionSchema = z.object({

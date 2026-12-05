@@ -147,6 +147,12 @@ Context can only soften: Conscious choices never ends up lower than the day with
 
 **Later.** Chat is live (#146): `source: "chat"` is written by "Ask Moosa" when the conversation learns what was behind a purchase. It writes into the same table through the same logic (`savePurchaseContext` in `apps/api/src/lib/purchase-context/service.ts`), with the same points, and may reach purchases from today and the six days before, while Today's card and the purchase screen keep the 2-day window. The check-in's mood (#66) is a future input to `rough_day`, for example to suggest that answer on a day the user said was hard.
 
+## What Moosa learned (#144)
+
+**Fine for me.** When you mark a pattern "Fine for me", you have answered "A treat, on purpose" in advance for that pattern's purchases: the same category in the same situation. The off-goal and late-night costs go, the purchase earns the planned +6, a goal's cost is softened by its share, and Moosa does not ask about it. Your own answer on a purchase always wins. A purchase made after a Pause is scored as a Pause. The rule reaches as far as the goal a "Yes" would create: a long-weekday pattern covers that weekday, a deadline pattern the two days before a deadline, a time-of-day pattern that time on any day, and a long-gap pattern every day. It applies to your history too, so earlier days and your baseline are scored the same way. Taking the answer back in "What Moosa knows about you" undoes it. The weights do not move. A confirmed habit changes no points: your usual for a weekday already rises with a habit, because it is the median of your own days.
+
+When more than one answer exists for a purchase, the order is: your own answer, then a pattern marked "Fine for me", then any guess Moosa makes by itself.
+
 ## Needs from other lanes
 
 - **Shared contract (`packages/shared/src/score.ts`), additive:** stage (`learning | early | full`), learning progress, tier, the four contributors with value and reason, goal check-ins, today's room. Needs Márk's OK before it changes.
