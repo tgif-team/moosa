@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { dateSchema } from "./common";
 import { contextSnapshotSchema } from "./context";
-import { ASK_ABOUT_MAX, askAboutSchema } from "./purchase-context";
+import {
+	ASK_ABOUT_MAX,
+	askAboutSchema,
+	purchaseContextKindSchema,
+	purchaseContextSchema,
+} from "./purchase-context";
 import { dailyReviewSchema, scoreStageSchema, scoreTierSchema } from "./score";
 import { transactionSchema } from "./transaction";
 
@@ -26,9 +31,26 @@ export const timelineItemSchema = transactionSchema.extend({
 	context: contextSnapshotSchema,
 	/** Rent, bills, subscriptions: left out of flexible spending. */
 	fixedCost: z.boolean(),
+	/**
+	 * #102: the saved answer to "What was going on?", for a tag on
+	 * Purchases. The kind; null when only a note was saved; absent when the
+	 * purchase has no answer.
+	 */
+	contextKind: purchaseContextKindSchema.nullable().optional(),
 });
 
 export type TimelineItem = z.infer<typeof timelineItemSchema>;
+
+/**
+ * #102: the day's ask set is its (at most 3) costliest penalised purchases,
+ * ranked before any answer. `askTotal` is its size, `askLeft` how many in
+ * it are still unanswered (always `askAbout.length`); both 0 once the day
+ * can no longer be asked about (learning, or the day after has passed).
+ */
+const askCountShape = {
+	askLeft: z.number().int().min(0).max(ASK_ABOUT_MAX),
+	askTotal: z.number().int().min(0).max(ASK_ABOUT_MAX),
+};
 
 export const todayResponseSchema = dailyReviewSchema.and(
 	z.object({
@@ -42,10 +64,35 @@ export const todayResponseSchema = dailyReviewSchema.and(
 		provisional: z.boolean(),
 		/** #65: the costliest unanswered purchases, at most 3; empty once settled. */
 		askAbout: z.array(askAboutSchema).max(ASK_ABOUT_MAX),
+		...askCountShape,
 	}),
 );
 
 export type TodayResponse = z.infer<typeof todayResponseSchema>;
+
+/**
+ * #102: PUT and DELETE /api/transactions/:id/context. `context` is the
+ * saved answer (null after a delete or when nothing was left), plus the
+ * day the purchase belongs to, worked out at once from stored data (no
+ * calendar refresh, no new AI goal matching, no insight). The next
+ * `GET /api/review` for that day gives the same score, except when it
+ * first decides something new (an AI goal match still undecided, a
+ * calendar refresh, a purchase that arrived meanwhile).
+ */
+export const purchaseContextResponseSchema = z.object({
+	context: purchaseContextSchema.nullable(),
+	date: dateSchema,
+	/** Null while learning. */
+	score: z.number().int().min(0).max(100).nullable(),
+	tier: scoreTierSchema.nullable(),
+	provisional: z.boolean(),
+	askAbout: z.array(askAboutSchema).max(ASK_ABOUT_MAX),
+	...askCountShape,
+});
+
+export type PurchaseContextResponse = z.infer<
+	typeof purchaseContextResponseSchema
+>;
 
 export const reviewRangeItemSchema = z.object({
 	date: dateSchema,
