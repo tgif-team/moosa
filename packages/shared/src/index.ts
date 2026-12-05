@@ -17,3 +17,4 @@ export * from "./review";
 export * from "./score";
 export * from "./settings";
 export * from "./transaction";
+export * from "./week";
