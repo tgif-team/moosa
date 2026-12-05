@@ -149,7 +149,7 @@ test("score input for a day: window, contexts, reflections, fixed costs, excepti
 		input.transactions[1].id,
 	]);
 	assert.deepEqual(input.exceptionDays, [{ date: D, label: "birthday" }]);
-	assert.deepEqual(input.plannedTransactionIds, []);
+	assert.deepEqual(input.purchaseContext, {});
 	assert.equal(input.goals.length, 2);
 
 	const timeline = timelineFor(w, input);
@@ -252,7 +252,12 @@ test("seeded persona maps to a full-stage review with a timeline", () => {
 	const review = computeDailyReview(input);
 	assert.equal(review.stage, "full");
 	assert.notEqual(review.score, null);
-	const body = { ...review, timeline: timelineFor(w, input) };
+	const body = {
+		...review,
+		timeline: timelineFor(w, input),
+		provisional: false,
+		askAbout: [],
+	};
 	assert.ok(body.timeline.some((t) => t.category === "delivery"));
 	const parsed = todayResponseSchema.safeParse(body);
 	assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));

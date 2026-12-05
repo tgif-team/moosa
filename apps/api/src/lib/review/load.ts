@@ -1,5 +1,10 @@
-import { db } from "@moosa/db";
-import type { ContextSnapshot, Goal, Transaction } from "@moosa/shared";
+import { db, eq, purchaseContext } from "@moosa/db";
+import type {
+	ContextSnapshot,
+	Goal,
+	PurchaseContextKind,
+	Transaction,
+} from "@moosa/shared";
 import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
@@ -72,6 +77,13 @@ export type RawWindow = {
 	workouts: { startedAt: Date }[];
 	goals: Goal[];
 	reflections: DayReflection[];
+	/** #65: the user's answers; kind null when only a note was kept. */
+	purchaseContexts?: StoredContext[];
+};
+
+export type StoredContext = {
+	transactionId: string;
+	kind: PurchaseContextKind | null;
 };
 
 export type WindowTransaction = {
@@ -89,19 +101,29 @@ export type ReviewWindow = {
 	events: RawEvent[];
 	goals: Goal[];
 	reflections: DayReflection[];
+	/**
+	 * #65 purchase context: transactionId → the user's answer (null when only
+	 * a note was kept, which answers the question but moves no points).
+	 */
+	purchaseContext?: Map<string, PurchaseContextKind | null>;
 };
 
 export type ReviewSeams = {
 	exceptionDays?: ExceptionDayDetector;
-	plannedTransactionIds?: (w: ReviewWindow, date: string) => string[];
 };
 
-/**
- * SEAM: purchases the user marked as planned. Nothing stores that yet
- * (no table, no API), so it is always empty. Wire it here when the
- * "mark as planned" action exists.
- */
-export const noPlannedPurchases = (): string[] => [];
+/** Kinds for the given purchases, keys sorted so the fingerprint is stable (#65). */
+function kindsFor(
+	w: ReviewWindow,
+	ids: string[],
+): Record<string, PurchaseContextKind> {
+	const out: Record<string, PurchaseContextKind> = {};
+	for (const id of [...ids].sort()) {
+		const kind = w.purchaseContext?.get(id);
+		if (kind) out[id] = kind;
+	}
+	return out;
+}
 
 const localDay = (d: Date) =>
 	localParts(d.toISOString(), REVIEW_TIME_ZONE).date;
@@ -169,6 +191,9 @@ export function buildWindow(
 		events: raw.events,
 		goals: [...raw.goals].sort((a, b) => a.id.localeCompare(b.id)),
 		reflections: raw.reflections,
+		purchaseContext: new Map(
+			(raw.purchaseContexts ?? []).map((c) => [c.transactionId, c.kind]),
+		),
 	};
 }
 
@@ -193,7 +218,6 @@ export function scoreInputFor(
 	const txs = w.transactions.filter((x) => inDay(x.date));
 	const transactions = txs.map((x) => x.transaction);
 	const detectExceptions = seams.exceptionDays ?? detectExceptionDays;
-	const planned = seams.plannedTransactionIds ?? noPlannedPurchases;
 	return {
 		date,
 		timeZone: REVIEW_TIME_ZONE,
@@ -203,7 +227,10 @@ export function scoreInputFor(
 		reflections: w.reflections
 			.filter((r) => inDay(localParts(r.reflectedAt, REVIEW_TIME_ZONE).date))
 			.map(toScoreReflection),
-		plannedTransactionIds: planned(w, date),
+		purchaseContext: kindsFor(
+			w,
+			transactions.map((t) => t.id),
+		),
 		exceptionDays: detectExceptions(w.events, REVIEW_TIME_ZONE).filter((e) =>
 			inDay(e.date),
 		),
@@ -255,6 +282,14 @@ export async function loadRawWindow(
 			getReflectionsInRange(userId, start, to, REVIEW_TIME_ZONE),
 		]);
 	const dateOnly = await dateOnlyIds(transactions.map((t) => t.id));
+	// #65: the user's answers to "what was going on?" (kinds and whether answered).
+	const purchaseContexts = await db
+		.select({
+			transactionId: purchaseContext.transactionId,
+			kind: purchaseContext.kind,
+		})
+		.from(purchaseContext)
+		.where(eq(purchaseContext.userId, userId));
 	return {
 		transactions: transactions.map((t) => ({
 			...t,
@@ -264,6 +299,7 @@ export async function loadRawWindow(
 		workouts,
 		goals,
 		reflections,
+		purchaseContexts,
 	};
 }
 
