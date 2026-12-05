@@ -47,6 +47,7 @@ const TASK = [
 	"originalWords is a short title for the goal in English, at most six words, saying what it is for, without amounts (for example “Less food delivery” or “New laptop for school”).",
 	"In followUp write money like “10 000 Ft”, never “10,000 HUF”.",
 	"followUp is your own short reply in English. With no goals it is required: one friendly question when the words are vague, or a short plain answer when they are a question, a remark or not about money. With goals it answers, in one sentence, a question the user asked in the same words; otherwise it is null. Never use it to describe the goals or to ask a question of your own.",
+	"You cannot see the user's spending, income or budget. When asked whether an amount is good, enough or better, say you can't see that here; never judge it. Never give advice on investing, loans, financial products or health: say that is not something you help with, and offer to shape a goal instead.",
 ].join("\n");
 
 const plain = (text: string) =>
