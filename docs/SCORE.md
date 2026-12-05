@@ -76,10 +76,40 @@ One response for the Today screen:
 | Job | How |
 |---|---|
 | The numbers | Plain, tested maths. Every point can be explained, and the demo cannot hallucinate a score |
-| Deciding what counts toward a goal ("junk food", "things I don't need") | AI reads the purchase and the goal's own words |
-| Spotting planned exceptions from calendar titles | AI |
+| Deciding what counts toward a goal ("junk food", "things I don't need") | Rules for the clear cases; AI reads unclear purchases and the goal's own words (see below) |
+| Spotting planned exceptions from calendar titles | A keyword list, then AI for the titles it misses (see below) |
 | The insight and the "try tomorrow" | AI, written only from the computed breakdown |
 | Linking habits to the score ("on gym days you score 9 points higher") | Statistics over your history, shown only after at least 5 days with and 5 days without the habit, worded as "tends to", never as cause. Later feature |
+
+## AI goal matching and AI exception days (#65)
+
+Both run while the review loads (`apps/api/src/lib/review/ai-decide.ts`) and are awaited: functionality first, a speed pass later. Each is at most **one** Mistral call per review load, with the client's own 10-second budget, and the two run side by side. With no `MISTRAL_API_KEY`, or when a call fails, the rules decide.
+
+**Goal matching** follows "Let the AI read your purchase details". Off: the phrase rules (`score/match.ts`) decide everything and stored AI decisions are ignored.
+
+- The rules always decide a **clear** pair: the purchase's category is the goal's, or a known brand names it (Burger King against "junk food").
+- A purchase–goal pair is **unclear**, and goes to the AI, when it is not clear and one of these holds (`goal-ai.ts`, `isCandidate`):
+  1. the rules matched only on one of the goal's own words in the merchant name;
+  2. the purchase has no known category (none, "other", or not a preset, and no known brand);
+  3. the goal's words name no known category ("sugary snacks", "impulse buys");
+  4. the purchase's category is a close neighbour of the goal's: fast food, delivery and restaurants; restaurants with bars or coffee; bars, entertainment and shopping.
+- Never sent: fixed costs (rent, bills), savings goals, pairs already decided for the goal's current words. At most 60 purchases per call, newest first; the rest are asked on a later load.
+- The AI gets the goal's type and words and, per purchase, the merchant name (or the statement text with every word holding a digit removed), the category and the goals to decide. No amounts, dates or ids. It returns, per purchase and goal, whether it counts and, for a swap, the side (avoid or prefer).
+- Its answer is checked strictly: a purchase is taken only when every goal asked for it has exactly one valid answer. Otherwise that purchase stays with the rules, is not stored, and is asked again next time.
+- The engine gets the result through `ScoreInput.goalMatches`. A purchase listed there keeps the rules' answer for the goals the AI did not decide.
+
+**Exception days** follow "Let the AI read your calendar" (on by default, chosen when connecting a calendar, changeable in Settings). Off: the keyword list only (`exceptions.ts`). On: the keyword list still runs first; the distinct titles it misses, except Moodle deadlines, go to the AI (titles only, no times or dates, at most 80 per call), which names a kind (birthday, party, trip, concert, wedding, celebration) or none. "Anna's 21st" becomes a birthday. The score's label stays the kind, never the title.
+
+**Stored decisions, so a score never flickers:**
+
+| Table | Key | Kept |
+| --- | --- | --- |
+| `goal_match_decisions` | purchase, goal, hash of the goal's words | counts, side. Editing the goal's words decides again |
+| `calendar_event_kinds` | calendar event, hash of its title | the kind (or `none`). Reused by the title's hash when a calendar link refresh gives the event a new id; rows for events that no longer exist are deleted on the next review load |
+
+A stored decision is reused even without a key, so the score does not move when the key goes away. Only undecided items are sent. `REVIEW_CACHE_VERSION` is `review-v3`.
+
+Not yet seen: the real Mistral model answering these two prompts.
 
 ## What check-ins do
 

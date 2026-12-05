@@ -57,8 +57,8 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 | Goal save and edit | Real | API on `main` |
 | Goal text to goal cards | Real, Mistral | On `main`; keyword rules without a key. **Not yet run against Mistral** |
 | Daily score, four contributors, learning period | Real, deterministic rules | On `main` |
-| Deciding which purchase counts toward a goal | Keyword rules; AI is the plan | On `main` |
-| Spotting planned exceptions in the calendar | Keyword rules; AI is the plan | On `main` |
+| Deciding which purchase counts toward a goal | Real: rules for clear cases, Mistral for unclear ones (with "purchase details" on); each answer stored | `feat/65-smarter-score` (#65); rules only without a key. **Not yet run against Mistral.** With a key the persona's 33 on Sun 6 Dec can move: re-check |
+| Spotting planned exceptions in the calendar | Real: keyword list, plus Mistral for titles it misses (with "Let the AI read your calendar" on); each answer stored | `feat/65-smarter-score` (#65); keywords only without a key. **Not yet run against Mistral** |
 | Score insight wording | Real, Mistral | Wired on `main`; rule-written text without a key |
 | Pause question and saved reflection | Real | On `main`; Mistral wired, rule question without a key |
 | MoosPause checkout overlay | Real | On `main`; **not signed in** to the server yet (#21) |
