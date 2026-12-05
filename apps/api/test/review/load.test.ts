@@ -323,6 +323,25 @@ test("fine patterns merge into the purchase context; the user's answer wins; non
 	assert.deepEqual(plain.purchaseContext, {});
 });
 
+test("a fine-for-me purchase over the goal's weekly limit gets no treat and no label", () => {
+	const base = { ...raw(), reflections: [] };
+	const delivery = base.transactions[0].id; // 5200 on Thu 3 Dec, deadline within 48h
+	// Earlier the same week (Tue 1 Dec), no deadline yet: 6000 on the 10000 limit.
+	const earlier = row("2026-12-01T12:00:00Z", "6000", "delivery", "WOLT");
+	const w = buildWindow(
+		{
+			...base,
+			transactions: [...base.transactions, earlier],
+			finePatterns: [FINE],
+		},
+		D,
+		D,
+	);
+	const input = scoreInputFor(w, D);
+	assert.equal(input.purchaseContext?.[delivery], undefined);
+	assert.equal("fineLabels" in input, false);
+});
+
 test("a note-only answer keeps the purchase out of the fine rule", () => {
 	const base = { ...raw(), reflections: [] };
 	const delivery = base.transactions[0].id;
