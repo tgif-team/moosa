@@ -5,7 +5,7 @@ import {
 	MOOSA_PROPOSAL_TTL_MS,
 	type MoosaProposal,
 } from "@moosa/shared";
-import { ASK_ONLY_GOAL } from "../../src/lib/moosa/act";
+import { ASK_GOALS_FULL, ASK_ONLY_GOAL } from "../../src/lib/moosa/act";
 import {
 	ACT_FAILED,
 	CARD_EXPIRED,
@@ -331,4 +331,71 @@ test("goal actions are checked against the goals the user has", async () => {
 		},
 	);
 	assert.equal(removed, 1);
+});
+
+const patternCard = (verdict: "yes" | "tweak" | "fine"): MoosaProposal => ({
+	...proposal(),
+	title: "Fast food on long Tuesdays",
+	action: {
+		type: "pattern_answer",
+		patternId: "99999999-9999-4999-8999-999999999999",
+		verdict,
+	},
+});
+const swapDraft = {
+	type: "swap",
+	originalWords: "x",
+	situation: "long Tuesdays",
+	avoid: "fast_food",
+	prefer: "groceries",
+} as never;
+
+test("a pattern answer saves the verdict and offers the goal", async () => {
+	assert.deepEqual(
+		await runAction("u1", patternCard("fine"), {
+			verdict: async () => ({ draft: null }),
+		}),
+		{
+			ok: true,
+			body: "Got it. I won't bring up fast food on long Tuesdays again.",
+		},
+	);
+	const verdict = async () => ({ draft: swapDraft });
+	const offered = await runAction("u1", patternCard("yes"), {
+		verdict,
+		goals: async () => [delivery, other],
+	});
+	assert.equal(offered.ok, true);
+	assert.equal(offered.body, "Noted.");
+	assert.equal(offered.followUps?.length, 1);
+	assert.equal(offered.followUps?.[0]?.action.type, "goal_add");
+	assert.deepEqual(
+		await runAction("u1", patternCard("tweak"), {
+			verdict,
+			goals: async () => [delivery, other, delivery],
+		}),
+		{ ok: true, body: `Noted. ${ASK_GOALS_FULL}` },
+	);
+	assert.deepEqual(
+		await runAction("u1", patternCard("yes"), { verdict: async () => null }),
+		{ ok: false, body: "I can't find that pattern any more." },
+	);
+});
+
+test("cards that follow a result are sent after it with the same asked", async () => {
+	const next = { ...proposal(), body: "Add this goal?" };
+	const { type: _t, asked: _a, ...rest } = next;
+	const noted: Ran = { ok: true, body: "Noted.", followUps: [rest] };
+	const d = deps({
+		messageAt: async () => card(8, 7),
+		run: async () => noted,
+	});
+	await confirmAction("u1", 8, d.deps);
+	assert.equal(d.sent.length, 2);
+	assert.equal(JSON.parse(d.sent[0] ?? "").type, "result");
+	assert.deepEqual(JSON.parse(d.sent[1] ?? ""), {
+		type: "proposal",
+		asked: 7,
+		...rest,
+	});
 });

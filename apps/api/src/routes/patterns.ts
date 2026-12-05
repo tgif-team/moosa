@@ -2,11 +2,8 @@ import { zValidator } from "@hono/zod-validator";
 import { idSchema, patternVerdictInputSchema } from "@moosa/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
-import { detectPatterns } from "../lib/patterns/detect";
-import {
-	makePatternService,
-	type PatternService,
-} from "../lib/patterns/service";
+import { patternService } from "../lib/patterns/default";
+import type { PatternService } from "../lib/patterns/service";
 
 type Env = { Variables: { userId: string } };
 
@@ -47,6 +44,4 @@ export function patternsRoute(
 		);
 }
 
-export const patterns = patternsRoute(
-	makePatternService({ detect: detectPatterns }),
-);
+export const patterns = patternsRoute(patternService);

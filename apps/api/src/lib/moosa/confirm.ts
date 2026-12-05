@@ -1,4 +1,5 @@
 import {
+	type CreateGoal,
 	type Goal,
 	MOOSA_PROPOSAL_TTL_MS,
 	MOOSA_SENDER_ID,
@@ -8,12 +9,13 @@ import {
 	parseMoosaCard,
 } from "@moosa/shared";
 import { addGoal, MAX_GOALS, removeGoal, updateGoal } from "../goals";
+import { patternService } from "../patterns/default";
 import { getUserGoals } from "../pause/goals";
 import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../purchase-context/rules";
 import { savePurchaseContext } from "../purchase-context/service";
 import { dayAfterAnswer } from "../review/after-answer";
 import { todayIn } from "../review/dates";
-import { ASK_ONLY_GOAL, goalLine } from "./act";
+import { ASK_ONLY_GOAL, goalCards, goalLine } from "./act";
 import type { ThreadMessage } from "./ask";
 import { dayLabel } from "./purchases";
 import { refreshLater } from "./refresh";
@@ -25,9 +27,10 @@ export const CARD_EXPIRED = "That card has expired. Ask me again.";
 export const ACT_FAILED = "That didn't go through. Try again.";
 export const PURCHASE_GONE = "I can't find that purchase any more.";
 export const GOAL_GONE = "I can't find that goal any more.";
+export const PATTERN_GONE = "I can't find that pattern any more.";
 export const GOALS_FULL = "You already have three goals. Remove one first.";
 
-export type Ran = { ok: boolean; body: string; then?: MoosaCard[] };
+export type Ran = { ok: boolean; body: string; followUps?: MoosaCard[] };
 
 export type RunDeps = {
 	saveContext: typeof savePurchaseContext;
@@ -37,6 +40,11 @@ export type RunDeps = {
 	addGoal: typeof addGoal;
 	updateGoal: typeof updateGoal;
 	removeGoal: typeof removeGoal;
+	verdict: (
+		userId: string,
+		id: string,
+		verdict: "yes" | "tweak" | "fine",
+	) => Promise<{ draft: CreateGoal | null } | null>;
 };
 
 export async function runAction(
@@ -52,6 +60,7 @@ export async function runAction(
 		addGoal,
 		updateGoal,
 		removeGoal,
+		verdict: (u, id, v) => patternService.verdict(u, id, v),
 		...deps,
 	};
 	const action = card.action;
@@ -106,6 +115,18 @@ export async function runAction(
 		if (!goal || !(await d.removeGoal(userId, action.goalId)))
 			return { ok: false, body: GOAL_GONE };
 		return { ok: true, body: `Removed \u201c${goalLine(goal)}\u201d.` };
+	}
+	if (action.type === "pattern_answer") {
+		const answered = await d.verdict(userId, action.patternId, action.verdict);
+		if (!answered) return { ok: false, body: PATTERN_GONE };
+		if (action.verdict === "fine" || !answered.draft)
+			return {
+				ok: true,
+				body: `Got it. I won't bring up ${card.title.charAt(0).toLowerCase()}${card.title.slice(1)} again.`,
+			};
+		const offered = goalCards([answered.draft], await d.goals(userId));
+		if ("line" in offered) return { ok: true, body: `Noted. ${offered.line}` };
+		return { ok: true, body: "Noted.", followUps: offered.cards };
 	}
 	return { ok: false, body: ACT_FAILED };
 }
@@ -221,7 +242,7 @@ async function confirmOnce(
 		body: ran.body,
 		action: card.action.type,
 	});
-	for (const next of ran.then ?? [])
+	for (const next of ran.followUps ?? [])
 		try {
 			await d.deliver(
 				userId,

@@ -13,8 +13,7 @@ import type { PackPurchase } from "./purchases";
 
 export const ASK_WHICH_KIND =
 	"Was it planned, needed, a treat, a rough day, or did you just want it?";
-export const ASK_PATTERNS_TAB =
-	"I can't do that from here yet. You can answer it on the Patterns tab.";
+export const ASK_WHICH_PATTERN = "Which pattern do you mean?";
 export const ASK_WHICH_GOAL = "Which goal do you mean?";
 export const ASK_ONLY_GOAL =
 	"That's your only goal, and Moosa needs one. I can change it instead.";
@@ -159,8 +158,30 @@ export function proposalsFor(
 				],
 			};
 		}
-		case "pattern_answer":
-			return { line: ASK_PATTERNS_TAB, reason: "answered" };
+		case "pattern_answer": {
+			const pattern = action.ref ? ctx.refs.patterns.get(action.ref) : null;
+			if (!pattern || action.verdict === "none")
+				return { line: ASK_WHICH_PATTERN, reason: "clarify" };
+			const title = `${pattern.what.charAt(0).toUpperCase()}${pattern.what.slice(1)}`;
+			const fine = action.verdict === "fine";
+			return {
+				cards: [
+					{
+						body: fine ? "Mark this as fine for you?" : "Work on this one?",
+						title,
+						detail: fine
+							? "I'll stop bringing it up."
+							: "I'll draft a goal for it.",
+						confirm: fine ? "It's fine" : "Yes",
+						action: {
+							type: "pattern_answer",
+							patternId: pattern.id,
+							verdict: action.verdict,
+						},
+					},
+				],
+			};
+		}
 		default:
 			return { cards: [] };
 	}

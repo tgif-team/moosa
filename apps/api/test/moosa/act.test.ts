@@ -6,6 +6,7 @@ import {
 	ASK_ONLY_GOAL,
 	ASK_WHICH_GOAL,
 	ASK_WHICH_KIND,
+	ASK_WHICH_PATTERN,
 	goalCards,
 	goalLine,
 	proposalsFor,
@@ -19,6 +20,7 @@ import {
 } from "../../src/lib/moosa/ask";
 
 const WOLT_ID = "11111111-1111-4111-8111-111111111111";
+const PATTERN_ID = "88888888-8888-4888-8888-888888888888";
 const LIDL_ID = "22222222-2222-4222-8222-222222222222";
 
 const recent = [
@@ -99,6 +101,9 @@ const ctx = {
 	goals: [delivery, gym],
 	refs: {
 		...NO_REFS,
+		patterns: new Map([
+			["n1", { id: PATTERN_ID, what: "fast food on long Tuesdays" }],
+		]),
 		goals: new Map([
 			["g1", delivery],
 			["g2", gym],
@@ -236,4 +241,38 @@ test("removing asks which, refuses the last, or offers a card", () => {
 			out.cards[0]?.confirm === "Remove it" &&
 			out.cards[0].action.type === "goal_remove",
 	);
+});
+
+test("a pattern answer becomes a card, an unclear one asks back", () => {
+	assert.deepEqual(
+		act({ type: "pattern_answer", ref: "n1", verdict: "fine" }),
+		{
+			cards: [
+				{
+					body: "Mark this as fine for you?",
+					title: "Fast food on long Tuesdays",
+					detail: "I'll stop bringing it up.",
+					confirm: "It's fine",
+					action: {
+						type: "pattern_answer",
+						patternId: PATTERN_ID,
+						verdict: "fine",
+					},
+				},
+			],
+		},
+	);
+	const yes = act({ type: "pattern_answer", ref: "n1", verdict: "yes" });
+	assert.ok("cards" in yes);
+	assert.equal(yes.cards[0]?.body, "Work on this one?");
+	assert.equal(yes.cards[0]?.detail, "I'll draft a goal for it.");
+	assert.equal(yes.cards[0]?.confirm, "Yes");
+	for (const over of [
+		{ ref: "n9", verdict: "fine" as const },
+		{ ref: "n1", verdict: "none" as const },
+	])
+		assert.deepEqual(act({ type: "pattern_answer", ...over }), {
+			line: ASK_WHICH_PATTERN,
+			reason: "clarify",
+		});
 });
