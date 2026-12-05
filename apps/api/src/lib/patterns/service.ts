@@ -324,6 +324,10 @@ export function makePatternService(
 				draft: verdict === "fine" ? null : swapDraft(pattern),
 			};
 		},
+
+		async clearVerdict(userId: string, id: string): Promise<boolean> {
+			return (await deps.store.setVerdict(userId, id, "none")) !== null;
+		},
 	};
 }
 
