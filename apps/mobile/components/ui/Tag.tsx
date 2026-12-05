@@ -46,8 +46,9 @@ export function Tag({ label, tone, variant = "solid" }: TagProps) {
 					style={[styles.fill, size]}
 				/>
 			) : null}
-			<Text variant="caption" tone={onDarkText ? "onDark" : "default"}>
-				{label}
+			{/* Sentence case whatever the caller passed, so every tag matches. */}
+			<Text variant="tag" tone={onDarkText ? "onDark" : "default"}>
+				{label.charAt(0).toUpperCase() + label.slice(1)}
 			</Text>
 		</View>
 	);

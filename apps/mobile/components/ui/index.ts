@@ -9,6 +9,7 @@ export { PillTabs } from "./PillTabs";
 export { ScoreBar } from "./ScoreBar";
 export { Screen } from "./Screen";
 export { Section } from "./Section";
+export { Stat } from "./Stat";
 export { Empty, ErrorState, Loading } from "./States";
 export { TabBar, type TabBarProps } from "./TabBar";
 export { Tag } from "./Tag";

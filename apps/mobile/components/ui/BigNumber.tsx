@@ -5,7 +5,7 @@ import { Text } from "./Text";
 export type BigNumberProps = {
 	value: string;
 	unit?: string;
-	size?: "hero" | "stat";
+	size?: "hero" | "figure" | "stat";
 	onDark?: boolean;
 	loading?: boolean;
 };
@@ -33,10 +33,13 @@ export function BigNumber({
 			/>
 		);
 	}
+	const faint = { color: onDark ? colors.onDarkFaint : colors.textFaint };
 	const unitStyle =
 		size === "hero"
 			? [type.heroUnit, onDark && styles.unitOnDark]
-			: [{ color: onDark ? colors.onDarkFaint : colors.textFaint }];
+			: size === "figure"
+				? [type.stat, styles.unitLight, faint]
+				: [faint];
 	return (
 		<Text
 			variant={size}
@@ -53,4 +56,6 @@ export function BigNumber({
 const styles = StyleSheet.create({
 	placeholder: { borderRadius: radius.sm },
 	unitOnDark: { color: colors.onDarkFaint },
+	// A unit beside a figure is lighter in weight as well as tone.
+	unitLight: { fontWeight: "500" },
 });
