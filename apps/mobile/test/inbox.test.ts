@@ -407,7 +407,7 @@ test("typing ends on a card, and a retry gets a new key", () => {
 	assert.deepEqual(touchedBy(null), []);
 });
 
-test("threadItems shows a noticed line as a moosa message", () => {
+test("threadItems a noticed line is left out of the thread", () => {
 	const content = JSON.stringify({
 		v: 1,
 		id: "00000000-0000-4000-8000-000000000001",
@@ -418,5 +418,5 @@ test("threadItems shows a noticed line as a moosa message", () => {
 		createdAt: "2026-12-05T10:00:00.000Z",
 	});
 	const items = threadItems([{ seq: 3, senderId: "moosa", content }], "u1");
-	assert.equal(items[0]?.body, "I noticed something: T. Is that you?");
+	assert.deepEqual(items, []);
 });

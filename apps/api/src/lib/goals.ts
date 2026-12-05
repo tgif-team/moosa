@@ -3,7 +3,6 @@ import { type CreateGoal, type Goal, goalSchema } from "@moosa/shared";
 
 export const MAX_GOALS = 3;
 
-// `type` and `originalWords` are columns; every other field lives in `details`.
 export const toRow = ({ type, originalWords, ...details }: CreateGoal) => ({
 	type,
 	originalWords,

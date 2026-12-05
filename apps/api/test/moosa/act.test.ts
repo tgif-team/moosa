@@ -251,7 +251,8 @@ test("a pattern answer becomes a card, an unclear one asks back", () => {
 				{
 					body: "Mark this as fine for you?",
 					title: "Fast food on long Tuesdays",
-					detail: "I'll stop bringing it up.",
+					detail:
+						"I'll stop bringing it up, and these purchases count as a treat on purpose in your score.",
 					confirm: "It's fine",
 					action: {
 						type: "pattern_answer",

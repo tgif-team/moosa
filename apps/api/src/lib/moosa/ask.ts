@@ -318,10 +318,9 @@ export function guardAnswer(body: string, allowedFacts: unknown): boolean {
 	const words = new Set(body.toLowerCase().match(/[a-z]+/g) ?? []);
 	if (BANNED_WORDS.some((w) => words.has(w))) return false;
 	const allowed = new Set(
-		numbersIn(JSON.stringify(allowedFacts)).flatMap((n) => [
-			n,
-			String(Math.round(Number(n))),
-		]),
+		numbersIn(
+			JSON.stringify(allowedFacts, (k, v) => (k === "ref" ? undefined : v)),
+		).flatMap((n) => [n, String(Math.round(Number(n)))]),
 	);
 	return numbersIn(body).every((n) => allowed.has(n));
 }

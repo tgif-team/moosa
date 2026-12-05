@@ -419,6 +419,12 @@ test("a number that is not in the pack drops the answer", async () => {
 	assert.ok(!guardAnswer("That was a bad day.", pack));
 	assert.ok(!guardAnswer("x".repeat(501), pack));
 	assert.ok(!guardAnswer("A deadline in 48 hours.", pack));
+	assert.ok(
+		!guardAnswer("That was 12 Ft.", { items: [{ ref: "p12", amount: 5 }] }),
+	);
+	assert.ok(
+		guardAnswer("That was 12 Ft.", { items: [{ ref: "p12", amount: 12 }] }),
+	);
 });
 
 test("the guard accepts whole forints of a pack amount and nothing else", () => {
@@ -540,6 +546,10 @@ test("a drafter follow-up is guarded before it is sent", async () => {
 	});
 	await askMoosa("u1", "save 100 000 Ft for a trip", echo.deps, at);
 	assert.equal(sent(echo.calls).reason, "clarify");
+	assert.equal(
+		sent(echo.calls).body,
+		"By when would you like to have 100 000 Ft saved?",
+	);
 	const passed = await answerFor(
 		"u1",
 		"save 100 000 Ft for a trip",

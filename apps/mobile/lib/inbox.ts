@@ -68,6 +68,7 @@ function moosaBody(
 			...(suggestions && { suggestions }),
 		};
 	}
+	if ((json as { kind?: unknown } | null)?.kind === "noticed") return null;
 	const message = moosaMessageSchema.safeParse(json);
 	return message.success ? { kind: "message", body: message.data.body } : null;
 }

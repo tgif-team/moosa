@@ -357,7 +357,7 @@ test("a pattern answer saves the verdict and offers the goal", async () => {
 		}),
 		{
 			ok: true,
-			body: "Got it. I won't bring up fast food on long Tuesdays again.",
+			body: "Got it. I won't bring up fast food on long Tuesdays again. It now counts as a treat on purpose in your score.",
 		},
 	);
 	const verdict = async () => ({ draft: swapDraft });
