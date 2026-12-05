@@ -95,7 +95,6 @@ export function applyAnswer(
 	};
 }
 
-/** The one-request Today payload, as opposed to a single day's review. */
 export function isTodayReview(data: unknown): data is ReviewTodayResponse {
 	return (
 		typeof data === "object" &&
@@ -107,11 +106,6 @@ export function isTodayReview(data: unknown): data is ReviewTodayResponse {
 	);
 }
 
-/**
- * A saved answer written over the cached Today payload: the matching day in
- * `days` and its column in `range`, so both move with the tap. Nothing
- * matching returns the same payload.
- */
 export function applyAnswerToToday(
 	data: ReviewTodayResponse,
 	saved: Partial<PurchaseContextResponse>,
