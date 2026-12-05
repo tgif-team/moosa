@@ -175,7 +175,7 @@ export function patternQuestion(p: Pick<Pattern, "care">): string {
  * once it is.
  */
 export function fineMessage(category: string): string {
-	return `Moosa won't bring up ${categoryWords(category)} patterns again.`;
+	return `Moosa won't bring up ${categoryWords(category)} patterns again, and these purchases count as a treat on purpose in your score.`;
 }
 
 /** The tab with nothing to show: still learning, or nothing found. */
