@@ -43,7 +43,7 @@ const fakeTabs = {
 		],
 	},
 	descriptors: {},
-	navigation: { navigate: () => {} },
+	navigateToTab: () => {},
 };
 
 export default function UiPreview() {
