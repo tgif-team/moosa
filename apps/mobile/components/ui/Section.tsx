@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { Text } from "@/components/ui";
 import { space } from "@/lib/theme";
+import { Text } from "./Text";
 
-// A labelled group on the Today screen. More room above the label than below
+// A labelled group of content on a screen. More room above the label than below
 // it, so each label reads as belonging to what follows.
 export function Section({
 	title,
