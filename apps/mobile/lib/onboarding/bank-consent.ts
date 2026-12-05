@@ -9,8 +9,10 @@
  * Voice: docs/DESIGN.md. Hackathon demo wording, not reviewed by a lawyer.
  */
 export const bankConsent = {
-	/** Card on the head-start step, under "Connect your bank". */
-	connectCardTitle: "Connect your bank",
+	/** Card on the head-start step, above the "Connect your bank" button. */
+	connectCardTitle: "Your bank, read-only",
+	/** The head-start step's main button. */
+	connectButton: "Connect your bank",
 	connectCardBody:
 		"Moosa reads your purchases from about the last 3 months, then new ones a few times a day. It can't move money.",
 	/** "Before you go" screen, shown after picking a bank. */

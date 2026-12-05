@@ -23,3 +23,12 @@ test("the consent row and the Settings screen tell the same story", () => {
 	assert.match(settingsCopy.aiWhat, /Mistral/);
 	assert.equal(settingsCopy.aiSwitch, "Let the AI read your purchase details");
 });
+
+test("the approved wording is word for word", () => {
+	assert.equal(
+		settingsCopy.aiWhat,
+		"When this is on, an AI (Mistral) reads your purchases to spot your habits and word your insights and Pause questions.",
+	);
+	assert.equal(bankConsent.connectCardTitle, "Your bank, read-only");
+	assert.equal(bankConsent.connectButton, "Connect your bank");
+});
