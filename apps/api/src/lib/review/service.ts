@@ -22,7 +22,7 @@ import {
  * that changes reviews for the same data: every cached review is then
  * recomputed on its next read.
  */
-export const REVIEW_CACHE_VERSION = "review-v2";
+export const REVIEW_CACHE_VERSION = "review-v3";
 
 /**
  * What the insight's wording depends on besides the day: the user's

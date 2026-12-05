@@ -14,12 +14,16 @@ import {
 	type ScoreReflection,
 } from "../score/index";
 import { addDays, localParts } from "../score/util";
+import { privacySettings } from "../settings";
+import { type AiDecideDeps, aiDecisions } from "./ai-decide";
 import {
 	type CalendarEventLike,
 	detectExceptionDays,
 	type ExceptionDayDetector,
+	exceptionDaysWith,
 } from "./exceptions";
 import { detectFixedCosts } from "./fixed-costs";
+import { type GoalDecisions, goalMatchesFor } from "./goal-ai";
 
 /**
  * Builds the score engine's input (`ScoreInput`) for a user and day from
@@ -89,6 +93,10 @@ export type ReviewWindow = {
 	events: RawEvent[];
 	goals: Goal[];
 	reflections: DayReflection[];
+	/** AI goal matches for the goals' current words (#65), with "purchase details" on. */
+	goalDecisions?: GoalDecisions;
+	/** eventId → the AI's exception kind, null for an ordinary day (#65), with "calendar" on. */
+	eventKinds?: Map<string, string | null>;
 };
 
 export type ReviewSeams = {
@@ -192,7 +200,11 @@ export function scoreInputFor(
 	const inDay = (d: string) => d >= start && d <= date;
 	const txs = w.transactions.filter((x) => inDay(x.date));
 	const transactions = txs.map((x) => x.transaction);
-	const detectExceptions = seams.exceptionDays ?? detectExceptionDays;
+	const detectExceptions =
+		seams.exceptionDays ??
+		(w.eventKinds?.size
+			? exceptionDaysWith(w.eventKinds)
+			: detectExceptionDays);
 	const planned = seams.plannedTransactionIds ?? noPlannedPurchases;
 	return {
 		date,
@@ -210,9 +222,8 @@ export function scoreInputFor(
 		fixedCosts: {
 			transactionIds: detectFixedCosts(transactions, REVIEW_TIME_ZONE),
 		},
-		// SEAM: AI goal matching (SCORE.md "Where AI does the work") is not
-		// built; the engine's own phrase rules decide what counts toward a goal.
-		goalMatches: undefined,
+		// AI goal matching (#65): purchases the AI decided; the rules do the rest.
+		goalMatches: goalMatchesFor(transactions, w.goals, w.goalDecisions),
 	};
 }
 
@@ -238,7 +249,13 @@ export async function loadRawWindow(
 					),
 			}),
 			db.query.calendarEvents.findMany({
-				columns: { kind: true, title: true, startsAt: true, endsAt: true },
+				columns: {
+					id: true,
+					kind: true,
+					title: true,
+					startsAt: true,
+					endsAt: true,
+				},
 				where: (e, { and, eq, gte, lt }) =>
 					and(
 						eq(e.userId, userId),
@@ -267,14 +284,24 @@ export async function loadRawWindow(
 	};
 }
 
+/**
+ * The window plus the AI's decisions (#65): stored ones reused, the
+ * undecided asked and awaited (see `ai-decide.ts`), per the user's switches.
+ */
 export async function loadReviewWindow(
 	userId: string,
 	from: string,
 	to: string,
+	deps: AiDecideDeps = {},
 ): Promise<ReviewWindow> {
 	// Calendar links older than 6 h are re-fetched first (≤ 3 s, never fails).
 	await refreshStaleCalendars(userId, { fetcher: fetchCalendar });
-	return buildWindow(await loadRawWindow(userId, from, to), from, to);
+	const [raw, settings] = await Promise.all([
+		loadRawWindow(userId, from, to),
+		privacySettings(userId),
+	]);
+	const w = buildWindow(raw, from, to);
+	return { ...w, ...(await aiDecisions(userId, w, settings, deps)) };
 }
 
 export type TimelineItem = Transaction & {
