@@ -190,6 +190,21 @@ test("habits and the review follow the setting", { skip }, async () => {
 			worded.body.insight,
 			"A calm day. Try tomorrow: keep the same rhythm.",
 		);
+
+		// Off again: the stored AI wording is not shown.
+		await setAi(false);
+		const after = await getDailyReview(ME, day);
+		assert.notEqual(after.body.insight, worded.body.insight);
+		assert.equal(sentToAi.length, 1);
+
+		// On, with one more confirmed habit: worded again, knowing it.
+		await setAi(true);
+		const another = on.items[1];
+		assert.ok(another);
+		await answerHabit(ME, another.id, "yes");
+		await getDailyReview(ME, day);
+		assert.equal(sentToAi.length, 2);
+		assert.ok(sentToAi[1]?.includes(JSON.stringify(another.text).slice(1, -1)));
 	} finally {
 		globalThis.fetch = realFetch;
 		if (realKey === undefined) delete process.env.MISTRAL_API_KEY;

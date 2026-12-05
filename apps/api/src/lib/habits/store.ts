@@ -123,9 +123,16 @@ export async function answerHabit(
  * purchase details.
  */
 export async function confirmedHabits(userId: string): Promise<string[]> {
-	const rows = await db.query.noticedHabits.findMany({
+	return (await confirmedHabitRows(userId)).map((r) => r.text);
+}
+
+/** The same, with their ids (the review cache keys on them). */
+export function confirmedHabitRows(
+	userId: string,
+): Promise<{ id: string; text: string }[]> {
+	return db.query.noticedHabits.findMany({
+		columns: { id: true, text: true },
 		where: (h, { and, eq }) => and(eq(h.userId, userId), eq(h.answer, "yes")),
 		orderBy: (h, { asc }) => asc(h.position),
 	});
-	return rows.map((r) => r.text);
 }
