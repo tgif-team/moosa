@@ -61,7 +61,7 @@ export function goalTurn(m: ThreadMessage, userId: string): HistoryTurn | null {
 
 const followUp = (body: string): GoalFollowUp => ({
 	type: "goal_follow_up",
-	body,
+	body: body.slice(0, 600),
 });
 
 export async function replyInGoalChat(

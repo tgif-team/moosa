@@ -1,5 +1,5 @@
 import { useRoom } from "@dotwire/react";
-import { type CreateGoal, GOAL_CHAT_MAX, type Goal } from "@moosa/shared";
+import type { CreateGoal, Goal } from "@moosa/shared";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { GoalCardEditor } from "@/components/onboarding/GoalCardEditor";
@@ -208,7 +208,6 @@ export function useGoalChat(goals: Goal[], room: string) {
 		isUsed,
 		addGoal,
 		swapGoal,
-		maxLength: GOAL_CHAT_MAX,
 	};
 }
 

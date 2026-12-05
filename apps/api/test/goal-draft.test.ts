@@ -223,6 +223,17 @@ test("a pointer that fits no message falls back to the new message", async () =>
 	}
 });
 
+test("a message that drafts on its own ignores the model's pointer", async () => {
+	modelReplies({
+		goals: [{ ...delivery("5000"), subject: "coffee" }],
+		followUp: null,
+		about: [1],
+	});
+	const result = await draftGoals("also less coffee", TODAY, before);
+	assert.ok("goals" in result);
+	assert.equal(result.goals[0]?.originalWords, "also less coffee");
+});
+
 test("a dropped goal does not shift the pointers", async () => {
 	modelReplies({
 		goals: [delivery("0"), swap],

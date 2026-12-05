@@ -86,6 +86,16 @@ test("a vague message gets the follow-up question", async () => {
 	assert.equal(sent.length, 1);
 });
 
+test("a long model follow-up is cut to what the phone accepts", async () => {
+	const { sent, deps } = fakes({
+		draft: async () => ({ followUp: "x".repeat(700) }),
+	});
+	await replyInGoalChat("u1", "hmm", deps, at, 5);
+	const parsed = parseGoalChat(sent[0]);
+	assert.equal(parsed?.type, "goal_follow_up");
+	assert.equal(parsed?.type === "goal_follow_up" && parsed.body.length, 600);
+});
+
 test("a marker and an empty message get no reply", async () => {
 	const fetched: string[] = [];
 	const { sent, drafted, deps } = fakes({

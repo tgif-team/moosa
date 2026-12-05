@@ -167,8 +167,9 @@ export async function draftGoals(
 				schema: replySchema,
 				fallback: ruleDraft(text, today),
 			});
+	const about = ruleDraft(text, today).goals.length ? [] : (reply.about ?? []);
 	const goals = reply.goals
-		.map((goal, i) => ({ goal, about: reply.about?.[i] ?? 0 }))
+		.map((goal, i) => ({ goal, about: about[i] ?? 0 }))
 		.filter(({ goal }) => usable(goal, today))
 		.map(({ goal, about }) => ({
 			...goal,
