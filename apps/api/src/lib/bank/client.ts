@@ -2,6 +2,7 @@
 // key signs a short token per request and never leaves the server.
 import { createSign } from "node:crypto";
 import type { BankError } from "@moosa/shared";
+import { DEMO_APP_ID, demoClient, readDemoConfig } from "./demo";
 
 const API = "https://api.enablebanking.com";
 const MAX_PAGES = 50;
@@ -19,12 +20,15 @@ export type BankConfig = {
 /**
  * Which Enable Banking application a connection was made with (#74).
  * "default" is the EB_* one (the sandbox on the deployed server),
- * "production" the EB_PROD_* one, for allow-listed users' real banks.
+ * "production" the EB_PROD_* one, for allow-listed users' real banks, and
+ * "demo" Moosa's own test bank (./demo.ts), for everyone.
  */
-export type BankSetup = "default" | "production";
+export type BankSetup = "default" | "production" | "demo";
 
-/** Both applications; either may be missing. */
-export type BankSetups = Record<BankSetup, BankConfig | null>;
+/** Both applications, either may be missing, and the built-in test bank. */
+export type BankSetups = Record<"default" | "production", BankConfig | null> & {
+	demo?: BankConfig | null;
+};
 
 const allowList = (env: NodeJS.ProcessEnv) =>
 	(env.EB_ALLOWED_USER_IDS ?? "")
@@ -64,6 +68,7 @@ export function readProdConfig(env = process.env): BankConfig | null {
 export const readSetups = (env = process.env): BankSetups => ({
 	default: readConfig(env),
 	production: readProdConfig(env),
+	demo: readDemoConfig(env),
 });
 
 export const mayConnect = (config: BankConfig, userId: string) =>
@@ -72,7 +77,7 @@ export const mayConnect = (config: BankConfig, userId: string) =>
 /** The setups this user may connect with; empty when none. */
 export function setupsFor(setups: BankSetups, userId: string) {
 	const out: Partial<Record<BankSetup, BankConfig>> = {};
-	for (const key of ["default", "production"] as const) {
+	for (const key of ["default", "production", "demo"] as const) {
 		const config = setups[key];
 		if (config && mayConnect(config, userId)) out[key] = config;
 	}
@@ -81,7 +86,7 @@ export function setupsFor(setups: BankSetups, userId: string) {
 
 /** A stored setup name; anything unknown is the default one. */
 export const asSetup = (value: string): BankSetup =>
-	value === "production" ? "production" : "default";
+	value === "production" || value === "demo" ? value : "default";
 
 /** Signs nothing usable: for removing a connection whose setup is gone. */
 export const NO_CONFIG: BankConfig = {
@@ -128,6 +133,8 @@ export type EbTransaction = {
 	debtor?: { name?: string | null } | null;
 	remittance_information?: string[] | null;
 	merchant_category_code?: string | null;
+	/** Only Moosa's own test bank sets it (./demo.ts): the category is known. */
+	moosa_category?: string | null;
 };
 
 /** The person asking right now. Sent only for requests they started. */
@@ -169,7 +176,16 @@ export function signToken(config: BankConfig, now = new Date()) {
 	return `${body}.${signature}`;
 }
 
-export function bankClient(config: BankConfig, fetcher: typeof fetch = fetch) {
+export function bankClient(
+	config: BankConfig,
+	fetcher: typeof fetch = fetch,
+): BankClient {
+	return config.appId === DEMO_APP_ID
+		? demoClient(config)
+		: enableBankingClient(config, fetcher);
+}
+
+function enableBankingClient(config: BankConfig, fetcher: typeof fetch) {
 	async function call<T>(
 		method: string,
 		path: string,
@@ -271,4 +287,4 @@ export function bankClient(config: BankConfig, fetcher: typeof fetch = fetch) {
 	};
 }
 
-export type BankClient = ReturnType<typeof bankClient>;
+export type BankClient = ReturnType<typeof enableBankingClient>;
