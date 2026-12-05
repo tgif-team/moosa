@@ -74,6 +74,8 @@ export type FlowEvent =
 			linked: number;
 	  }
 	| { type: "bank_later"; connection: BankConnection }
+	/** A connection the server already has (the step was left and opened again). */
+	| { type: "adopt"; connection: BankConnection; summary: HabitSummary | null }
 	| { type: "remove_start" }
 	| { type: "removed" }
 	| { type: "remove_problem"; message: string }
@@ -208,6 +210,29 @@ export function flowStep(s: FlowState, e: FlowEvent): FlowState {
 			return {
 				...s,
 				phase: { kind: "later", connection: e.connection, busy: false },
+				message: null,
+			};
+		case "adopt":
+			// Only on the ways in, and only before "Looks right": never over a
+			// screen the user is on, or a history already confirmed.
+			if (s.imported || (p.kind !== "main" && p.kind !== "file")) return s;
+			if (e.connection.syncing)
+				return {
+					...s,
+					connection: e.connection,
+					phase: { kind: "later", connection: e.connection, busy: false },
+					message: null,
+				};
+			if (!e.summary) return s;
+			return {
+				...s,
+				connection: e.connection,
+				phase: {
+					kind: "found",
+					source: { kind: "bank", connection: e.connection, linked: 0 },
+					summary: e.summary,
+					busy: null,
+				},
 				message: null,
 			};
 		case "remove_start":

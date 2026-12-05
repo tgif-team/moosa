@@ -292,3 +292,70 @@ test("home: the history, the ways in, or the file", () => {
 		kind: "file",
 	});
 });
+
+test("a connection made before leaving the step is shown again, not lost", () => {
+	// Back on the ways in, the server still has the connection: found again.
+	const back = run(available(), {
+		type: "adopt",
+		connection: conn,
+		summary: bankSummary,
+	});
+	assert.equal(back.connection, conn);
+	assert.deepEqual(back.phase, {
+		kind: "found",
+		source: { kind: "bank", connection: conn, linked: 0 },
+		summary: bankSummary,
+		busy: null,
+	});
+	// "Not my account" is in reach again.
+	const removed = run(back, { type: "remove_start" }, { type: "removed" });
+	assert.equal(removed.connection, null);
+	assert.equal(removed.phase.kind, "main");
+	// Still syncing: the connected screen.
+	const syncing = { ...conn, syncing: true };
+	const later = flowStep(available(), {
+		type: "adopt",
+		connection: syncing,
+		summary: null,
+	});
+	assert.deepEqual(later.phase, {
+		kind: "later",
+		connection: syncing,
+		busy: false,
+	});
+	// No summary yet: stays on the ways in.
+	const noSummary = flowStep(available(), {
+		type: "adopt",
+		connection: conn,
+		summary: null,
+	});
+	assert.equal(noSummary.phase.kind, "main");
+	// From the statement file screen too (bank feature off or file open).
+	const fromFile = run(
+		available(),
+		{ type: "open_file" },
+		{ type: "adopt", connection: conn, summary: bankSummary },
+	);
+	assert.equal(fromFile.phase.kind, "found");
+});
+
+test("adopting never replaces a screen in use or a confirmed history", () => {
+	const reading = run(
+		available(),
+		{ type: "pick_bank", bank: otp },
+		{ type: "connect_start" },
+		{ type: "reading", bank: "OTP Bank" },
+	);
+	const adopt: FlowEvent = {
+		type: "adopt",
+		connection: conn,
+		summary: bankSummary,
+	};
+	assert.equal(flowStep(reading, adopt), reading);
+	const banks = flowStep(available(), { type: "open_banks" });
+	assert.equal(flowStep(banks, adopt), banks);
+	const confirmed = available(
+		initialFlow({ imported: fileSummary, connection: null, pending: false }),
+	);
+	assert.equal(flowStep(confirmed, adopt), confirmed);
+});

@@ -8,6 +8,7 @@ import type {
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as Linking from "expo-linking";
+import { useNavigation } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -23,6 +24,7 @@ import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	type AuthReturn,
 	accountLine,
+	activeConnection,
 	authOutcome,
 	type BankOutcome,
 	type BankProblem,
@@ -97,16 +99,40 @@ export default function PurchasesStep() {
 	const { phase } = state;
 	const available = state.bank === "available";
 
+	// No swipe back while the bank login runs or its purchases are read:
+	// leaving then would lose "Not my account" for a connection being made.
+	const navigation = useNavigation();
+	const locked =
+		phase.kind === "reading" || (phase.kind === "before" && phase.busy);
+	useEffect(() => {
+		navigation.setOptions({ gestureEnabled: !locked });
+	}, [navigation, locked]);
+
 	// Can this user connect a bank? Any failure keeps the statement file only.
+	// A connection made before the step was left (swipe back, reopen) is shown
+	// again, so "Not my account" stays in reach until "Looks right".
+	const confirmedAtOpen = useRef(state.imported !== null);
 	useEffect(() => {
 		let on = true;
-		onboardingApi.bankConnections().then((res) => {
-			if (on)
-				dispatch({
-					type: "availability",
-					available: res.ok && res.data.available,
-				});
-		});
+		(async () => {
+			const res = await onboardingApi.bankConnections();
+			if (!on) return;
+			dispatch({
+				type: "availability",
+				available: res.ok && res.data.available,
+			});
+			const active = res.ok ? activeConnection(res.data.connections) : null;
+			if (!active || confirmedAtOpen.current) return;
+			const summary = active.syncing
+				? null
+				: await onboardingApi.importSummary();
+			if (!on) return;
+			dispatch({
+				type: "adopt",
+				connection: active,
+				summary: summary?.ok ? summary.data : null,
+			});
+		})();
 		return () => {
 			on = false;
 		};
@@ -201,9 +227,13 @@ export default function PurchasesStep() {
 		if (!live.current) return;
 		if (outcome.kind === "problem")
 			dispatch({ type: "bank_problem", problem: outcome.problem, bank });
-		else if (outcome.kind === "later")
+		else if (outcome.kind === "later") {
 			dispatch({ type: "bank_later", connection: outcome.connection });
-		else dispatch({ type: "bank_found", ...outcome });
+			setAnswers({ bank: outcome.connection });
+		} else {
+			dispatch({ type: "bank_found", ...outcome });
+			if (outcome.connection) setAnswers({ bank: outcome.connection });
+		}
 	}
 
 	// A login that came back through moosa://bank (app/bank.tsx), including
