@@ -18,6 +18,7 @@ import { formatMoney } from "../money";
 import { getUserGoals } from "../pause/goals";
 import { keptLine, loadRoom } from "../pause/room";
 import { inferCategory, matchGoals } from "../pause/rules";
+import { aiUsesPurchaseDetails } from "../settings";
 import type { Position } from "./alternatives";
 import { loadNow } from "./now";
 import { composeNudge, guardNudge } from "./nudge";
@@ -74,6 +75,8 @@ export type SpeakDeps = {
 		goalId: string | null;
 	} | null>;
 	setOutcome(messageId: string, outcome: "followed" | "ignored"): Promise<void>;
+	/** "Let the AI read your purchase details". Off: no AI sees the purchase. */
+	aiOn(userId: string): Promise<boolean>;
 	insertMessage(
 		row: typeof moosaMessages.$inferInsert,
 	): Promise<{ id: string; createdAt: Date } | null>;
@@ -185,6 +188,7 @@ const defaults: SpeakDeps = {
 			goalId: row.goalId,
 		};
 	},
+	aiOn: aiUsesPurchaseDetails,
 	setOutcome: async (messageId, outcome) => {
 		await db
 			.update(moosaMessages)
@@ -256,7 +260,9 @@ export async function speak(
 			userId,
 			new Date(now.getTime() - LOOP_WINDOW_MS),
 		);
-		if (nudge) {
+		// With the switch off the purchase reaches neither AI service (#141): the
+		// nudge stays open and the user gets the plain purchase line.
+		if (nudge && (await d.aiOn(userId))) {
 			const answers = await d.decide({
 				state: {
 					goal: nudge.goalWords,

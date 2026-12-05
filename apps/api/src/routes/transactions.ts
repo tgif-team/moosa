@@ -12,9 +12,10 @@ import { buildContext } from "../lib/context";
 import { dateOnlyIds } from "../lib/date-only";
 import { refreshLater } from "../lib/moosa/refresh";
 import { speakLater } from "../lib/moosa/speak";
-import { categorize, parseNotification } from "../lib/notification";
+import { notificationCategory, parseNotification } from "../lib/notification";
 import { contextOpen } from "../lib/purchase-context/rules";
 import { getPurchaseContext } from "../lib/purchase-context/service";
+import { aiUsesPurchaseDetails } from "../lib/settings";
 
 type Row = typeof table.$inferSelect;
 
@@ -83,7 +84,9 @@ export const transactions = new Hono()
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		const parsed = parseNotification(c.req.valid("json").text);
 		if (!parsed) return c.json({ error: "Unknown notification format" }, 400);
-		parsed.category ??= await categorize(parsed.merchantRaw);
+		parsed.category = await notificationCategory(parsed, () =>
+			aiUsesPurchaseDetails(me),
+		);
 		const [row] = await db
 			.insert(table)
 			.values({
