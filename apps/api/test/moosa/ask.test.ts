@@ -12,10 +12,10 @@ import {
 	ASK_TOO_LONG,
 	ASK_WINDOW_MS,
 	type AskDeps,
-	allowAsk,
 	askMoosa,
 	buildPack,
 	guardAnswer,
+	recentQuestions,
 } from "../../src/lib/moosa/ask";
 import type { NowContext } from "../../src/lib/moosa/now";
 
@@ -88,7 +88,7 @@ function fakes(over: Partial<AskDeps> = {}) {
 		sent: [] as string[],
 	};
 	const deps: Partial<AskDeps> = {
-		allow: () => true,
+		allow: async () => true,
 		aiOn: async () => true,
 		decide: topic("own"),
 		loadPack: async () => pack,
@@ -239,13 +239,23 @@ test("the AI setting off, a long question and an empty one reach no model", asyn
 	assert.equal(aiOff.calls.asked.length + long.calls.asked.length, 0);
 });
 
-test("the rate limit holds per user and frees up after the window", async () => {
-	const t0 = 1_000_000;
-	for (let i = 0; i < ASK_LIMIT; i++) assert.ok(allowAsk("rate-u", t0 + i));
-	assert.ok(!allowAsk("rate-u", t0 + 100));
-	assert.ok(allowAsk("rate-other", t0 + 100));
-	assert.ok(allowAsk("rate-u", t0 + ASK_WINDOW_MS + 100));
-	const busy = fakes({ allow: () => false });
+test("the rate limit counts the user's own recent messages", async () => {
+	const at = new Date(1_700_000_000_000);
+	const msg = (senderId: string, ago: number) => ({
+		senderId,
+		time: new Date(at.getTime() - ago).toISOString(),
+	});
+	const mine = Array.from({ length: ASK_LIMIT }, (_, i) => msg("u", i));
+	const noise = [
+		msg("moosa", 1),
+		msg("system", 1),
+		msg("other", 1),
+		msg("u", ASK_WINDOW_MS + 1),
+	];
+	assert.equal(recentQuestions([...mine, ...noise], "u", at), ASK_LIMIT);
+	assert.ok(recentQuestions([...mine, ...noise], "u", at) <= ASK_LIMIT);
+	assert.ok(recentQuestions([...mine, msg("u", 9)], "u", at) > ASK_LIMIT);
+	const busy = fakes({ allow: async () => false });
 	assert.equal(await askMoosa("u1", "Why?", busy.deps), ASK_BUSY);
 	assert.equal(busy.calls.asked.length, 0);
 });

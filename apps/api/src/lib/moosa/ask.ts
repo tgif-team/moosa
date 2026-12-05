@@ -129,22 +129,33 @@ export function guardAnswer(
 	return numbersIn(body).every((n) => allowed.has(n));
 }
 
-const asked = new Map<string, number[]>();
+export function recentQuestions(
+	messages: { senderId: string; time: string }[],
+	userId: string,
+	at: Date,
+): number {
+	return messages.filter(
+		(m) =>
+			m.senderId === userId &&
+			at.getTime() - Date.parse(m.time) < ASK_WINDOW_MS,
+	).length;
+}
 
-export function allowAsk(userId: string, at = Date.now()): boolean {
-	const recent = (asked.get(userId) ?? []).filter(
-		(t) => at - t < ASK_WINDOW_MS,
-	);
-	if (recent.length >= ASK_LIMIT) {
-		asked.set(userId, recent);
-		return false;
+async function allowAsk(userId: string, at: Date): Promise<boolean> {
+	try {
+		const { dotwire, inboxRoomId } = await import("../../dotwire");
+		const { messages } = await dotwire.getMessages(inboxRoomId(userId), {
+			asUserId: userId,
+			limit: 50,
+		});
+		return recentQuestions(messages, userId, at) <= ASK_LIMIT;
+	} catch {
+		return true;
 	}
-	asked.set(userId, [...recent, at]);
-	return true;
 }
 
 export type AskDeps = {
-	allow: (userId: string) => boolean;
+	allow: (userId: string, at: Date) => Promise<boolean>;
 	aiOn: (userId: string) => Promise<boolean>;
 	decide: typeof decide;
 	loadPack: (userId: string, at: Date) => Promise<AskPack>;
@@ -198,7 +209,7 @@ export async function answerFor(
 	d: AskDeps,
 	at: Date,
 ): Promise<string> {
-	if (!d.allow(userId)) return ASK_BUSY;
+	if (!(await d.allow(userId, at))) return ASK_BUSY;
 	if (question.length > MOOSA_QUESTION_MAX) return ASK_TOO_LONG;
 	if (!(await d.aiOn(userId))) return ASK_AI_OFF;
 	const [answers, pack] = await Promise.all([
