@@ -1,10 +1,14 @@
 import type { TodayResponse } from "@moosa/shared";
+import { useIsFocused } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated, { css } from "react-native-reanimated";
 import { ProfileButton } from "@/components/settings/ProfileButton";
 import {
 	BigNumber,
 	Hero,
 	PillTabs,
+	RollingNumber,
 	ScoreBar,
 	Stat,
 	Tag,
@@ -18,7 +22,11 @@ import {
 	sumMoney,
 	tierTone,
 } from "@/lib/display";
+import { settled } from "@/lib/haptics";
+import { cssEaseOut, timing } from "@/lib/motion";
 import { contextCopy } from "@/lib/purchase-context-copy";
+import { revealDue } from "@/lib/reveal";
+import { useRevealed } from "@/lib/reveal-store";
 import { REVIEW_DAYS, type ReviewDay } from "@/lib/review";
 import { space } from "@/lib/theme";
 import {
@@ -43,6 +51,11 @@ export function ScoreHero({
 	review,
 	loading,
 }: ScoreHeroProps) {
+	const { revealed, markRevealed } = useRevealed();
+	// Yesterday is where the score counts up, and that depends on what the
+	// phone remembers. It answers in a few milliseconds; until then the number
+	// waits, so it never shows finished first and then starts again from 0.
+	const known = revealed !== undefined || day !== "Yesterday";
 	return (
 		<Hero>
 			<View style={styles.top}>
@@ -54,19 +67,24 @@ export function ScoreHero({
 				/>
 				<ProfileButton />
 			</View>
-			{review ? (
+			{/* Keyed on the reviewed date: another day is a new view, simply
+			    there. Only a change within one day moves. */}
+			{review && known ? (
 				review.score === null || review.tier === null ? (
-					<Learning review={review} day={day} />
+					<Learning key={review.date} review={review} day={day} />
 				) : (
 					<Scored
+						key={review.date}
 						review={review}
 						day={day}
 						score={review.score}
 						tier={review.tier}
+						revealed={revealed}
+						onRevealed={markRevealed}
 					/>
 				)
 			) : (
-				<Waiting day={day} loading={loading} />
+				<Waiting day={day} loading={loading || !known} />
 			)}
 		</Hero>
 	);
@@ -118,6 +136,7 @@ function Learning({
 			</View>
 			<ScoreBar
 				value={learningFraction(day, daysNeeded)}
+				animated
 				onDark
 				accessibilityLabel="Learning progress"
 			/>
@@ -138,12 +157,51 @@ function Scored({
 	day,
 	score,
 	tier,
+	revealed,
+	onRevealed,
 }: {
 	review: TodayResponse;
 	day: DaySelection;
 	score: number;
 	tier: NonNullable<TodayResponse["tier"]>;
+	/** The day this phone last revealed (lib/reveal-store). */
+	revealed: string | null | undefined;
+	onRevealed: (date: string) => void;
 }) {
+	const inFront = useIsFocused();
+	const moment = { selection: day, date: review.date, revealed };
+	const due = revealDue({ ...moment, inFront });
+	// A reveal that is owed while another screen covers Today waits at 0. So
+	// coming back (the swipe from Demo controls, say) never shows the finished
+	// score for a moment before the count starts.
+	const waiting = !inFront && revealDue({ ...moment, inFront: true });
+	// Each reveal mounts the number and the bar again, to count up from 0. It
+	// is decided while rendering, so the first thing drawn is already the
+	// count and never the finished score. `marking` holds the gap until the
+	// phone has the date, so one reveal cannot start twice.
+	const [reveals, setReveals] = useState(0);
+	const [marking, setMarking] = useState(false);
+	if (due && !marking) {
+		setMarking(true);
+		setReveals(reveals + 1);
+	}
+	if (!due && marking) setMarking(false);
+	const { date, provisional } = review;
+	useEffect(() => {
+		if (marking) onRevealed(date);
+	}, [marking, onRevealed, date]);
+	// The finish: the last answer landing while Today is watched. No haptic
+	// for a day that settled somewhere else, or was settled when it appeared.
+	const wasProvisional = useRef(provisional);
+	useEffect(() => {
+		if (wasProvisional.current && !provisional && inFront) settled();
+		wasProvisional.current = provisional;
+	}, [provisional, inFront]);
+	const countFrom = reveals > 0 ? 0 : undefined;
+	// Waiting is its own mount, so the number is at 0 at once and does not
+	// roll down to it.
+	const play = waiting ? "waiting" : reveals;
+	const shown = waiting ? 0 : score;
 	// The room and days left are for the day after the reviewed one, so an
 	// older day leaves them out.
 	const room = isReviewDay(day) ? review.todaysRoom : null;
@@ -167,17 +225,23 @@ function Scored({
 			</Text>
 			<View style={[styles.score, styles.scoreRow]}>
 				<View style={styles.number}>
-					<BigNumber value={String(score)} unit="/100" onDark />
+					<RollingNumber
+						key={play}
+						value={shown}
+						unit="/100"
+						countFrom={countFrom}
+						unfinished={provisional}
+						onDark
+					/>
 				</View>
-				{review.provisional ? (
-					<Tag variant="soft" label={contextCopy.forNow} />
-				) : review.stage === "early" ? (
-					<Tag variant="soft" label="early score" />
-				) : null}
+				<ScoreTag provisional={provisional} early={review.stage === "early"} />
 			</View>
 			<ScoreBar
-				value={scoreFraction(score)}
+				key={play}
+				value={scoreFraction(shown)}
 				tone={tierTone(tier.key)}
+				animated
+				countFrom={countFrom}
 				onDark
 				accessibilityLabel="Score"
 			/>
@@ -194,6 +258,45 @@ function Scored({
 				) : null}
 			</View>
 		</>
+	);
+}
+
+// The tag beside the number. "For now" leaves by fading where it stands: its
+// place is kept for as long as this day stays in the hero, so nothing moves
+// when the score settles. An early score's tag fades in on the same spot;
+// it is the wider of the two, so it is the one that sizes the place and "for
+// now" lies over it.
+function ScoreTag({
+	provisional,
+	early,
+}: {
+	provisional: boolean;
+	early: boolean;
+}) {
+	const [held, setHeld] = useState(provisional);
+	if (provisional && !held) setHeld(true);
+	if (!held) return early ? <Tag variant="soft" label="early score" /> : null;
+	return (
+		<View>
+			{early ? (
+				<Animated.View
+					accessibilityElementsHidden={provisional}
+					importantForAccessibility={
+						provisional ? "no-hide-descendants" : "auto"
+					}
+					style={[fades.shown, provisional && fades.gone]}
+				>
+					<Tag variant="soft" label="early score" />
+				</Animated.View>
+			) : null}
+			<Animated.View
+				accessibilityElementsHidden={!provisional}
+				importantForAccessibility={provisional ? "auto" : "no-hide-descendants"}
+				style={[fades.shown, early && styles.over, !provisional && fades.gone]}
+			>
+				<Tag variant="soft" label={contextCopy.forNow} />
+			</Animated.View>
+		</View>
 	);
 }
 
@@ -219,6 +322,17 @@ function MoneyStat({
 	return <Stat label={label} value={value} unit={unit} onDark />;
 }
 
+// Reanimated's own stylesheet: it knows the transition properties.
+const fades = css.create({
+	shown: {
+		opacity: 1,
+		transitionProperty: "opacity",
+		transitionDuration: timing.fade.duration,
+		transitionTimingFunction: cssEaseOut,
+	},
+	gone: { opacity: 0 },
+});
+
 const styles = StyleSheet.create({
 	top: {
 		flexDirection: "row",
@@ -236,5 +350,7 @@ const styles = StyleSheet.create({
 		gap: space.md,
 	},
 	number: { flexShrink: 1 },
+	// "For now" over the early tag's place, from its bottom right corner.
+	over: { position: "absolute", right: 0, bottom: 0 },
 	stats: { flexDirection: "row", gap: space.xl, marginTop: space.lg },
 });

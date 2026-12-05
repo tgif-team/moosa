@@ -11,6 +11,8 @@ import {
 	Loading,
 	Logo,
 	PillTabs,
+	PressScale,
+	RollingNumber,
 	ScoreBar,
 	Screen,
 	TabBar,
@@ -24,7 +26,7 @@ import {
 	scoreTier,
 	tierLabel,
 } from "@/lib/display";
-import { space } from "@/lib/theme";
+import { base, colors, space } from "@/lib/theme";
 
 // Design system preview (#19). Every component plus the edge cases from the
 // plan's Review Focus. Lives outside (app) so it opens without signing in or running the API.
@@ -32,6 +34,8 @@ import { space } from "@/lib/theme";
 
 const RANGES = ["Today", "Week", "Month"] as const;
 const BOUNDARY_SCORES = [0, 39, 40, 66, 67, 100];
+// Motion (#104): up and down, across a tier, and across a change of digits.
+const MOTION_SCORES = [7, 38, 72, 96, 100];
 
 const fakeTabs = {
 	state: {
@@ -49,6 +53,11 @@ const fakeTabs = {
 export default function UiPreview() {
 	const [range, setRange] = useState<(typeof RANGES)[number]>("Today");
 	const [busy, setBusy] = useState(false);
+	const [score, setScore] = useState(72);
+	// A new run mounts the number and the bars again, so they count up.
+	const [run, setRun] = useState(0);
+	// The "for now" look (#105): faint until the day settles.
+	const [unfinished, setUnfinished] = useState(false);
 
 	const hero = (
 		<Hero>
@@ -63,11 +72,21 @@ export default function UiPreview() {
 				You picked a proper meal after the gym.
 			</Text>
 			<View style={styles.scoreRow}>
-				<BigNumber value="72" unit="/100" onDark />
+				<RollingNumber
+					key={run}
+					value={score}
+					unit="/100"
+					countFrom={0}
+					unfinished={unfinished}
+					onDark
+				/>
 			</View>
 			<ScoreBar
-				value={scoreFraction(72)}
-				tone={scoreTier(72)}
+				key={run}
+				value={scoreFraction(score)}
+				tone={scoreTier(score)}
+				animated
+				countFrom={0}
 				onDark
 				accessibilityLabel="Score"
 			/>
@@ -97,6 +116,64 @@ export default function UiPreview() {
 	return (
 		<View style={styles.fill}>
 			<Screen hero={hero}>
+				<Text variant="caption" tone="muted" style={styles.section}>
+					Motion
+				</Text>
+				<Card style={styles.stack}>
+					<RollingNumber
+						key={run}
+						value={score}
+						unit="/100"
+						countFrom={0}
+						unfinished={unfinished}
+					/>
+					<ScoreBar
+						key={`score-${run}`}
+						value={scoreFraction(score)}
+						tone={scoreTier(score)}
+						animated
+						countFrom={0}
+						accessibilityLabel="Score"
+					/>
+					<Text variant="label">So far, and of that, today</Text>
+					<ScoreBar
+						value={scoreFraction(score)}
+						lead={scoreFraction(score) * 0.6}
+						animated
+						accessibilityLabel="Goal so far"
+					/>
+					<Text variant="label">One side of a choice</Text>
+					<ScoreBar
+						value={scoreFraction(score)}
+						rest
+						animated
+						accessibilityLabel="Share of a choice"
+					/>
+					<View style={styles.chips}>
+						{MOTION_SCORES.map((s) => (
+							<PressScale
+								key={s}
+								accessibilityRole="button"
+								accessibilityLabel={`Set the score to ${s}`}
+								onPress={() => setScore(s)}
+								style={[base.pill, styles.chip]}
+							>
+								<Text variant="amount">{s}</Text>
+							</PressScale>
+						))}
+					</View>
+					<Button
+						variant="secondary"
+						label="Count up again"
+						onPress={() => setRun((n) => n + 1)}
+					/>
+					<Button
+						variant="secondary"
+						label={unfinished ? "Finish the number" : "Make it unfinished"}
+						onPress={() => setUnfinished((on) => !on)}
+					/>
+				</Card>
+
 				<ListRow
 					title="Bistro Fresh"
 					subtitle="after gym"
@@ -237,5 +314,14 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 	},
 	stack: { gap: space.md },
+	chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+	chip: {
+		minWidth: 56,
+		minHeight: 44,
+		paddingHorizontal: space.lg,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: colors.bg,
+	},
 	logos: { flexDirection: "row", gap: space.xl, alignItems: "center" },
 });

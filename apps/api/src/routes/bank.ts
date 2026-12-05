@@ -13,13 +13,18 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
 import {
+	asSetup,
 	type BankClient,
 	type BankConfig,
 	BankFailure,
+	type BankSetup,
+	type BankSetups,
 	bankClient,
 	type EbAspsp,
-	mayConnect,
+	NO_CONFIG,
 	readConfig,
+	readProdConfig,
+	setupsFor,
 } from "../lib/bank/client";
 import { psuFrom } from "../lib/bank/refresh";
 import {
@@ -66,11 +71,16 @@ const MSG = {
 	notFound: "Bank connection not found",
 } as const;
 
-type Env = { Variables: { userId: string; config: BankConfig } };
+/** The setups the signed-in user may connect with. */
+type Mine = Partial<Record<BankSetup, BankConfig>>;
+
+type Env = { Variables: { userId: string; setups: Mine } };
 
 export type BankDeps = {
 	/** SEAM: tests inject their own settings and a faked Enable Banking. */
 	config: () => BankConfig | null;
+	/** The production application next to `config` (#74); none when left out. */
+	prodConfig?: () => BankConfig | null;
 	fetcher?: typeof fetch;
 	/** SEAM: tests sign in without a session cookie. */
 	userId?: (headers: Headers) => Promise<string | null>;
@@ -81,9 +91,12 @@ export type BankDeps = {
 const sessionUser = async (headers: Headers) =>
 	(await auth.api.getSession({ headers }))?.user.id ?? null;
 
-// Expo Go returns through exp://, which any dev server can claim: test banks only.
-const allowedReturn = (url: string, config: BankConfig) =>
-	url.startsWith("moosa://") || (config.sandbox && url.startsWith("exp://"));
+// Expo Go returns through exp://, which any dev server can claim: test banks,
+// or real banks for an allow-listed team member (#74).
+const allowedReturn = (url: string, config: BankConfig, userId: string) =>
+	url.startsWith("moosa://") ||
+	(url.startsWith("exp://") &&
+		(config.sandbox || config.allowedUserIds.includes(userId)));
 
 /** Enable Banking's sandbox test bank ("Mock ASPSP"). */
 const isMock = (name: string) => /\bmock\b/i.test(name);
@@ -136,6 +149,34 @@ async function bankList(
 	return banks.sort(
 		(a, b) => mockFirst(a) - mockFirst(b) || a.name.localeCompare(b.name),
 	);
+}
+
+type Offer = { bank: EbAspsp; setup: BankSetup; config: BankConfig };
+
+/**
+ * The banks this user is offered, each with the setup it connects through.
+ * With production: its real banks, plus the sandbox test bank first.
+ * Otherwise: the default setup's list, as before #74.
+ */
+async function offers(
+	mine: Mine,
+	country: string,
+	client: (config: BankConfig) => BankClient,
+	cache: ListCache,
+): Promise<Offer[]> {
+	const from = async (setup: BankSetup, config: BankConfig) =>
+		(await bankList(client(config), config, country, cache)).map((bank) => ({
+			bank,
+			setup,
+			config,
+		}));
+	if (!mine.production)
+		return mine.default ? from("default", mine.default) : [];
+	const test =
+		mine.default?.sandbox === true
+			? (await from("default", mine.default)).filter((o) => isMock(o.bank.name))
+			: [];
+	return [...test, ...(await from("production", mine.production))];
 }
 
 const toListItem = (b: EbAspsp, config: BankConfig): BankListItem => ({
@@ -225,8 +266,17 @@ export async function takeLogin(
 	}
 }
 
-export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
+export function bankRouter(
+	deps: BankDeps = {
+		config: () => readConfig(),
+		prodConfig: () => readProdConfig(),
+	},
+) {
 	const client = (config: BankConfig) => bankClient(config, deps.fetcher);
+	const allSetups = (): BankSetups => ({
+		default: deps.config(),
+		production: deps.prodConfig?.() ?? null,
+	});
 	const budgetMs = deps.completeBudgetMs ?? COMPLETE_BUDGET_MS;
 	// Per router, so a test's faked bank has its own.
 	const lists = listCache();
@@ -239,11 +289,13 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 	};
 
 	const requireBank: MiddlewareHandler<Env> = async (c, next) => {
-		const config = deps.config();
-		if (!config) return c.json(bad("not_configured", MSG.notConfigured), 503);
-		if (!mayConnect(config, c.get("userId")))
+		const all = allSetups();
+		if (!all.default && !all.production)
+			return c.json(bad("not_configured", MSG.notConfigured), 503);
+		const mine = setupsFor(all, c.get("userId"));
+		if (!mine.default && !mine.production)
 			return c.json(bad("not_allowed", MSG.notAllowed), 403);
-		c.set("config", config);
+		c.set("setups", mine);
 		await next();
 	};
 
@@ -336,10 +388,10 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 			.use("*", requireUser)
 			.get("/connections", async (c) => {
 				const me = c.get("userId");
-				const config = deps.config();
+				const mine = setupsFor(allSetups(), me);
 				return c.json(
 					{
-						available: Boolean(config && mayConnect(config, me)),
+						available: Boolean(mine.default || mine.production),
 						connections: await listConnections(me),
 					},
 					200,
@@ -349,9 +401,11 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 				const country = c.req.query("country") ?? "HU";
 				if (!/^[A-Z]{2}$/.test(country))
 					return c.json(bad("bad_request", MSG.badRequest), 400);
-				const config = c.get("config");
-				const banks = await bankList(client(config), config, country, lists);
-				return c.json({ banks: banks.map((b) => toListItem(b, config)) }, 200);
+				const banks = await offers(c.get("setups"), country, client, lists);
+				return c.json(
+					{ banks: banks.map((o) => toListItem(o.bank, o.config)) },
+					200,
+				);
 			})
 			.post(
 				"/connect",
@@ -361,16 +415,19 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 						return c.json(bad("bad_request", MSG.badRequest), 400);
 				}),
 				async (c) => {
-					const config = c.get("config");
+					const me = c.get("userId");
 					const { bank, country, returnUrl = APP_RETURN } = c.req.valid("json");
-					if (!allowedReturn(returnUrl, config))
+					if (!/^(moosa|exp):\/\//.test(returnUrl))
 						return c.json(bad("bad_request", MSG.badRequest), 400);
-					const eb = client(config);
-					const match = (await bankList(eb, config, country, lists)).find(
-						(b) => b.name === bank,
-					);
-					if (!match)
+					const offer = (
+						await offers(c.get("setups"), country, client, lists)
+					).find((o) => o.bank.name === bank);
+					if (!offer)
 						return c.json(bad("unknown_bank", "We don't know that bank."), 400);
+					if (!allowedReturn(returnUrl, offer.config, me))
+						return c.json(bad("bad_request", MSG.badRequest), 400);
+					const match = offer.bank;
+					const eb = client(offer.config);
 					const seconds = Math.min(
 						match.maximum_consent_validity ?? 10 * 86_400,
 						MAX_CONSENT_SECONDS,
@@ -391,10 +448,11 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 						);
 					await db.insert(bankAuthStates).values({
 						state,
-						userId: c.get("userId"),
+						userId: me,
 						bank,
 						country: match.country,
 						returnUrl,
+						setup: offer.setup,
 						expiresAt: new Date(Date.now() + LOGIN_MINUTES * 60_000),
 					});
 					return c.json({ url }, 200);
@@ -429,8 +487,14 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 						return result ? c.json(result, 201) : expired();
 					}
 					const pending = turn.row;
+					const setup = asSetup(pending.setup);
+					const config = c.get("setups")[setup];
+					if (!config) {
+						await db.delete(bankAuthStates).where(byState(state));
+						return c.json(bad("not_allowed", MSG.notAllowed), 403);
+					}
 
-					const eb = client(c.get("config"));
+					const eb = client(config);
 					let session: Awaited<ReturnType<BankClient["createSession"]>>;
 					try {
 						session = await eb.createSession(code);
@@ -451,6 +515,7 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 						pending.bank,
 						pending.country,
 						session,
+						setup,
 					);
 					await db
 						.update(bankAuthStates)
@@ -520,11 +585,11 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 				const id = idSchema.safeParse(c.req.param("id")).data;
 				const row = id ? await getConnection(me, id) : undefined;
 				if (!row) return c.json({ error: MSG.notFound }, 404);
-				const { imported, linked } = await syncConnection(
-					client(c.get("config")),
-					row,
-					{ psu: psuFrom(c) },
-				);
+				const config = c.get("setups")[asSetup(row.setup)];
+				if (!config) return c.json(bad("not_allowed", MSG.notAllowed), 403);
+				const { imported, linked } = await syncConnection(client(config), row, {
+					psu: psuFrom(c),
+				});
 				return c.json(
 					{ connection: await connectionWire(me, row.id), imported, linked },
 					200,
@@ -535,19 +600,9 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 				const id = idSchema.safeParse(c.req.param("id")).data;
 				const row = id ? await getConnection(c.get("userId"), id) : undefined;
 				if (!row) return c.json({ error: MSG.notFound }, 404);
-				const config = deps.config();
-				await deleteConnection(
-					config
-						? client(config)
-						: bankClient({
-								appId: "",
-								privateKey: "",
-								redirectUrl: "",
-								sandbox: false,
-								allowedUserIds: [],
-							}),
-					row,
-				);
+				// The application it was made with, so the session ends at the bank.
+				const config = allSetups()[asSetup(row.setup)];
+				await deleteConnection(client(config ?? NO_CONFIG), row);
 				return c.json({ ok: true }, 200);
 			})
 	);

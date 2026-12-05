@@ -15,6 +15,7 @@ import { PatternHero } from "@/components/patterns/PatternHero";
 import { Card, Empty, ErrorState, Screen, Text } from "@/components/ui";
 import { errorText, LATER } from "@/lib/connections-data";
 import { useGoals } from "@/lib/goals";
+import { useReduceMotion } from "@/lib/motion";
 import {
 	coveringGoal,
 	emptyCopy,
@@ -24,7 +25,6 @@ import {
 } from "@/lib/patterns";
 import { usePatterns, usePatternVerdict } from "@/lib/patterns-data";
 import { space } from "@/lib/theme";
-import { useReduceMotion } from "@/lib/tilt";
 
 // Patterns (#68): the situations that keep coming before the same spending.
 // One pattern leads the tab: its count is the hero number, its days and the
