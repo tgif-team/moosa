@@ -41,7 +41,7 @@ export function Button({
 			{loading ? (
 				<ActivityIndicator color={fg[variant]} />
 			) : (
-				<Text variant="amount" style={{ color: fg[variant] }}>
+				<Text variant="amount" style={[styles.label, { color: fg[variant] }]}>
 					{label}
 				</Text>
 			)}
@@ -53,9 +53,12 @@ const styles = StyleSheet.create({
 	button: {
 		minHeight: 50,
 		paddingHorizontal: space.xxl,
+		paddingVertical: space.sm,
 		alignItems: "center",
 		justifyContent: "center",
 	},
+	// A label that wraps (e.g. the calendar AI choice) stays centred.
+	label: { textAlign: "center" },
 	primary: { backgroundColor: colors.text },
 	secondary: { backgroundColor: colors.surface },
 	ghost: { backgroundColor: "transparent" },
