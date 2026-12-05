@@ -74,7 +74,10 @@ function onClick(event: MouseEvent): void {
 async function pause(intent: Intent): Promise<void> {
 	const context = extractContext();
 	const question = askQuestion(context);
-	const { showReasons } = await getSettings();
+	const showReasons = await getSettings().then(
+		(s) => s.showReasons,
+		() => true,
+	);
 	const result = await openOverlay({
 		question,
 		summary: summarize(context),

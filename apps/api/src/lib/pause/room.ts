@@ -62,7 +62,7 @@ export function roomLine(room: Room): string {
 }
 
 export function keptLine(room: Room): string | null {
-	if (!room.total) return null;
+	if (!room.total || Number(room.remaining.amount) === 0) return null;
 	return `That keeps ${formatMoney(room.total)} inside your ${room.subject} limit.`;
 }
 

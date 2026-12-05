@@ -59,7 +59,7 @@ export type AskPack = {
 		timeOfDay: NowContext["context"]["timeOfDay"];
 		hoursBookedToday: NowContext["context"]["hoursBooked"];
 		workoutToday: NowContext["context"]["workoutToday"];
-		deadlineWithin48h: NowContext["context"]["deadlineWithin48h"];
+		deadlineSoon: NowContext["context"]["deadlineWithin48h"];
 		longDay: boolean;
 		spentToday: NowContext["spentToday"];
 		usuallyNow: string | null;
@@ -89,7 +89,7 @@ export function buildPack(
 			timeOfDay: now.context.timeOfDay,
 			hoursBookedToday: now.context.hoursBooked,
 			workoutToday: now.context.workoutToday,
-			deadlineWithin48h: now.context.deadlineWithin48h,
+			deadlineSoon: now.context.deadlineWithin48h,
 			longDay: now.similar.longDay,
 			spentToday: now.spentToday,
 			usuallyNow: now.similar.outcome,

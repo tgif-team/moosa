@@ -38,6 +38,7 @@ function Thread({ inbox }: { inbox: string }) {
 	const [failed, setFailed] = useState(false);
 	const [ackSeq, setAckSeq] = useState<number | null>(null);
 	const scroller = useRef<ElementRef<typeof ScrollView>>(null);
+	const sending = useRef(false);
 
 	useEffect(() => {
 		if (ackSeq === null) return;
@@ -49,7 +50,8 @@ function Thread({ inbox }: { inbox: string }) {
 
 	async function submit(raw: string) {
 		const t = raw.trim();
-		if (!t) return;
+		if (!t || sending.current) return;
+		sending.current = true;
 		setText("");
 		setFailed(false);
 		try {
@@ -58,6 +60,8 @@ function Thread({ inbox }: { inbox: string }) {
 		} catch {
 			setFailed(true);
 			setText((cur) => cur || t);
+		} finally {
+			sending.current = false;
 		}
 	}
 

@@ -10,7 +10,7 @@ const answer = (seq: number, body = "Hi") => ({
 
 test("threadItems turns an answer into a moosa item", () => {
 	assert.deepEqual(threadItems([answer(4)], "u1"), [
-		{ key: "4", seq: 4, from: "moosa", body: "Hi" },
+		{ key: "4", seq: 4, from: "moosa", kind: "answer", body: "Hi" },
 	]);
 });
 
@@ -26,6 +26,7 @@ test("threadItems shows the body of a moosa message", () => {
 	});
 	const items = threadItems([{ seq: 1, senderId: "moosa", content }], "u1");
 	assert.equal(items[0]?.body, "Long day?");
+	assert.equal(items[0]?.kind, "message");
 });
 
 test("threadItems skips what is not a thread line", () => {
@@ -44,7 +45,7 @@ test("threadItems skips what is not a thread line", () => {
 test("threadItems keeps the user's own message", () => {
 	const m = [{ seq: 3, senderId: "u1", content: "Why?" }];
 	assert.deepEqual(threadItems(m, "u1"), [
-		{ key: "3", seq: 3, from: "me", body: "Why?" },
+		{ key: "3", seq: 3, from: "me", kind: "message", body: "Why?" },
 	]);
 	assert.deepEqual(threadItems(m, undefined), []);
 });
@@ -57,14 +58,21 @@ test("threadItems sorts by seq and drops duplicates", () => {
 	);
 });
 
-test("awaitingAnswer waits for a moosa item after the ack", () => {
-	const mine = { key: "4", seq: 4, from: "me", body: "x" } as const;
-	const moosa = (seq: number) =>
-		({ key: String(seq), seq, from: "moosa", body: "x" }) as const;
+test("awaitingAnswer waits for a moosa answer after the ack", () => {
+	const mine = {
+		key: "4",
+		seq: 4,
+		from: "me",
+		kind: "message",
+		body: "x",
+	} as const;
+	const moosa = (seq: number, kind: "answer" | "message" = "answer") =>
+		({ key: String(seq), seq, from: "moosa", kind, body: "x" }) as const;
 	assert.equal(awaitingAnswer([], null), false);
 	assert.equal(awaitingAnswer([moosa(2)], 3), true);
 	assert.equal(awaitingAnswer([moosa(4)], 3), false);
 	assert.equal(awaitingAnswer([mine], 3), true);
+	assert.equal(awaitingAnswer([moosa(4, "message")], 3), true);
 });
 
 const refresh = (

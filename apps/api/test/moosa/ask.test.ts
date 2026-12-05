@@ -212,6 +212,7 @@ test("a number that is not in the pack drops the answer", async () => {
 	assert.ok(!guardAnswer("3000 Ft fits.", "Can I spend it?", pack));
 	assert.ok(!guardAnswer("That was a bad day.", "q", pack));
 	assert.ok(!guardAnswer("x".repeat(501), "q", pack));
+	assert.ok(!guardAnswer("A deadline in 48 hours.", "q", pack));
 });
 
 test("no data is said in the model's words, off topic gets the redirect", async () => {

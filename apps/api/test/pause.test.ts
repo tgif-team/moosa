@@ -545,6 +545,7 @@ test("room: only a check-in containing today counts, left is cap minus spent", (
 	);
 	assert.equal(over?.remaining.amount, "0.00");
 	assert.ok(over?.wouldExceed);
+	assert.equal(keptLine(over as Room), null);
 });
 
 test("room: today's review counts a purchase made today", () => {
