@@ -75,10 +75,14 @@ export function StepScreen({
 
 	return (
 		<ScrollIntoViewContext.Provider value={scroller.scrollIntoView}>
-			{/* A tap anywhere outside a field or button puts the keyboard away. */}
-			<Pressable
+			{/* A tap anywhere outside a field or button puts the keyboard away.
+			    A plain responder only while typing: a Pressable here stopped the
+			    body from scrolling when a drag started on a card. */}
+			<View
 				accessible={false}
-				onPress={Keyboard.dismiss}
+				onStartShouldSetResponder={() => typing}
+				onResponderTerminationRequest={() => true}
+				onResponderRelease={() => Keyboard.dismiss()}
 				style={[base.screen, { paddingBottom: keyboard }]}
 			>
 				<Hero height={0}>
@@ -156,7 +160,7 @@ export function StepScreen({
 						/>
 					) : null}
 				</View>
-			</Pressable>
+			</View>
 		</ScrollIntoViewContext.Provider>
 	);
 }
