@@ -17,7 +17,7 @@ Status values: `todo`, `brainstorm`, `plan`, `build`, `review`, `committed` (bui
 | 1 | #127 | Weekly breakdown of monthly or yearly figures | no | committed | none | none | API tests (539), type-check, lint and a real-model replay pass |
 | 2 | #122 | Goal chat reply: goal card, plain reply or question | yes (2 questions, built directly) | committed | none | none | API tests (543), mobile tests (215), type-check, lint and a real-model replay pass |
 | 3 | #123 | Tweaks like "make that 12000" applied in code | no | committed | none | none | API tests (546), type-check, lint and a real-model replay pass |
-| 4 | #124 | Gist line on the card, no canned sentence | yes | todo | | | |
+| 4 | #124 | Gist line on the card, no canned sentence | yes (design in Decisions, built directly) | committed | none | none | API tests (543), mobile tests (214), type-check, lint and a real-model replay pass |
 | 5 | #128 | Goal chat gets its own rate limit | no | todo | | | |
 | 6 | #125 | Ask Moosa gets structured goals | no | todo | | | |
 | 7 | #126 | Ask Moosa hands off to the goal chat | yes | todo | | | |
@@ -78,6 +78,15 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 - Not covered: if the model returns no goal at all for a tweak, nothing is drafted in code (a question with a number, like "would 10000 be better?", is still the model's call). Date tweaks on a saving goal stay with the model. Without history, a bare "make that 12000" still comes back monthly from the model (no card to tweak).
 - Real-model replay: "actually lets make that 12000" after 15 000/week → 12 000 a week; "make it 8000" after 9 200/week (first asked as "40000 a month") → 8 000 a week; "monthly instead" → 40 000 a month; "what if i made it 10000, would that be better for my budget?" → 10 000/week card plus one line; "would that be better for my budget?" → plain answer, no card; "make it 150k" after a 100 000 saving card → 150 000 by 2027-06-21.
 - Commit: `5ba81b9`.
+
+### Step 4 (#124)
+
+- Built in `apps/api/src/lib/goal-draft.ts`: the model writes a short English title (at most six words, no amounts) into `originalWords`. The `about` pointer is gone, because its only job was choosing whose words to show. With the model off, the rule drafts keep the user's words as before. The prompt now asks for money like "10 000 Ft" in model lines.
+- Mobile: the card, the closed card and the Goals tab show the title with no "You said" prefix. The editor field is "Title" (error: "Give this goal a short title."). The stock sentence above the card is gone: the bubble shows only the model's `body`, and an empty bubble is not drawn.
+- The missing "Add this goal" button Márk saw is by design: it hides at three goals (`canAdd`). The stock sentence still said "You could add it" next to it; that sentence is now gone.
+- Other places that read `originalWords` now get the title: the pause question ("You wanted “Less food delivery”"), the score check-in label, pause theme tags, Ask Moosa and the review. Goals saved before this change keep their raw words.
+- Real-model replay: "I spend too much on food delivery" → "Less food delivery"; junk food on gym days → "Better food on gym days"; "Spórolni akarok 200 ezer forintot nyárig egy új telefonra" → "New phone by summer"; Márk's oil pump chat → "New oil pump" at 150 000, then "actually lets make that 180 since an oil change is also due" → 180 000, "Oil pump and oil change"; "what if i made it 10000…" → "Yes, 10 000 Ft per week…". In the first run, a prompt example leaked into a title ("Oil pump and oil change" before the oil change was mentioned). The example was changed, and three reruns were clean. In the first run, one plain delivery message also got a question of the model's own as `body`. It did not come back in three reruns; watch for it.
+- Commit: `c8ce977`.
 
 ## How to verify
 
