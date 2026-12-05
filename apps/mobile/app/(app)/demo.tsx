@@ -53,7 +53,7 @@ export default function DemoControls() {
 	const confirmReset = () =>
 		Alert.alert(
 			"Reset to the seed?",
-			"This replaces this account's purchases, calendar events and workouts with the demo persona's. Goals and saved pauses stay.",
+			"This replaces this account's purchases, calendar events, workouts and goals with the demo persona's. Saved pauses are cleared too.",
 			[
 				{ text: "Cancel", style: "cancel" },
 				{ text: "Reset", style: "destructive", onPress: resetNow },
@@ -140,7 +140,8 @@ export default function DemoControls() {
 				<Card style={styles.reset}>
 					<Text variant="body">
 						Puts this account back to the demo persona's purchases, calendar
-						events and workouts. Goals and saved pauses stay.
+						events, workouts and delivery goal. Other goals and saved pauses are
+						cleared.
 					</Text>
 					<Button
 						label="Reset to seed"
