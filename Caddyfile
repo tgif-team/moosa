@@ -1,3 +1,9 @@
+{
+	servers {
+		max_header_size 128kb
+	}
+}
+
 {$DOMAIN:localhost} {
 	handle /api/* {
 		reverse_proxy api:3001
