@@ -86,3 +86,20 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 - [ ] Two clean run-throughs by someone who did not build that part
 - [ ] `pnpm typecheck` and `pnpm lint` pass
 - [ ] Backup screen recording made
+
+## Backup recording: shot list
+
+**Not recorded yet** (#23): it needs the full loop running. Record after the Saturday integration, on the same seeded data as the live demo. Screen capture only, no voice; one take per shot, joined into one video of about 2 minutes.
+
+| # | Screen | Shot | Length |
+| --- | --- | --- | --- |
+| 1 | A: onboarding | Type the delivery goal, save, the goal cards appear, change one number | 20 s |
+| 2 | A: head start | Pick the sample CSV (or connect the sandbox test bank, if #46 is in), the summary, land on the first score | 20 s |
+| 3 | B: Today | The score with its tier, then the goal check-in | 15 s |
+| 4 | B: breakdown | The four contributors with their reasons | 15 s |
+| 5 | B: transaction detail | The late delivery with its context chips | 10 s |
+| 6 | Chrome | Product page, click to checkout, MoosPause opens | 15 s |
+| 7 | Pause | Read the question, type one sentence, choose **Leave it** | 15 s |
+| 8 | B: app | The saved reflection (needs #51; skip if not built) | 10 s |
+
+Rules: a caption on the first frame, "Demo data: invented persona, test bank"; no real names, emails or bank details on screen; hide the simulator's status bar notifications; check the persona shows the same score as on the demo day. Keep the file on the presenting laptop, outside the repo.
