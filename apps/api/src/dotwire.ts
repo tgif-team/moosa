@@ -5,6 +5,7 @@ import { MOOSA_SENDER_ID } from "@moosa/shared";
 import { goalChatLater } from "./lib/goal-chat";
 import { maskSwears } from "./lib/mask";
 import { askLater } from "./lib/moosa/ask";
+import { confirmLater, inboxRoute } from "./lib/moosa/confirm";
 import { moosaPostSend } from "./lib/moosa/push";
 
 const roomIdFor = (prefix: string, userId: string) => {
@@ -27,8 +28,11 @@ export const dotwire: DotwireHostClient = new DotwireHostClient({
 	postSend: async (ctx) => {
 		const { roomId, seq, senderUserId } = ctx;
 		if (senderUserId === MOOSA_SENDER_ID) return moosaPostSend(ctx);
-		if (roomId === inboxRoomId(senderUserId))
+		if (roomId === inboxRoomId(senderUserId)) {
+			const r = inboxRoute(ctx.content);
+			if (r.to === "confirm") return confirmLater(senderUserId, r.seq);
 			return askLater(senderUserId, ctx.content, seq);
+		}
 		if (roomId === goalRoomId(senderUserId))
 			return goalChatLater(senderUserId, ctx.content, seq);
 		const dm = await db.query.dms.findFirst({
