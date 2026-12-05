@@ -27,7 +27,12 @@ export type SeamDeps = {
 
 /** The model's schema-valid answer, or null when not live or it fell back. */
 export async function askOrNull<T>(
-	opts: { task: string; input: Record<string, unknown>; schema: ZodType<T> },
+	opts: {
+		task: string;
+		input: Record<string, unknown>;
+		schema: ZodType<T>;
+		temperature?: number;
+	},
 	deps: SeamDeps = {},
 	signal?: AbortSignal,
 ): Promise<T | null> {

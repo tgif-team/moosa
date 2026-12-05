@@ -33,7 +33,7 @@ export default function Goals() {
 						/>
 					</View>
 					<Text variant="body" tone="onDarkMuted">
-						Your own words, turned into something Moosa can follow.
+						Goals in your own words.
 					</Text>
 				</Hero>
 			}
@@ -60,7 +60,7 @@ export default function Goals() {
 			<View style={styles.signOut}>
 				<Button
 					variant="ghost"
-					label="Sign out"
+					label="Log out"
 					onPress={() => authClient.signOut().catch(() => {})}
 				/>
 			</View>

@@ -7,8 +7,9 @@ import {
 	PAUSE_CONTINUED_FITTING_POINTS,
 	PAUSE_LEFT_POINTS,
 	PLANNED_PURCHASE_POINTS,
+	REFLECTION_AMOUNT_TOLERANCE,
 } from "./constants";
-import type { DayData, Prepared } from "./days";
+import { categoryKey, type DayData, type Prepared } from "./days";
 import type { ContributorResult } from "./types-internal";
 import { clamp, fmtMoney, sum } from "./util";
 
@@ -33,11 +34,55 @@ export function consciousChoices(
 		day.purchases.filter((x) => x.reflection).map((x) => [x.reflection, x]),
 	);
 
+	const cancelled = new Set<unknown>();
+	const usedPurchases = new Set<unknown>();
+	const usedContinued = new Set<unknown>();
+	const near = (amount: number, total: number) =>
+		Math.abs(amount - total) <= total * REFLECTION_AMOUNT_TOLERANCE;
+	for (const r of day.reflections) {
+		if (r.decision !== "left" || !r.total) continue;
+		const total = Number(r.total.amount);
+		const key = categoryKey(r.category);
+		const later = day.reflections.find(
+			(c) =>
+				c.decision === "continued" &&
+				!usedContinued.has(c) &&
+				c.reflectedAt > r.reflectedAt &&
+				categoryKey(c.category) === key &&
+				c.total &&
+				near(Number(c.total.amount), total),
+		);
+		if (later) {
+			usedContinued.add(later);
+			cancelled.add(r);
+			continue;
+		}
+		const bought = day.purchases.find(
+			(x) =>
+				!x.reflection &&
+				!usedPurchases.has(x) &&
+				x.category === key &&
+				near(x.amount, total),
+		);
+		if (bought) {
+			usedPurchases.add(bought);
+			cancelled.add(r);
+		}
+	}
+
 	for (const r of day.reflections) {
 		const total = r.total
 			? ` (${fmtMoney(Number(r.total.amount), p.currency)})`
 			: "";
 		if (r.decision === "left") {
+			if (cancelled.has(r)) {
+				events.push({
+					points: 0,
+					reason: `Came back for ${pretty(r.category)} later`,
+					ids: [],
+				});
+				continue;
+			}
 			events.push({
 				points: PAUSE_LEFT_POINTS,
 				reason: `Left ${pretty(r.category)}${total} after a Pause`,

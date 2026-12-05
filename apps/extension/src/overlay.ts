@@ -17,9 +17,15 @@ export type OverlayResult = { decision: "continued" | "left"; reason: string };
 export type OverlayOptions = {
 	/** Resolves with the server's question, or null to use the fallback. */
 	question: Promise<PurchaseCheckResponse | null>;
-	/** Short "what you're buying" line, e.g. "Whey Protein 1 kg · 24.90 EUR". */
-	summary: string;
+	summary: { items: string[]; total: string | null };
 };
+
+function chip(label: string, total: boolean): HTMLSpanElement {
+	const el = document.createElement("span");
+	el.className = total ? "chip total" : "chip";
+	el.textContent = label;
+	return el;
+}
 
 const TEMPLATE = `
 <div class="scrim" part="scrim">
@@ -39,7 +45,6 @@ const TEMPLATE = `
 		</section>
 
 		<section class="ask" aria-live="polite">
-			<div class="dot" aria-hidden="true"></div>
 			<div class="loading" role="status">
 				<div class="shimmer" style="width: 82%"></div>
 				<div class="shimmer" style="width: 58%"></div>
@@ -48,10 +53,10 @@ const TEMPLATE = `
 			<div class="answer" hidden>
 				<span class="pill" hidden></span>
 				<h2 class="question" id="mp-question"></h2>
-				<p class="item"></p>
+				<div class="chips item"></div>
 				<div class="field">
 					<label for="mp-reason">Why do you want this? One sentence is enough.</label>
-					<textarea id="mp-reason" rows="2" maxlength="500" placeholder="Because…" autocomplete="off" spellcheck="true"></textarea>
+					<textarea id="mp-reason" rows="3" maxlength="500" placeholder="Because…" autocomplete="off" spellcheck="true"></textarea>
 					<p class="hint" id="mp-hint" aria-live="polite"></p>
 				</div>
 			</div>
@@ -96,14 +101,15 @@ export function openOverlay(options: OverlayOptions): Promise<OverlayResult> {
 	const answer = $<HTMLDivElement>(".answer");
 	const pill = $<HTMLSpanElement>(".pill");
 	const question = $<HTMLHeadingElement>(".question");
-	const item = $<HTMLParagraphElement>(".item");
+	const item = $<HTMLDivElement>(".item");
 	const reason = $<HTMLTextAreaElement>("textarea");
 	const hint = $<HTMLParagraphElement>(".hint");
 	const leaveBtn = $<HTMLButtonElement>(".leave");
 	const continueBtn = $<HTMLButtonElement>(".continue");
 
 	card.style.setProperty("--breath", `${BREATH_MS}ms`);
-	item.textContent = options.summary;
+	for (const label of options.summary.items) item.append(chip(label, false));
+	if (options.summary.total) item.append(chip(options.summary.total, true));
 
 	const previousFocus = document.activeElement as HTMLElement | null;
 	const previousOverflow = document.documentElement.style.overflow;

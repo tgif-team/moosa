@@ -6,10 +6,12 @@
 	"scripts": {
 		"db:seed": "pnpm --filter @moosa/api seed",
 		"dev": "pnpm -r --parallel --filter @moosa/mobile --filter @moosa/api dev",
+		"test": "pnpm -r --if-present test",
 		"typecheck": "pnpm -r exec tsc --noEmit",
 		"lint": "biome check",
 		"db:up": "docker compose up -d --wait",
 		"db:down": "docker compose down",
+		"prepare": "lefthook install || true",
 		"db:push": "pnpm --filter @moosa/db push"
 	},
 	"keywords": [],
@@ -27,6 +29,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.8",
 		"lefthook": "^2.2.2",
+		"tsx": "^4.23.15",
 		"typescript": "^7.0.2"
 	}
 }

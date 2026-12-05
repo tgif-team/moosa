@@ -69,7 +69,9 @@ export default function Today() {
 							) : null}
 							{insight.tip ? (
 								<View style={styles.tip}>
-									<Text variant="caption">Try tomorrow</Text>
+									<Text variant="label" tone="default">
+										Try tomorrow
+									</Text>
 									<Text variant="body">{insight.tip}</Text>
 								</View>
 							) : null}
@@ -82,7 +84,7 @@ export default function Today() {
 					) : null}
 					{review.goalCheckIns.length > 0 ? (
 						<Section title="Your goals">
-							<GoalCheckIns checkIns={review.goalCheckIns} />
+							<GoalCheckIns checkIns={review.goalCheckIns} day={day} />
 						</Section>
 					) : null}
 					<Section title="Purchases">

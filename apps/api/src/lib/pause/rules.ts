@@ -608,12 +608,12 @@ export function templateQuestion(
 	switch (match.reason) {
 		case "prefer":
 		case "theme":
-			return `Nice, this fits your goal ${words}. Is it within your budget, and will you stick with the habit?`;
+			return "Nice pick. Will you stick with the habit?";
 		case "limit":
 		case "avoid":
-			return `You set a goal: ${words}. Is this something you really want right now?`;
+			return `You wanted ${words}. Do you want this right now?`;
 		case "saving":
-			return `You're saving toward ${words}. Is this something you want, or can it wait?`;
+			return `You're saving toward ${words}. Can this wait, or is it worth it today?`;
 		case "none":
 			if (!hasGoals)
 				return "Quick pause. What is this for, and is it something you really want right now?";
