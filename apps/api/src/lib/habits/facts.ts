@@ -8,6 +8,7 @@ import {
 	type SummaryTransaction,
 } from "../import/summary";
 import { localDay } from "../import/values";
+import { formatMoney } from "../money";
 import { type ClaimFilter, periodWords, shopName } from "./claims";
 
 export type HabitRow = SummaryTransaction & { merchantName: string | null };
@@ -55,8 +56,7 @@ const dayNumber = (day: string) =>
 const weekdayOf = (day: string) =>
 	WEEKDAYS[(new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7] as Weekday;
 const cents = (amount: string) => Math.round(Math.abs(Number(amount)) * 100);
-const money = (units: number, currency: string) =>
-	`${Math.round(units).toLocaleString("en-US")} ${currency}`;
+const money = formatMoney;
 const lower = (label: string) => label.toLowerCase();
 
 /** At least 14 days and 10 purchases: enough to say anything true. */

@@ -179,9 +179,13 @@ export const BANNED_WORDS = [
 	"binge",
 ];
 
-/** Numbers as written, thousands separators removed: "12,400" → "12400", "1.5" → "1.5". */
+/** Numbers as written, thousands separators removed: "12,400" or "12 400" → "12400", "1.5" → "1.5". */
 export function numbersIn(text: string): string[] {
-	return (text.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => {
+	const joined = text.replace(
+		/(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d])/g,
+		(g) => g.replace(/[ \u00a0\u202f]/g, ""),
+	);
+	return (joined.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => {
 		const noThousands = n.replace(/,(?=\d{3}(?:\D|$))/g, "");
 		return noThousands.replace(/,/g, ".").replace(/\.0+$/, "");
 	});

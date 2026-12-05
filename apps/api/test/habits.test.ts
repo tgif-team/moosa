@@ -11,6 +11,8 @@ import {
 	phraseHabits,
 } from "../src/lib/habits/phrase";
 import { buildSummary } from "../src/lib/import/summary";
+import { formatMoney } from "../src/lib/money";
+import { numbersIn } from "../src/lib/review/insight";
 import {
 	buildWindow,
 	type RawTransaction,
@@ -407,4 +409,18 @@ test("a retry claims a login that a failed code exchange freed", async () => {
 		).kind,
 		"expired",
 	);
+});
+
+test("money in habit text is written like the app: 5 332 Ft, and the guard reads it", () => {
+	assert.equal(formatMoney(5332.4, "HUF"), "5 332 Ft");
+	assert.equal(formatMoney(27061, "HUF"), "27 061 Ft");
+	assert.equal(formatMoney(950, "HUF"), "950 Ft");
+	assert.equal(formatMoney(1234567.8, "EUR"), "1 234 567.80 EUR");
+	assert.deepEqual(numbersIn("About 5 332 Ft a day, 27 061 Ft, 3 days"), [
+		"5332",
+		"27061",
+		"3",
+	]);
+	const weekend = findFacts(sixWeeks()).find((f) => f.evidence.includes(" Ft"));
+	assert.ok(weekend && !/\d,\d{3}/.test(weekend.evidence), weekend?.evidence);
 });
