@@ -1,4 +1,4 @@
-import type { KnowsLine } from "@moosa/shared";
+import type { KnowsLine, NoticedHabitAnswer } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { Alert } from "react-native";
 import { KnowsLineRow } from "@/components/knows/KnowsLineRow";
@@ -13,7 +13,7 @@ import {
 	Section,
 	Text,
 } from "@/components/ui";
-import { knowsSections } from "@/lib/knows";
+import { KNOWS_LINKS, knowsSections } from "@/lib/knows";
 import { useAnswerNoticed, useKnows, useTakeBack } from "@/lib/knows-data";
 
 export default function Knows() {
@@ -38,6 +38,19 @@ export default function Knows() {
 		);
 	};
 
+	// "Not quite" cannot be taken back, so it asks first, as taking back a
+	// confirmed habit does. "Yes" can be undone from its line, so it does not.
+	const answerNoticed = (id: string, a: NoticedHabitAnswer) => {
+		if (a === "yes") {
+			answer.mutate({ id, answer: a });
+			return;
+		}
+		Alert.alert("Not quite?", "Moosa won't suggest this again.", [
+			{ text: "Cancel", style: "cancel" },
+			{ text: "Not quite", onPress: () => answer.mutate({ id, answer: a }) },
+		]);
+	};
+
 	return (
 		<GlassSheet variant="full" title="What Moosa knows about you">
 			<Text variant="body" tone="onDarkMuted">
@@ -59,7 +72,7 @@ export default function Knows() {
 								<HabitCard
 									key={habit.id}
 									habit={habit}
-									onAnswer={(a) => answer.mutate({ id: habit.id, answer: a })}
+									onAnswer={(a) => answerNoticed(habit.id, a)}
 								/>
 							))}
 						</Section>
@@ -67,32 +80,26 @@ export default function Knows() {
 					{knowsSections(data).map((section) => (
 						<Section key={section.title} title={section.title}>
 							<Group>
-								{section.lines.flatMap((line) => [
-									<KnowsLineRow
-										key={line.id}
-										line={line}
-										onTakeBack={confirmTakeBack}
-									/>,
-									...(line.link === "pauses"
-										? [
-												<GroupRow
-													key={`${line.id}-link`}
-													title="Your pauses"
-													chevron
-													onPress={() => router.push("/pauses")}
-												/>,
-											]
-										: line.link === "patterns"
+								{section.lines.flatMap((line) => {
+									const link = line.link ? KNOWS_LINKS[line.link] : null;
+									return [
+										<KnowsLineRow
+											key={line.id}
+											line={line}
+											onTakeBack={confirmTakeBack}
+										/>,
+										...(link
 											? [
 													<GroupRow
 														key={`${line.id}-link`}
-														title="Open Patterns"
+														title={link.title}
 														chevron
-														onPress={() => router.push("/patterns")}
+														onPress={() => router.push(link.href)}
 													/>,
 												]
 											: []),
-								])}
+									];
+								})}
 							</Group>
 						</Section>
 					))}

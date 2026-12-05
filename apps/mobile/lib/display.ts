@@ -286,6 +286,12 @@ export type CheckInCard = {
 
 const PERIOD_WORDS = { day: "today", week: "this week", month: "this month" };
 
+/**
+ * The one source for this label. Screens read it as `dayCardCopy.roomToday`
+ * in today-copy.ts; it lives here because that file imports this one.
+ */
+export const ROOM_TODAY = "Room today";
+
 const LIMIT_STATUS: Record<
 	Extract<GoalCheckIn, { type: "limit" }>["status"],
 	CheckInCard["status"]
@@ -346,7 +352,7 @@ export function checkInCard(c: GoalCheckIn, dayLabel: string): CheckInCard {
 					// so an older day leaves them out.
 					...(reviewDay
 						? [
-								moneyFigure("Room today", c.todayRoom),
+								moneyFigure(ROOM_TODAY, c.todayRoom),
 								{ label: "Days left", value: String(c.daysLeft), unit: "" },
 							]
 						: []),

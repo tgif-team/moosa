@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Goal, Transaction } from "@moosa/shared";
+import { CATEGORY_LABELS, type Goal, type Transaction } from "@moosa/shared";
 import { z } from "zod";
 import {
 	type GoalPhrase,
@@ -44,11 +44,27 @@ const NEIGHBOURS: [string, string][] = [
 	["restaurant", "coffee"],
 	["bars", "entertainment"],
 	["shopping", "entertainment"],
+	// #185: a canteen is a sit-down meal, close to eating out and fast food,
+	// never to delivery.
+	["canteen", "restaurant"],
+	["canteen", "fast_food"],
 ];
 
 const near = (a: string, b: string) =>
 	a === b ||
 	NEIGHBOURS.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+
+/**
+ * The purchase's category when Moosa knows it: a preset or a known brand
+ * (`knownCategory`), or one of the app's other named categories ("canteen",
+ * "subscription"), which are just as clear. Null otherwise.
+ */
+function clearCategory(t: Transaction): string | null {
+	const known = knownCategory(t);
+	if (known !== null) return known;
+	const cat = t.category?.trim().toLowerCase().replace(/ /g, "_");
+	return cat && cat !== "other" && cat in CATEGORY_LABELS ? cat : null;
+}
 
 /** The goal's words, hashed: a stored decision only holds while they are unchanged. */
 export function goalWordsHash(g: Goal): string {
@@ -79,13 +95,14 @@ const sidesOf = (g: Goal, phrases: Map<string, GoalPhrase>): GoalPhrase[] =>
  *
  * 1. the rules matched only on one of the goal's own words in the merchant
  *    name (a weak match);
- * 2. the purchase has no known category (none, "other" or not a preset,
- *    and no known brand), so the rules cannot tell;
+ * 2. the purchase has no known category (none, "other" or not one of the
+ *    app's categories, and no known brand), so the rules cannot tell;
  * 3. the goal's words name no known category ("impulse buys", "sugary
  *    snacks"), so the rules only have keywords;
  * 4. the purchase's category is the goal's or a close neighbour of it
  *    (`NEIGHBOURS`: fast food, delivery and restaurants; restaurants and
- *    bars or coffee; bars, entertainment and shopping).
+ *    bars or coffee; bars, entertainment and shopping; a canteen and
+ *    restaurants or fast food, never delivery, #185).
  *
  * A purchase in a clearly different category (groceries against a "less
  * junk food" goal, transport against "fewer nights out") stays with the
@@ -101,7 +118,7 @@ export function isCandidate(
 	const strengths = sides.map((p) => phraseStrength(p, t));
 	if (strengths.includes("strong")) return false;
 	if (strengths.includes("weak")) return true;
-	const category = knownCategory(t);
+	const category = clearCategory(t);
 	if (category === null) return true;
 	const goalCategories = sides.flatMap((p) => [...p.categories]);
 	if (goalCategories.length === 0) return true;
@@ -156,6 +173,7 @@ export const GOAL_MATCH_TASK = [
 	"Return one decision for every purchase and every goal ref listed on it: purchase ref, goal ref, counts, side.",
 	'Limit goal: counts is true when the purchase is the kind of spending the goal limits; side is "none".',
 	'Swap goal: counts is true with side "avoid" when the purchase is what the user wants to avoid, or side "prefer" when it is what they want instead; otherwise counts is false and side is "none".',
+	"Delivery means food ordered to be brought to the user (Wolt, Foodora, takeaway ordered in). A canteen, cafeteria, menza or a meal eaten at the place is not delivery.",
 	"Judge only from the merchant name and the category, the way the user would read their own goal. When unsure, counts is false. Never add purchases or goals that are not in the input.",
 ].join("\n");
 
@@ -277,6 +295,11 @@ export function readGoalAnswer(
  * `ScoreInput.goalMatches` for these transactions: every purchase with an
  * AI decision, listing the goals it counts toward. Goals the AI did not
  * decide for it keep the rules' answer. Undefined when nothing was decided.
+ *
+ * A stored decision only counts while its pair is still unclear
+ * (`isCandidate`): when the rules have since become sure (#185: a canteen
+ * is not delivery), their answer wins, so a wrong first answer stored for
+ * good does not keep moving the score.
  */
 export function goalMatchesFor(
 	transactions: Transaction[],
@@ -293,7 +316,7 @@ export function goalMatchesFor(
 		const matches: GoalMatch[] = [];
 		for (const g of goals) {
 			if (g.type === "save_toward") continue;
-			const ai = decided.get(g.id);
+			const ai = isCandidate(t, g, phrases) ? decided.get(g.id) : undefined;
 			if (ai) {
 				if (!ai.counts) continue;
 				matches.push(

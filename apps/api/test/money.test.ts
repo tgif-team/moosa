@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EbTransaction } from "../src/lib/bank/client";
 import { toIncomes, toPurchases } from "../src/lib/bank/map";
-import { keyOf, maskPeople, pickAsks } from "../src/lib/money/store";
+import {
+	keyOf,
+	looksLikePerson,
+	maskPeople,
+	pickAsks,
+} from "../src/lib/money/store";
 
 const entry = (over: Partial<EbTransaction>): EbTransaction => ({
 	transaction_amount: { amount: "10000.00", currency: "HUF" },
@@ -154,4 +159,28 @@ test("maskPeople hides a labelled person, keeps a known shop and other sources",
 	assert.equal(out[0]?.merchantName, "Bank transfer");
 	assert.equal(out[1]?.merchantName, "Spar");
 	assert.equal(out[2]?.merchantName, "Kiss Pista");
+});
+
+test("person-like names are hidden, unknown shops keep their name for goal matching", () => {
+	for (const name of [
+		"Kovács Anna",
+		"KISS PISTA",
+		"Nagy Béla Ádám",
+		"O'Brien Seán",
+	])
+		assert.equal(looksLikePerson(name), true, name);
+	for (const name of [
+		"HELL ENERGY SHOP 4411",
+		"Lidl",
+		"Spar Market Kft",
+		"Espresso Embassy Cafe",
+		"Budapesti Corvinus Egyetem",
+		"Bank transfer",
+	])
+		assert.equal(looksLikePerson(name), false, name);
+	const [shop] = maskPeople(
+		[person("bank", null, "HELL ENERGY SHOP 4411")],
+		new Set(),
+	);
+	assert.equal(shop?.merchantName, "HELL ENERGY SHOP 4411");
 });

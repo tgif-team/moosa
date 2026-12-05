@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type HabitSummary, knowsResponseSchema } from "@moosa/shared";
+import {
+	type HabitSummary,
+	knowsResponseSchema,
+	NOTICED_HABIT_LIMITS,
+} from "@moosa/shared";
 import { buildKnows, type KnowsInput, knowsFor } from "../src/lib/knows";
 
 const ID = [0, 1, 2, 3, 4].map(
@@ -98,7 +102,7 @@ test("patterns: fine and yes read differently; a faded one keeps its line withou
 		],
 	});
 	assert.equal(fine?.text, "Fast food on long Tuesdays is fine for you.");
-	assert.equal(fine?.evidence, "4 of your last 5");
+	assert.equal(fine?.evidence, "4 of your last 5 long Tuesdays");
 	assert.equal(
 		fine?.effect,
 		"Counts as a treat on purpose in your score. Moosa doesn't nudge about it.",
@@ -268,4 +272,56 @@ test("an answer about a person reads with its effect and can be taken back", () 
 		key: "kovacsanna",
 		direction: "out",
 	});
+});
+
+test("a loader that throws before returning a promise is isolated, and the warning keeps the cause", async (t) => {
+	const warn = t.mock.method(console, "warn", () => {});
+	const cause = new Error("sync boom");
+	const out = await knowsFor("u1", {
+		habits: () => {
+			throw cause;
+		},
+		patterns: async () => [p(ID[1], "fine")],
+		answers: async () => [],
+		pauses: async () => [],
+		summary: async () => null,
+		people: async () => [],
+		budget: async () => null,
+	});
+	assert.deepEqual(
+		out.lines.map((l) => l.id),
+		[`pattern:${ID[1]}`],
+	);
+	assert.deepEqual(warn.mock.calls[0]?.arguments, [
+		"[knows] habits not read",
+		cause,
+	]);
+});
+
+test("a stored habit longer than the schema allows is cut, so the profile still parses", () => {
+	const out = buildKnows({
+		...EMPTY,
+		habits: [
+			{
+				id: ID[1],
+				kind: "weekday",
+				text: "t".repeat(500),
+				evidence: "e".repeat(500),
+				answer: null,
+			},
+		],
+	});
+	const [asked] = knowsResponseSchema.parse(out).asking;
+	assert.equal(asked?.text.length, NOTICED_HABIT_LIMITS.textChars);
+	assert.equal(asked?.evidence.length, NOTICED_HABIT_LIMITS.evidenceChars);
+});
+
+test("all-zero weekdays and no top category leave only the month", () => {
+	const zero = { mon: 0, tue: 0, wed: 0, thu: 0, fri: 0, sat: 0, sun: 0 };
+	assert.deepEqual(
+		lines({
+			summary: summary({ usualPerWeekday: zero, topCategories: [] }),
+		}).map((l) => l.id),
+		["usual:month"],
+	);
 });

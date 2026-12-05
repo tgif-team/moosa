@@ -10,6 +10,15 @@ const SECTIONS: { title: string; kinds: KnowsLine["kind"][] }[] = [
 	{ title: "Your usual", kinds: ["usual"] },
 ];
 
+/** The row under a line that opens the screen the line is about. */
+export const KNOWS_LINKS = {
+	pauses: { title: "Your pauses", href: "/pauses" },
+	patterns: { title: "Open Patterns", href: "/patterns" },
+} as const satisfies Record<
+	NonNullable<KnowsLine["link"]>,
+	{ title: string; href: string }
+>;
+
 export function knowsSections(res: KnowsResponse) {
 	return SECTIONS.map(({ title, kinds }) => ({
 		title,

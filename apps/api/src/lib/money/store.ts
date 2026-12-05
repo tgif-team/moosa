@@ -39,7 +39,32 @@ export const keyOf = (row: {
 	merchantRaw: string;
 }) => merchantKey(row).slice(0, 80) || "unknown";
 
-/** #199: a payment to a private person never reaches an AI with their name. */
+// Words that make a payee a business, not a person.
+const BUSINESS =
+	/\b(kft|zrt|nyrt|bt|kkt|ltd|gmbh|inc|llc|plc|sa|ag|shop|store|market|bolt|aruhaz|etterem|bisztro|cafe|kave|kavezo|bar|pub|pizza|burger|bakery|pekseg|hotel|szalon|studio|sport|center|centrum|patika|gyogyszertar|benzinkut|egyetem|university|alapitvany|egyesulet|bank|posta|mav|bkk|volan)\b/;
+
+/**
+ * A payee name that reads like a person's: two or three plain words, no
+ * digits or symbols, no business word. "Kovács Anna" is one, "HELL ENERGY
+ * SHOP 4411" and "Lidl" are not. Errs towards hiding.
+ */
+export function looksLikePerson(name: string): boolean {
+	const words = name.trim().split(/\s+/);
+	if (words.length < 2 || words.length > 3) return false;
+	if (!words.every((w) => /^[\p{L}][\p{L}'-]*$/u.test(w))) return false;
+	const folded = name
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase();
+	return !BUSINESS.test(folded);
+}
+
+/**
+ * #199: a private person's name never reaches an AI. On bank and statement
+ * rows, a payee the user answered about, or an unknown one whose name reads
+ * like a person's, becomes "Bank transfer". Unknown shops keep their name,
+ * which AI goal matching needs.
+ */
 export function maskPeople<
 	T extends {
 		source: string;
@@ -50,7 +75,8 @@ export function maskPeople<
 >(rows: T[], hidden: Set<string>): T[] {
 	return rows.map((r) =>
 		(r.source === "bank" || r.source === "import") &&
-		(r.category === null || hidden.has(keyOf(r)))
+		(hidden.has(keyOf(r)) ||
+			(r.category === null && looksLikePerson(r.merchantName ?? r.merchantRaw)))
 			? { ...r, merchantName: "Bank transfer", merchantRaw: "Bank transfer" }
 			: r,
 	);
@@ -436,7 +462,7 @@ export async function counterpartyOf(
 		where: (t, { and, eq }) =>
 			and(eq(t.id, transactionId), eq(t.userId, userId)),
 	});
-	if (!row || row.source !== "bank") return null;
+	if (row?.source !== "bank") return null;
 	const key = keyOf(row);
 	const label = (await labelsOf(userId)).get(labelId(key, "out"));
 	if (answered(label))

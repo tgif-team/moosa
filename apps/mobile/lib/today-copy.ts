@@ -3,7 +3,7 @@ import type {
 	ContributorKey,
 	PurchaseContextKind,
 } from "@moosa/shared";
-import { contributorLabel, subjectWords } from "@/lib/display";
+import { contributorLabel, ROOM_TODAY, subjectWords } from "@/lib/display";
 import { contextCopy } from "@/lib/purchase-context-copy";
 
 /**
@@ -141,5 +141,5 @@ export const dayCardCopy = {
 	/** Opens the note field. */
 	addWords: contextCopy.notePlaceholder,
 	/** Beside today's room at the end of the run. */
-	roomToday: "Room today",
+	roomToday: ROOM_TODAY,
 } as const;
