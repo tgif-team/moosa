@@ -28,7 +28,7 @@ import { defaultReviewDate, todayIn } from "../review/dates";
 import { BANNED_WORDS, insightInput, numbersIn } from "../review/insight";
 import { getReviewRange } from "../review/service";
 import { addDays } from "../score/util";
-import { aiUsesPurchaseDetails } from "../settings";
+import { aiUsesPurchaseDetails, privacySettings } from "../settings";
 import {
 	ASK_WHICH_GOAL,
 	ASK_WHICH_KIND,
@@ -145,13 +145,13 @@ export type AskPack = {
 	now: {
 		weekday: NowContext["context"]["weekday"];
 		timeOfDay: NowContext["context"]["timeOfDay"];
-		hoursBookedToday: NowContext["context"]["hoursBooked"];
+		hoursBookedToday?: NowContext["context"]["hoursBooked"];
 		workoutToday: NowContext["context"]["workoutToday"];
-		deadlineSoon: NowContext["context"]["deadlineWithin48h"];
-		longDay: boolean;
+		deadlineSoon?: NowContext["context"]["deadlineWithin48h"];
+		longDay?: boolean;
 		spentToday: NowContext["spentToday"];
-		usuallyNow: string | null;
-		usuallyNowEvidence: string | null;
+		usuallyNow?: string | null;
+		usuallyNowEvidence?: string | null;
 	};
 	goals: Record<string, string>[];
 	yesterday: Record<string, unknown> | null;
@@ -186,6 +186,8 @@ type More = {
 	recent: PackPurchase[];
 	patterns: PatternLine[];
 	money?: ReturnType<typeof budgetForAi>;
+	/** False with "Let the AI read your calendar" off. */
+	calendar?: boolean;
 };
 
 function todayFacts(date: string): TodayFacts {
@@ -215,6 +217,9 @@ export function buildPack(
 ): AskPack {
 	const input = review ? insightInput(review) : null;
 	const at = more?.at ?? new Date(now.at);
+	// What the calendar says, or what is counted by it (similar days are
+	// split by long day), stays out with the switch off.
+	const calendar = more?.calendar !== false;
 	const today = review ? addDays(review.date, 1) : "";
 	const inPeriod = (i: number) => {
 		const c = review?.goalCheckIns[i];
@@ -224,13 +229,15 @@ export function buildPack(
 		now: {
 			weekday: now.context.weekday,
 			timeOfDay: now.context.timeOfDay,
-			hoursBookedToday: now.context.hoursBooked,
 			workoutToday: now.context.workoutToday,
-			deadlineSoon: now.context.deadlineWithin48h,
-			longDay: now.similar.longDay,
 			spentToday: now.spentToday,
-			usuallyNow: now.similar.outcome,
-			usuallyNowEvidence: now.similar.label,
+			...(calendar && {
+				hoursBookedToday: now.context.hoursBooked,
+				deadlineSoon: now.context.deadlineWithin48h,
+				longDay: now.similar.longDay,
+				usuallyNow: now.similar.outcome,
+				usuallyNowEvidence: now.similar.label,
+			}),
 		},
 		goals: byId(goals).map((g, i) => goalFact(g, `g${i + 1}`)),
 		yesterday: input && {
@@ -598,7 +605,7 @@ async function patternsOrNone(userId: string) {
 
 async function loadPack(userId: string, at: Date): Promise<Loaded> {
 	const date = defaultReviewDate(at);
-	const [now, range, habits, goals, recent, patterns, money] =
+	const [now, range, habits, goals, recent, patterns, money, privacy] =
 		await Promise.all([
 			loadNow(userId, at),
 			getReviewRange(userId, addDays(date, -6), date),
@@ -612,6 +619,7 @@ async function loadPack(userId: string, at: Date): Promise<Loaded> {
 					console.warn("[moosa] budget not read");
 					return null;
 				}),
+			privacySettings(userId),
 		]);
 	const [row] = await db
 		.select({ review: reviewCache.review })
@@ -634,6 +642,7 @@ async function loadPack(userId: string, at: Date): Promise<Loaded> {
 				answer,
 			})),
 			money,
+			calendar: privacy.aiUsesCalendar,
 		},
 	);
 	return {
