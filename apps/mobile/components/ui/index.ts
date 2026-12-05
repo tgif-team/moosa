@@ -1,3 +1,4 @@
+export { BackButton } from "./BackButton";
 export { BigNumber } from "./BigNumber";
 export { Button } from "./Button";
 export { Card } from "./Card";
@@ -7,6 +8,7 @@ export { Logo } from "./Logo";
 export { PillTabs } from "./PillTabs";
 export { ScoreBar } from "./ScoreBar";
 export { Screen } from "./Screen";
+export { Section } from "./Section";
 export { Empty, ErrorState, Loading } from "./States";
 export { TabBar, type TabBarProps } from "./TabBar";
 export { Tag } from "./Tag";

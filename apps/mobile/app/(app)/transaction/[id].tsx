@@ -1,0 +1,170 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { StyleSheet, View } from "react-native";
+import {
+	BackButton,
+	BigNumber,
+	Card,
+	Empty,
+	ErrorState,
+	Hero,
+	Screen,
+	Section,
+	Tag,
+	Text,
+} from "@/components/ui";
+import {
+	categoryLabel,
+	formatDateTime,
+	momentChips,
+	momentLine,
+	sourceLabel,
+	splitMoney,
+} from "@/lib/display";
+import { HERO_HEIGHT, space } from "@/lib/theme";
+import { isNotFound, usePauseFor, useTransaction } from "@/lib/transactions";
+
+// One purchase and the day behind it: what it was, the moment it happened in,
+// and what you told MoosPause if you paused on it.
+export default function TransactionDetail() {
+	const { id } = useLocalSearchParams<{ id: string }>();
+	const router = useRouter();
+	const query = useTransaction(id);
+	const purchase = query.data;
+	const pause = usePauseFor(purchase);
+	const amount = purchase ? splitMoney(purchase.money) : null;
+	const chips = purchase
+		? momentChips(purchase.context, purchase.occurredAt)
+		: [];
+	const source = purchase ? sourceLabel(purchase.source) : null;
+	// With nothing to show, a tall hero would look like a loaded screen.
+	const failed = !purchase && query.isError;
+
+	return (
+		<Screen
+			tabBar={false}
+			hero={
+				<Hero height={HERO_HEIGHT * (failed ? 0.3 : 0.6)}>
+					<BackButton onDark />
+					<Text
+						variant="title"
+						tone="onDark"
+						accessibilityRole="header"
+						numberOfLines={2}
+						style={styles.title}
+					>
+						{purchase
+							? (purchase.merchantName ?? purchase.merchantRaw)
+							: "Purchase"}
+					</Text>
+					{amount ? (
+						<BigNumber value={amount.value} unit={amount.unit} onDark />
+					) : query.isPending ? (
+						<BigNumber value="" onDark loading />
+					) : null}
+					{purchase ? (
+						<Text variant="body" tone="onDarkMuted" style={styles.when}>
+							{formatDateTime(purchase.occurredAt)}
+						</Text>
+					) : null}
+				</Hero>
+			}
+		>
+			{purchase ? (
+				<>
+					<Section title="The moment">
+						<Card style={styles.moment}>
+							<Text variant="title">{momentLine(purchase.context)}</Text>
+							{chips.length > 0 ? (
+								<View style={styles.chips}>
+									{chips.map((chip) => (
+										<Tag key={chip} variant="soft" label={chip} />
+									))}
+								</View>
+							) : (
+								<Text variant="body" tone="muted">
+									Nothing else stood out about this moment.
+								</Text>
+							)}
+						</Card>
+					</Section>
+					{pause?.reflection ? (
+						<Section title="Your pause">
+							<Card variant="highlight" style={styles.pause}>
+								<View style={styles.pair}>
+									<Text variant="caption" tone="default">
+										MoosPause asked
+									</Text>
+									<Text variant="body">{pause.question}</Text>
+								</View>
+								<View style={styles.pair}>
+									<Text variant="caption" tone="default">
+										You wrote
+									</Text>
+									<Text variant="title">{pause.reflection.reason}</Text>
+								</View>
+								<Text variant="body">
+									{`You paused on ${pause.site}, then went ahead.`}
+								</Text>
+							</Card>
+						</Section>
+					) : null}
+					<Section title="Details">
+						<Card style={styles.details}>
+							<View style={styles.pair}>
+								<Text variant="label">Category</Text>
+								<Text variant="body">{categoryLabel(purchase.category)}</Text>
+							</View>
+							{source ? (
+								<View style={styles.pair}>
+									<Text variant="label">Added from</Text>
+									<Text variant="body">{source}</Text>
+								</View>
+							) : null}
+							{purchase.merchantName &&
+							purchase.merchantName !== purchase.merchantRaw ? (
+								<View style={styles.pair}>
+									<Text variant="label">On the statement</Text>
+									<Text variant="body">{purchase.merchantRaw}</Text>
+								</View>
+							) : null}
+						</Card>
+					</Section>
+				</>
+			) : query.isError ? (
+				isNotFound(query.error) ? (
+					<Empty
+						title="This purchase isn't here any more."
+						action={{
+							label: "Back to Today",
+							onPress: () => router.replace("/"),
+						}}
+					/>
+				) : (
+					<ErrorState
+						message="Moosa couldn't load this purchase. Check your connection and try again."
+						onRetry={() => query.refetch()}
+						retrying={query.isFetching}
+					/>
+				)
+			) : (
+				<>
+					<Card variant="alt" style={styles.placeholderTall} />
+					<Card variant="alt" style={styles.placeholderShort} />
+					<Card variant="alt" style={styles.placeholderShort} />
+				</>
+			)}
+		</Screen>
+	);
+}
+
+const styles = StyleSheet.create({
+	title: { marginTop: space.xxl, marginBottom: space.sm },
+	when: { marginTop: space.sm },
+	moment: { gap: space.md },
+	chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+	pause: { gap: space.lg },
+	details: { gap: space.lg },
+	pair: { gap: space.xs },
+	placeholderTall: { height: 120, marginTop: space.xl },
+	placeholderShort: { height: 56 },
+});

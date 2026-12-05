@@ -1,4 +1,5 @@
 import type { TodayResponse } from "@moosa/shared";
+import { useRouter } from "expo-router";
 import { Empty, ListRow, Tag } from "@/components/ui";
 import { contextChips, formatTime } from "@/lib/display";
 
@@ -28,6 +29,7 @@ function subtitle(item: Item, chips: number): string {
 }
 
 // The day's purchases, newest first, so one that just arrived is on top.
+// A row opens the purchase and the day behind it.
 export function Timeline({
 	timeline,
 	checkIns,
@@ -35,6 +37,7 @@ export function Timeline({
 	timeline: TodayResponse["timeline"];
 	checkIns: TodayResponse["goalCheckIns"];
 }) {
+	const router = useRouter();
 	if (timeline.length === 0) {
 		return <Empty title="No purchases on this day." />;
 	}
@@ -50,6 +53,12 @@ export function Timeline({
 						title={item.merchantName ?? item.merchantRaw}
 						subtitle={subtitle(item, tagged ? 1 : 2)}
 						money={item.money}
+						onPress={() =>
+							router.push({
+								pathname: "/transaction/[id]",
+								params: { id: item.id },
+							})
+						}
 						trailing={
 							item.fixedCost ? (
 								<Tag variant="soft" label="fixed cost" />

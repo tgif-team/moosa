@@ -4,7 +4,9 @@ import type {
 	CreateGoal,
 	GoalCheckIn,
 	Money,
+	PauseHistoryItem,
 	ScoreTier,
+	Transaction,
 } from "@moosa/shared";
 
 export type Tier = "good" | "okay" | "low";
@@ -173,7 +175,7 @@ export function contextChips(context: ContextSnapshot): string[] {
 	const chips: string[] = [];
 	if (context.workoutToday) chips.push("gym day");
 	if (context.hoursBooked >= 4)
-		chips.push(`${Math.round(context.hoursBooked)}h booked`);
+		chips.push(`${Math.round(context.hoursBooked)}h of classes`);
 	if (context.deadlineWithin48h) chips.push("deadline soon");
 	if (context.timeOfDay === "night") chips.push("late night");
 	const sinceFood = context.hoursSinceLastFoodPurchase;
@@ -291,4 +293,130 @@ export function checkInSummary(c: GoalCheckIn): CheckInSummary {
 				],
 			};
 	}
+}
+
+// ---- Transaction detail ----
+
+/** An ISO timestamp as "5 December 2026, 23:40" where the server reviews days. */
+export function formatDateTime(
+	iso: string,
+	timeZone = REVIEW_TIME_ZONE,
+): string {
+	return `${formatDate(localDate(new Date(iso), timeZone))}, ${formatTime(iso, timeZone)}`;
+}
+
+/** "fast_food" as "Fast food". */
+export function categoryLabel(category: string | null): string {
+	if (!category) return "No category yet";
+	return capitalise(category.replace(/_/g, " "));
+}
+
+const SOURCE_LABELS: Record<Transaction["source"], string | null> = {
+	seed: null,
+	injected: null,
+	notification: "Bank notification",
+	manual: "Added by hand",
+	import: "Imported statement",
+};
+
+/** Where a purchase came from, in plain words; null for demo data. */
+export function sourceLabel(source: Transaction["source"]): string | null {
+	return SOURCE_LABELS[source];
+}
+
+const WEEKDAYS: Record<ContextSnapshot["weekday"], string> = {
+	mon: "Monday",
+	tue: "Tuesday",
+	wed: "Wednesday",
+	thu: "Thursday",
+	fri: "Friday",
+	sat: "Saturday",
+	sun: "Sunday",
+};
+
+const PLACES: Record<ContextSnapshot["locationType"], string | null> = {
+	campus: "on campus",
+	home: "at home",
+	gym: "at the gym",
+	other: null,
+};
+
+/** One line every purchase has: "Saturday evening, at home". */
+export function momentLine(context: ContextSnapshot): string {
+	const when = `${WEEKDAYS[context.weekday]} ${context.timeOfDay}`;
+	const place = PLACES[context.locationType];
+	return place ? `${when}, ${place}` : when;
+}
+
+/**
+ * The context chips for the detail screen, plus the day's last class. The
+ * snapshot holds the last class of the whole day, so it can still be ahead of
+ * the purchase. "late night" is left out: the moment line already says night.
+ */
+export function momentChips(
+	context: ContextSnapshot,
+	occurredAt: string,
+): string[] {
+	const chips = contextChips(context).filter((chip) => chip !== "late night");
+	if (context.lastEventEnd) {
+		const over = Date.parse(context.lastEventEnd) <= Date.parse(occurredAt);
+		chips.push(
+			`classes ${over ? "ended" : "until"} ${formatTime(context.lastEventEnd)}`,
+		);
+	}
+	return chips;
+}
+
+/** The calendar day before "2026-12-05". */
+export function previousDate(date: string): string {
+	const day = new Date(`${date}T00:00:00Z`);
+	day.setUTCDate(day.getUTCDate() - 1);
+	return day.toISOString().slice(0, 10);
+}
+
+// The server links a pause to a purchase when the totals are this close
+// (REFLECTION_AMOUNT_TOLERANCE in apps/api/src/lib/score/constants.ts).
+const PAUSE_AMOUNT_TOLERANCE = 0.15;
+
+// Same spelling rule as the server's categoryKey: accents off, lower case,
+// anything that is not a letter or digit becomes one underscore.
+function categoryKey(category: string): string {
+	return category
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, " ")
+		.trim()
+		.replace(/ /g, "_");
+}
+
+/**
+ * The MoosPause moment that led to a purchase, if there was one. The API has
+ * no direct link, so this follows the score engine's rule: the user went
+ * ahead, on the same day, in the same category, for about the same amount.
+ */
+export function matchPause(
+	transaction: Transaction,
+	pauses: PauseHistoryItem[],
+): PauseHistoryItem | null {
+	if (!transaction.category) return null;
+	const day = localDate(new Date(transaction.occurredAt));
+	const category = categoryKey(transaction.category);
+	const amount = Number(transaction.money.amount);
+	// In the order they were answered, as the server does, so the earliest
+	// answer wins a tie.
+	const sorted = [...pauses].sort((a, b) =>
+		(a.reflection?.createdAt ?? "").localeCompare(
+			b.reflection?.createdAt ?? "",
+		),
+	);
+	for (const pause of sorted) {
+		if (pause.reflection?.decision !== "continued" || !pause.total) continue;
+		if (localDate(new Date(pause.reflection.createdAt)) !== day) continue;
+		if (categoryKey(pause.category) !== category) continue;
+		const total = Number(pause.total.amount);
+		if (Math.abs(amount - total) <= total * PAUSE_AMOUNT_TOLERANCE)
+			return pause;
+	}
+	return null;
 }
