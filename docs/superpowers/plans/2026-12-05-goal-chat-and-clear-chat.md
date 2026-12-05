@@ -1,38 +1,65 @@
-# Goal chat on dotwire, with context Implementation Plan
+# Goal chat on dotwire and clearing the stored chat Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `custom-implementation` (it wraps superpowers:subagent-driven-development) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The goal chat keeps its conversation in a dotwire room per user, and a follow-up like "make it 8000" refines the goal Moosa just drafted.
+**Goal:** The goal chat keeps its conversation in a dotwire room and refines a goal from a follow-up (#99), and both stored chats, Ask Moosa and the goal chat, can be cleared from the app (#119). One pass, one branch.
 
-**Architecture:** The phone sends plain text to the user's goal room. The API's dotwire postSend hook hands it to a new `lib/goal-chat.ts`, which reads the room's recent messages once (rate limit and context), calls `draftGoals(text, today, history)`, and sends one JSON message back as `moosa`. The phone turns room messages into bubbles with pure functions; goals are still saved only through the existing goals endpoints, and a hidden `goal_used` marker message records which card was saved.
+**Architecture:** Goal chat: the phone sends plain text to the user's goal room; the API's dotwire postSend hook hands it to `lib/goal-chat.ts`, which reads the room's recent messages once, calls `draftGoals(text, today, history)` and replies as `moosa`; a hidden `goal_used` marker records a saved card. Clear: a pure `clearRoom(client, roomId, asUserId)` pages a room 100 messages at a time and redacts each message in sequence; `DELETE /api/chat/inbox` and `DELETE /api/chat/goals` call it, and the inbox one also blanks `moosa_messages.body`. The phone lists need no change for a clear because `useRoom` drops redacted messages.
 
-**Tech Stack:** TypeScript, Hono API, zod 4, node:test through `tsx --test`, Expo / React Native with expo-router, `@dotwire/host` and `@dotwire/react`, Mistral chat completions through `generateStructured`.
+**Tech Stack:** TypeScript, Hono API, zod 4, drizzle (`@moosa/db`), node:test through `tsx --test`, biome, Expo / React Native with expo-router, `@tanstack/react-query`, `@dotwire/host` 0.7.1 and `@dotwire/react`, Mistral chat completions through `generateStructured`.
 
-**Spec:** `docs/superpowers/specs/2026-12-05-goal-chat-dotwire-design.md` (issue [#99](https://github.com/tgif-team/moosa/issues/99)). Read it before starting; it holds the reasons behind the decisions below.
+**Specs:** `docs/superpowers/specs/2026-12-05-goal-chat-dotwire-design.md` (issue [#99](https://github.com/tgif-team/moosa/issues/99), Tasks 1 to 5 and 10) and `docs/superpowers/specs/2026-12-05-clear-chat-design.md` (issue [#119](https://github.com/tgif-team/moosa/issues/119), Tasks 6 to 9). Read the one your task belongs to.
+
+**Where this plan came from:** two reviewed plans, flattened. Tasks 1 to 5 and 10 are the goal chat plan; Tasks 6 to 9 are the clear chat plan, renumbered. What changed in the merge is listed under "Merge notes" at the end.
 
 ## Global Constraints
 
+For every task:
+
 - Add no comments to code, in any file, including tests. Leave existing comments alone, except: delete a comment your change makes false.
-- No new dependencies.
-- Commit messages are one line, imperative, lower case, no body, no trailers, no `Co-Authored-By`.
-- Stage only the files a task names (`git add <paths>`), never `git add -A`.
-- Work on branch `feat/99-goal-chat-dotwire`. Do not push, open a PR or close the issue until the user says so (Task 6).
+- No new dependency, no schema change, no new table.
+- Commit after each task: one line, imperative, lower case, no body, no co-author or attribution trailer. Stage only the files the task names (`git add <paths>`), never `git add -A`.
+- Both issues are built on branch `feat/99-goal-chat-dotwire`. Do not push, open a PR or close an issue until the user says so (Task 10).
 - One implementer at a time: the lefthook pre-commit typechecks the whole workspace.
-- All user-facing text is English, plain, no exclamation marks.
+- All user-facing text is English, plain, no exclamation marks. Where a task gives a text, copy it exactly.
+- No message content in logs.
+- Checks, run from the repo root: `pnpm typecheck`, `pnpm lint` (biome, tabs; two known warnings in `apps/api/src/lib/pause/room.ts`, issue #98, are not yours), `pnpm test`.
+- Single test file: `cd apps/api && pnpm exec tsx --test test/goal-draft.test.ts` (same shape for `apps/mobile` and `packages/shared`).
+- This worktree has no `.env`. Wherever a task says `--env-file=../../.env` or `pnpm --filter @moosa/api dev`, use the main checkout's file by absolute path instead: `cd apps/api && pnpm exec tsx --env-file=/Users/pasztor-mark/Projects/moosa/.env <script>` for a script, and `cd apps/api && NODE_ENV=development pnpm exec tsx --env-file=/Users/pasztor-mark/Projects/moosa/.env src/server.ts` for the API. Never print, copy or commit that file. If it is missing, stop and report.
+- The API always listens on port 3001. Before starting it for a live check, run `lsof -i :3001`. If something is already listening, it is another checkout's API running other code: do not stop it; report that the live check could not run and why.
+- The local dotwire and postgres containers (`moosa-dotwire-1`, `moosa-postgres-1`) are shared with other sessions and the user's phone. Task 7's check 8 stops dotwire: restart it straight after, and say in the report when it was down.
+
+Goal chat only (Tasks 1 to 5 and 10):
+
 - `draftGoals(text, today)` with no history must send Mistral the same request as today. Onboarding, the extension and `POST /api/goals/draft` do not change.
 - Goals are saved only by `POST /api/goals` and `PATCH /api/goals/:id`. Nothing is computed from the thread on the server except the reply to the newest message.
 - A goal chat message is at most `GOAL_CHAT_MAX` = 300 characters.
-- Model: `mistral-small-latest` (the default). Do not set a model anywhere before Task 6 decides.
-- Checks, run from the repo root: `pnpm typecheck`, `pnpm lint` (two known warnings in `apps/api/src/lib/pause/room.ts`, issue #98, are not yours), `pnpm test`.
-- Single test file: `cd apps/api && pnpm exec tsx --test test/goal-draft.test.ts` (same shape for `apps/mobile` and `packages/shared`).
+- Model: `mistral-small-latest` (the default). Do not set a model anywhere before Task 10 decides.
+
+Clear chat only (Tasks 6 to 9):
+
+- Never call `emergencyDeleteMessage` or `eraseUser`.
+- A clear sends no message: nothing in it may call `sendAsUser`, `sendSystemMessage` or `askLater`.
+- `moosa_messages` rows are never deleted; only `body` changes, to `''`. `decision`, `evidence`, `dotwire_seq`, `outcome`, `trigger` stay.
+- Tasks 6 to 9 do not touch `apps/api/src/dotwire.ts` or `apps/api/src/lib/moosa/*`. (Tasks 2 and 3 are the ones that change them.)
 
 ## Review Focus
+
+Goal chat:
 
 1. **A user message that is JSON but not a valid marker**, for example `{"type":"goal_drafts","goals":[]}` typed into the composer: the server drafts from it as ordinary text, and the phone shows it as the user's bubble, never as Moosa's cards. Pinned in Tasks 3 and 4.
 2. **A marker that points nowhere** (its drafts message is older than the 24 loaded, or `card` is 2 on a reply with one card): the "Done." line still shows and nothing throws. Pinned in Task 4.
 3. **A marker that arrives while the phone waits for a reply:** the typing state must not end until Moosa's own message comes. Pinned in Task 4.
 4. **The model returns a goal that gets dropped** (cap 0, past date): the pointers must stay with their own goals. Pinned in Task 2.
 5. **dotwire cannot be read when the reply is drafted:** the message is still answered, with no history and no rate limit. Pinned in Task 3.
+
+Clear chat:
+
+1. Double tap or a repeated request: a second clear on an already empty room returns `200 { cleared: 0, failed: 0 }` and does not error. Test in Task 6 (empty room).
+2. A thread longer than one page (more than 100 messages): every message is redacted, none twice. Test in Task 6.
+3. A refused message in the middle of a page: the messages after it are still removed. Test in Task 6.
+4. dotwire unreachable: the route answers `502` and the database is untouched. Checked in Task 7's live verification (stop the dotwire container).
+5. Another user's data: clearing user A never blanks or redacts anything of user B. Checked in Task 7's live verification.
 
 ## File map
 
@@ -49,8 +76,16 @@
 | `apps/mobile/lib/moosa.ts` | `useGoalRoomId` |
 | `apps/mobile/components/goals/GoalChat.tsx` | `useGoalChat` on `useRoom`; `GoalThread` |
 | `apps/mobile/app/(app)/goals-chat.tsx` | Waits for the room id |
+| `apps/api/src/lib/chat-clear.ts` (new) | `clearRoom`: empty a dotwire room, count what stayed |
+| `apps/api/src/routes/chat.ts` | Also `DELETE /inbox` and `DELETE /goals` |
+| `apps/mobile/app/(app)/moosa.tsx` | The Clear button and its caption on Ask Moosa |
+| `apps/mobile/lib/inbox.ts` | Also `clearedLine` |
+| `apps/mobile/lib/moosa.ts` | Also `useClearInbox`, `useClearGoalChat` |
+| `apps/mobile/app/(app)/goals-chat.tsx` | Also the Clear button of the goal chat |
 
-Task order is the dependency order: 1, then 2, then 3 (uses 1 and 2), then 4 (uses 1), then 5 (uses 3 and 4), then 6.
+Files more than one task edits, in task order: `apps/api/src/routes/chat.ts` (Tasks 3, 7, 9), `apps/mobile/lib/moosa.ts` (5, 8, 9), `apps/mobile/lib/inbox.ts` (4, 8), `apps/mobile/app/(app)/goals-chat.tsx` (5, 9), `docs/CONSENT.md` and `docs/FEATURES_LATER.md` (7, 10). Each task builds on what the earlier one left; read the file as it is, not as its own plan section first described it.
+
+Task order is the dependency order: 1, 2, 3 (uses 1 and 2), 4 (uses 1), 5 (uses 3 and 4), 6, 7 (uses 6), 8 (uses 7), 9 (uses 3, 5, 6 and 8), 10.
 
 ---
 
@@ -576,7 +611,7 @@ git commit -m "turn goal room messages into the goal chat thread"
 - `useRoom(room, { history: 24 })` returns `{ messages, send }`; `send(text)` resolves to an ack with `seq`.
 - `useDraftGoals` has one caller, this file. `POST /api/goals/draft` stays for onboarding and the extension.
 - The presend swear mask can change a few letters of a title inside the marker. That only affects the "Done." line's text.
-- There are no component tests in this repo. This task is checked by typecheck and lint here and on a phone in Task 6.
+- There are no component tests in this repo. This task is checked by typecheck and lint here and on a phone in Task 10.
 
 **Interfaces:**
 - Consumes: `goalThreadItems`, `awaitingReply`, `isStale`, `GoalThreadItem`, `GREETING`, `DRAFT_FAILED`, `canAdd` from `@/lib/goal-chat` (Task 4); `separatorKeys`, `separatorLabel` from `@/lib/inbox`; `GOAL_CHAT_MAX` from `@moosa/shared` (Task 1); `rooms.goals` from `GET /api/chat/rooms` (Task 3).
@@ -620,7 +655,248 @@ git commit -m "run the goal chat layer on its dotwire room"
 
 ---
 
-### Task 6: Docs, the real model, and hand over
+### Task 6: `clearRoom`
+
+**Goal and rationale:** One reusable function that empties a dotwire room and reports how many messages went and how many stayed. #120 (delete my data) will call it too, so it takes the client as an argument and imports nothing from the app.
+
+**Files:**
+- Create: `apps/api/src/lib/chat-clear.ts`
+- Test: `apps/api/test/chat-clear.test.ts`
+- Read: `apps/api/test/moosa/open.test.ts` (test style), `apps/api/node_modules/@dotwire/host/dist/index.d.ts` (`DotwireHostClient`, `DotwireApiError`, `RoomHistoryResponse`)
+
+**Context and interactions:**
+- `getMessages(roomId, { asUserId, beforeSeq, limit })` returns `{ roomId, messages: { seq, time, senderId, content }[], hasMore }`. The server caps a page at 100. Observed on the local server: messages come back oldest first inside a page; do not rely on the order, take the minimum seq.
+- `redactMessage(roomId, seq)` resolves on success and also when the seq was already redacted. It rejects with `DotwireApiError` (`kind`, `code`, `retryAfterMs`): `kind: "RateLimited"` with `retryAfterMs: 1000` when called too fast; `kind: "Conflict"` with code `legal_hold`, `minimum_keep` or `changes_not_allowed` when dotwire refuses.
+- The module must not import `apps/api/src/dotwire.ts` (that file needs env vars at import and has an import cycle with the Moosa code). Import only types from `@dotwire/host`.
+
+**Interfaces:**
+- Produces:
+  ```ts
+  export type ClearClient = Pick<DotwireHostClient, "getMessages" | "redactMessage">;
+  export type ClearResult = { cleared: number; failed: number };
+  export const CLEAR_PAGE = 100;
+  export const CLEAR_TRIES = 3;
+  export function clearRoom(
+  	client: ClearClient,
+  	roomId: string,
+  	asUserId: string,
+  	sleep?: (ms: number) => Promise<void>,
+  ): Promise<ClearResult>;
+  ```
+  Task 7 calls `clearRoom(dotwire, inboxRoomId(me), me)`.
+
+**Invariants and failure behavior:**
+- Loop: fetch a page with `limit: CLEAR_PAGE` and the current `beforeSeq` (undefined first). If the page is empty, stop. Redact every message of the page one after another (never `Promise.all`). Set `beforeSeq` to the lowest seq of the page. Stop when `hasMore` is false.
+- Per message: success adds 1 to `cleared`. An error whose `kind` is `"RateLimited"` waits `retryAfterMs ?? 1000` through `sleep` and tries the same seq again; after `CLEAR_TRIES` tries in total it counts as failed. Any other error adds 1 to `failed` at once and the loop goes on.
+- Read `kind` and `retryAfterMs` off the error object by property (`(e as { kind?: string }).kind`), not with `instanceof`, so the test's plain objects work.
+- A `getMessages` rejection is not caught: `clearRoom` rejects.
+- Log one `console.warn("[chat] redact refused", code ?? kind)` per failed message at most; never the content or the seq's text.
+- Default `sleep` is a `setTimeout` promise.
+
+**Acceptance and verification:** the five tests below pass; `pnpm typecheck` and `pnpm lint` pass.
+
+- [ ] **Step 1: Write the failing tests** in `apps/api/test/chat-clear.test.ts`.
+
+  A helper builds the fake: `fakeRoom(count, refuse = (seq: number, attempt: number) => null as null | object)` holds seqs `1..count`, and returns `{ client, redacted: number[], pages: (number | undefined)[] }`. Its `getMessages(_room, { beforeSeq, limit })` records `beforeSeq`, returns the highest `Math.min(limit, 100)` seqs below `beforeSeq` that are still present, ascending, with `hasMore` true when lower seqs remain. Its `redactMessage(_room, seq)` counts attempts per seq, throws `refuse(seq, attempt)` when that is not null, otherwise removes the seq and pushes it to `redacted`. Pass `async () => {}` as `sleep` everywhere, recording the ms in an array.
+
+  ```ts
+  test("a room over two pages is emptied, each message redacted once", async () => {
+  	const f = fakeRoom(230);
+  	assert.deepEqual(await clearRoom(f.client, "r", "u", sleep), { cleared: 230, failed: 0 });
+  	assert.equal(new Set(f.redacted).size, 230);
+  	assert.equal(f.redacted.length, 230);
+  	assert.deepEqual(f.pages, [undefined, 131, 31]);
+  });
+
+  test("an empty room clears nothing and does not fail", async () => {
+  	const f = fakeRoom(0);
+  	assert.deepEqual(await clearRoom(f.client, "r", "u", sleep), { cleared: 0, failed: 0 });
+  });
+
+  test("a refused message is counted and the rest still go", async () => {
+  	const f = fakeRoom(10, (seq) => (seq === 4 || seq === 7 ? { kind: "Conflict", code: "legal_hold" } : null));
+  	assert.deepEqual(await clearRoom(f.client, "r", "u", sleep), { cleared: 8, failed: 2 });
+  	assert.deepEqual([...f.redacted].sort((a, b) => a - b), [1, 2, 3, 5, 6, 8, 9, 10]);
+  });
+
+  test("a rate limit is waited out and retried; a lasting one counts as failed", async () => {
+  	const f = fakeRoom(3, (seq, attempt) =>
+  		seq === 2 && attempt === 1 ? { kind: "RateLimited", retryAfterMs: 250 }
+  		: seq === 3 ? { kind: "RateLimited" } : null);
+  	assert.deepEqual(await clearRoom(f.client, "r", "u", sleep), { cleared: 2, failed: 1 });
+  	assert.deepEqual(waits, [250, 1000, 1000]);
+  });
+
+  test("a failed read rejects", async () => {
+  	const client = { getMessages: async () => { throw new Error("down"); }, redactMessage: async () => { throw new Error("no"); } };
+  	await assert.rejects(clearRoom(client as never, "r", "u", sleep));
+  });
+  ```
+
+  Notes on the expected values: with 230 messages the pages are seqs 131..230, 31..130, 1..30, so `beforeSeq` is `undefined`, `131`, `31`. In the rate-limit test seq 3 (same page, redacted in page order 1, 2, 3 if the page is ascending) is tried `CLEAR_TRIES` = 3 times with a wait between tries, so 2 waits of 1000; walk each page in ascending seq order so the waits come out as `[250, 1000, 1000]`.
+
+- [ ] **Step 2: Run** `pnpm --filter @moosa/api exec tsx --test test/chat-clear.test.ts` from the repo root. Expected: fails, module `../src/lib/chat-clear` not found.
+- [ ] **Step 3: Implement** `apps/api/src/lib/chat-clear.ts` with the exports in Interfaces and the rules in Invariants.
+- [ ] **Step 4: Run** the same command: 5 pass. Then `pnpm typecheck` and `pnpm lint` from the root: no errors.
+- [ ] **Step 5: Commit** `git add apps/api/src/lib/chat-clear.ts apps/api/test/chat-clear.test.ts && git commit -m "add clearRoom to empty a dotwire room"`
+
+---
+
+### Task 7: `DELETE /api/chat/inbox`, and the docs
+
+**Goal and rationale:** The endpoint the phone calls. It empties the user's inbox room and blanks the stored text of Moosa's lines, while the rows stay so nudge dedupe and outcome tracking keep working.
+
+**Files:**
+- Modify: `apps/api/src/routes/chat.ts` (add one handler to the `chat` chain)
+- Modify: `docs/CONSENT.md` (rows "Ask Moosa (chat)" and "Retention", around lines 53 to 54)
+- Modify: `docs/FEATURES_LATER.md` (one row at the end of the "Routing log" table)
+- Read: `packages/db/src/tables/moosa.ts`, `packages/db/src/index.ts` (exports `db`, `sql`, `and`, `eq`, `moosaMessages`; there is no `lte` export, use `sql` as `apps/api/src/lib/moosa/speak.ts:174` does), `apps/api/test/routes-auth.test.ts`
+
+**Context and interactions:**
+- `routes/chat.ts` already imports `dotwire` and `inboxRoomId` from `../dotwire`, and `db` from `@moosa/db`. Every handler starts with `auth.api.getSession({ headers: c.req.raw.headers })` and returns `c.json({ error: "Unauthorized" }, 401)` without a session. Keep that shape exactly: `routes-auth.test.ts` walks every route and fails if the new one answers anything but 401 (or 400) signed out. No new test file is needed for the 401.
+- The phone's typed client (`hono/client`) reads the route's response types, so return `c.json({ cleared, failed })` with numbers and `c.json({ error: "Chat service unavailable" }, 502)`.
+- Nothing reads `moosa_messages.body` back (checked: `speak.ts`, `now.ts`, `push.ts`), so blanking cannot break a reader. `body` is `not null`: write `''`, not null.
+
+**Interfaces:**
+- Consumes: `clearRoom(client, roomId, asUserId): Promise<{ cleared: number; failed: number }>` from `apps/api/src/lib/chat-clear.ts` (Task 6).
+- Produces: `DELETE /api/chat/inbox` → `200 { cleared: number, failed: number }` | `401 { error: "Unauthorized" }` | `502 { error: "Chat service unavailable" }`. On the phone: `api.api.chat.inbox.$delete()` (Task 8).
+
+**Invariants and failure behavior:** in this order:
+1. Session check; `me = session.user.id`.
+2. `const startedAt = new Date()`.
+3. `clearRoom(dotwire, inboxRoomId(me), me)` in a try. On a throw: `console.warn("[chat] clear failed", e instanceof Error ? e.name : "error")`, return the 502, and do not touch the database.
+4. `db.update(moosaMessages).set({ body: "" }).where(sql\`${moosaMessages.userId} = ${me} and ${moosaMessages.createdAt} <= ${startedAt.toISOString()}\`)`.
+5. Return `{ cleared, failed }`.
+
+Do not call `nudgeOnOpen`, do not add or remove room members.
+
+**Docs, exact text:**
+- `docs/CONSENT.md`, "Ask Moosa (chat)" row: append to the cell: ` **Clear** on the Ask Moosa screen removes the stored messages from the chat service, Moosa's lines included, and blanks the text of Moosa's lines in our database (#119). A message the chat service is not allowed to remove stays, and the app says how many.`
+- `docs/CONSENT.md`, "Retention" row: change the cell to `Nothing is deleted automatically. The Ask Moosa conversation can be cleared by hand (see the row above)`.
+- `docs/FEATURES_LATER.md`, routing log, new last row: `| 5 Dec | Clear the stored chat from the app: Ask Moosa and the goal chat | Issue #119. \`clearRoom\` in \`apps/api/src/lib/chat-clear.ts\` is ready for #120 (delete my data) |`
+
+**Acceptance and verification:**
+- Coder: `pnpm --filter @moosa/api test` passes including `routes-auth.test.ts`; `pnpm typecheck`; `pnpm lint`.
+- Higher-capability testing (needs the local stack: `docker ps` shows `moosa-dotwire-1` and `moosa-postgres-1`; API with `pnpm --filter @moosa/api dev`, port 3001; sign in as a seeded user and reuse its session cookie with `curl`). Write a throwaway script in the session scratchpad, not in the repo, in the style of: `import { dotwire, inboxRoomId } from "<repo>/apps/api/src/dotwire.ts"`, run with `cd apps/api && pnpm exec tsx --env-file=../../.env <script>.mts`. Record each result:
+  1. Seed: for user A send 3 messages to A's inbox with `dotwire.sendSystemMessage(room, text, { senderId: A })` (no reply is triggered that way) and insert or find a `moosa_messages` row for A and one for a second user B.
+  2. `curl -X DELETE localhost:3001/api/chat/inbox` with A's cookie → `200` and `{"cleared":n,"failed":0}` with `n >= 3`.
+  3. `dotwire.getMessages(inboxRoomId(A), { asUserId: A, limit: 100 })` → `messages: []`.
+  4. SQL: A's rows have `body = ''`, the same row count as before, `decision`/`dotwire_seq`/`outcome` unchanged; B's rows unchanged; B's inbox unchanged.
+  5. The API log shows no `[moosa] ask` line during the call.
+  6. Same request again → `200 {"cleared":0,"failed":0}`.
+  7. Without a cookie → `401`.
+  8. `docker stop moosa-dotwire-1`, request → `502`, A's rows not touched by this call (insert a fresh row with a body first and see it keep its body); then `docker start moosa-dotwire-1`.
+  9. Ask a real question in the app or by a client send after a clear: an answer arrives (empty history is fine).
+
+- [ ] **Step 1: Run** `pnpm --filter @moosa/api test` before changing anything and note it passes (baseline).
+- [ ] **Step 2: Implement** `.delete("/inbox", …)` on the `chat` chain in `apps/api/src/routes/chat.ts` per Invariants.
+- [ ] **Step 3: Edit the two docs** with the exact text above.
+- [ ] **Step 4: Verify** `pnpm --filter @moosa/api test`, `pnpm typecheck`, `pnpm lint`: all pass. Then the live checks 1 to 9.
+- [ ] **Step 5: Commit** `git add apps/api/src/routes/chat.ts docs/CONSENT.md docs/FEATURES_LATER.md && git commit -m "add the route that clears the ask moosa conversation"`
+
+---
+
+### Task 8: The Clear button on Ask Moosa
+
+**Goal and rationale:** The user-facing action: a confirm, the request, and a line when some messages could not be removed.
+
+**Files:**
+- Modify: `apps/mobile/lib/inbox.ts` (add `clearedLine`)
+- Modify: `apps/mobile/lib/moosa.ts` (add `useClearInbox`)
+- Modify: `apps/mobile/app/(app)/moosa.tsx` (button in the hero, caption)
+- Test: `apps/mobile/test/inbox.test.ts` (add cases)
+- Read: `apps/mobile/components/connections/BankSheet.tsx:47-60` (`Alert.alert` with a destructive button), `apps/mobile/components/ui/BackButton.tsx` (the pill style to match), `apps/mobile/lib/purchase-context.ts:19-31` (mutation pattern)
+
+**Context and interactions:**
+- `moosa.tsx` exports `Moosa`, which renders `<Hero>` with `<BackButton onDark />`, the title and the lead, and `<Thread inbox={inbox} />` below. `Thread` uses `useRoom(inbox, { history: 50 })`; its reducer removes a message when the server redacts it, so the list empties by itself and the starter questions (`SUGGESTIONS`, shown when `items.length === 0`) come back. Do not add list code for the clear.
+- The same room feeds the Moosa card on Today (`useMoosaInbox`), which then shows nothing. That is intended.
+- The mutation has nothing to invalidate.
+
+**Interfaces:**
+- Consumes: `api.api.chat.inbox.$delete()` → `{ cleared: number; failed: number }` (Task 7).
+- Produces:
+  ```ts
+  export function clearedLine(result: { cleared: number; failed: number }): string | null;
+  export function useClearInbox(): UseMutationResult<{ cleared: number; failed: number }, Error, void>;
+  ```
+
+**Invariants and failure behavior:**
+- `clearedLine`: `null` when `failed === 0`; otherwise exactly `` `Cleared ${cleared}. ${failed} could not be removed.` ``.
+- `useClearInbox`: `useMutation({ mutationFn: () => parseResponse(api.api.chat.inbox.$delete()) })`.
+- In `Moosa` (not in `Thread`): the back button and a "Clear" button sit in one row, back on the left, Clear on the right (`flexDirection: "row"`, `justifyContent: "space-between"`). Clear is a `Pressable` with `accessibilityRole="button"`, `accessibilityLabel="Clear conversation"`, `hitSlop={8}`, the same pill look as `BackButton` with `onDark` (reuse its style source; if the pill style is not exported, copy the three style values, do not change `BackButton`), label `Clear` in `<Text variant="label" tone="onDark">`. `disabled` and dimmed while the mutation is pending.
+- Press opens:
+  ```ts
+  Alert.alert(
+  	"Clear this conversation?",
+  	"Your questions and everything Moosa wrote here are removed for good. Moosa's card on Today is emptied too.",
+  	[
+  		{ text: "Cancel", style: "cancel" },
+  		{ text: "Clear", style: "destructive", onPress: () => clear.mutate() },
+  	],
+  );
+  ```
+- Under the lead text in the hero, one caption (`<Text variant="caption" tone="onDarkMuted">`): `clearedLine(clear.data)` when the mutation succeeded and it is not null; `Couldn't clear. Try again.` when it failed; nothing otherwise.
+- Only show the Clear button when `inbox` is loaded.
+
+**Acceptance and verification:**
+- Coder: the new tests pass with `pnpm --filter @moosa/mobile test` (or `cd apps/mobile && pnpm test`); `pnpm typecheck`; `pnpm lint`.
+- Higher-capability testing, with the app running against the local API (`agent-browser` on the Expo web build if it runs there, otherwise the iOS simulator; say which was used, or say plainly that it could not be run):
+  1. Ask one question, wait for the answer, tap Clear → Cancel: nothing changes.
+  2. Clear → Clear: the thread empties without leaving the screen and the three starter questions show.
+  3. Go to Today: no Moosa card, no crash.
+  4. Stop the API, tap Clear → Clear: `Couldn't clear. Try again.` shows.
+  If step 2 only shows the empty thread after leaving and reopening the screen, do not add list code: report it. The spec lists the live event as unverified, and the fix belongs in an issue.
+
+- [ ] **Step 1: Write the failing tests** in `apps/mobile/test/inbox.test.ts`:
+  ```ts
+  test("a clean clear needs no line", () => {
+  	assert.equal(clearedLine({ cleared: 12, failed: 0 }), null);
+  	assert.equal(clearedLine({ cleared: 0, failed: 0 }), null);
+  });
+  test("a partial clear says how many stayed", () => {
+  	assert.equal(clearedLine({ cleared: 9, failed: 3 }), "Cleared 9. 3 could not be removed.");
+  });
+  ```
+- [ ] **Step 2: Run** `cd apps/mobile && pnpm exec tsx --test test/inbox.test.ts`. Expected: fails, `clearedLine` is not exported.
+- [ ] **Step 3: Implement** `clearedLine`, `useClearInbox`, and the hero changes in `moosa.tsx`.
+- [ ] **Step 4: Verify** the test file passes, `pnpm typecheck` and `pnpm lint` from the root pass, then the four app checks.
+- [ ] **Step 5: Commit** `git add apps/mobile/lib/inbox.ts apps/mobile/lib/moosa.ts "apps/mobile/app/(app)/moosa.tsx" apps/mobile/test/inbox.test.ts && git commit -m "add a clear button to ask moosa"`
+
+---
+
+### Task 9: Clear in the goal chat
+
+**Depends on:** Tasks 3 and 5 of this plan, on the same branch: Task 3 adds `goalRoomId` to `apps/api/src/dotwire.ts` and the goal room to `GET /api/chat/rooms`; Task 5 puts `useRoom` into the goal layer. Sanity check before starting: `rg -n "goalRoomId" apps/api/src/dotwire.ts` must find it. If it does not, stop and report; do not build this task on its own.
+
+**Goal and rationale:** The same action for the goal conversation.
+
+**Files:**
+- Modify: `apps/api/src/routes/chat.ts`, `apps/mobile/lib/moosa.ts`, `apps/mobile/app/(app)/goals-chat.tsx` (the inner component Task 5 created)
+- Read: `apps/mobile/app/(app)/moosa.tsx` (the Clear button, confirm and caption from Task 8), `apps/mobile/components/ui/GlassSheet.tsx` (its `header` prop)
+
+**Interfaces:**
+- Consumes: `clearRoom` (Task 6), `goalRoomId(userId)` from `../dotwire` (Task 3), `clearedLine` (Task 8).
+- Produces: `DELETE /api/chat/goals` → same three responses as the inbox route; `useClearGoalChat()` in `apps/mobile/lib/moosa.ts`.
+
+**Invariants and failure behavior:**
+- The route is Task 7's handler with `goalRoomId(me)` and without the database step (the goal room has no database copy). Do not factor the two handlers into a helper unless they differ by nothing but the room id and the database step; two short handlers are fine.
+- Clearing must not touch the `goals` table.
+- The confirm uses the same title and buttons; message: `Your messages and everything Moosa drafted here are removed for good. Your goals stay.`
+- After a clear the thread is empty, so the greeting and starter chips from Task 5 show.
+- The button goes in `GlassSheet`'s `header` prop (the top of the content in the full variant), right-aligned, with the same pill, label, accessibility label and disabled state as Task 8's button; the caption from `clearedLine` or `Couldn't clear. Try again.` sits under it. Do not change `GlassSheet`.
+- The consent doc sentence for this is written in Task 10, not here.
+
+**Acceptance and verification:** `pnpm --filter @moosa/api test` (the route is covered by `routes-auth.test.ts`), `pnpm typecheck`, `pnpm lint`; live: send "less delivery", add the card, clear → the thread shows the greeting and chips, `getMessages(goalRoomId(A))` is empty, the added goal is still on the Goals tab.
+
+- [ ] **Step 1:** Run the sanity check above.
+- [ ] **Step 2:** Add the route; run `pnpm --filter @moosa/api test`.
+- [ ] **Step 3:** Add `useClearGoalChat` and the button with the confirm.
+- [ ] **Step 4:** Run type-check, lint, and the live check.
+- [ ] **Step 5: Commit** `git commit -m "add a clear button to the goal chat"` with only this task's files staged.
+
+---
+
+### Task 10: Docs, the real model, and hand over
 
 **Goal and rationale:** The unit tests fake the model and dotwire. This task records the data change, checks the real prompt on the real model, and prepares what the user needs to ship. Higher-capability testing work: run by the testing role, not a coder.
 
@@ -635,8 +911,9 @@ git commit -m "run the goal chat layer on its dotwire room"
 - Decision already made by the user: start on `mistral-small-latest`. If the "make it 8000" row still fails after two rounds of prompt wording, the history path alone moves to `mistral-medium-latest` (pass `model: "mistral-medium-latest"` to `generateStructured` only when `history` is not empty), after checking the replies stay inside 10 seconds. Do not weaken an expectation instead.
 
 - [ ] **Step 1: Write the docs.**
-  - `docs/CONSENT.md` row: `| Goal chat | What you write in "Change your goals" and the goals Moosa drafts are stored by the chat service (dotwire), with a note of which drafted goal you added. The new message and the few sent just before it go to Mistral, as goal text already does. The stored conversation cannot be cleared from the app yet (#119) |`
-  - `docs/FEATURES_LATER.md` row: `| 5 Dec | The goal chat keeps its conversation, and a follow-up like "make it 8000" changes the goal Moosa just drafted | Issue #99 (its own dotwire room per user; context pulled in using #100's time-gap picker; spec docs/superpowers/specs/2026-12-05-goal-chat-dotwire-design.md). Clearing the stored thread is #119 |`
+  - `docs/CONSENT.md` row: `| Goal chat | What you write in "Change your goals" and the goals Moosa drafts are stored by the chat service (dotwire), with a note of which drafted goal you added. The new message and the few sent just before it go to Mistral, as goal text already does. **Clear** in the goal chat removes the stored messages from the chat service (#119) |` If Task 9 was not completed, end the row with `The stored conversation cannot be cleared from the app yet (#119) |` instead and say so in the report.
+  - `docs/CONSENT.md`, "Retention" row (Task 7 set it): if Task 9 was completed, change the cell to `Nothing is deleted automatically. The Ask Moosa conversation and the goal chat can be cleared by hand (see the rows above)`.
+  - `docs/FEATURES_LATER.md` row: `| 5 Dec | The goal chat keeps its conversation, and a follow-up like "make it 8000" changes the goal Moosa just drafted | Issue #99 (its own dotwire room per user; context pulled in using #100's time-gap picker; spec docs/superpowers/specs/2026-12-05-goal-chat-dotwire-design.md). Clearing it is #119, built on the same branch |`
 - [ ] **Step 2: Probe the real model.** The script imports `draftGoals` and calls it with real `fetch`, `today` as the current date, and these inputs. Record goals, words and elapsed time per row.
 
 | New message | History (oldest first) | Expected |
@@ -651,25 +928,39 @@ git commit -m "run the goal chat layer on its dotwire room"
 
 Every call inside 10 seconds. A row that misses is a finding: change the four history lines of the task text in `goal-draft.ts`, rerun `test/goal-draft.test.ts`, rerun the probe.
 - [ ] **Step 3: If "make it 8000" or "monthly instead" still miss after two rounds,** apply the model decision above, add one test to `apps/api/test/goal-draft.test.ts` that the request body's `model` is `"mistral-medium-latest"` with history and `"mistral-small-latest"` without, and rerun the probe with timings.
-- [ ] **Step 4: Run everything** from the root: `pnpm typecheck`, `pnpm lint`, `pnpm test`. Expected: clean apart from the two #98 warnings. If `pnpm test` in `apps/api` crashes on the slh-dsa test key, that is issue #88: report the per-file results instead.
+- [ ] **Step 4: Run everything** for the whole branch, from the root: `pnpm typecheck`, `pnpm lint`, `pnpm test`. Expected: clean apart from the two #98 warnings. If `pnpm test` in `apps/api` crashes on the slh-dsa test key, that is issue #88: report the per-file results instead.
 - [ ] **Step 5: Commit** the docs, and `goal-draft.ts` with its test if Step 2 or 3 changed them:
 
 ```bash
 git add docs/CONSENT.md docs/FEATURES_LATER.md
-git commit -m "record the goal chat in the consent doc and the routing log"
+git commit -m "record the goal chat and its clear action in the docs"
 ```
 
 - [ ] **Step 6: Report to the user and stop.** List: the probe table with real outputs and timings; whether the model changed; the commits on `feat/99-goal-chat-dotwire`; and what is left for them:
   - the device check, which needs the API running with the dotwire env and the phone on Expo (the spec's "Live acceptance" list: reopen keeps the thread; the 8 000 Ft refinement; add and swap with the "Done." line surviving a reopen; no reply to the marker; no push and nothing in Ask Moosa or the Moosa card; the greeting after 15 minutes; the composer stopping at 300 characters; `GET /api/chat/rooms` returning a `goals` id different from `inbox`; an Ask Moosa question still answered);
   - deploy order: API before the phone build;
-  - the go-ahead to push, open the PR with `Closes #99`, and close the issue;
-  - a new issue for anything found and not fixed.
+  - the clear-chat checks that need a phone, if Tasks 8 and 9 could not run them: Clear on Ask Moosa empties the thread without leaving the screen and empties the Moosa card on Today; Clear in the goal chat brings back the greeting and leaves the goals alone;
+  - the go-ahead to push, open one PR with `Closes #99` and `Closes #119`, and close both issues;
+  - a new issue for anything found and not fixed, each titled with `[rec: <name>]`. Known candidates from the clear-chat spec: the live "retracted" event not reaching the phone, if Task 8's check 2 failed; production's dotwire compliance settings were never read.
 
 ---
 
 ## Self-review notes
 
-- **Spec coverage:** room and membership, Task 3. Message shapes, Task 1. Server reply steps 1 to 7, Task 3. Shared helpers in `ask.ts`, Task 3. `draftGoals` with history, words rule, keyword fallback, Task 2. Model fallback, Task 6. Phone pure logic, Task 4. Hook, screen, composer limit, `useDraftGoals` removal, Task 5. Docs, Task 6. Live acceptance, Task 6 Step 6 (the device part is the user's).
-- **Changed from the spec while planning:** the keyword join puts the new message first (`${text} ${earlier}`), because a probe showed the other order keeps the old amount ("save 200k" then "make it 300k" stayed at 200000). The spec is updated to match.
-- **Left out on purpose:** a unit test for `goalRoomId` and the hook branch (importing `dotwire.ts` needs the dotwire env and an slh-dsa key, issue #88); they are checked live. A model constant before it is needed.
-- **Not verified while planning:** the real model's pointer quality; anything on a phone; dotwire accepting the largest reply (about 1.3 KB). Existing tests were run on `main` at `00ed842`: 26 API (goal draft and Ask Moosa), 24 phone (goal chat and inbox), all passing.
+- **Spec coverage, goal chat:** room and membership, Task 3. Message shapes, Task 1. Server reply steps 1 to 7, Task 3. Shared helpers in `ask.ts`, Task 3. `draftGoals` with history, words rule, keyword fallback, Task 2. Model fallback, Task 10. Phone pure logic, Task 4. Hook, screen, composer limit, `useDraftGoals` removal, Task 5. Docs and the device list, Task 10.
+- **Spec coverage, clear chat:** `clearRoom`, Task 6. `DELETE /api/chat/inbox`, the database blanking and the docs, Task 7. The Ask Moosa button, Task 8. Part 2 (the goal chat), Task 9.
+- **Not verified while planning:** the real model's pointer quality; anything on a phone; dotwire accepting the largest goal reply (about 1.3 KB); the live "retracted" event reaching the phone; production's dotwire compliance settings. Existing tests were run on `main` at `00ed842`: 26 API (goal draft and Ask Moosa), 24 phone (goal chat and inbox), all passing. The clear chat plan's baseline: local dotwire 0.7.1 reports `minimumKeepDays` 0 and no holds; pages cap at 100; parallel redacts hit a 429.
+
+## Merge notes
+
+What differs from the two source plans:
+
+- **Numbering:** the clear chat plan's Tasks 1 to 4 are Tasks 6 to 9 here; the goal chat plan's Task 6 is Task 10.
+- **Task 9 is no longer blocked.** The source said "do not start until #99 is merged into `main`". Both are built on one branch, so it runs after Task 5; its `rg` check stays as a sanity check.
+- **"Do not touch `dotwire.ts` or `lib/moosa/*`"** was a rule of the clear chat plan. It now applies to Tasks 6 to 9 only; Tasks 2 and 3 change those files.
+- **Task 5 says not to change `moosa.tsx`; Task 8 changes it.** No conflict: each rule is for its own task.
+- **Docs:** the goal chat's consent row no longer says the conversation cannot be cleared. Task 10 writes the final goal chat row and the final "Retention" row; Task 9's own consent edit moved there. Task 7's routing-log row says "Ask Moosa and the goal chat".
+- **Task 9's button place is pinned:** `GlassSheet`'s `header` prop in `goals-chat.tsx`.
+- **Environment:** the clear chat plan assumed the main checkout (`../../.env`, `pnpm --filter @moosa/api dev`). This worktree has no `.env`; the Global Constraints give the commands to use instead.
+- **The keyword join in Task 2** puts the new message first (`${text} ${earlier}`), found by a probe while planning the goal chat; its spec says the same.
+- **Left out on purpose:** a unit test for `goalRoomId` and the hook branch (importing `dotwire.ts` needs the dotwire env and an slh-dsa key, issue #88); they are checked live.
