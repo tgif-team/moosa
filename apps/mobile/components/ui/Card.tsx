@@ -18,20 +18,24 @@ export function Card({
 }: CardProps) {
 	const inside = <OnDark.Provider value={false}>{children}</OnDark.Provider>;
 	if (variant === "highlight") {
-		// The picture sits behind the content, pinned to the card's edges.
-		// (ImageBackground did the same and is deprecated.)
+		// The picture sits behind the content (ImageBackground did this and is
+		// deprecated). As in the hero, a wrapper is pinned to the card's edges
+		// and the image fills it: an absolutely placed Image on its own stops
+		// short of the right and bottom edges by the card's padding.
 		return (
 			<View
 				accessibilityIgnoresInvertColors
 				style={[base.card, styles.clip, style]}
 				{...rest}
 			>
-				<Image
-					source={highlight}
-					resizeMode="cover"
-					style={styles.image}
-					accessible={false}
-				/>
+				<View pointerEvents="none" style={styles.pinned}>
+					<Image
+						source={highlight}
+						resizeMode="cover"
+						style={styles.image}
+						accessible={false}
+					/>
+				</View>
 				{inside}
 			</View>
 		);
@@ -46,12 +50,6 @@ export function Card({
 const styles = StyleSheet.create({
 	alt: { backgroundColor: colors.surfaceAlt },
 	clip: { overflow: "hidden" },
-	image: {
-		position: "absolute",
-		top: 0,
-		right: 0,
-		bottom: 0,
-		left: 0,
-		borderRadius: radius.md,
-	},
+	pinned: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+	image: { width: "100%", height: "100%", borderRadius: radius.md },
 });
