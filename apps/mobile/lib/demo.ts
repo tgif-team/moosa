@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
+import { authClient } from "./auth-client";
 import { reviewKey } from "./review";
+import { clearWeekAnswers } from "./week-store";
 
 // Both wait for the refetch they start, so "pending" ends when the screens
 // underneath already show the new state.
@@ -22,10 +24,16 @@ export function useInjectNotification() {
  */
 export function useResetToSeed() {
 	const queryClient = useQueryClient();
+	const userId = authClient.useSession().data?.user.id;
 	return useMutation({
 		mutationFn: () => parseResponse(api.api.demo.reset.$post()),
-		// Nearly everything on screen came from what was just replaced.
-		onSuccess: () => queryClient.invalidateQueries(),
+		// Nearly everything on screen came from what was just replaced. The
+		// weekly answers go too, so every rehearsal starts clean; they are
+		// cleared before the refetch, which covers `weekAnswersKey`, reads them.
+		onSuccess: async () => {
+			if (userId !== undefined) await clearWeekAnswers(userId);
+			return queryClient.invalidateQueries();
+		},
 	});
 }
 

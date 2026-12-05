@@ -84,6 +84,7 @@ export default function AppLayout() {
 					<Stack.Screen name="goal-swap" options={sheetOptions} />
 					<Stack.Screen name="goals-settings" options={sheetOptions} />
 					<Stack.Screen name="pattern-goal" options={sheetOptions} />
+					<Stack.Screen name="week" options={sheetOptions} />
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />

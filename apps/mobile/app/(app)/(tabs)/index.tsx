@@ -1,4 +1,5 @@
-import { useFocusEffect } from "expo-router";
+import { WEEK_TREND_DAYS } from "@moosa/shared";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { PausesLink } from "@/components/pauses/PausesLink";
@@ -9,34 +10,65 @@ import { MoosaCard } from "@/components/today/MoosaCard";
 import { ScoreHero } from "@/components/today/ScoreHero";
 import { SettleCard } from "@/components/today/SettleCard";
 import { Timeline } from "@/components/today/Timeline";
+import { WeekColumns } from "@/components/today/WeekColumns";
+import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
-import { splitInsight } from "@/lib/display";
-import { type ReviewDay, useReview } from "@/lib/review";
+import { localDate, splitInsight } from "@/lib/display";
+import { useGoals } from "@/lib/goals";
+import { useReview } from "@/lib/review";
 import { space } from "@/lib/theme";
+import {
+	checkInWeekStart,
+	type DaySelection,
+	dateOf,
+	dayLabel,
+	isReviewDay,
+	selectionFor,
+	shiftDate,
+	showWeekCard,
+} from "@/lib/week";
+import { useReviewRange, useWeekAnswers } from "@/lib/week-data";
 
 export default function Today() {
-	const [day, setDay] = useState<ReviewDay>("Yesterday");
+	const [day, setDay] = useState<DaySelection>("Yesterday");
+	const today = localDate(new Date());
 	const query = useReview(day);
 	useReview(day === "Today" ? "Yesterday" : "Today");
+	// The week's seven days and the 21 before them, its usual.
+	const range = useReviewRange(shiftDate(today, -(6 + WEEK_TREND_DAYS)), today);
 	const review = query.data;
+	const router = useRouter();
+	const openWeek = () => router.push("/week");
+	// Counted over the goals there are now, so a dropped goal never holds it up.
+	const goalIds = (useGoals().data ?? []).map((g) => g.id);
+	const week = useWeekAnswers(checkInWeekStart(today));
+	const weekReady =
+		week.ready && showWeekCard(new Date(), goalIds, week.answers);
 	// The spinner belongs to the pull only; a background refetch stays quiet.
 	const [pulled, setPulled] = useState(false);
 	const refresh = {
 		refreshing: pulled,
 		onRefresh: () => {
 			setPulled(true);
-			query.refetch().finally(() => setPulled(false));
+			// The spinner ends when both the day and the week are back.
+			Promise.all([query.refetch(), range.refetch()]).finally(() =>
+				setPulled(false),
+			);
 		},
 	};
 	// Coming back to the tab refetches, so a purchase that arrived meanwhile
 	// shows up. The first focus is the mount, which already fetches.
 	const { refetch } = query;
+	const { refetch: refetchRange } = range;
 	const mounted = useRef(false);
 	useFocusEffect(
 		useCallback(() => {
-			if (mounted.current) refetch({ cancelRefetch: false });
+			if (mounted.current) {
+				refetch({ cancelRefetch: false });
+				refetchRange({ cancelRefetch: false });
+			}
 			mounted.current = true;
-		}, [refetch]),
+		}, [refetch, refetchRange]),
 	);
 	const insight = review ? splitInsight(review.insight) : null;
 
@@ -52,6 +84,16 @@ export default function Today() {
 				/>
 			}
 		>
+			{weekReady ? <WeekReadyCard onPress={openWeek} /> : null}
+			{/* A failed background refetch keeps the last good week on screen. */}
+			{range.isError && !range.data ? null : (
+				<WeekColumns
+					days={range.data?.days}
+					selected={dateOf(day, today)}
+					onSelect={(d) => setDay(selectionFor(d, today))}
+					onOpenWeek={openWeek}
+				/>
+			)}
 			{query.isError ? (
 				<ErrorState
 					message={
@@ -83,7 +125,7 @@ export default function Today() {
 							) : null}
 						</Card>
 					) : null}
-					<SettleCard review={review} day={day} />
+					{isReviewDay(day) ? <SettleCard review={review} day={day} /> : null}
 					{review.contributors.length > 0 ? (
 						<Section title="What shaped the score">
 							<Contributors contributors={review.contributors} />
@@ -91,7 +133,10 @@ export default function Today() {
 					) : null}
 					{review.goalCheckIns.length > 0 ? (
 						<Section title="Your goals">
-							<GoalCheckIns checkIns={review.goalCheckIns} day={day} />
+							<GoalCheckIns
+								checkIns={review.goalCheckIns}
+								day={dayLabel(day)}
+							/>
 						</Section>
 					) : null}
 					<PausesLink />

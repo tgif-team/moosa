@@ -297,6 +297,12 @@ test("checkInCard turns a limit goal into figures, not sentences", () => {
 	assert.equal(under.headline?.note, "of 10\u00A0000\u00A0Ft this month");
 	assert.deepEqual(under.bar, { lead: 0.2, value: 0.25, rest: false });
 	assert.equal(under.figures[2]?.label, "Spent today");
+	// An older day: the room and days left belong to the day after it, so the
+	// card keeps only what was spent that day.
+	assert.deepEqual(
+		checkInCard(limitCheckIn, "Wednesday").figures.map((f) => f.label),
+		["Spent Wednesday"],
+	);
 	// Each pace has its own calm word and tone.
 	assert.deepEqual(
 		checkInCard({ ...limitCheckIn, status: "on_pace" }, "Today").status,

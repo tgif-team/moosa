@@ -6,7 +6,8 @@ const PILL_HIT_SLOP = { top: 8, bottom: 8 };
 
 export type PillTabsProps<T extends string> = {
 	options: readonly T[];
-	value: T;
+	/** Null selects no pill: the screen shows a day the pills don't name. */
+	value: T | null;
 	onChange: (v: T) => void;
 	onDark?: boolean;
 };
