@@ -14,9 +14,9 @@ import {
 } from "@/components/ui";
 import {
 	categoryLabel,
-	formatDateTime,
 	momentChips,
 	momentLine,
+	purchaseWhen,
 	sourceLabel,
 	splitMoney,
 } from "@/lib/display";
@@ -63,7 +63,7 @@ export default function TransactionDetail() {
 					) : null}
 					{purchase ? (
 						<Text variant="body" tone="onDarkMuted" style={styles.when}>
-							{formatDateTime(purchase.occurredAt)}
+							{purchaseWhen(purchase.occurredAt, purchase.context)}
 						</Text>
 					) : null}
 				</Hero>

@@ -305,6 +305,20 @@ export function formatDateTime(
 	return `${formatDate(localDate(new Date(iso), timeZone))}, ${formatTime(iso, timeZone)}`;
 }
 
+/**
+ * When a purchase happened. Bank and statement rows have only a date (their
+ * `occurredAt` is a noon placeholder), so those show the day alone.
+ */
+export function purchaseWhen(
+	occurredAt: string,
+	context: ContextSnapshot,
+	timeZone = REVIEW_TIME_ZONE,
+): string {
+	return context.timeOfDay === null
+		? formatDate(localDate(new Date(occurredAt), timeZone))
+		: formatDateTime(occurredAt, timeZone);
+}
+
 /** "fast_food" as "Fast food". */
 export function categoryLabel(category: string | null): string {
 	if (!category) return "No category yet";
@@ -317,6 +331,7 @@ const SOURCE_LABELS: Record<Transaction["source"], string | null> = {
 	notification: "Bank notification",
 	manual: "Added by hand",
 	import: "Imported statement",
+	bank: "Your bank",
 };
 
 /** Where a purchase came from, in plain words; null for demo data. */
@@ -341,9 +356,13 @@ const PLACES: Record<ContextSnapshot["locationType"], string | null> = {
 	other: null,
 };
 
-/** One line every purchase has: "Saturday evening, at home". */
+/**
+ * One line every purchase has: "Saturday evening, at home". A purchase whose
+ * source gave only a date has no time of day, and none is made up.
+ */
 export function momentLine(context: ContextSnapshot): string {
-	const when = `${WEEKDAYS[context.weekday]} ${context.timeOfDay}`;
+	const weekday = WEEKDAYS[context.weekday];
+	const when = context.timeOfDay ? `${weekday} ${context.timeOfDay}` : weekday;
 	const place = PLACES[context.locationType];
 	return place ? `${when}, ${place}` : when;
 }
@@ -358,7 +377,8 @@ export function momentChips(
 	occurredAt: string,
 ): string[] {
 	const chips = contextChips(context).filter((chip) => chip !== "late night");
-	if (context.lastEventEnd) {
+	// Without a purchase time there is no telling which side of it classes ended.
+	if (context.lastEventEnd && context.timeOfDay !== null) {
 		const over = Date.parse(context.lastEventEnd) <= Date.parse(occurredAt);
 		chips.push(
 			`classes ${over ? "ended" : "until"} ${formatTime(context.lastEventEnd)}`,
@@ -419,4 +439,60 @@ export function matchPause(
 			return pause;
 	}
 	return null;
+}
+
+// ---- Demo controls ----
+
+/**
+ * Bank notifications the demo menu can send, written the way OTP sends them
+ * so the API's parser reads them. The merchants are ones it already knows, so
+ * the category needs no AI call and the purchase lands within a second or two.
+ * `merchant`, `note` and `money` are only for the row: the API reads `text`.
+ */
+export const SAMPLE_NOTIFICATIONS: {
+	merchant: string;
+	note: string;
+	money: Money;
+	text: string;
+}[] = [
+	{
+		merchant: "Wolt",
+		note: "delivery",
+		money: { amount: "4890", currency: "HUF" },
+		text: "-4 890 Ft értékben sikeresen vásároltál a(z) WOLT.COM webshopjában.",
+	},
+	{
+		merchant: "Costa Coffee",
+		note: "coffee",
+		money: { amount: "1490", currency: "HUF" },
+		text: "-1 490 Ft értékben sikeresen vásároltál a COSTA COFFEE kereskedőnél.",
+	},
+	{
+		merchant: "Lidl",
+		note: "groceries",
+		money: { amount: "6240", currency: "HUF" },
+		text: "-6 240 Ft értékben sikeresen vásároltál a LIDL kereskedőnél.",
+	},
+];
+
+/**
+ * What to say once an injected notification became a purchase. `sent` is how
+ * many went out since the menu opened, so a repeat of the same sample still
+ * reads as news.
+ */
+export function injectedLine(transaction: Transaction, sent = 1): string {
+	const merchant = transaction.merchantName ?? transaction.merchantRaw;
+	const line = `${merchant}, ${formatMoney(transaction.money)} is on Today now.`;
+	return sent > 1 ? `${line} ${sent} sent so far.` : line;
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** What to say once the account is back to the seeded persona. */
+export function resetLine(seeded: {
+	transactions: number;
+	calendarEvents: number;
+	workouts: number;
+}): string {
+	return `Back to the seeded state: ${count(seeded.transactions, "purchase")}, ${count(seeded.calendarEvents, "calendar event")} and ${count(seeded.workouts, "workout")}.`;
 }
