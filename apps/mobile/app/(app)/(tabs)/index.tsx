@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { BudgetCard } from "@/components/money/BudgetCard";
 import { MoneyIn } from "@/components/money/MoneyIn";
 import { WhoIsThis } from "@/components/money/WhoIsThis";
@@ -20,6 +21,7 @@ import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
 import { tipLabel } from "@/lib/checkin-copy";
 import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
+import { fadeIn } from "@/lib/motion";
 import { dayFrom, useReviewToday } from "@/lib/review";
 import { space } from "@/lib/theme";
 import {
@@ -47,6 +49,8 @@ export default function Today() {
 	const settled =
 		firstAnswer.current !== null && query.dataUpdatedAt > firstAnswer.current;
 	const review = dayFrom(query.data, dateOf(day, today));
+	const waited = useRef(false);
+	if (query.isPending && !review) waited.current = true;
 	const router = useRouter();
 	const openWeek = () => router.push("/week");
 	// Counted over the goals there are now, so a dropped goal never holds it up.
@@ -108,13 +112,15 @@ export default function Today() {
 			    ask, and once the day card has left, it is the first thing under
 			    the hero. */}
 			{review && review.contributors.length > 0 ? (
-				<Section title="What shaped the score">
-					<Contributors
-						contributors={review.contributors}
-						tier={review.tier}
-						day={day}
-					/>
-				</Section>
+				<Animated.View entering={waited.current ? fadeIn : undefined}>
+					<Section title="What shaped the score">
+						<Contributors
+							contributors={review.contributors}
+							tier={review.tier}
+							day={day}
+						/>
+					</Section>
+				</Animated.View>
 			) : null}
 			{weekReady ? <WeekReadyCard onPress={openWeek} /> : null}
 			{/* A failed background refetch keeps the last good week on screen. */}
@@ -142,7 +148,10 @@ export default function Today() {
 			<BudgetCard />
 			<WhoIsThis />
 			{review ? (
-				<>
+				<Animated.View
+					entering={waited.current ? fadeIn : undefined}
+					style={styles.review}
+				>
 					{/* The insight sits under the hero, not in it: the number stays
 					    the hero moment however long the sentence is. */}
 					{insight ? (
@@ -178,7 +187,7 @@ export default function Today() {
 						/>
 					</Section>
 					<MoneyIn date={review.date} />
-				</>
+				</Animated.View>
 			) : (
 				<>
 					{query.isPending ? (
@@ -196,6 +205,7 @@ export default function Today() {
 }
 
 const styles = StyleSheet.create({
+	review: { gap: space.rowGap },
 	insight: { gap: space.md },
 	tip: { gap: space.xs },
 	placeholderShort: { height: 72 },
