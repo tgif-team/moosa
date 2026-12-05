@@ -4,7 +4,7 @@ import { api } from "./api";
 import { authClient } from "./auth-client";
 import { clearRevealed } from "./reveal-store";
 import { reviewKey } from "./review";
-import { clearWeekAnswers } from "./week-store";
+import { weekStore } from "./week-data";
 
 // Both wait for the refetch they start, so "pending" ends when the screens
 // underneath already show the new state.
@@ -33,7 +33,7 @@ export function useResetToSeed() {
 		// cleared before the refetch, which covers `weekAnswersKey`, reads them.
 		onSuccess: async () => {
 			if (userId !== undefined) {
-				await clearWeekAnswers(userId);
+				await weekStore.clear(userId);
 				// The presenter gets the score's count-up again (#105).
 				await clearRevealed(userId);
 			}

@@ -8,7 +8,6 @@ import {
 	WEEK_LEVEL_BAND,
 	WEEK_TREND_MIN_DAYS,
 	type WeekGoal,
-	type WeekSummary,
 } from "@moosa/shared";
 import {
 	capitalise,
@@ -23,6 +22,13 @@ import {
 export type DaySelection = "Yesterday" | "Today" | string;
 
 export const WEEK_LEARNING_LINE = "Your week fills in as Moosa learns you.";
+
+/**
+ * The unit beside the Today card's average. The card rolls over the last
+ * seven days while the check-in counts from Monday, so the two can differ
+ * until Sunday; this names the card's window.
+ */
+export const WEEK_AVERAGE_UNIT = "7-day average";
 
 /** A scored day never draws less than this, so it stays visible. */
 export const MIN_COLUMN_FILL = 0.08;
@@ -106,10 +112,6 @@ export function columnLabel(day: ReviewRangeItem): string {
 		: `${name}, ${day.score}`;
 }
 
-export function weekHasScores(days: ReviewRangeItem[]): boolean {
-	return days.some((day) => day.score !== null);
-}
-
 export type WeekCard = {
 	/** Rounded mean of the scored days among the last seven; null when none is scored. */
 	average: number | null;
@@ -127,9 +129,12 @@ export type WeekCard = {
 
 type Scored = { date: string; score: number };
 
+// A day counts as scored only with both a score and a tier, as on the server.
 function scoredOf(days: ReviewRangeItem[]): Scored[] {
 	return days.flatMap((d) =>
-		d.score === null ? [] : [{ date: d.date, score: d.score }],
+		d.score === null || d.tier === null
+			? []
+			: [{ date: d.date, score: d.score }],
 	);
 }
 
@@ -237,24 +242,52 @@ export function showWeekCard(
 	return goalIds.some((id) => answers[id] === undefined);
 }
 
+// JSON with every object's keys sorted, so key order never reads as a change.
+function stableJson(value: unknown): string {
+	return JSON.stringify(value, (_key, v: unknown) =>
+		v && typeof v === "object" && !Array.isArray(v)
+			? Object.fromEntries(
+					Object.entries(v as Record<string, unknown>).sort(([a], [b]) =>
+						a < b ? -1 : a > b ? 1 : 0,
+					),
+				)
+			: v,
+	);
+}
+
 /** True only when the goal still exists and its details differ. */
 export function goalChanged(before: Goal, now: Goal | undefined): boolean {
 	if (now === undefined) return false;
-	return JSON.stringify(before) !== JSON.stringify(now);
+	return stableJson(before) !== stableJson(now);
+}
+
+/**
+ * The answers the check-in gives by itself: a goal changed in the editor is
+ * adjusted, one removed in Settings is dropped. Only unanswered goals count.
+ * `before` is what a goal is compared with: the goal as it stood when its
+ * answer was last taken back ("Change"), else as the check-in opened.
+ */
+export function autoAnswers(
+	goalIds: string[],
+	answers: WeekAnswers,
+	current: Goal[],
+	before: (goalId: string) => Goal | undefined,
+): WeekAnswers {
+	const out: WeekAnswers = {};
+	for (const goalId of goalIds) {
+		if (answers[goalId] !== undefined) continue;
+		const now = current.find((g) => g.id === goalId);
+		const then = before(goalId);
+		if (now === undefined) out[goalId] = "drop";
+		else if (then && goalChanged(then, now)) out[goalId] = "adjust";
+	}
+	return out;
 }
 
 export function answerLine(a: WeekAnswer): string {
 	if (a === "keep") return "Kept";
 	if (a === "adjust") return "Adjusted";
 	return "Dropped";
-}
-
-export function trendLine(trend: WeekSummary["trend"]): string | null {
-	if (trend === null) return null;
-	if (trend.direction === "level") return "Level with your last three weeks";
-	const points = Math.abs(trend.delta);
-	const word = trend.direction === "up" ? "above" : "under";
-	return `${points} ${points === 1 ? "point" : "points"} ${word} your last three weeks`;
 }
 
 export type WeekGoalCard = {

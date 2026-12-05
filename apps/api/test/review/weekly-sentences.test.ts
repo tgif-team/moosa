@@ -213,6 +213,39 @@ test("guard: rejects three sentences, a banned word and an invented number", () 
 	);
 });
 
+test("guard: rejects numbers written as words", () => {
+	for (const bad of [
+		"Your week averaged fifty-two.",
+		"Delivery went over by three thousand forints.",
+		"Six of your days were steady, and Monday stood out at 72.",
+	]) {
+		const r = guardWeekSentences(bad, input);
+		assert.equal(r.ok, false, bad);
+		assert.match(r.ok ? "" : r.why, /^number not in the week: /);
+	}
+});
+
+test("guard: a number word the draft uses is kept", () => {
+	const withTrend: WeekLlmInput = {
+		...input,
+		draft: "Your week averaged 52, level with your last three weeks.",
+	};
+	assert.equal(
+		guardWeekSentences(
+			"A steady week at 52, level with your last three weeks.",
+			withTrend,
+		).ok,
+		true,
+	);
+	assert.equal(
+		guardWeekSentences(
+			"A steady week at 52, level with your last three weeks.",
+			input,
+		).ok,
+		false,
+	);
+});
+
 const clean = "A steady week that averaged 52. Monday stood out at 72.";
 
 test("compose: null from the model keeps the rules", async () => {

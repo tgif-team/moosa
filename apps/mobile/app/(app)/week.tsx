@@ -11,12 +11,11 @@ import { useDeleteGoal } from "@/lib/settings-data";
 import { canDeleteGoal } from "@/lib/settings-hub";
 import { space } from "@/lib/theme";
 import {
+	autoAnswers,
 	checkInWeekStart,
-	goalChanged,
-	trendLine,
+	shortWeekday,
 	WEEK_CHANGE_LINE,
 	WEEK_LEARNING_CHECKIN_LINE,
-	weekdayName,
 	weekRangeLabel,
 } from "@/lib/week";
 import { useReviewWeek, useWeekAnswers } from "@/lib/week-data";
@@ -30,13 +29,14 @@ type Snapshot = { summary: WeekSummary; goals: Goal[] };
 export default function Week() {
 	const router = useRouter();
 	const start = checkInWeekStart(localDate(new Date()));
-	const week = useReviewWeek(start);
+	// Taken once both are fresh, so the figures match Today for the same dates.
+	const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+	// Once the figures are frozen, Adjust and Drop don't refetch the summary.
+	const week = useReviewWeek(start, { frozen: snapshot !== null });
 	const { answers, ready, setAnswer } = useWeekAnswers(start);
 	const goals = useGoals();
 	const remove = useDeleteGoal();
 
-	// Taken once both are fresh, so the figures match Today for the same dates.
-	const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
 	if (
 		snapshot === null &&
 		week.data &&
@@ -52,19 +52,21 @@ export default function Week() {
 	const baseline = useRef(new Map<string, Goal>());
 
 	// A goal changed in the editor counts as adjusted, and one removed in
-	// Settings as dropped. Only unanswered goals, and only once everything has
-	// loaded; each answer it sets makes that goal answered, so it settles.
+	// Settings as dropped (`autoAnswers`). Only once everything has loaded;
+	// each answer it sets makes that goal answered, so it settles.
 	const current = goals.data;
 	useEffect(() => {
 		if (snapshot === null || current === undefined || !ready) return;
-		for (const { goalId } of snapshot.summary.goals) {
-			if (answers[goalId] !== undefined) continue;
-			const now = current.find((g) => g.id === goalId);
-			const before =
+		const auto = autoAnswers(
+			snapshot.summary.goals.map((g) => g.goalId),
+			answers,
+			current,
+			(goalId) =>
 				baseline.current.get(goalId) ??
-				snapshot.goals.find((g) => g.id === goalId);
-			if (now === undefined) setAnswer(goalId, "drop");
-			else if (before && goalChanged(before, now)) setAnswer(goalId, "adjust");
+				snapshot.goals.find((g) => g.id === goalId),
+		);
+		for (const [goalId, answer] of Object.entries(auto)) {
+			setAnswer(goalId, answer);
 		}
 	}, [snapshot, current, ready, answers, setAnswer]);
 
@@ -128,8 +130,9 @@ export default function Week() {
 		);
 	}
 
+	// The average and its trend are in the first sentence (rules and model
+	// alike), so no separate trend line repeats them.
 	const { summary } = snapshot;
-	const trend = trendLine(summary.trend);
 	return (
 		<GlassSheet variant="full" title="Your week">
 			<Text variant="body" tone="onDarkMuted">
@@ -143,15 +146,10 @@ export default function Week() {
 							<Stat
 								onDark
 								label="Best day"
-								value={`${weekdayName(summary.bestDay.date).slice(0, 3)} ${summary.bestDay.score}`}
+								value={`${shortWeekday(summary.bestDay.date)} ${summary.bestDay.score}`}
 							/>
 						) : null}
 					</View>
-					{trend ? (
-						<Text variant="body" tone="onDarkMuted">
-							{trend}
-						</Text>
-					) : null}
 					<Text variant="body">
 						{keepAmountsTogether(summary.sentences.text)}
 					</Text>
