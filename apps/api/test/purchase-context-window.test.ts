@@ -1,5 +1,3 @@
-// Purchase context (#65, #146): the default window is today and yesterday,
-// chat's is seven days back. Pure: no database.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
