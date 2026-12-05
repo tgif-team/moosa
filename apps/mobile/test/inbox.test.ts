@@ -4,6 +4,7 @@ import {
 	actionFor,
 	awaitingAnswer,
 	clearedLine,
+	confirmKey,
 	hintItem,
 	latestRefreshSeq,
 	questionBefore,
@@ -11,6 +12,7 @@ import {
 	separatorKeys,
 	separatorLabel,
 	threadItems,
+	touchedBy,
 } from "../lib/inbox.ts";
 
 const answer = (seq: number, body = "Hi") => ({
@@ -307,4 +309,100 @@ test("a partial clear says how many stayed", () => {
 		clearedLine({ cleared: 9, failed: 3 }),
 		"Cleared 9. 3 could not be removed.",
 	);
+});
+
+const proposal = (seq: number, asked: number, time?: string) => ({
+	seq,
+	senderId: "moosa",
+	...(time && { time }),
+	content: JSON.stringify({
+		type: "proposal",
+		asked,
+		body: "Save it?",
+		title: "Wolt, 4 200 Ft",
+		detail: null,
+		confirm: "Save it",
+		action: {
+			type: "purchase_context",
+			transactionId: "11111111-1111-4111-8111-111111111111",
+			kind: "planned",
+			note: null,
+		},
+	}),
+});
+const result = (seq: number, of: number, ok: boolean) => ({
+	seq,
+	senderId: "moosa",
+	content: JSON.stringify({
+		type: "result",
+		seq: of,
+		ok,
+		body: ok ? "Saved." : "Nope.",
+		action: "purchase_context",
+	}),
+});
+const tap = (seq: number, of: number) => ({
+	seq,
+	senderId: "u1",
+	content: JSON.stringify({ type: "confirm", seq: of }),
+});
+
+test("a proposal is a card, a tap is no bubble, a result closes the card", () => {
+	const items = threadItems(
+		[proposal(4, 3), tap(5, 4), result(6, 4, true)],
+		"u1",
+	);
+	assert.deepEqual(
+		items.map((i) => i.kind),
+		["proposal", "answer"],
+	);
+	assert.equal(items[0]?.card?.state, "done");
+	assert.equal(
+		threadItems([proposal(4, 3), result(6, 4, false)], "u1")[0]?.card?.state,
+		"failed",
+	);
+	assert.equal(
+		threadItems([proposal(4, 3), result(6, 4, false)], "u1")[0]?.card?.results,
+		1,
+	);
+});
+
+test("a card from an earlier question, or over a day old, is closed", () => {
+	const now = new Date("2026-12-06T12:00:00Z");
+	assert.equal(
+		threadItems([proposal(4, 3), proposal(8, 7)], "u1")[0]?.card?.state,
+		"closed",
+	);
+	assert.equal(
+		threadItems([proposal(4, 3), proposal(5, 3)], "u1")[0]?.card?.state,
+		"open",
+	);
+	assert.equal(
+		threadItems([proposal(4, 3, "2026-12-05T11:00:00Z")], "u1", now)[0]?.card
+			?.state,
+		"closed",
+	);
+	assert.equal(
+		threadItems([proposal(4, 3, "2026-12-05T13:00:00Z")], "u1", now)[0]?.card
+			?.state,
+		"open",
+	);
+	assert.equal(
+		threadItems([proposal(4, 3), result(5, 4, true), proposal(8, 7)], "u1")[0]
+			?.card?.state,
+		"done",
+	);
+});
+
+test("a pasted card from the user is only text", () => {
+	const pasted = { ...proposal(4, 3), senderId: "u1" };
+	assert.equal(threadItems([pasted], "u1")[0]?.kind, "message");
+});
+
+test("typing ends on a card, and a retry gets a new key", () => {
+	assert.equal(awaitingAnswer(threadItems([proposal(4, 3)], "u1"), 3), false);
+	assert.equal(confirmKey(4, 0), "confirm:4:0");
+	assert.equal(confirmKey(4, 1), "confirm:4:1");
+	assert.deepEqual(touchedBy("goal_remove"), ["goals", "review"]);
+	assert.deepEqual(touchedBy(null), []);
 });

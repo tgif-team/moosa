@@ -1,5 +1,6 @@
 import { useRoom } from "@dotwire/react";
-import { MOOSA_QUESTION_MAX } from "@moosa/shared";
+import { MOOSA_QUESTION_MAX, parseMoosaCard } from "@moosa/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import {
 	type ElementRef,
@@ -20,6 +21,7 @@ import {
 	View,
 } from "react-native";
 import Animated from "react-native-reanimated";
+import { ActionCard } from "@/components/moosa/ActionCard";
 import {
 	BackButton,
 	Button,
@@ -37,21 +39,34 @@ import {
 } from "@/components/ui/RevealText";
 import { Typing } from "@/components/ui/Typing";
 import { authClient } from "@/lib/auth-client";
+import { goalsKey } from "@/lib/goals";
 import {
 	actionFor,
 	awaitingAnswer,
 	clearedLine,
+	confirmKey,
 	hintItem,
 	questionBefore,
 	SUGGESTIONS,
 	separatorKeys,
 	separatorLabel,
 	threadItems,
+	touchedBy,
 } from "@/lib/inbox";
 import { useClearInbox, useInboxId } from "@/lib/moosa";
+import { patternsKey } from "@/lib/patterns-data";
+import { reviewKey } from "@/lib/review";
 import { base, colors, HERO_HEIGHT, space } from "@/lib/theme";
+import { transactionsKey } from "@/lib/transactions";
 
 const TYPING_MS = 20_000;
+const BUSY_MS = 20_000;
+const KEYS = {
+	goals: goalsKey,
+	review: reviewKey,
+	transactions: transactionsKey,
+	patterns: patternsKey,
+};
 const LOAD_OLDER_PX = 200;
 const FILL_ITEMS = 12;
 const RETRY_OLDER_MS = 5_000;
@@ -109,6 +124,49 @@ function Thread({ inbox }: { inbox: string }) {
 	const fresh = useFreshAfter(
 		connecting ? undefined : (items.at(-1)?.seq ?? 0),
 	);
+	const queryClient = useQueryClient();
+	const reloaded = useRef(new Set<number>());
+	const [busy, setBusy] = useState<Map<number, number>>(new Map());
+
+	useEffect(() => {
+		for (const m of messages) {
+			if (
+				m.senderId !== "moosa" ||
+				m.seq <= fresh ||
+				reloaded.current.has(m.seq)
+			)
+				continue;
+			reloaded.current.add(m.seq);
+			const card = parseMoosaCard(m.content);
+			if (card?.type !== "result" || !card.ok) continue;
+			for (const k of touchedBy(card.action))
+				queryClient.invalidateQueries({ queryKey: KEYS[k] });
+		}
+	}, [messages, fresh, queryClient]);
+
+	function releaseBusy(seq: number) {
+		setBusy((cur) => {
+			if (!cur.has(seq)) return cur;
+			const next = new Map(cur);
+			next.delete(seq);
+			return next;
+		});
+	}
+
+	async function confirm(seq: number, results: number) {
+		setFailed(false);
+		setBusy((cur) => new Map(cur).set(seq, results));
+		setTimeout(() => releaseBusy(seq), BUSY_MS);
+		try {
+			await send(JSON.stringify({ type: "confirm", seq }), {
+				idempotencyKey: confirmKey(seq, results),
+			});
+		} catch (e) {
+			console.warn("ask moosa confirm failed", e);
+			setFailed(true);
+			releaseBusy(seq);
+		}
+	}
 
 	async function submit(raw: string) {
 		const t = raw.trim();
@@ -198,12 +256,26 @@ function Thread({ inbox }: { inbox: string }) {
 								entering={item.seq > fresh ? MESSAGE_IN : undefined}
 								style={item.from === "me" ? styles.mine : styles.theirs}
 							>
-								<Card variant={item.from === "moosa" ? "highlight" : "alt"}>
-									<RevealText
-										text={item.body}
-										reveal={item.from === "moosa" && item.seq > fresh}
+								{item.card ? (
+									<ActionCard
+										title={item.card.title}
+										detail={item.card.detail}
+										confirm={item.card.confirm}
+										state={item.card.state}
+										busy={
+											busy.has(item.seq) &&
+											busy.get(item.seq) === item.card.results
+										}
+										onConfirm={() => confirm(item.seq, item.card?.results ?? 0)}
 									/>
-								</Card>
+								) : (
+									<Card variant={item.from === "moosa" ? "highlight" : "alt"}>
+										<RevealText
+											text={item.body}
+											reveal={item.from === "moosa" && item.seq > fresh}
+										/>
+									</Card>
+								)}
 							</Animated.View>
 							{item === hint
 								? hint.suggestions?.map((s) => (
@@ -303,7 +375,7 @@ export default function Moosa() {
 							Ask Moosa
 						</Text>
 						<Text variant="body" tone="onDarkMuted" style={styles.lead}>
-							Questions about your own spending, goals and days.
+							Ask about your spending, or tell Moosa what to change.
 						</Text>
 						{caption ? (
 							<Text variant="caption" tone="onDarkMuted">
