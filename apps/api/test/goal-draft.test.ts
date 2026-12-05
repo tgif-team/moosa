@@ -261,9 +261,54 @@ test("a complete gym-day reply is left alone", async () => {
 	const result = await draftGoals(GYM_TEXT, TODAY);
 	assert.ok("goals" in result);
 	assert.equal(result.goals.length, 2);
-	const [, second] = result.goals;
+	const [first, second] = result.goals;
+	assert.deepEqual(first, swap);
 	assert.ok(second?.type === "limit");
 	assert.equal(second.cap.amount, "6000");
+});
+
+test("a gym-day limit in free words gets the category, keeping its cap", async () => {
+	modelReplies({
+		goals: [
+			swap,
+			{
+				type: "limit",
+				originalWords: "Less junk food",
+				subject: "junk food",
+				cap: { amount: "6000", currency: "HUF" },
+				period: "week",
+			},
+		],
+		followUp: null,
+	});
+	const result = await draftGoals(GYM_TEXT, TODAY);
+	assert.ok("goals" in result);
+	const [, limit] = result.goals;
+	assert.ok(limit?.type === "limit");
+	assert.equal(limit.subject, "fast_food");
+	assert.deepEqual(limit.cap, { amount: "6000", currency: "HUF" });
+	assert.equal(limit.period, "week");
+});
+
+test("a gym-day reply with three goals gets no limit added", async () => {
+	const saving = {
+		type: "save_toward",
+		originalWords: "x",
+		target: { amount: "100000", currency: "HUF" },
+		by: "2027-06-05",
+	};
+	const otherSwap = {
+		type: "swap",
+		originalWords: "x",
+		situation: "on weekends",
+		avoid: "coffee shop coffee",
+		prefer: "home coffee",
+	};
+	const goals = [swap, otherSwap, saving];
+	modelReplies({ goals, followUp: null });
+	const result = await draftGoals(GYM_TEXT, TODAY);
+	assert.ok("goals" in result);
+	assert.deepEqual(result.goals, goals);
 });
 
 test("free words are left alone without a gym day", async () => {
