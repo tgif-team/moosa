@@ -4,6 +4,7 @@ import {
 	type HabitSummary,
 	type KnowsLine,
 	type KnowsResponse,
+	NOTICED_HABIT_LIMITS,
 	type NoticedHabit,
 	noticedHabitKindSchema,
 	type PatternVerdict,
@@ -177,8 +178,8 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 		.map((h) => ({
 			id: h.id,
 			kind: noticedHabitKindSchema.catch("other").parse(h.kind),
-			text: h.text,
-			evidence: h.evidence,
+			text: cut(h.text, NOTICED_HABIT_LIMITS.textChars),
+			evidence: cut(h.evidence, NOTICED_HABIT_LIMITS.evidenceChars),
 			answer: null,
 		}));
 
@@ -234,12 +235,15 @@ export async function knowsFor(
 	const use = { ...defaults, ...deps };
 	const names = Object.keys(EMPTY) as (keyof KnowsInput)[];
 	const values = await Promise.all(
-		names.map((name) =>
-			(use[name] as (u: string) => Promise<unknown>)(userId).catch(() => {
-				console.warn(`[knows] ${name} not read`);
+		// Async, so a loader that throws before returning is caught too.
+		names.map(async (name) => {
+			try {
+				return await (use[name] as (u: string) => Promise<unknown>)(userId);
+			} catch (error) {
+				console.warn(`[knows] ${name} not read`, error);
 				return EMPTY[name];
-			}),
-		),
+			}
+		}),
 	);
 	return buildKnows(
 		Object.fromEntries(names.map((n, i) => [n, values[i]])) as KnowsInput,

@@ -1,4 +1,5 @@
 import { inboxRefreshSchema } from "@moosa/shared";
+import { inboxMessages, redactInbox } from "./inbox";
 
 export const REFRESH_CONTENT = JSON.stringify({ type: "refresh" });
 
@@ -20,14 +21,14 @@ export function staleRefreshSeqs(
 
 const send = async (userId: string) => {
 	const { dotwire, inboxRoomId } = await import("../../dotwire");
-	const room = inboxRoomId(userId);
-	const { seq } = await dotwire.sendSystemMessage(room, REFRESH_CONTENT);
-	const { messages } = await dotwire.getMessages(room, {
-		asUserId: userId,
-		limit: 50,
-	});
+	const { seq } = await dotwire.sendSystemMessage(
+		inboxRoomId(userId),
+		REFRESH_CONTENT,
+	);
 	await Promise.allSettled(
-		staleRefreshSeqs(messages, seq).map((s) => dotwire.redactMessage(room, s)),
+		staleRefreshSeqs(await inboxMessages(userId), seq).map((s) =>
+			redactInbox(userId, s),
+		),
 	);
 };
 
