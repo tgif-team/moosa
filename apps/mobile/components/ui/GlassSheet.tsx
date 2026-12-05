@@ -8,8 +8,7 @@ import {
 	useRef,
 } from "react";
 import {
-	KeyboardAvoidingView,
-	Platform,
+	Keyboard,
 	Pressable,
 	ScrollView,
 	StatusBar,
@@ -31,8 +30,13 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { useKeyboardHeight } from "@/components/onboarding/keyboard";
-import { alpha, colors, radius, space } from "@/lib/theme";
+import {
+	useFieldScroller,
+	useKeyboardHeight,
+} from "@/components/onboarding/keyboard";
+import { ScrollIntoViewContext } from "@/components/onboarding/ScrollContext";
+import { colors, radius, space } from "@/lib/theme";
+import { DARK_GLASS, PANEL_GLASS } from "./glass";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 import { OnDark } from "./tone";
@@ -40,7 +44,9 @@ import { OnDark } from "./tone";
 // Layers over the screen you came from, which stays in sight behind, blurred.
 // Layers stack: each one blurs the one below.
 // - "panel": a dark glass panel that slides up from the bottom, for a short
-//   pop-up. Tap the blur or pull the panel's top part down to close.
+//   pop-up. Tap the blur or pull the panel's top part down to close. While
+//   typing it sits just above the keyboard, its header and footer stay put,
+//   and its body scrolls the focused field into view.
 // - "full": the whole screen turns to dark glass (Settings, Connections, the
 //   goal chat). A round close button top left; pull the top bar down to
 //   close. Rows inside draw in white (see OnDark). A footer, such as a chat
@@ -62,15 +68,12 @@ function rubberband(overshoot: number, size: number) {
 	return (overshoot * size * c) / (size + c * Math.abs(overshoot));
 }
 
-// The dark glass: the brand's deep violet at the top settling into ink, over
-// the blur, so the screen behind still shows through faintly.
-const DARK_GLASS = `linear-gradient(180deg, ${alpha(colors.violetDeep, 0.72)} 0%, ${alpha(colors.night, 0.86)} 45%, ${alpha(colors.ink, 0.94)} 100%)`;
-
-// The panel's glass: the same violet to ink, a little more see-through, so
-// the panel reads as one piece with the full layers.
-const PANEL_GLASS = `linear-gradient(180deg, ${alpha(colors.violetDeep, 0.6)} 0%, ${alpha(colors.night, 0.84)} 60%, ${alpha(colors.ink, 0.9)} 100%)`;
-
 const CLOSE = 44;
+
+// Called from the pan worklet, so it is a plain function, not Keyboard itself.
+function hideKeyboard() {
+	Keyboard.dismiss();
+}
 
 export function GlassSheet({
 	variant = "panel",
@@ -85,7 +88,7 @@ export function GlassSheet({
 	header?: ReactNode;
 	/** Full only: a title in the top bar, next to the close button. */
 	title?: string;
-	/** Full only: pinned under the content, above the keyboard. */
+	/** Pinned under the content, above the keyboard (a composer, a Save button). */
 	footer?: ReactNode;
 	/** Full only: keep the newest content in view as it grows (a chat). */
 	followEnd?: boolean;
@@ -98,6 +101,14 @@ export function GlassSheet({
 	const reduced = useReducedMotion();
 	const keyboard = useKeyboardHeight();
 	const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+	// Panel: keeps a focused field inside the part of the body you can see.
+	const scroller = useFieldScroller(keyboard);
+
+	// Panel: its gap to the bottom of the window. Just above the keyboard while
+	// typing, otherwise above the home indicator. The keyboard hook moves this
+	// layout change in step with the keyboard.
+	const bottom =
+		keyboard > 0 ? keyboard + space.sm : Math.max(insets.bottom, space.sm);
 
 	// The panel's distance below its resting place, and how far in the whole
 	// overlay has faded (0 closed, 1 open). Reduce Motion keeps the fade only.
@@ -105,6 +116,11 @@ export function GlassSheet({
 	const shown = useSharedValue(0);
 	const size = useSharedValue(screen);
 	const start = useSharedValue(0);
+	// How far below the panel the window ends, so closing slides it fully out.
+	const lift = useSharedValue(0);
+	useEffect(() => {
+		lift.set(full ? 0 : bottom);
+	}, [full, bottom, lift]);
 
 	const left = useRef(false);
 	const leave = useCallback(() => {
@@ -128,14 +144,21 @@ export function GlassSheet({
 	);
 
 	const close = useCallback(() => {
+		// The keyboard leaves together with the layer, not after it.
+		Keyboard.dismiss();
 		shown.set(
 			withTiming(0, { duration: 200, easing: EASE_OUT }, (done) => {
 				if (done) scheduleOnRN(leave);
 			}),
 		);
 		if (!reduced)
-			y.set(withTiming(size.get(), { duration: 220, easing: EASE_OUT }));
-	}, [leave, reduced, shown, size, y]);
+			y.set(
+				withTiming(size.get() + lift.get(), {
+					duration: 220,
+					easing: EASE_OUT,
+				}),
+			);
+	}, [leave, lift, reduced, shown, size, y]);
 
 	const pan = usePanGesture({
 		activeOffsetY: [-10, 10],
@@ -155,10 +178,11 @@ export function GlassSheet({
 			"worklet";
 			// Where the flick was going decides, not only how far it got.
 			if (y.get() + project(e.velocityY) > size.get() * (full ? 0.25 : 0.4)) {
+				scheduleOnRN(hideKeyboard);
 				shown.set(withTiming(0, { duration: 200, easing: EASE_OUT }));
 				y.set(
 					withSpring(
-						size.get(),
+						size.get() + lift.get(),
 						{
 							duration: 300,
 							dampingRatio: 1,
@@ -288,55 +312,69 @@ export function GlassSheet({
 	}
 
 	return (
-		<KeyboardAvoidingView
-			style={styles.fill}
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-		>
-			<Animated.View style={[StyleSheet.absoluteFill, backdrop]}>
-				<BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
-				<Pressable
-					style={StyleSheet.absoluteFill}
-					onPress={close}
-					accessibilityRole="button"
-					accessibilityLabel="Close"
-				/>
-			</Animated.View>
+		<ScrollIntoViewContext.Provider value={scroller.scrollIntoView}>
+			<View style={styles.fill}>
+				<Animated.View style={[StyleSheet.absoluteFill, backdrop]}>
+					<BlurView
+						intensity={30}
+						tint="dark"
+						style={StyleSheet.absoluteFill}
+					/>
+					<Pressable
+						style={StyleSheet.absoluteFill}
+						onPress={close}
+						accessibilityRole="button"
+						accessibilityLabel="Close"
+					/>
+				</Animated.View>
 
-			<Animated.View
-				accessibilityViewIsModal
-				onAccessibilityEscape={close}
-				onLayout={(e) => size.set(e.nativeEvent.layout.height)}
-				style={[
-					styles.panel,
-					{
-						// layout only: float above the home indicator, never under the notch
-						marginBottom: Math.max(insets.bottom, space.sm),
-						maxHeight: screen - insets.top - space.xl,
-					},
-					panel,
-				]}
-			>
-				<BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
-				<View style={[StyleSheet.absoluteFill, styles.panelGlass]} />
-				<OnDark.Provider value>
-					<GestureDetector gesture={pan}>
-						<View style={styles.head}>
-							<View style={styles.grabber} />
-							{header}
-						</View>
-					</GestureDetector>
-					<ScrollView
-						style={styles.scroll}
-						contentContainerStyle={styles.body}
-						keyboardShouldPersistTaps="handled"
-						keyboardDismissMode="interactive"
-						showsVerticalScrollIndicator={false}
-					>
-						{children}
-					</ScrollView>
-				</OnDark.Provider>
-			</Animated.View>
-		</KeyboardAvoidingView>
+				<Animated.View
+					accessibilityViewIsModal
+					onAccessibilityEscape={close}
+					onLayout={(e) => size.set(e.nativeEvent.layout.height)}
+					style={[
+						styles.panel,
+						{
+							// layout only: grows with its content, up to just under the
+							// status bar, and never under the keyboard
+							marginBottom: bottom,
+							maxHeight: screen - insets.top - space.sm - bottom,
+						},
+						panel,
+					]}
+				>
+					<BlurView
+						intensity={80}
+						tint="dark"
+						style={StyleSheet.absoluteFill}
+					/>
+					<View style={[StyleSheet.absoluteFill, styles.panelGlass]} />
+					<OnDark.Provider value>
+						<GestureDetector gesture={pan}>
+							<View style={styles.head}>
+								<View style={styles.grabber} />
+								{header}
+							</View>
+						</GestureDetector>
+						<ScrollView
+							ref={scroller.ref}
+							{...scroller.props}
+							style={styles.scroll}
+							contentContainerStyle={[
+								styles.body,
+								footer ? styles.bodyAboveFooter : null,
+							]}
+							keyboardShouldPersistTaps="handled"
+							keyboardDismissMode="interactive"
+							showsVerticalScrollIndicator={false}
+						>
+							{children}
+						</ScrollView>
+						{footer ? <View style={styles.panelFooter}>{footer}</View> : null}
+					</OnDark.Provider>
+				</Animated.View>
+			</View>
+		</ScrollIntoViewContext.Provider>
 	);
 }
 
@@ -400,5 +438,12 @@ const styles = StyleSheet.create({
 		paddingHorizontal: space.screen,
 		paddingBottom: space.xl,
 		gap: space.lg,
+	},
+	bodyAboveFooter: { paddingBottom: space.md },
+	panelFooter: {
+		paddingHorizontal: space.screen,
+		paddingTop: space.sm,
+		paddingBottom: space.screen,
+		gap: space.sm,
 	},
 });
