@@ -39,3 +39,29 @@ export function useSaveContext() {
 		},
 	});
 }
+
+/**
+ * Removes a saved answer from a purchase (the chat can add one up to 7 days
+ * back; the purchase screen lets it be taken off again). Refreshes the same
+ * things a save does.
+ */
+export function useRemoveContext() {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) =>
+			parseResponse(
+				api.api.transactions[":id"].context.$delete({ param: { id } }),
+			),
+		onSuccess: (saved) => {
+			client.setQueriesData(
+				{ queryKey: reviewKey },
+				(cached: unknown): unknown =>
+					isDayReview(cached) ? applyAnswer(cached, saved) : cached,
+			);
+			return Promise.all([
+				client.invalidateQueries({ queryKey: reviewKey }),
+				client.invalidateQueries({ queryKey: transactionsKey }),
+			]);
+		},
+	});
+}
