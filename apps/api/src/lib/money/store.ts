@@ -39,6 +39,23 @@ export const keyOf = (row: {
 	merchantRaw: string;
 }) => merchantKey(row).slice(0, 80) || "unknown";
 
+/** #199: a payment to a private person never reaches an AI with their name. */
+export function maskPeople<
+	T extends {
+		source: string;
+		category: string | null;
+		merchantName: string | null;
+		merchantRaw: string;
+	},
+>(rows: T[], hidden: Set<string>): T[] {
+	return rows.map((r) =>
+		(r.source === "bank" || r.source === "import") &&
+		(r.category === null || hidden.has(keyOf(r)))
+			? { ...r, merchantName: "Bank transfer", merchantRaw: "Bank transfer" }
+			: r,
+	);
+}
+
 export async function labelsOf(userId: string): Promise<Labels> {
 	const rows = await db.query.counterpartyLabels.findMany({
 		where: (l, { eq }) => eq(l.userId, userId),
@@ -461,7 +478,11 @@ export async function peopleFor(userId: string) {
 
 /** Keys whose names an AI must not see: unknown or answered bank payees. */
 export async function hiddenKeys(userId: string): Promise<Set<string>> {
-	const labels = await labelsOf(userId);
+	// Never break a caller: unanswered payees are masked without this anyway.
+	const labels = await labelsOf(userId).catch(() => {
+		console.warn("[money] labels not read");
+		return new Map() as Labels;
+	});
 	return new Set(
 		[...labels.values()].filter((l) => l.direction === "out").map((l) => l.key),
 	);

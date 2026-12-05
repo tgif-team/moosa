@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EbTransaction } from "../src/lib/bank/client";
 import { toIncomes, toPurchases } from "../src/lib/bank/map";
-import { keyOf, pickAsks } from "../src/lib/money/store";
+import { keyOf, maskPeople, pickAsks } from "../src/lib/money/store";
 
 const entry = (over: Partial<EbTransaction>): EbTransaction => ({
 	transaction_amount: { amount: "10000.00", currency: "HUF" },
@@ -125,4 +125,33 @@ test("answered and snoozed people are not asked, old payments are ignored", () =
 		asks.map((a) => a.key),
 		["cili"],
 	);
+});
+
+const person = (
+	source: string,
+	category: string | null,
+	merchantName: string | null,
+) => ({ source, category, merchantName, merchantRaw: merchantName ?? "x" });
+
+test("maskPeople hides a person's name on bank and import rows with no category", () => {
+	for (const source of ["bank", "import"]) {
+		const [r] = maskPeople([person(source, null, "Kiss Pista")], new Set());
+		assert.equal(r?.merchantName, "Bank transfer");
+		assert.equal(r?.merchantRaw, "Bank transfer");
+	}
+});
+
+test("maskPeople hides a labelled person, keeps a known shop and other sources", () => {
+	const hidden = new Set([keyOf(person("bank", null, "Kiss Pista"))]);
+	const out = maskPeople(
+		[
+			person("bank", "friends", "Kiss Pista"),
+			person("bank", "groceries", "Spar"),
+			person("notification", null, "Kiss Pista"),
+		],
+		hidden,
+	);
+	assert.equal(out[0]?.merchantName, "Bank transfer");
+	assert.equal(out[1]?.merchantName, "Spar");
+	assert.equal(out[2]?.merchantName, "Kiss Pista");
 });
