@@ -1,0 +1,102 @@
+import { useRoom } from "@dotwire/react";
+import {
+	MOOSA_SENDER_ID,
+	type MoosaMessage,
+	moosaMessageSchema,
+} from "@moosa/shared";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Constants from "expo-constants";
+import * as Notifications from "expo-notifications";
+import { parseResponse } from "hono/client";
+import { useEffect, useMemo, useRef } from "react";
+import { api } from "./api";
+import { authClient } from "./auth-client";
+import { reviewKey } from "./review";
+import { transactionsKey } from "./transactions";
+
+Notifications.setNotificationHandler({
+	handleNotification: async () => ({
+		shouldShowBanner: false,
+		shouldShowList: false,
+		shouldPlaySound: false,
+		shouldSetBadge: false,
+	}),
+});
+
+export function useInboxId() {
+	const { data: session } = authClient.useSession();
+	const userId = session?.user.id;
+	return useQuery({
+		queryKey: ["chat-rooms", userId],
+		queryFn: () => parseResponse(api.api.chat.rooms.$get()),
+		enabled: userId !== undefined,
+		select: (rooms) => rooms.inbox,
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+}
+
+export function useMoosaInbox(inbox: string): MoosaMessage | null {
+	const queryClient = useQueryClient();
+	const { messages } = useRoom(inbox, { history: 5 });
+	const latest = useMemo(() => {
+		let best: { seq: number; message: MoosaMessage } | null = null;
+		for (const m of messages) {
+			if (m.senderId !== MOOSA_SENDER_ID) continue;
+			let json: unknown;
+			try {
+				json = JSON.parse(m.content);
+			} catch {
+				continue;
+			}
+			const parsed = moosaMessageSchema.safeParse(json);
+			if (parsed.success && (!best || m.seq > best.seq))
+				best = { seq: m.seq, message: parsed.data };
+		}
+		return best;
+	}, [messages]);
+	const seen = useRef<number | null>(null);
+	const seq = latest?.seq ?? null;
+	useEffect(() => {
+		if (seq === null) return;
+		if (seen.current !== null && seq > seen.current) {
+			void queryClient.invalidateQueries({ queryKey: reviewKey });
+			void queryClient.invalidateQueries({ queryKey: transactionsKey });
+		}
+		seen.current = seq;
+	}, [seq, queryClient]);
+	return latest?.message ?? null;
+}
+
+export function usePushRegistration(enabled: boolean) {
+	const done = useRef(false);
+	useEffect(() => {
+		if (!enabled || done.current) return;
+		done.current = true;
+		(async () => {
+			try {
+				let { status } = await Notifications.getPermissionsAsync();
+				if (status !== "granted")
+					({ status } = await Notifications.requestPermissionsAsync());
+				if (status !== "granted") return;
+				const projectId =
+					Constants.expoConfig?.extra?.eas?.projectId ??
+					Constants.easConfig?.projectId;
+				const { data: token } = await Notifications.getExpoPushTokenAsync(
+					projectId ? { projectId } : undefined,
+				);
+				await parseResponse(api.api["push-token"].$post({ json: { token } }));
+			} catch {
+				done.current = false;
+			}
+		})();
+	}, [enabled]);
+}
+
+export function relativeTime(iso: string, now = Date.now()): string {
+	const mins = Math.round((now - new Date(iso).getTime()) / 60000);
+	if (mins < 1) return "just now";
+	if (mins < 60) return `${mins} min ago`;
+	const hours = Math.round(mins / 60);
+	if (hours < 24) return `${hours} h ago`;
+	return `${Math.round(hours / 24)} d ago`;
+}
