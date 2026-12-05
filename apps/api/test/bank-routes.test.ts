@@ -74,6 +74,8 @@ function fakeBank() {
 		failSession: false,
 		/** `date_from` of every transactions request. */
 		asked: [] as string[],
+		/** Bank list requests. */
+		lists: 0,
 		entries: [
 			{
 				entry_reference: "r1",
@@ -101,6 +103,7 @@ function fakeBank() {
 		const method = init?.method ?? "GET";
 		const body = init?.body ? JSON.parse(String(init.body)) : {};
 		if (url.pathname === "/aspsps") {
+			fake.lists++;
 			const hu = [
 				{ name: "OTP Bank", country: "HU", logo: "https://logo.test/otp.png" },
 				{ name: "K&H Bank", country: "HU", logo: "" },
@@ -262,6 +265,27 @@ test("banks: logos, and the sandbox test bank first", { skip }, async () => {
 		(await router(sandbox, fetcher).request("/banks?country=hu")).status,
 		400,
 	);
+});
+
+test("banks: the lists are kept a few minutes, not fetched every time", {
+	skip,
+}, async () => {
+	const { fake, fetcher } = fakeBank();
+	const app = router(sandbox, fetcher);
+	const first = await (await app.request("/banks?country=HU")).json();
+	assert.equal(fake.lists, 2, "Hungary, and all countries for the test bank");
+	assert.deepEqual(
+		await (await app.request("/banks?country=HU")).json(),
+		first,
+	);
+	assert.equal(
+		(await app.request("/connect", json({ bank: "OTP Bank" }))).status,
+		200,
+	);
+	assert.equal(fake.lists, 2);
+	// Another application (here: another router) asks for itself.
+	await router(sandbox, fetcher).request("/banks?country=HU");
+	assert.equal(fake.lists, 4);
 });
 
 test("connect: the test bank under its own country; exp:// only in sandbox", {

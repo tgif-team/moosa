@@ -88,6 +88,29 @@ const allowedReturn = (url: string, config: BankConfig) =>
 /** Enable Banking's sandbox test bank ("Mock ASPSP"). */
 const isMock = (name: string) => /\bmock\b/i.test(name);
 
+/** Bank lists barely change: each is asked for at most this often. */
+const LIST_MS = 5 * 60_000;
+
+type ListCache = (
+	key: string,
+	load: () => Promise<EbAspsp[]>,
+) => Promise<EbAspsp[]>;
+
+/** Keeps each list for LIST_MS; a failed fetch is not kept. */
+function listCache(): ListCache {
+	const lists = new Map<string, { at: number; banks: Promise<EbAspsp[]> }>();
+	return (key, load) => {
+		const hit = lists.get(key);
+		if (hit && Date.now() - hit.at < LIST_MS) return hit.banks;
+		const banks = load();
+		lists.set(key, { at: Date.now(), banks });
+		banks.catch(() => {
+			if (lists.get(key)?.banks === banks) lists.delete(key);
+		});
+		return banks;
+	};
+}
+
 /**
  * The banks to offer for `country`. In sandbox the test bank is added from
  * wherever Enable Banking lists it, and comes first.
@@ -96,10 +119,17 @@ async function bankList(
 	eb: BankClient,
 	config: BankConfig,
 	country: string,
+	cache: ListCache,
 ): Promise<EbAspsp[]> {
-	const banks = await eb.banks(country);
+	const app = `${config.appId}|${config.sandbox}`;
+	const banks = [
+		...(await cache(`${app}|${country}`, () => eb.banks(country))),
+	];
 	if (config.sandbox && !banks.some((b) => isMock(b.name))) {
-		const mock = (await eb.banks()).find((b) => isMock(b.name));
+		// Only the test bank is kept from the list of every country.
+		const [mock] = await cache(`${app}|mock`, async () =>
+			(await eb.banks()).filter((b) => isMock(b.name)),
+		);
 		if (mock) banks.push(mock);
 	}
 	const mockFirst = (b: EbAspsp) => (config.sandbox && isMock(b.name) ? 0 : 1);
@@ -198,6 +228,8 @@ export async function takeLogin(
 export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 	const client = (config: BankConfig) => bankClient(config, deps.fetcher);
 	const budgetMs = deps.completeBudgetMs ?? COMPLETE_BUDGET_MS;
+	// Per router, so a test's faked bank has its own.
+	const lists = listCache();
 
 	const requireUser: MiddlewareHandler<Env> = async (c, next) => {
 		const me = await (deps.userId ?? sessionUser)(c.req.raw.headers);
@@ -318,7 +350,7 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 				if (!/^[A-Z]{2}$/.test(country))
 					return c.json(bad("bad_request", MSG.badRequest), 400);
 				const config = c.get("config");
-				const banks = await bankList(client(config), config, country);
+				const banks = await bankList(client(config), config, country, lists);
 				return c.json({ banks: banks.map((b) => toListItem(b, config)) }, 200);
 			})
 			.post(
@@ -334,7 +366,7 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 					if (!allowedReturn(returnUrl, config))
 						return c.json(bad("bad_request", MSG.badRequest), 400);
 					const eb = client(config);
-					const match = (await bankList(eb, config, country)).find(
+					const match = (await bankList(eb, config, country, lists)).find(
 						(b) => b.name === bank,
 					);
 					if (!match)
