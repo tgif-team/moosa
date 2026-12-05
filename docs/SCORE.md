@@ -30,7 +30,7 @@ Four contributors, each 0–100, each shown as a bar with a one-line reason.
 |---|---|---|---|
 | **Goals** (lead) | 40% | Pace toward each active goal for the week or month; swaps followed; purchases inside a goal's "avoid" | The goal you set |
 | **Spending rhythm** | 25% | Yesterday's flexible spending (rent and fixed bills excluded) | Your own usual for that weekday |
-| **Conscious choices** | 20% | Pause reflections (leaving it, or continuing with a reason), purchases you marked as planned, late-night impulse buys | Your own recent habits |
+| **Conscious choices** | 20% | Pause reflections (leaving it, or continuing with a reason), what you said was behind a purchase (purchase context, below), late-night impulse buys | Your own recent habits |
 | **Day fit** | 15% | How spending held up given the day you had (long day, deadline, training) | Your own pattern on similar days |
 
 Rules that keep it fair:
@@ -83,7 +83,37 @@ One response for the Today screen:
 
 ## What check-ins do
 
-Your daily check-in (mood, how the day was) does not move the score directly; it is context for the insight and for the habit links. The exception is marking a purchase as planned, which counts under Conscious choices.
+Your daily check-in (mood, how the day was) does not move the score directly; it is context for the insight and for the habit links. The exception is purchase context (below), which counts under Conscious choices.
+
+## Purchase context (#65)
+
+Before a day's score settles, Moosa asks about the purchases that pulled it down. The user answers with one tap and, if they like, a few words.
+
+**Which purchases.** The reviewed day's purchases that Conscious choices penalised (off-goal, late-night impulse), costliest first (off-goal and late-night together 28 points, off-goal 16, late-night 12; then the larger amount), at most 3, leaving out purchases made after a Pause and ones already answered. The review returns them as `askAbout`.
+
+**The answers and their points.** Code decides the points from the kind; the AI never sets points.
+
+| Answer | Kind | What it does to that purchase |
+|---|---|---|
+| Planned it | `planned` | The off-goal (−16) and late-night (−12) costs go, +6, counts as a conscious choice (a goal's cost is halved by its share) |
+| Needed it | `needed` | Same as planned |
+| A treat, on purpose | `treat` | Same as planned |
+| Rough day | `rough_day` | The off-goal and late-night costs are halved (−8, −6); no +6; not a conscious choice |
+| Just wanted it | `impulse` | No change. Being honest is never punished, and never rewarded with points |
+
+Context can only soften: Conscious choices never ends up lower than the day with no answers, and never higher than the day where every answered purchase counted as planned. A note alone moves no points.
+
+**A note alone.** With "Let the AI read your purchase details" on, Mistral reads the note with the purchase (merchant, amount, category), the kinds of that day's calendar events (never titles) and the user's goals in their own words, and picks the closest kind (or "unclear"). Code checks the answer against the five kinds. With the setting off, no key, a timeout (5 s) or no clear answer, only the note is kept. A kind the user picked is never replaced by the AI.
+
+**The 2-day window.** Only purchases from today and yesterday (Europe/Budapest) take context; older ones have settled (400, "This purchase has settled. You can add context to purchases from today and yesterday.").
+
+**"For now".** A day counts as settled once its asked purchases are answered (a note alone counts), or once the day after it has fully passed. Until then the review says `provisional: true` and Today shows "for now" next to the number and the "Before your score settles" card. This is worked out on every request, never cached.
+
+**Insight.** With the AI setting on, the day's kinds (never the note) go to the model that words the insight: a rough day makes it gentle, an impulse answer is thanked for its honesty, never shamed.
+
+**Storage and API.** Table `purchase_context` (one row per purchase, editable): kind (or none), note (at most 280 characters), source (`card`, `transaction` or `chat`), decided by (`user` or `ai`), created and updated. `PUT /api/transactions/:id/context {kind?, note?, source?}`, `DELETE` the same path, and `GET /api/transactions/:id` returns `purchaseContext` and `contextOpen`. An answer with a kind changes the review's fingerprint, so the cached review is recomputed.
+
+**Later.** `source: "chat"` is reserved for "Ask Moosa" (#70): when the conversation learns what was behind a purchase it writes into the same table through the same logic (`savePurchaseContext` in `apps/api/src/lib/purchase-context/service.ts`), with the same window and the same points. The check-in's mood (#66) is a future input to `rough_day`, for example to suggest that answer on a day the user said was hard.
 
 ## Needs from other lanes
 
