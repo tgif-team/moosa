@@ -10,6 +10,8 @@ export { Icon, type IconName } from "./Icon";
 export { ListRow } from "./ListRow";
 export { Logo } from "./Logo";
 export { PillTabs } from "./PillTabs";
+export { PressScale, type PressScaleProps } from "./PressScale";
+export { RollingNumber } from "./RollingNumber";
 export { ScoreBar } from "./ScoreBar";
 export { ScoreColumn } from "./ScoreColumn";
 export { Screen } from "./Screen";

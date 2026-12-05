@@ -1,6 +1,6 @@
 import { useFocusEffect } from "expo-router";
 import { Accelerometer } from "expo-sensors";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { AccessibilityInfo, Animated, AppState } from "react-native";
 import { type TiltState, tiltStep } from "./display";
 
@@ -40,28 +40,6 @@ function stop() {
 	// Back to centre, so a glow is never left frozen off to one side.
 	tilt.x.setValue(0);
 	tilt.y.setValue(0);
-}
-
-/** Whether the phone's Reduce Motion setting is on. */
-export function useReduceMotion(): boolean {
-	const [reduced, setReduced] = useState(false);
-	useEffect(() => {
-		let live = true;
-		AccessibilityInfo.isReduceMotionEnabled()
-			.then((on) => {
-				if (live) setReduced(on);
-			})
-			.catch(() => {});
-		const motion = AccessibilityInfo.addEventListener(
-			"reduceMotionChanged",
-			setReduced,
-		);
-		return () => {
-			live = false;
-			motion.remove();
-		};
-	}, []);
-	return reduced;
 }
 
 /**
