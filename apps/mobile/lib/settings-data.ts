@@ -110,11 +110,3 @@ export function useDeleteGoal() {
 		parseResponse(api.api.goals[":id"].$delete({ param: { id } })),
 	);
 }
-
-// Drafts only: nothing is saved until a card is added or swapped in.
-export function useDraftGoals() {
-	return useMutation({
-		mutationFn: (text: string) =>
-			parseResponse(api.api.goals.draft.$post({ json: { text } })),
-	});
-}

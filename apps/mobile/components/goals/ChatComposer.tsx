@@ -1,3 +1,4 @@
+import { GOAL_CHAT_MAX } from "@moosa/shared";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Icon } from "@/components/ui";
 import { SPARK } from "@/components/ui/glass";
@@ -32,7 +33,7 @@ export function ChatComposer({
 				keyboardAppearance="dark"
 				accessibilityLabel="Message to Moosa"
 				multiline
-				maxLength={1000}
+				maxLength={GOAL_CHAT_MAX}
 				style={styles.input}
 			/>
 			<Pressable

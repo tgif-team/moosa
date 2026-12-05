@@ -36,6 +36,18 @@ export function useInboxId() {
 	});
 }
 
+export function useGoalRoomId() {
+	const { data: session } = authClient.useSession();
+	const userId = session?.user.id;
+	return useQuery({
+		queryKey: ["chat-rooms", userId],
+		queryFn: () => parseResponse(api.api.chat.rooms.$get()),
+		enabled: userId !== undefined,
+		select: (rooms) => rooms.goals,
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+}
+
 export function useMoosaInbox(inbox: string): MoosaMessage | null {
 	const queryClient = useQueryClient();
 	const { messages, status } = useRoom(inbox, { history: 50 });
