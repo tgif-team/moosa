@@ -1,4 +1,5 @@
 import { Tabs } from "expo-router";
+import { useReducedMotion } from "react-native-reanimated";
 import { TabBar } from "@/components/ui";
 import { colors } from "@/lib/theme";
 
@@ -8,9 +9,13 @@ const screenOptions = {
 };
 
 export default function TabsLayout() {
+	const reduced = useReducedMotion();
 	return (
 		<Tabs
-			screenOptions={screenOptions}
+			screenOptions={{
+				...screenOptions,
+				animation: reduced ? "none" : "shift",
+			}}
 			tabBar={(props) => <TabBar {...props} />}
 		>
 			<Tabs.Screen name="index" options={{ title: "Today" }} />
