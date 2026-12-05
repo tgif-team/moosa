@@ -161,6 +161,40 @@ type AuthState = typeof bankAuthStates.$inferSelect;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+export type LoginTurn =
+	| { kind: "claimed"; row: AuthState }
+	| { kind: "connected"; row: AuthState }
+	| { kind: "expired" }
+	| { kind: "busy" };
+
+/**
+ * Takes the login for this request, or waits for the request that holds it:
+ * a retry or a double tap gets that request's connection. `claim` takes an
+ * unused, valid login; `read` reads it as it is.
+ */
+export async function takeLogin(
+	claim: () => Promise<AuthState | undefined>,
+	read: () => Promise<AuthState | undefined>,
+	{ waitMs = RETRY_WAIT_MS, pollMs = 500 } = {},
+): Promise<LoginTurn> {
+	const deadline = Date.now() + waitMs;
+	for (;;) {
+		const claimed = await claim();
+		if (claimed) return { kind: "claimed", row: claimed };
+		const row = await read();
+		if (!row) return { kind: "expired" };
+		// Unused again (the other request's code exchange failed): claim it
+		// while it is still valid. Used: its result, for a while.
+		const gone = row.consumedAt
+			? Date.now() - row.consumedAt.getTime() > RETRY_MINUTES * 60_000
+			: row.expiresAt <= new Date();
+		if (gone) return { kind: "expired" };
+		if (row.connectionId) return { kind: "connected", row };
+		if (Date.now() > deadline) return { kind: "busy" };
+		await sleep(pollMs);
+	}
+}
+
 export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 	const client = (config: BankConfig) => bankClient(config, deps.fetcher);
 	const budgetMs = deps.completeBudgetMs ?? COMPLETE_BUDGET_MS;
@@ -346,28 +380,23 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 					const { code, state } = c.req.valid("json");
 					const expired = () =>
 						c.json(bad("login_expired", MSG.loginExpired), 400);
-					const deadline = Date.now() + RETRY_WAIT_MS;
-					let pending = await claim(me, state);
+					const turn = await takeLogin(
+						() => claim(me, state),
+						() =>
+							db.query.bankAuthStates.findFirst({
+								where: (s, { and, eq }) =>
+									and(eq(s.state, state), eq(s.userId, me)),
+							}),
+					);
+					if (turn.kind === "expired") return expired();
+					if (turn.kind === "busy")
+						return c.json(bad("bank_unreachable", MSG.stillWorking), 502);
 					// Sent again (a retry or a double tap): the current result.
-					while (!pending) {
-						const row = await db.query.bankAuthStates.findFirst({
-							where: (s, { and, eq }) =>
-								and(eq(s.state, state), eq(s.userId, me)),
-						});
-						if (
-							!row?.consumedAt ||
-							Date.now() - row.consumedAt.getTime() > RETRY_MINUTES * 60_000
-						)
-							return expired();
-						if (row.connectionId) {
-							const result = await current(me, row);
-							return result ? c.json(result, 201) : expired();
-						}
-						if (Date.now() > deadline)
-							return c.json(bad("bank_unreachable", MSG.stillWorking), 502);
-						await sleep(500);
-						pending = await claim(me, state);
+					if (turn.kind === "connected") {
+						const result = await current(me, turn.row);
+						return result ? c.json(result, 201) : expired();
 					}
+					const pending = turn.row;
 
 					const eb = client(c.get("config"));
 					let session: Awaited<ReturnType<BankClient["createSession"]>>;

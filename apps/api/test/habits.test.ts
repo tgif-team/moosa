@@ -18,7 +18,7 @@ import {
 } from "../src/lib/review/load";
 import { computeDailyReview } from "../src/lib/score/index";
 import { addDays } from "../src/lib/score/util";
-import { expiredPage } from "../src/routes/bank";
+import { expiredPage, takeLogin } from "../src/routes/bank";
 
 const D = "2026-12-04";
 let n = 0;
@@ -370,4 +370,41 @@ test("the expired login page escapes its link", () => {
 	assert.ok(page.includes("This bank login has expired"));
 	assert.ok(page.includes("&amp;x=&quot;&gt;&lt;script&gt;"));
 	assert.ok(!page.includes("<script>"));
+});
+
+test("a retry claims a login that a failed code exchange freed", async () => {
+	const login = {
+		state: "s1",
+		userId: "u1",
+		bank: "OTP Bank",
+		country: "HU",
+		returnUrl: "moosa://bank",
+		expiresAt: new Date(Date.now() + 60_000),
+		consumedAt: null,
+		connectionId: null,
+		imported: 0,
+		linked: 0,
+		warning: null,
+		createdAt: new Date(),
+	};
+	// The first request still held it at the claim, then gave it back.
+	const claims = [undefined, login];
+	const turn = await takeLogin(
+		async () => claims.shift(),
+		async () => login,
+		{ pollMs: 1 },
+	);
+	assert.equal(turn.kind, "claimed");
+
+	// Given back, but too late to use: expired.
+	const old = { ...login, expiresAt: new Date(Date.now() - 1000) };
+	assert.equal(
+		(
+			await takeLogin(
+				async () => undefined,
+				async () => old,
+			)
+		).kind,
+		"expired",
+	);
 });
