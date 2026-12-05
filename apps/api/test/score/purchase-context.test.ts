@@ -134,7 +134,7 @@ test("every mix of answers stays between no answers and all answered as planned"
 			}
 });
 
-test("ask about: the costliest penalised purchases first, at most 3, skipping answered and paused ones", () => {
+test("ask about: the costliest penalised purchases first, at most 3 in all, skipping answered and paused ones", () => {
 	const ids: Record<string, string> = {};
 	const i = scenario((add) => {
 		ids.lunch = add(D, "12:30", 3000, "restaurant", "BCE Menza", GYM);
@@ -154,16 +154,20 @@ test("ask about: the costliest penalised purchases first, at most 3, skipping an
 		merchant: "Burger King",
 		amount: { amount: "3900", currency: "HUF" },
 		reason: "off_goal",
+		reasons: ["off_goal", "late_night"],
 	});
 	assert.equal(asked[2].reason, "late_night");
-	// Answered (with a kind, or a note only) and paused purchases are not asked again.
+	assert.deepEqual(asked[2].reasons, ["late_night"]);
+	assert.deepEqual(asked[1].reasons, ["off_goal"]);
+	// Answered (with a kind, or a note only) and paused purchases are not
+	// asked again, and never replaced: three in all (#102).
 	const answered = askAboutFor(
 		said(i, { [ids.both]: "rough_day" }),
 		new Set([ids.offGoal]),
 	);
 	assert.deepEqual(
 		answered.map((a) => a.transactionId),
-		[ids.night2, ids.night1],
+		[ids.night2],
 	);
 	const paused = askAboutFor({
 		...i,
