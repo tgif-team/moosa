@@ -10,9 +10,9 @@ export type ChipProps = {
 	role?: "checkbox" | "radio";
 };
 
-// A selectable pill. Selected is ink with white text and a check mark, so the
-// state never depends on colour alone. At least 44pt tall. On dark glass it
-// inverts: translucent white, and white with ink text when selected.
+// A selectable pill. Selected is ink with white text, the same width as
+// unselected so wrapping rows never shift. At least 44pt tall. On dark glass
+// it inverts: translucent white, and white with ink text when selected.
 export function Chip({
 	label,
 	selected,
@@ -36,7 +36,7 @@ export function Chip({
 			]}
 		>
 			<Text variant="amount" tone={selected === dark ? "default" : "onDark"}>
-				{selected ? `✓  ${label}` : label}
+				{label}
 			</Text>
 		</Pressable>
 	);
