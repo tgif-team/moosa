@@ -170,7 +170,7 @@ export default function DemoControls() {
 						loading={gym.isPending && !!gym.variables?.inSeconds}
 					/>
 					<Button
-						label="Ask after two Not this week"
+						label="Ask after two weeks off"
 						variant="ghost"
 						onPress={() =>
 							gym.mutate(
