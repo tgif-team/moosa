@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { Empty, ListRow, Tag } from "@/components/ui";
 import { contextChips, formatTime, subjectWords } from "@/lib/display";
 import { moneyCopy } from "@/lib/money";
+import { rowTag } from "@/lib/today-copy";
 
 type Item = TodayResponse["timeline"][number];
 
@@ -49,13 +50,12 @@ export function Timeline({
 	return (
 		<>
 			{[...timeline].reverse().map((item) => {
-				const goal = tags.get(item.id);
-				const tagged = item.fixedCost || goal !== undefined;
+				const tag = rowTag(item, tags.get(item.id));
 				return (
 					<ListRow
 						key={item.id}
 						title={item.merchantName ?? item.merchantRaw}
-						subtitle={subtitle(item, tagged ? 1 : 2)}
+						subtitle={subtitle(item, tag ? 1 : 2)}
 						money={item.money}
 						onPress={() =>
 							router.push({
@@ -64,17 +64,7 @@ export function Timeline({
 							})
 						}
 						trailing={
-							item.fixedCost ? (
-								<Tag
-									variant="soft"
-									// #199: paying someone back is left out like a bill, but is not one.
-									label={
-										item.category === "transfer" ? "not spending" : "fixed cost"
-									}
-								/>
-							) : goal ? (
-								<Tag label={goal} />
-							) : undefined
+							tag ? <Tag label={tag.label} variant={tag.variant} /> : undefined
 						}
 					/>
 				);

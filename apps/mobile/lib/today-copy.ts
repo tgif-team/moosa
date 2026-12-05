@@ -2,6 +2,7 @@ import type {
 	AskAbout,
 	ContributorKey,
 	PurchaseContextKind,
+	TimelineItem,
 } from "@moosa/shared";
 import { contributorLabel, ROOM_TODAY, subjectWords } from "@/lib/display";
 import { contextCopy } from "@/lib/purchase-context-copy";
@@ -111,6 +112,33 @@ const COUNTED_AS: Record<PurchaseContextKind, string> = {
  */
 export function answerLine(kind: PurchaseContextKind): string {
 	return `Counted as ${COUNTED_AS[kind]}.`;
+}
+
+const ANSWER_TAG: Record<PurchaseContextKind, string> = {
+	planned: "planned",
+	needed: "needed",
+	rough_day: "rough day",
+	treat: "treat",
+	impulse: "wanted it",
+};
+
+export function answerTag(kind: PurchaseContextKind): string {
+	return ANSWER_TAG[kind];
+}
+
+export function rowTag(
+	item: Pick<TimelineItem, "fixedCost" | "category" | "contextKind">,
+	goal: string | undefined,
+): { label: string; variant: "soft" | "solid" } | null {
+	if (item.fixedCost)
+		return {
+			label: item.category === "transfer" ? "not spending" : "fixed cost",
+			variant: "soft",
+		};
+	if (item.contextKind)
+		return { label: answerTag(item.contextKind), variant: "soft" };
+	if (goal) return { label: goal, variant: "solid" };
+	return null;
 }
 
 /** The day's score after an answer: "Yesterday is 37.", "Today is 37 so far." */

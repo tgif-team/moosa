@@ -6,6 +6,7 @@ import { contextCopy } from "../lib/purchase-context-copy.ts";
 import {
 	type AskReason,
 	answerLine,
+	answerTag,
 	askReasonLine,
 	askReasonsOf,
 	breakdownCopy,
@@ -13,6 +14,7 @@ import {
 	dayCardCopy,
 	dayScoreLine,
 	pullLine,
+	rowTag,
 	runEndLine,
 	weightLine,
 } from "../lib/today-copy.ts";
@@ -130,6 +132,54 @@ test("today copy: the five answer lines share one form, with no points", () => {
 		assert.doesNotMatch(line, /\d|point|!/i, line);
 	}
 	assert.equal(new Set(KINDS.map(answerLine)).size, KINDS.length);
+});
+
+test("answerTag gives a short word for every kind", () => {
+	assert.deepEqual(PURCHASE_CONTEXT_KINDS.map(answerTag), [
+		"planned",
+		"needed",
+		"rough day",
+		"treat",
+		"wanted it",
+	]);
+});
+
+test("rowTag puts fixed cost first, then the answer, then the goal", () => {
+	assert.deepEqual(
+		rowTag(
+			{ fixedCost: true, category: "transfer", contextKind: "planned" },
+			"delivery",
+		),
+		{ label: "not spending", variant: "soft" },
+	);
+	assert.deepEqual(
+		rowTag(
+			{ fixedCost: true, category: "bills", contextKind: "planned" },
+			undefined,
+		),
+		{ label: "fixed cost", variant: "soft" },
+	);
+	assert.deepEqual(
+		rowTag(
+			{ fixedCost: false, category: "food", contextKind: "impulse" },
+			"delivery",
+		),
+		{ label: "wanted it", variant: "soft" },
+	);
+	assert.deepEqual(
+		rowTag(
+			{ fixedCost: false, category: "food", contextKind: null },
+			"delivery",
+		),
+		{ label: "delivery", variant: "solid" },
+	);
+	assert.equal(
+		rowTag(
+			{ fixedCost: false, category: "food", contextKind: undefined },
+			undefined,
+		),
+		null,
+	);
 });
 
 test("today copy: the day's score after an answer", () => {
