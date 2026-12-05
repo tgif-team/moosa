@@ -257,14 +257,49 @@ test("a monthly or yearly figure is broken down to a week", () => {
 			limit("3600000", "year", "3.6 million a year"),
 			limit("12000", "month", "actually lets make that 12000"),
 			limit("8000", "month", "monthly instead"),
+			limit("12000", "month", "I'm having a hard month, make it 12000"),
+			limit("40000", "month", "40000 per month"),
+			limit("40000", "month", "havi 40000"),
+			limit("40000", "month", "40000/month"),
 		].map((g) => g.type === "limit" && [g.cap.amount, g.period]),
 		[
 			["69200", "week"],
 			["69200", "week"],
 			["12000", "month"],
 			["8000", "month"],
+			["12000", "month"],
+			["9200", "week"],
+			["9200", "week"],
+			["9200", "week"],
 		],
 	);
+});
+
+test("a period word counts only when it is tied to the amount", async () => {
+	const cases: [string, unknown, [string, string]][] = [
+		[
+			"I'm having a hard month, make it 12000",
+			{ ...delivery("12000"), period: "month" },
+			["12000", "week"],
+		],
+		["make it 12000 to fix my behaviour", delivery("12000"), ["12000", "week"]],
+		["legyen 8000 evésre", delivery("8000"), ["8000", "week"]],
+		["make it 6000, I order on gym days", delivery("6000"), ["6000", "week"]],
+		["heti 9000", delivery("15000"), ["9000", "week"]],
+		["havi 40000 legyen", delivery("15000"), ["9200", "week"]],
+		["make it 600000 a year", delivery("15000"), ["11500", "week"]],
+	];
+	for (const [text, goal, expected] of cases) {
+		modelReplies({ goals: [goal], followUp: null });
+		const result = await draftGoals(text, TODAY, drafted);
+		assert.ok("goals" in result, text);
+		const [limit] = result.goals;
+		assert.deepEqual(
+			limit?.type === "limit" && [limit.cap.amount, limit.period],
+			expected,
+			text,
+		);
+	}
 });
 
 const drafted = [

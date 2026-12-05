@@ -75,6 +75,14 @@ function amountsIn(text: string): number[] {
 
 const amountIn = (text: string): number | null => amountsIn(text)[0] ?? null;
 
+const PERIOD_WORDS = {
+	day: /(?:\b(?:a|per|each|every)\s+|\/\s*)day\b|\bdaily\b|\bnapi\b|\bnaponta\b/,
+	week: /(?:\b(?:a|per|each|every)\s+|\/\s*)week\b|\bweekly\b|\bheti\b|\bhetente\b/,
+	month:
+		/(?:\b(?:a|per|each|every)\s+|\/\s*)month\b|\bmonthly\b|\bhavi\b|\bhavonta\b/,
+	year: /(?:\b(?:a|per|each|every)\s+|\/\s*)year\b|\byearly\b|\bannual|\bevi\b|\bevente\b/,
+};
+
 const monthsAfter = (today: string, months: number) => {
 	const date = new Date(`${today}T12:00:00Z`);
 	date.setUTCMonth(date.getUTCMonth() + months);
@@ -109,7 +117,7 @@ export function ruleDraft(text: string, today: string): Reply {
 			prefer: "groceries",
 		});
 	if (topic) {
-		const monthly = /month|havi|honap/.test(words);
+		const monthly = PERIOD_WORDS.month.test(words);
 		goals.push({
 			type: "limit",
 			originalWords: text,
@@ -124,15 +132,9 @@ export function ruleDraft(text: string, today: string): Reply {
 type Draft = z.infer<typeof draftSchema>;
 
 const periodIn = (words: string) =>
-	/\bdays?\b|daily|napi/.test(words)
-		? "day"
-		: /week|heti/.test(words)
-			? "week"
-			: /month|havi|honap/.test(words)
-				? "month"
-				: /year|annual|eves/.test(words)
-					? "year"
-					: null;
+	(Object.keys(PERIOD_WORDS) as (keyof typeof PERIOD_WORDS)[]).find((period) =>
+		PERIOD_WORDS[period].test(words),
+	) ?? null;
 
 export function tweaked(goal: Draft, text: string, last: Draft[]): Draft {
 	const words = plain(text);
@@ -167,7 +169,7 @@ export function weekly(goal: Draft, text: string): CreateGoal {
 			? 1
 			: period === "month" &&
 					amountIn(words) !== null &&
-					/month|havi|honap/.test(words)
+					PERIOD_WORDS.month.test(words)
 				? 12
 				: 0;
 	if (period === "year" || perYear)
@@ -249,7 +251,11 @@ const historyTask = [
 
 const refines = (text: string) => {
 	const words = plain(text);
-	return amountIn(words) !== null || /week|month|heti|havi|honap/.test(words);
+	return (
+		amountIn(words) !== null ||
+		PERIOD_WORDS.week.test(words) ||
+		PERIOD_WORDS.month.test(words)
+	);
 };
 
 function ruleDraftWithHistory(
