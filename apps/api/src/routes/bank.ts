@@ -62,6 +62,7 @@ const MSG = {
 	noAccounts: "The bank didn't share any account.",
 	stillWorking:
 		"The bank is still answering. Please try again in a few seconds.",
+	fetchFailed: "We couldn't fetch your purchases yet. Please try again later.",
 	notFound: "Bank connection not found",
 } as const;
 
@@ -151,6 +152,10 @@ a{display:inline-block;padding:.8rem 1.4rem;border-radius:999px;background:#1d1d
 </body>
 </html>`;
 }
+
+/** What the app may show when the first fetch failed; never the error itself. */
+const warningFor = (error: unknown) =>
+	error instanceof BankFailure ? error.message : MSG.fetchFailed;
 
 type AuthState = typeof bankAuthStates.$inferSelect;
 
@@ -405,12 +410,7 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 					const recorded = fetching.then(async (o) => {
 						const values = o.ok
 							? { ...o.result, warning: null }
-							: {
-									warning:
-										o.error instanceof BankFailure
-											? o.error.message
-											: "We couldn't fetch your purchases yet. Please try again later.",
-								};
+							: { warning: warningFor(o.error) };
 						await db
 							.update(bankAuthStates)
 							.set(values)
@@ -418,7 +418,7 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 							.catch(() => {});
 						if (!o.ok && !(o.error instanceof BankFailure))
 							console.error(
-								`bank first fetch failed: ${(o.error as Error)?.name ?? "error"}`,
+								`bank first fetch failed: ${o.error instanceof Error ? o.error.name : "error"}`,
 							);
 						return o;
 					});
@@ -443,14 +443,12 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 						return c.json(slow, 201);
 					}
 					// Connected either way; the first download can be retried.
-					if (!outcome.ok && !(outcome.error instanceof BankFailure))
-						throw outcome.error;
 					const done: BankCompleteResponse = {
 						connection: await connectionWire(me, row.id),
 						imported: outcome.ok ? outcome.result.imported : 0,
 						linked: outcome.ok ? outcome.result.linked : 0,
 						syncing: false,
-						warning: outcome.ok ? null : (outcome.error as BankFailure).message,
+						warning: outcome.ok ? null : warningFor(outcome.error),
 						summary: await userSummary(me),
 					};
 					return c.json(done, 201);

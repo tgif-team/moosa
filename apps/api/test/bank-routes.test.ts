@@ -545,6 +545,27 @@ async function connected(app: App, fake: ReturnType<typeof fakeBank>["fake"]) {
 	return row;
 }
 
+test("complete: a first fetch that breaks still connects, with a warning", {
+	skip,
+}, async () => {
+	const { fake, fetcher } = fakeBank();
+	// An entry the mapping can't read: not a bank error.
+	fake.entries = [{ entry_reference: "x" }] as unknown as typeof fake.entries;
+	const app = router(sandbox, fetcher);
+	const res = await complete(app, await connect(app, fake));
+	assert.equal(res.status, 201);
+	const body = (await res.json()) as BankCompleteResponse;
+	assert.ok(body.connection);
+	assert.equal(body.syncing, false);
+	assert.equal(body.imported, 0);
+	assert.equal(
+		body.warning,
+		"We couldn't fetch your purchases yet. Please try again later.",
+	);
+	assert.ok(body.summary);
+	await removeConnections(app);
+});
+
 test("not my account while a sync is saving removes what it saved", {
 	skip,
 }, async () => {
