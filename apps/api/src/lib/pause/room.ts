@@ -33,7 +33,7 @@ export function roomFrom(
 	total: Money | null,
 	today: string,
 ): Room | null {
-	if (!goal || goal.type !== "limit") return null;
+	if (goal?.type !== "limit") return null;
 	const c = review.goalCheckIns.find(
 		(x) =>
 			x.type === "limit" &&
@@ -41,7 +41,7 @@ export function roomFrom(
 			x.periodStart <= today &&
 			today <= x.periodEnd,
 	);
-	if (!c || c.type !== "limit") return null;
+	if (c?.type !== "limit") return null;
 	const left = Math.max(0, Number(c.cap.amount) - Number(c.spentSoFar.amount));
 	const sameCurrency = total && total.currency === c.cap.currency;
 	return {
