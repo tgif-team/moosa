@@ -16,7 +16,8 @@
 			"!**/.superpowers",
 			"!**/node_modules",
 			"!**/public",
-			"!**/*.md"
+			"!**/*.md",
+			"!tools"
 		]
 	},
 	"css": {
