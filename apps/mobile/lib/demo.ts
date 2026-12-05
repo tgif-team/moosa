@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { demoNudgeBody } from "./demo-nudge-body";
 import { currentPosition } from "./location";
 import { clearRevealed } from "./reveal-store";
 import { reviewKey } from "./review";
@@ -53,9 +54,7 @@ export function useDemoNudge() {
 		mutationFn: async () => {
 			const position = await currentPosition();
 			return parseResponse(
-				api.api.demo.nudge.$post({
-					json: { moment: "tuesday", ...(position ? { position } : {}) },
-				}),
+				api.api.demo.nudge.$post({ json: demoNudgeBody(position) }),
 			);
 		},
 	});

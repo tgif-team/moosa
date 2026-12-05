@@ -135,6 +135,16 @@ export async function storeDays(userId: string, rows: DayRow[]) {
 		});
 }
 
+export function storeReview(
+	userId: string,
+	date: string,
+	fp: string,
+	review: DailyReview,
+	insightSource: "rules" | "llm",
+) {
+	return storeDays(userId, [{ date, fingerprint: fp, review, insightSource }]);
+}
+
 export type ReviewOutcome = {
 	body: TodayResponse;
 	cache: "hit" | "miss";

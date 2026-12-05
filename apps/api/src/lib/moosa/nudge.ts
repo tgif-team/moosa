@@ -81,7 +81,10 @@ export async function composeNudge(
 	opts: { force: boolean },
 	deps: NudgeDeps = {},
 ): Promise<NudgePlan> {
-	const gate = nudgeGate(now);
+	// `force` (the demo button) gets past the daily limit and Clef's verdict,
+	// never past a missing goal, thin evidence or "fine for me": the text says
+	// "the usual stop", so the pattern has to be there.
+	const gate = nudgeGate(opts.force ? { ...now, nudgesToday: 0 } : now);
 	const decision: NudgeDecision = {
 		gate,
 		speak: null,
@@ -97,8 +100,7 @@ export async function composeNudge(
 			label: now.similar.label,
 		},
 	};
-	if (!gate.ok && !opts.force)
-		return { send: false, reason: gate.reason, decision };
+	if (!gate.ok) return { send: false, reason: gate.reason, decision };
 
 	const { context: c, similar } = now;
 	const questions = {
