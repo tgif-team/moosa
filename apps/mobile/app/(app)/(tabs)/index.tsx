@@ -24,6 +24,7 @@ import {
 	dateOf,
 	dayLabel,
 	isReviewDay,
+	remapSelection,
 	selectionFor,
 	shiftDate,
 	showWeekCard,
@@ -31,8 +32,11 @@ import {
 import { useReviewRange, useWeekAnswers } from "@/lib/week-data";
 
 export default function Today() {
-	const [day, setDay] = useState<DaySelection>("Yesterday");
+	const [picked, setDay] = useState<DaySelection>("Yesterday");
 	const today = localDate(new Date());
+	// The tab can stay open past midnight, so the picked day is read against
+	// today on every render.
+	const day = remapSelection(picked, today);
 	const query = useReview(day);
 	useReview(day === "Today" ? "Yesterday" : "Today");
 	// The week's seven days and the 21 before them, its usual.

@@ -25,6 +25,7 @@ import {
 	lastSevenDays,
 	MIN_COLUMN_FILL,
 	parseWeekAnswers,
+	remapSelection,
 	selectionFor,
 	serializeWeekAnswers,
 	shiftDate,
@@ -115,6 +116,23 @@ test("a tapped date and the pills agree", () => {
 	assert.equal(dayLabel("Today"), "Today");
 	assert.equal(dayLabel("2026-12-02"), "Wednesday");
 	assert.equal(isReviewDay("2026-12-02"), false);
+});
+
+test("a picked day that left the seven columns overnight goes back to Yesterday", () => {
+	// Picked on 6 Dec as the oldest column; on 7 Dec the columns start at 1 Dec.
+	assert.equal(remapSelection("2026-11-30", "2026-12-06"), "2026-11-30");
+	assert.equal(remapSelection("2026-11-30", "2026-12-07"), "Yesterday");
+});
+
+test("a picked date that is yesterday or today lights its pill", () => {
+	assert.equal(remapSelection("2026-12-06", "2026-12-07"), "Yesterday");
+	assert.equal(remapSelection("2026-12-07", "2026-12-07"), "Today");
+});
+
+test("the pills and a day still in the week stay as picked after midnight", () => {
+	assert.equal(remapSelection("Today", "2026-12-07"), "Today");
+	assert.equal(remapSelection("Yesterday", "2026-12-07"), "Yesterday");
+	assert.equal(remapSelection("2026-12-03", "2026-12-07"), "2026-12-03");
 });
 
 const huf = (amount: string) => ({ amount, currency: "HUF" });
