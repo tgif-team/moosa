@@ -177,10 +177,18 @@ export function phraseMatches(p: GoalPhrase, t: Transaction): boolean {
 	return phraseStrength(p, t) !== null;
 }
 
-/** The purchase's known category: its own if it is a preset, else from a known brand, else null. */
+/**
+ * The purchase's known category: its own if it is a preset other than
+ * "other", else from a known brand, else null.
+ */
 export function knownCategory(t: Transaction): string | null {
 	const cat = categoryOf(t);
-	if (cat && (CATEGORY_PRESETS as readonly string[]).includes(cat)) return cat;
+	if (
+		cat &&
+		cat !== "other" &&
+		(CATEGORY_PRESETS as readonly string[]).includes(cat)
+	)
+		return cat;
 	const merchant = merchantOf(t);
 	for (const [c, brands] of Object.entries(BRANDS)) {
 		if (brands.some((b) => hasWords(merchant, b))) return c;

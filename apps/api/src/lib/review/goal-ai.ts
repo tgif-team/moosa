@@ -79,7 +79,7 @@ const sidesOf = (g: Goal, phrases: Map<string, GoalPhrase>): GoalPhrase[] =>
  *
  * 1. the rules matched only on one of the goal's own words in the merchant
  *    name (a weak match);
- * 2. the purchase has no known category (none, or not one of the presets,
+ * 2. the purchase has no known category (none, "other" or not a preset,
  *    and no known brand), so the rules cannot tell;
  * 3. the goal's words name no known category ("impulse buys", "sugary
  *    snacks"), so the rules only have keywords;
