@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
 	actionFor,
 	awaitingAnswer,
+	clearedLine,
 	hintItem,
 	latestRefreshSeq,
 	questionBefore,
@@ -290,4 +291,16 @@ test("hintItem keeps the hints of the newest answer until the user writes", () =
 	assert.equal(hint([mine(1), answer(2)]), null);
 	assert.equal(hint([nudge]), null);
 	assert.equal(hint([]), null);
+});
+
+test("a clean clear needs no line", () => {
+	assert.equal(clearedLine({ cleared: 12, failed: 0 }), null);
+	assert.equal(clearedLine({ cleared: 0, failed: 0 }), null);
+});
+
+test("a partial clear says how many stayed", () => {
+	assert.equal(
+		clearedLine({ cleared: 9, failed: 3 }),
+		"Cleared 9. 3 could not be removed.",
+	);
 });

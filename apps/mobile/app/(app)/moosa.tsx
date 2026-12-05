@@ -11,6 +11,7 @@ import {
 	useState,
 } from "react";
 import {
+	Alert,
 	KeyboardAvoidingView,
 	Platform,
 	Pressable,
@@ -32,6 +33,7 @@ import { authClient } from "@/lib/auth-client";
 import {
 	actionFor,
 	awaitingAnswer,
+	clearedLine,
 	hintItem,
 	questionBefore,
 	SUGGESTIONS,
@@ -39,8 +41,8 @@ import {
 	separatorLabel,
 	threadItems,
 } from "@/lib/inbox";
-import { useInboxId } from "@/lib/moosa";
-import { HERO_HEIGHT, space } from "@/lib/theme";
+import { useClearInbox, useInboxId } from "@/lib/moosa";
+import { base, colors, HERO_HEIGHT, space } from "@/lib/theme";
 
 const TYPING_MS = 20_000;
 const LOAD_OLDER_PX = 200;
@@ -222,6 +224,22 @@ function Thread({ inbox }: { inbox: string }) {
 
 export default function Moosa() {
 	const inbox = useInboxId().data;
+	const clear = useClearInbox();
+	const caption = clear.isError
+		? "Couldn't clear. Try again."
+		: clear.isSuccess
+			? clearedLine(clear.data)
+			: null;
+	function confirmClear() {
+		Alert.alert(
+			"Clear this conversation?",
+			"Your questions and everything Moosa wrote here are removed for good. Moosa's card on Today is emptied too.",
+			[
+				{ text: "Cancel", style: "cancel" },
+				{ text: "Clear", style: "destructive", onPress: () => clear.mutate() },
+			],
+		);
+	}
 	return (
 		<KeyboardAvoidingView
 			style={styles.fill}
@@ -232,7 +250,28 @@ export default function Moosa() {
 				tabBar={false}
 				hero={
 					<Hero height={HERO_HEIGHT * 0.5}>
-						<BackButton onDark />
+						<View style={styles.row}>
+							<BackButton onDark />
+							{inbox ? (
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Clear conversation"
+									disabled={clear.isPending}
+									hitSlop={8}
+									onPress={confirmClear}
+									style={({ pressed }) => [
+										base.pill,
+										styles.clear,
+										{ backgroundColor: colors.onDarkTrack },
+										(pressed || clear.isPending) && styles.pressed,
+									]}
+								>
+									<Text variant="label" tone="onDark">
+										Clear
+									</Text>
+								</Pressable>
+							) : null}
+						</View>
 						<Text
 							variant="title"
 							tone="onDark"
@@ -244,6 +283,11 @@ export default function Moosa() {
 						<Text variant="body" tone="onDarkMuted" style={styles.lead}>
 							Questions about your own spending, goals and days.
 						</Text>
+						{caption ? (
+							<Text variant="caption" tone="onDarkMuted">
+								{caption}
+							</Text>
+						) : null}
 					</Hero>
 				}
 			>
@@ -254,6 +298,13 @@ export default function Moosa() {
 }
 
 const styles = StyleSheet.create({
+	row: { flexDirection: "row", justifyContent: "space-between" },
+	clear: {
+		alignSelf: "flex-start",
+		paddingHorizontal: space.lg,
+		paddingVertical: space.sm,
+	},
+	pressed: { opacity: 0.7 },
 	title: { marginTop: space.xxl, marginBottom: space.sm },
 	lead: { marginTop: space.sm },
 	fill: { flex: 1 },

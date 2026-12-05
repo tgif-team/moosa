@@ -179,3 +179,11 @@ export function latestRefreshSeq(messages: InboxMessage[]): number | null {
 	}
 	return best;
 }
+
+export function clearedLine(result: {
+	cleared: number;
+	failed: number;
+}): string | null {
+	if (result.failed === 0) return null;
+	return `Cleared ${result.cleared}. ${result.failed} could not be removed.`;
+}
