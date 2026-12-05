@@ -8,7 +8,7 @@ Moosa's pitch is "money that fits your day, no guilt". The look has to feel calm
 
 ## Decisions
 
-- **Layout D, "night hero + light body".** Each main screen opens with a dark indigo hero: radial violet and indigo glows, a hint of peach, and grain. The hero holds one dominant number. Below it, a light grey page with white rounded cards. A black pill tab bar floats at the bottom.
+- **Layout D, "night hero + light body".** Each main screen opens with a dark indigo hero: radial violet and indigo glows, a hint of peach, and grain. The hero is drawn in code, not baked: overlapping gradients on an ink-to-night base with a repeating grain tile, so it has no seams and keeps its shape at any height. The hero holds one dominant number. Below it, a light grey page with white rounded cards. A black pill tab bar floats at the bottom.
 - **Logo: Spark M.** A sharp, uneven zigzag M, half lightning bolt and half spending chart, drawn from Máté's sketch. It's white on dark and ink on light. The app icon is a white Spark M on a violet-to-ink gradient. The wordmark is the Spark M followed by calm geometric "oosa".
 - **Score display.** The score is a big bold number with the unit in grey ("72 /100"), with a gradient bar under it (`ScoreBar`). The fill runs deep violet to lilac. It is an indicator, so there is no slider thumb. No ring and no dot rows.
 - **Styling: plain React Native `StyleSheet`.** No NativeWind and no Tamagui. Styles come from one shared place, and each screen's own styling stays minimal (see Architecture).
@@ -19,6 +19,7 @@ Moosa's pitch is "money that fits your day, no guilt". The look has to feel calm
 | Token | Hex | Use |
 |---|---|---|
 | `ink` | `#070A18` | Hero base, splash background |
+| `night` | `#15133F` | Where the hero's base gradient ends: ink lifted toward violet |
 | `violet` | `#6E5BFF` | Hero glow, accents, active dots |
 | `violetDeep` | `#3A2FB0` | Icon gradient, Android icon background |
 | `indigo` | `#2F45E0` | Hero lower glow |
@@ -30,7 +31,7 @@ Moosa's pitch is "money that fits your day, no guilt". The look has to feel calm
 | `surfaceAlt` | `#E9E7F0` | Wide or secondary cards |
 | `line` | `#DAD6E6` | Dividers, empty bars and dots |
 | `text` | `#0B0A1A` | Main text, primary button |
-| `textMuted` | `#8D89A0` | Labels, secondary text |
+| `textMuted` | `#6B6780` | Labels, secondary text |
 | `textFaint` | `#A6A3B3` | Units ("Ft", "/100"), decimals |
 | `onDark` / `onDarkMuted` | `#FFFFFF` / `rgba(255,255,255,0.6)` | Text on the hero |
 
@@ -84,7 +85,7 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | Component | What it is |
 |---|---|
 | `Screen` | Safe-area page on `bg`, optional hero on top, scroll, tab-bar padding |
-| `Hero` | `ImageBackground` with the baked glow image, rounded bottom, `onDark` text |
+| `Hero` | Gradients drawn with React Native's `backgroundImage` (no library) plus the `grain.png` tile, rounded bottom, `onDark` text |
 | `BigNumber` | Value plus faint unit (`72` `/100`, `26 550` `Ft`) |
 | `ScoreBar` | Gradient bar: an 8pt track, fill up to `value` (0–1) in the tier gradient (`tone`), or brand violet to lilac without one. A read-only indicator with no thumb, so it never looks draggable. Used for the score (`scoreFraction`) and the learning period (`learningFraction`, day *n* of 7) |
 | `Card` | White, radius `md`; `variant="alt"` for `surfaceAlt`, `variant="highlight"` for the lilac-to-peach image |
@@ -99,9 +100,9 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 
 ## Images (baked, no SVG)
 
-React Native can't draw radial glows or the zigzag without a library, so these are PNGs rendered from the HTML mockups. Each lives in `apps/mobile/assets/images/` at @2x and @3x:
+React Native can't draw the zigzag without a library, so these are PNGs rendered from the HTML mockups. (The hero's glows are the exception: React Native draws gradients itself, so the hero is code.) Each lives in `apps/mobile/assets/images/` at @2x and @3x:
 
-- `hero-night.png`: the dark glow and grain hero.
+- `grain.png`: a small film-grain tile, repeated over the hero (written by `assets/source/grain.py`).
 - `card-highlight.png`: the lilac-to-peach card fill.
 - `logo-mark.png` / `logo-mark-ink.png`, `logo-wordmark.png` / `logo-wordmark-ink.png`, `bar-gradient.png`.
 - Replacements for `icon.png` (1024²), `splash-icon.png` and the three `android-icon-*.png` files.
