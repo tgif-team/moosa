@@ -17,6 +17,7 @@ import {
 	momentChips,
 	momentLine,
 	previousDate,
+	purchaseWhen,
 	resetLine,
 	SAMPLE_NOTIFICATIONS,
 	scoreFraction,
@@ -355,6 +356,7 @@ test("categoryLabel and sourceLabel read as plain words", () => {
 	assert.equal(sourceLabel("seed"), null);
 	assert.equal(sourceLabel("import"), "Imported statement");
 	assert.equal(sourceLabel("manual"), "Added by hand");
+	assert.equal(sourceLabel("bank"), "Your bank");
 });
 
 test("momentLine always has something to say, and skips an unknown place", () => {
@@ -371,6 +373,26 @@ test("momentLine always has something to say, and skips an unknown place", () =>
 	assert.equal(
 		momentLine({ ...calmContext, weekday: "wed", locationType: "campus" }),
 		"Wednesday afternoon, on campus",
+	);
+	// Bank and statement rows have a date but no time: never guess one.
+	assert.equal(
+		momentLine({ ...calmContext, timeOfDay: null }),
+		"Saturday, at home",
+	);
+	assert.equal(
+		momentLine({ ...calmContext, timeOfDay: null, locationType: "other" }),
+		"Saturday",
+	);
+});
+
+test("purchaseWhen leaves the time out when the source had none", () => {
+	assert.equal(
+		purchaseWhen("2026-12-05T11:00:00Z", calmContext),
+		"5 December 2026, 12:00",
+	);
+	assert.equal(
+		purchaseWhen("2026-12-05T11:00:00Z", { ...calmContext, timeOfDay: null }),
+		"5 December 2026",
 	);
 });
 
@@ -393,6 +415,11 @@ test("momentChips says whether classes were over, in Budapest time", () => {
 		"gym day",
 		"6h of classes",
 		"classes until 18:30",
+	]);
+	// Without a purchase time there is no telling whether classes were over.
+	assert.deepEqual(momentChips({ ...busy, timeOfDay: null }, at), [
+		"gym day",
+		"6h of classes",
 	]);
 	// The moment line already says "night".
 	assert.deepEqual(momentChips({ ...calmContext, timeOfDay: "night" }, at), []);
