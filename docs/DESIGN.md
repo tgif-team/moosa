@@ -95,11 +95,13 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | `Screen` | Safe-area page on `bg`, optional hero on top, scroll, tab-bar padding |
 | `Hero` | Gradients drawn with React Native's `backgroundImage` (no library) plus the `grain.png` tile, rounded bottom, `onDark` text |
 | `BigNumber` | Value plus faint unit (`72` `/100`, `26 550` `Ft`). Sizes: `hero`, `figure` (cards), `stat` |
+| `RollingNumber` | The hero size of `BigNumber` for a whole number that moves: it counts up when it first appears (`countFrom`) and rolls to each new value, with the unit already in its final place (see Motion). A number that gets shorter (100 to 96) fades instead of rolling. It cannot shrink to fit as `BigNumber` does, so the phone's text size setting enlarges it by a quarter at most |
 | `Stat` | A small label over its number. Stats sit in a row with equal shares; `onDark` for the hero, `align="right"` for the second of a pair under a two-sided bar |
-| `ScoreBar` | Gradient bar: an 8pt track, fill up to `value` (0–1) in the tier gradient (`tone`), or brand violet to lilac without one. A read-only indicator with no thumb, so it never looks draggable. Used for the score (`scoreFraction`) and the learning period (`learningFraction`, day *n* of 7). With `lead`, the first part of the fill is ink and only the rest is gradient: a goal's spending so far, with the reviewed day's part in colour (the gradient always keeps a visible sliver). With `rest`, the part after the fill is ink too, so the bar is full and split in two: one side of a choice against the other |
+| `ScoreBar` | Gradient bar: an 8pt track, fill up to `value` (0–1) in the tier gradient (`tone`), or brand violet to lilac without one. A read-only indicator with no thumb, so it never looks draggable. Used for the score (`scoreFraction`) and the learning period (`learningFraction`, day *n* of 7). With `lead`, the first part of the fill is ink and only the rest is gradient: a goal's spending so far, with the reviewed day's part in colour (the gradient always keeps a visible sliver). With `rest`, the part after the fill is ink too, so the bar is full and split in two: one side of a choice against the other. With `animated` (off by default) the fill, the lead and the rest move to a new value instead of jumping, and `countFrom` fills the bar up when it first appears, in step with a `RollingNumber` beside it |
 | `ScoreColumn` | The upright sibling of `ScoreBar`: a 12pt-wide track (64pt tall by default) in `line`, filled from the bottom to `value` (0–1) in the tier gradient, turned so its deep start sits at the bottom. `value` 0 draws the empty track. Decorative: the button around it carries the words |
 | `Card` | White, radius `md`; `variant="alt"` for `surfaceAlt`, `variant="highlight"` for the lilac-to-peach image |
 | `ListRow` | Label, amount with faint "Ft", and a trailing `Tag` or chevron |
+| `PressScale` | A `Pressable` whose whole surface sinks to 0.97 under a finger and comes back on release; with Reduce Motion on it dims instead. For the chips and rows of Today's day card. `style` is the surface that sinks, `containerStyle` its place in the layout. Everything else keeps the opacity press |
 | `GlassSheet` | Layers over the screen you came from, which stays in sight behind, blurred (`expo-blur`). Layers stack, each blurring the one below. Opened as a `transparentModal` route; springs up, closes on a pull or flick down on its top part (Reanimated + Gesture Handler), and only fades with Reduce Motion on. Two variants. `panel`: a dark glass panel floating `sm` above the bottom, radius `lg`, for short pop-ups (each connection, Your usual month, What you do); a tap on the blur closes it. `Sheet` (`components/connections/Sheet.tsx`) is its icon, title and status header plus a line on what it does. `full`: the whole screen turns to dark glass in the Today hero's colours: night settling into ink, with the hero's indigo glowing in across the top and the faintest peach in the top right corner (`components/ui/glass.ts`; the panel uses the same glass), with a round 44pt glass close button top left and an optional centred title (Settings, Connections, Your goals, Change your goals). Inside either variant (`OnDark` context) text, `Group`, `Section`, chips, option rows, fields and the states draw white on translucent white, a primary button turns white, and errors use `dangerOnDark`; a `Card` stays white with ink text, so drafted goals stand out. An optional footer (the chat composer) stays pinned above the keyboard |
 | `Tag` | Pill, in sentence case whatever it is given. `tone` gives a tier gradient with white text; without a tone it's `solid` (white on ink, the default) or `soft` (ink on light grey) |
 | `Button` | `primary` black pill, `secondary` white pill, `ghost` text |
@@ -151,14 +153,29 @@ A `full` glass layer over Today, titled "Your week" (`app/(app)/week.tsx`). Unde
 
 ## Motion
 
+Reanimated is the motion tool. Anything that moves because the user did something, or because a number changed, runs on the UI thread through it: React renders when a value changes and never once per frame. The names below live in `apps/mobile/lib/motion.ts`; screens take their timing from there and never write a duration or a curve of their own.
+
+| Token | Value | Used for |
+|---|---|---|
+| ease out | `Easing.bezier(0.23, 1, 0.32, 1)` | Content entering and leaving |
+| count | `Easing.out(Easing.cubic)`, 600 ms | The score's count-up, once per reviewed day |
+| roll | 300 ms | The score changing while it is watched |
+| finish | 250 ms | The unfinished number turning white |
+| swap out, swap in | 150 ms, 200 ms, 16 pt | The day card's content |
+| press | scale 0.97, 120 ms | Chips and rows in the day card |
+| fade | 200 ms | Loaded content, and everything under Reduce Motion |
+
+- **The parts.** `RollingNumber` and `ScoreBar` with `animated` both stand on `useMoving`, so a number and the bar under it start together and take the same time. A change that arrives mid-move carries on from where the number is. `PressScale` is the press feedback. `lib/haptics.ts` holds `tap()` and `settled()`, empty until `expo-haptics` is added (#103).
+- **What moves and what does not.** Motion answers something: a tap, a score that changed, content that arrived. Nothing moves on its own to decorate, nothing bounces, and tabs do not slide. A count-up plays once per reviewed day, not every time the screen opens.
+- **Reduce Motion.** One question, `useReduceMotion()` in `lib/motion.ts`: right from the first render and current after a change in Settings (Reanimated's own hook only knows what was set when the app started). With it on, nothing travels or scales: a new value is simply there and fades in over 200 ms, and a press dims.
 - **The hero follows the phone.** `lib/tilt.ts` reads the accelerometer 30 times a second while a screen with a hero is in front, and writes two values (−1 to 1) that the glow layers follow, each by its own distance and direction (up to about a quarter of the hero's width and height: less than that is a change of a percent or two per pixel, which nobody sees). The maths is `tiltStep` in `lib/display.ts`: the way the phone is first held is neutral, a tilt of about 20° moves the glow all the way, and a new posture becomes neutral again in about ten seconds. A hand's tremor moves nothing (a small quiet zone), and each reading closes a tenth of the gap, so a jolt or a footstep barely shows.
 - When it stops (another screen, the background, Reduce Motion) the glow returns to centre, so it is never left off to one side.
 - **The hero follows the scroll.** `Screen` hands its scroll offset to the hero (`HeroScroll`), and the same glow layers slide by it: scrolling the hero away by its own height moves a glow up to about 30% of the hero's height and 16% of its width, on top of the tilt. Pulling down runs it backwards. A hero outside `Screen` (onboarding, sign-in) follows the tilt only.
 - A short fade to ink over the hero's top edge keeps that edge ink wherever the glows are, so it meets the ink above it on pull to refresh.
-- Both run on React Native's own `Animated` with the native driver, so React never re-renders for them. No animation library.
+- The tilt and the scroll are the two things that still run on React Native's own `Animated` with the native driver. React never re-renders for them either, and they stay as they are.
 - Tilt is off with Reduce Motion, when the app is in the background, and on a screen that is not in front. Scroll is off with Reduce Motion.
 - It reads the accelerometer through `expo-sensors` (part of Expo Go, so no new build is needed). On a simulator there are no readings, and the hero is simply still.
-- Everything else stays as it was: press feedback is a change of opacity, screens use the native stack push, tabs do not animate.
+- Outside Today's loop, press feedback is still a change of opacity and screens use the native stack push.
 
 ## States
 
@@ -180,7 +197,7 @@ MoosPause reuses the hex values above (copied, not imported): the ink overlay, a
 
 ## Non-goals
 
-Dark mode, custom fonts, SVG, animation libraries, NativeWind and Tamagui. Any of these needs a dependency announced to the team first. Pixel-matching the reference apps is also out of scope: they're inspiration only.
+Dark mode, custom fonts, SVG, NativeWind and Tamagui. Any of these needs a dependency announced to the team first. Reanimated and Gesture Handler are installed and are the motion tools (see Motion); a second animation library (Lottie, Moti, Skia) is a non-goal too. Pixel-matching the reference apps is also out of scope: they're inspiration only.
 
 ## Approaches considered
 

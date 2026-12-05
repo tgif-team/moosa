@@ -17,8 +17,8 @@ import {
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useReduceMotion } from "@/lib/motion";
 import { base, colors, space, TAB_BAR_HEIGHT } from "@/lib/theme";
-import { useReduceMotion } from "@/lib/tilt";
 import { HeroScroll } from "./Hero";
 
 export type ScreenProps = {
