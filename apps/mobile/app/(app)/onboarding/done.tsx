@@ -1,5 +1,6 @@
 import type { Goal } from "@moosa/shared";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { StepScreen } from "@/components/onboarding/StepScreen";
@@ -15,12 +16,12 @@ import {
 	type ReviewLike,
 } from "@/lib/onboarding/done";
 import { confirmedHabits } from "@/lib/onboarding/purchases-flow";
-import { useOnboarding, useStep } from "@/lib/onboarding/store";
+import { useOnboarding } from "@/lib/onboarding/store";
 import { space } from "@/lib/theme";
 
 export default function DoneStep() {
 	const { answers, setAnswers } = useOnboarding();
-	const step = useStep("done");
+	const router = useRouter();
 	const queryClient = useQueryClient();
 	const [review, setReview] = useState<ReviewLike | null>(null);
 	const [reviewLoaded, setReviewLoaded] = useState(false);
@@ -91,23 +92,21 @@ export default function DoneStep() {
 		<StepScreen
 			title={copy.title}
 			why={copy.why}
-			onBack={step.goBack}
-			primary={{
-				label: copy.primary,
-				onPress: finish,
-				loading: finishing,
-				disabled: cards.length === 0,
-			}}
-			error={
-				error ??
-				(cards.length === 0 ? "Add a goal first: go back to the start." : null)
+			primary={
+				cards.length === 0
+					? {
+							label: "Add a goal",
+							onPress: () => router.replace("/onboarding/goal"),
+						}
+					: { label: copy.primary, onPress: finish, loading: finishing }
 			}
+			error={error}
 			heroExtra={
 				<View style={styles.hero}>
 					{state.kind === "learning" ? (
 						<>
 							<Text variant="label" tone="onDarkMuted">
-								Learning you
+								Getting to know you
 							</Text>
 							<BigNumber
 								size="stat"
@@ -118,7 +117,7 @@ export default function DoneStep() {
 							<ScoreBar
 								value={state.fraction}
 								onDark
-								accessibilityLabel={`Learning you, day ${state.day} of ${state.total}`}
+								accessibilityLabel={`Getting to know you, day ${state.day} of ${state.total}`}
 							/>
 						</>
 					) : state.kind === "learning-unknown" && !reviewLoaded ? (

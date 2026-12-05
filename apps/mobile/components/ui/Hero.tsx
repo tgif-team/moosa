@@ -132,9 +132,12 @@ const TOP_FADE = `linear-gradient(180deg, ${colors.ink} 0%, ${alpha(colors.ink, 
 export function Hero({
 	children,
 	height = HERO_HEIGHT,
+	fill = false,
 }: {
 	children: ReactNode;
 	height?: number;
+	/** Fills the screen to every edge: no fixed height, square bottom corners. */
+	fill?: boolean;
 }) {
 	const insets = useSafeAreaInsets();
 	// White status bar text over the night sky, on every screen with a hero.
@@ -157,7 +160,8 @@ export function Hero({
 			}}
 			style={[
 				styles.hero,
-				{ minHeight: height + insets.top, paddingTop: insets.top + space.md },
+				fill ? styles.fill : { minHeight: height + insets.top },
+				{ paddingTop: insets.top + space.md },
 			]}
 		>
 			{/* The glows. The wrapper is pinned to the hero's four edges for the
@@ -206,6 +210,7 @@ const styles = StyleSheet.create({
 		backgroundColor: colors.ink,
 		backgroundImage: BASE,
 	},
+	fill: { flex: 1, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
 	pinned: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
 	glow: {
 		position: "absolute",

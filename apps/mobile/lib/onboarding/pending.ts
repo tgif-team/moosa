@@ -1,5 +1,5 @@
 import type { OnboardingDraft } from "@moosa/shared";
-import { canDraft, GOAL_CHIPS } from "./goals";
+import { canDraft, knownChips } from "./goals";
 
 // The goal words a signed-out user gives before sign-up (issue #12: let them
 // invest before asking for an account). Kept on the device only, as one small
@@ -20,14 +20,12 @@ export type PendingGoal = { chips: string[]; text: string };
 /** Route param on /register when the user arrives from the goal words. */
 export const REGISTER_FROM_GOAL = "goal";
 
-const KNOWN_CHIPS: readonly string[] = GOAL_CHIPS;
-
-/** Known chips only (in the screen's order), text capped. Null when empty. */
+/** One known chip at most (others dropped), text capped. Null when empty. */
 export function normalizePending(value: unknown): PendingGoal | null {
 	if (!value || typeof value !== "object") return null;
 	const v = value as { chips?: unknown; text?: unknown };
 	const raw = Array.isArray(v.chips) ? v.chips : [];
-	const chips = KNOWN_CHIPS.filter((c) => raw.includes(c));
+	const chips = knownChips(raw);
 	const text =
 		typeof v.text === "string" ? v.text.slice(0, MAX_PENDING_TEXT) : "";
 	if (chips.length === 0 && text.trim() === "") return null;
@@ -82,7 +80,11 @@ export function goalStart(
 	pending: PendingGoal | null,
 ): { chips: string[]; text: string; autoDraft: boolean } {
 	if (draft.goalCards.length > 0 || !pending) {
-		return { chips: draft.goalChips, text: draft.goalText, autoDraft: false };
+		return {
+			chips: knownChips(draft.goalChips),
+			text: draft.goalText,
+			autoDraft: false,
+		};
 	}
 	return {
 		chips: pending.chips,

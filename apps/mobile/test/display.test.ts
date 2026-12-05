@@ -136,6 +136,19 @@ test("describeGoal turns each goal type into a label and a sentence", () => {
 	);
 });
 
+test("describeGoal leaves out the catch-all 'other' category", () => {
+	assert.equal(
+		describeGoal({
+			type: "limit",
+			originalWords: "spend less",
+			subject: "other",
+			cap: { amount: "50000", currency: "HUF" },
+			period: "month",
+		}).title,
+		"Up to 50\u00A0000\u00A0Ft a month",
+	);
+});
+
 test("formatDate reads the date as written, with no time zone shift", () => {
 	assert.equal(formatDate("2026-12-31"), "31 December 2026");
 	assert.equal(formatDate("2027-01-01"), "1 January 2027");

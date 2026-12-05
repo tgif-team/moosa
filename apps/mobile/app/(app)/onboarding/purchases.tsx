@@ -59,7 +59,7 @@ const CSV_TYPES = [
 ];
 
 const HEAD_START_WHY =
-	"Optional. With about four weeks of history, your first score is ready straight away.";
+	"Optional. A week or more of purchases is enough for a score.";
 
 /** The calendar step's calm line, for a bank choice that didn't save. */
 const CHOICE_FAILED =
@@ -381,7 +381,7 @@ export default function PurchasesStep() {
 		case "main":
 			return frame(
 				{
-					title: "Give Moosa a head start",
+					title: "Your first score could be ready today",
 					why: HEAD_START_WHY,
 					onBack: state.imported
 						? () => dispatch({ type: "back" })
@@ -437,10 +437,8 @@ export default function PurchasesStep() {
 				{
 					title: available
 						? "Upload a statement file"
-						: "Give Moosa a head start",
-					why: available
-						? "Most banks let you save your purchases as a file. It takes about a minute."
-						: HEAD_START_WHY,
+						: "Your first score could be ready today",
+					why: "Most banks let you save your purchases as a file. It takes about a minute.",
 					onBack:
 						phase.kind === "scanning"
 							? undefined

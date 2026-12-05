@@ -1,6 +1,6 @@
 import type { CreateGoal } from "@moosa/shared";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Alert, StyleSheet } from "react-native";
 import { GoalCardEditor } from "@/components/onboarding/GoalCardEditor";
 import {
 	GOAL_QUESTION,
@@ -112,26 +112,36 @@ export default function GoalStep() {
 	}
 
 	const signOut = {
-		label: "Sign out",
+		label: "Not you? Sign out",
 		onPress: () => {
-			// Forget words given before sign-up, so they never reach another account.
-			void clearPendingGoal().then(() => authClient.signOut().catch(() => {}));
+			Alert.alert("Sign out?", "Your goal isn't saved yet.", [
+				{ text: "Stay", style: "cancel" },
+				{
+					text: "Sign out",
+					style: "destructive",
+					onPress: () => {
+						// Forget words given before sign-up, so they never reach another account.
+						void clearPendingGoal().then(() =>
+							authClient.signOut().catch(() => {}),
+						);
+					},
+				},
+			]);
 		},
 	};
 
 	if (phase === "cards") {
 		return (
 			<StepScreen
-				title="Here's what Moosa heard"
-				why="Change anything that isn't quite right. These are your goals, in your words."
-				progress={step.progress}
-				corner={signOut}
+				title={cards.length > 1 ? "Your goals" : "Your goal"}
+				why="Change anything that isn't right."
+				progress={null}
 				primary={{
 					label: cards.length > 1 ? "Keep these goals" : "Keep this goal",
 					onPress: keep,
 					loading: step.saving,
 				}}
-				secondary={{ label: "Start over", onPress: () => setPhase("ask") }}
+				secondary={signOut}
 				error={
 					step.error ??
 					(showErrors && errors.some((e) => Object.keys(e).length)
@@ -152,21 +162,6 @@ export default function GoalStep() {
 						errors={showErrors ? errors[i] : undefined}
 					/>
 				))}
-				{cards.length < MAX_GOAL_CARDS ? (
-					<View style={styles.more}>
-						<Text variant="label">Add another, set up by hand</Text>
-						<View style={styles.manual}>
-							{MANUAL_TYPES.map((m) => (
-								<Button
-									key={m.type}
-									variant="secondary"
-									label={m.label}
-									onPress={() => startByHand(m.type)}
-								/>
-							))}
-						</View>
-					</View>
-				) : null}
 			</StepScreen>
 		);
 	}
@@ -176,13 +171,13 @@ export default function GoalStep() {
 			title={GOAL_QUESTION}
 			why={GOAL_WHY}
 			progress={step.progress}
-			corner={signOut}
 			primary={{
 				label: "Shape my goals",
 				onPress: draft,
 				disabled: !canDraft(chips, text),
 				loading: phase === "drafting",
 			}}
+			secondary={signOut}
 		>
 			{phase === "drafting" ? (
 				<Loading
@@ -220,6 +215,4 @@ export default function GoalStep() {
 
 const styles = StyleSheet.create({
 	failed: { gap: space.md },
-	more: { gap: space.sm, marginTop: space.md },
-	manual: { gap: space.sm },
 });

@@ -9,46 +9,32 @@ export type FlowStep = {
 	key: OnboardingStep;
 	/** Route under app/(app)/onboarding/. */
 	path: string;
-	/** Shows a visible "Skip" in the header. */
-	skippable: boolean;
 	/** Needs confirmed goal cards before it can be shown (resume guard). */
 	needsGoal: boolean;
 };
 
 export const FLOW: readonly FlowStep[] = [
-	{ key: "goal", path: "/onboarding/goal", skippable: false, needsGoal: false },
-	{
-		key: "purchases",
-		path: "/onboarding/purchases",
-		skippable: true,
-		needsGoal: true,
-	},
-	{
-		key: "spending",
-		path: "/onboarding/spending",
-		skippable: true,
-		needsGoal: true,
-	},
-	{ key: "day", path: "/onboarding/day", skippable: true, needsGoal: true },
-	{
-		key: "left_over",
-		path: "/onboarding/left-over",
-		skippable: true,
-		needsGoal: true,
-	},
-	{ key: "done", path: "/onboarding/done", skippable: false, needsGoal: true },
+	{ key: "goal", path: "/onboarding/goal", needsGoal: false },
+	{ key: "purchases", path: "/onboarding/purchases", needsGoal: true },
+	{ key: "day", path: "/onboarding/day", needsGoal: true },
+	{ key: "done", path: "/onboarding/done", needsGoal: true },
 ];
 
 /**
- * Screens a new user passes before the signed-in flow. They count toward
- * progress, so the first question already shows a part-filled indicator ("a
- * head start makes people more likely to finish"). After the welcome comes the
- * signed-out half of the goal step (GOAL_WORDS_PATH: the chips and own words,
- * kept on the device), then sign-up, which is not a numbered step, then the
- * signed-in goal step with the drafted cards. Both halves of the goal share
- * one number.
+ * Steps an older app version saved that no longer have a screen. Resuming
+ * from one lands on the step that took over its place.
  */
-export const BEFORE_FLOW = ["welcome"] as const;
+const RETIRED_STEPS: Partial<Record<OnboardingStep, OnboardingStep>> = {
+	spending: "day",
+	left_over: "done",
+};
+
+/**
+ * Screens counted before the signed-in flow. None: the welcome does not
+ * count, so the first question reads "1 of 3". The signed-out goal words
+ * screen and the signed-in goal step share that number.
+ */
+export const BEFORE_FLOW = [] as const;
 
 /** The signed-out goal words screen (app/start.tsx). */
 export const GOAL_WORDS_PATH = "/start";
@@ -61,7 +47,7 @@ export function stepOf(key: OnboardingStep): FlowStep {
 	return step;
 }
 
-/** "2 of 6": the signed-out welcome counts as step 1. Null on done. */
+/** "2 of 3". Null on done. */
 export function progress(
 	key: OnboardingStep,
 ): { current: number; total: number } | null {
@@ -73,14 +59,17 @@ export function progress(
 	};
 }
 
-/** Progress on the signed-out screens: welcome is 1, the goal words share the goal's number. */
-export function signedOutProgress(screen: "welcome" | "goal_words"): {
+/** Progress on the signed-out goal words screen: it shares the goal's number. */
+export function signedOutProgress(_screen: "goal_words"): {
 	current: number;
 	total: number;
 } {
-	const total = BEFORE_FLOW.length + questions.length;
-	if (screen === "welcome") return { current: 1, total };
-	return progress("goal") ?? { current: BEFORE_FLOW.length + 1, total };
+	return (
+		progress("goal") ?? {
+			current: BEFORE_FLOW.length + 1,
+			total: BEFORE_FLOW.length + questions.length,
+		}
+	);
 }
 
 export function nextStep(key: OnboardingStep): FlowStep | null {
@@ -103,7 +92,8 @@ export function resumeStep(
 	hasGoalCards: boolean,
 ): FlowStep {
 	const first = FLOW[0] as FlowStep;
-	const step = saved ? FLOW.find((s) => s.key === saved) : undefined;
+	const key = saved ? (RETIRED_STEPS[saved] ?? saved) : undefined;
+	const step = key ? FLOW.find((s) => s.key === key) : undefined;
 	if (!step) return first;
 	if (step.needsGoal && !hasGoalCards) return stepOf("goal");
 	return step;

@@ -2,12 +2,10 @@ import type {
 	BankConnection,
 	HabitSummary,
 	LearningStage,
-	LeftOver,
 	NoticedHabit,
 	OnboardingDraft,
 	OnboardingStep,
 	OnboardingUpdate,
-	TypicalSpending,
 } from "@moosa/shared";
 import { type Href, useRouter } from "expo-router";
 import {
@@ -22,7 +20,7 @@ import {
 import { onboardingApi } from "./api";
 import { activeConnection } from "./bank";
 import type { CalendarSource } from "./calendar";
-import { nextStep, prevStep, progress, stepOf } from "./flow";
+import { nextStep, prevStep, progress } from "./flow";
 import { type PendingGoal, shouldClearPending } from "./pending";
 import { clearPendingGoal, readPendingGoal } from "./pending-store";
 
@@ -32,9 +30,6 @@ import { clearPendingGoal, readPendingGoal } from "./pending-store";
 
 export type Answers = {
 	draft: OnboardingDraft;
-	typicalSpending: TypicalSpending | null;
-	leftOver: LeftOver | null;
-	activities: { chips: string[]; note: string };
 	/** History imported now or earlier: the "found" summary. */
 	imported: HabitSummary | null;
 	importStage: LearningStage | null;
@@ -49,9 +44,6 @@ export type Answers = {
 
 const EMPTY: Answers = {
 	draft: { goalChips: [], goalText: "", goalCards: [] },
-	typicalSpending: null,
-	leftOver: null,
-	activities: { chips: [], note: "" },
 	imported: null,
 	importStage: null,
 	calendars: [],
@@ -93,15 +85,13 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 		let live = true;
 		void attempt;
 		(async () => {
-			const [state, activities, summary, calendars, banks, pending] =
-				await Promise.all([
-					onboardingApi.state(),
-					onboardingApi.activities(),
-					onboardingApi.importSummary(),
-					onboardingApi.calendarSources(),
-					onboardingApi.bankConnections(),
-					readPendingGoal(),
-				]);
+			const [state, summary, calendars, banks, pending] = await Promise.all([
+				onboardingApi.state(),
+				onboardingApi.importSummary(),
+				onboardingApi.calendarSources(),
+				onboardingApi.bankConnections(),
+				readPendingGoal(),
+			]);
 			if (!live) return;
 			// 404: the server doesn't have onboarding yet (#12 not merged there).
 			if (!state.ok && state.status !== 404) {
@@ -115,11 +105,6 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 			const bank = banks.ok ? activeConnection(banks.data.connections) : null;
 			setAnswersState({
 				draft: s?.draft ?? EMPTY.draft,
-				typicalSpending: s?.typicalSpending ?? null,
-				leftOver: s?.leftOver ?? null,
-				activities: activities.ok
-					? { chips: activities.data.chips, note: activities.data.note }
-					: EMPTY.activities,
 				imported,
 				importStage: imported?.learning.stage ?? null,
 				calendars: calendars.ok ? calendars.data.sources : [],
@@ -211,7 +196,6 @@ export function useStep(key: OnboardingStep) {
 	const { persist } = useOnboarding();
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const step = stepOf(key);
 	const next = nextStep(key);
 	const prev = prevStep(key);
 
@@ -240,7 +224,6 @@ export function useStep(key: OnboardingStep) {
 
 	return {
 		progress: progress(key),
-		skippable: step.skippable,
 		canGoBack: prev !== null,
 		goNext,
 		goBack,

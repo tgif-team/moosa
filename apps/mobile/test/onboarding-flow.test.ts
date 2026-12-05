@@ -10,46 +10,35 @@ import {
 	signedOutProgress,
 } from "../lib/onboarding/flow.ts";
 
-test("the flow uses every shared step key once and ends on done", () => {
+test("the flow is goal, purchases, day, done, and ends on done", () => {
 	assert.deepEqual(
-		[...FLOW.map((s) => s.key)].sort(),
-		[...ONBOARDING_STEPS].sort(),
+		FLOW.map((s) => s.key),
+		["goal", "purchases", "day", "done"],
 	);
 	assert.equal(FLOW.at(-1)?.key, "done");
 	assert.equal(new Set(FLOW.map((s) => s.path)).size, FLOW.length);
+	for (const s of FLOW) assert.ok(ONBOARDING_STEPS.includes(s.key));
 });
 
-test("purchases come before typical spending, so it can be pre-filled", () => {
-	const at = (k: string) => FLOW.findIndex((s) => s.key === k);
-	assert.ok(at("purchases") < at("spending"));
-});
-
-test("only the goal is required", () => {
-	assert.deepEqual(
-		FLOW.filter((s) => !s.skippable).map((s) => s.key),
-		["goal", "done"],
-	);
-});
-
-test("progress starts part-filled: the welcome counts as step 1", () => {
-	assert.deepEqual(progress("goal"), { current: 2, total: 6 });
-	assert.deepEqual(progress("left_over"), { current: 6, total: 6 });
+test("progress counts only the questions: 1 of 3 on the goal", () => {
+	assert.deepEqual(progress("goal"), { current: 1, total: 3 });
+	assert.deepEqual(progress("purchases"), { current: 2, total: 3 });
+	assert.deepEqual(progress("day"), { current: 3, total: 3 });
 	assert.equal(progress("done"), null);
 });
 
-test("signed out: welcome is 1, the goal words share the goal's number", () => {
-	assert.deepEqual(signedOutProgress("welcome"), { current: 1, total: 6 });
-	assert.deepEqual(signedOutProgress("goal_words"), { current: 2, total: 6 });
+test("signed out: the goal words share the goal's number", () => {
+	assert.deepEqual(signedOutProgress("goal_words"), { current: 1, total: 3 });
 	assert.deepEqual(signedOutProgress("goal_words"), progress("goal"));
-	assert.deepEqual(progress("purchases"), { current: 3, total: 6 });
 });
 
 test("next and back follow the array", () => {
 	assert.equal(nextStep("goal")?.key, "purchases");
-	assert.equal(nextStep("left_over")?.key, "done");
+	assert.equal(nextStep("purchases")?.key, "day");
+	assert.equal(nextStep("day")?.key, "done");
 	assert.equal(nextStep("done"), null);
 	assert.equal(prevStep("goal"), null);
-	assert.equal(prevStep("spending")?.key, "purchases");
+	assert.equal(prevStep("day")?.key, "purchases");
 });
 
 test("resume picks up at the saved step", () => {
@@ -59,7 +48,13 @@ test("resume picks up at the saved step", () => {
 	assert.equal(resumeStep("done", true).key, "done");
 });
 
+test("resume maps the retired steps to their successors", () => {
+	assert.equal(resumeStep("spending", true).key, "day");
+	assert.equal(resumeStep("left_over", true).key, "done");
+});
+
 test("resume goes back to the goal when its cards are missing", () => {
 	assert.equal(resumeStep("spending", false).key, "goal");
+	assert.equal(resumeStep("left_over", false).key, "goal");
 	assert.equal(resumeStep("done", false).key, "goal");
 });

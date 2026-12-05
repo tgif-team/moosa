@@ -24,9 +24,9 @@ const card = {
 };
 
 test("pending words round-trip through storage", () => {
-	const json = serializePending({ chips: [a, b], text: "less delivery" });
+	const json = serializePending({ chips: [a], text: "less delivery" });
 	assert.deepEqual(parsePending(json), {
-		chips: [a, b],
+		chips: [a],
 		text: "less delivery",
 	});
 });
@@ -36,9 +36,9 @@ test("nothing to keep serializes to null, so the key is deleted", () => {
 	assert.equal(serializePending(null), null);
 });
 
-test("unknown chips are dropped, duplicates collapse, order follows the screen", () => {
-	assert.deepEqual(normalizePending({ chips: [b, "hack", a, b], text: "" }), {
-		chips: [a, b],
+test("unknown chips are dropped and only the first known one is kept", () => {
+	assert.deepEqual(normalizePending({ chips: ["hack", b, a, b], text: "" }), {
+		chips: [b],
 		text: "",
 	});
 });
@@ -55,7 +55,7 @@ test("text is capped, and multi-byte text fits the byte budget", () => {
 	const long = normalizePending({ chips: [], text: "x".repeat(5000) });
 	assert.equal(long?.text.length, MAX_PENDING_TEXT);
 	const json = serializePending({
-		chips: [...GOAL_CHIPS],
+		chips: [a],
 		text: "🙂".repeat(1000),
 	});
 	assert.ok(json);
@@ -70,10 +70,16 @@ test("pending words pre-fill the goal step and start the draft", () => {
 	assert.deepEqual(start, { chips: [a], text: "more calm", autoDraft: true });
 });
 
-test("only 'Something else' is not enough to draft: pre-fill, no auto-draft", () => {
-	const start = goalStart(emptyDraft, { chips: ["Something else"], text: "" });
-	assert.equal(start.autoDraft, false);
-	assert.deepEqual(start.chips, ["Something else"]);
+test("an old chip that no longer exists is dropped on load", () => {
+	const kept = normalizePending({ chips: ["Something else", a], text: "" });
+	assert.deepEqual(kept?.chips, [a]);
+	assert.equal(normalizePending({ chips: ["Something else"], text: "" }), null);
+	const draft = {
+		goalChips: ["Pay something off"],
+		goalText: "x",
+		goalCards: [],
+	};
+	assert.deepEqual(goalStart(draft, null).chips, []);
 });
 
 test("without pending words the goal step opens as before", () => {

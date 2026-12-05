@@ -13,30 +13,59 @@ import {
 	groupDigits,
 	isCardValid,
 	isoToday,
+	knownChips,
+	pickChip,
 	wholeAmount,
 } from "../lib/onboarding/goals.ts";
 
 const TODAY = "2026-12-05";
 
-test("the ticket's six chips, no middle dots", () => {
-	assert.equal(GOAL_CHIPS.length, 6);
+test("four positive chips, no middle dots", () => {
+	assert.deepEqual(
+		[...GOAL_CHIPS],
+		[
+			"Money left at month end",
+			"Save for something",
+			"Fewer buys I regret",
+			"See where it goes",
+		],
+	);
 	for (const c of GOAL_CHIPS) assert.ok(!c.includes("·"));
+});
+
+test("chips are single choice: pick replaces, picking again clears", () => {
+	assert.deepEqual(pickChip([], "Save for something"), ["Save for something"]);
+	assert.deepEqual(pickChip(["Save for something"], "See where it goes"), [
+		"See where it goes",
+	]);
+	assert.deepEqual(pickChip(["See where it goes"], "See where it goes"), []);
+});
+
+test("stored chips that are gone are dropped, and only one is kept", () => {
+	assert.deepEqual(knownChips(["Something else", "Pay something off"]), []);
+	assert.deepEqual(
+		knownChips([
+			"Pay something off",
+			"See where it goes",
+			"Save for something",
+		]),
+		["See where it goes"],
+	);
+	assert.deepEqual(knownChips([7, null]), []);
 });
 
 test("chips become sentences before the user's own words", () => {
 	assert.equal(
-		goalPrompt(["Spend less on impulse", "Save for something"], " a trip "),
-		"Spend less on impulse. Save for something. a trip",
+		goalPrompt(["Fewer buys I regret"], " a trip "),
+		"Fewer buys I regret. a trip",
 	);
-	assert.equal(goalPrompt(["Something else"], ""), "");
 	assert.equal(goalPrompt([], "less delivery"), "less delivery");
 	assert.ok(goalPrompt([], "x".repeat(2000)).length <= 1000);
 });
 
 test("drafting needs a chip or some words", () => {
 	assert.equal(canDraft([], "  "), false);
-	assert.equal(canDraft(["Something else"], ""), false);
-	assert.equal(canDraft(["Pay something off"], ""), true);
+	assert.equal(canDraft(["See where it goes"], ""), true);
 });
 
 test("amount fields keep whole digits and group them", () => {

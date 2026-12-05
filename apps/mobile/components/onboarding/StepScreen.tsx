@@ -22,8 +22,6 @@ export type StepScreenProps = {
 	onBack?: () => void;
 	/** Shows a visible "Skip" in the hero's top-right corner. */
 	onSkip?: () => void;
-	/** Replaces "Skip" in the corner, e.g. "Sign out" on the first step. */
-	corner?: { label: string; onPress: () => void };
 	/** Left out on a screen where tapping a row is the answer (a list to pick from). */
 	primary?: {
 		label: string;
@@ -32,7 +30,12 @@ export type StepScreenProps = {
 		loading?: boolean;
 	};
 	/** A quiet second action under the primary button. */
-	secondary?: { label: string; onPress: () => void };
+	secondary?: {
+		label: string;
+		onPress: () => void;
+		loading?: boolean;
+		disabled?: boolean;
+	};
 	/** A save or call that failed: shown right above the primary button. */
 	error?: string | null;
 	/** A short message that belongs with the buttons (e.g. a confirmation). */
@@ -52,7 +55,6 @@ export function StepScreen({
 	progress,
 	onBack,
 	onSkip,
-	corner,
 	primary,
 	secondary,
 	error,
@@ -64,7 +66,7 @@ export function StepScreen({
 	const keyboard = useKeyboardHeight();
 	const typing = keyboard > 0;
 	const scroller = useFieldScroller(keyboard);
-	const right = corner ?? (onSkip ? { label: "Skip", onPress: onSkip } : null);
+	const right = onSkip ? { label: "Skip", onPress: onSkip } : null;
 
 	return (
 		<ScrollIntoViewContext.Provider value={scroller.scrollIntoView}>
@@ -150,6 +152,8 @@ export function StepScreen({
 							variant="ghost"
 							label={secondary.label}
 							onPress={secondary.onPress}
+							loading={secondary.loading}
+							disabled={secondary.disabled}
 						/>
 					) : null}
 				</View>
@@ -158,7 +162,13 @@ export function StepScreen({
 	);
 }
 
-function HeroLink({ label, onPress }: { label: string; onPress: () => void }) {
+export function HeroLink({
+	label,
+	onPress,
+}: {
+	label: string;
+	onPress: () => void;
+}) {
 	return (
 		<Pressable
 			accessibilityRole="button"

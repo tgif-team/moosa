@@ -79,12 +79,6 @@ export const onboardingApi = {
 		settle<ActivitiesResponse>(
 			api.api.profile.activities.$get() as Promise<Res>,
 		),
-	saveActivities: (chips: string[], note: string) =>
-		settle<ActivitiesResponse>(
-			api.api.profile.activities.$put({
-				json: { chips, note },
-			}) as Promise<Res>,
-		),
 
 	importFile: (filename: string, contentBase64: string, dryRun: boolean) =>
 		settle<ImportResult>(

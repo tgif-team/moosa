@@ -72,32 +72,24 @@ export type DoneCopy = { title: string; why: string; primary: string };
 
 export function doneCopy(state: DoneState): DoneCopy {
 	switch (state.kind) {
-		case "ready": {
-			const n = state.sharperInDays;
-			const sharper =
-				n === null
-					? ""
-					: n === 1
-						? " It gets sharper over the next day."
-						: ` It gets sharper over the next ${n} days.`;
+		case "ready":
 			return {
 				title: "Your first score is ready",
-				why: `Your history gave Moosa enough to score your days straight away.${sharper}`,
+				why: "Your history was enough to score your days.",
 				primary: "See your score",
 			};
-		}
 		case "syncing":
 			return {
 				title: "You're all set",
-				why: "Your bank is still sending your purchases. Your score appears on Today as soon as they're in.",
-				primary: "Go to today",
+				why: "Your bank is still sending purchases. Your score appears once they're in.",
+				primary: "Open Moosa",
 			};
 		case "learning":
 			if (state.fromHistory)
 				return {
 					title: "You're all set",
 					why: "Your history already counts. Moosa needs a few more days before your first score.",
-					primary: "Go to today",
+					primary: "Open Moosa",
 				};
 			return learningCopy;
 		case "learning-unknown":
@@ -107,8 +99,8 @@ export function doneCopy(state: DoneState): DoneCopy {
 
 const learningCopy: DoneCopy = {
 	title: "You're all set",
-	why: "We'll learn you for about a week. Your first score unlocks after that.",
-	primary: "Go to today",
+	why: "Moosa gets to know your month. Your first score comes in about a week.",
+	primary: "Open Moosa",
 };
 
 /**

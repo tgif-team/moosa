@@ -93,7 +93,7 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | Component | What it is |
 |---|---|
 | `Screen` | Safe-area page on `bg`, optional hero on top, scroll, tab-bar padding |
-| `Hero` | Gradients drawn with React Native's `backgroundImage` (no library) plus the `grain.png` tile, rounded bottom, `onDark` text |
+| `Hero` | Gradients drawn with React Native's `backgroundImage` (no library) plus the `grain.png` tile, rounded bottom (`fill` makes it the whole screen with square corners), `onDark` text |
 | `BigNumber` | Value plus faint unit (`72` `/100`, `26 550` `Ft`). Sizes: `hero`, `figure` (cards), `stat` |
 | `RollingNumber` | The hero size of `BigNumber` for a whole number that moves: it counts up when it first appears (`countFrom`) and rolls to each new value, with the unit already in its final place (see Motion). A number that gets shorter (100 to 96) fades instead of rolling. It cannot shrink to fit as `BigNumber` does, so the phone's text size setting enlarges it by a quarter at most. With `unfinished` the digits are drawn at 85% (on the hero that is `onDarkMuted`, bright enough for a projector; the "for now" tag carries most of the difference) and come up to full strength over `finish` when it turns off |
 | `Stat` | A small label over its number. Stats sit in a row with equal shares; `onDark` for the hero, `align="right"` for the second of a pair under a two-sided bar |

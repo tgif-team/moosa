@@ -1,4 +1,4 @@
-// Pure helpers for "Connect your day": reading the phone's calendar into the
+// Pure helpers for the calendar step: reading the phone's calendar into the
 // device-sync body, and checking a pasted calendar link.
 //
 // The calendar API is being built on another branch (issue #40). These types

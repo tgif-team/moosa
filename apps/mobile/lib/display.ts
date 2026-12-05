@@ -99,9 +99,13 @@ export function capitalise(text: string): string {
 export function describeGoal(goal: CreateGoal): GoalText {
 	switch (goal.type) {
 		case "limit":
+			// The catch-all "other" adds nothing: "Up to 50 000 Ft a month".
 			return {
 				kind: "Limit",
-				title: `Up to ${formatMoney(goal.cap)} a ${goal.period} on ${categoryWords(goal.subject)}`,
+				title:
+					goal.subject === "other"
+						? `Up to ${formatMoney(goal.cap)} a ${goal.period}`
+						: `Up to ${formatMoney(goal.cap)} a ${goal.period} on ${categoryWords(goal.subject)}`,
 			};
 		case "swap":
 			return {

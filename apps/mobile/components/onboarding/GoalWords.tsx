@@ -1,13 +1,11 @@
 import { Card, Text } from "@/components/ui";
-import { GOAL_CHIPS } from "@/lib/onboarding/goals";
-import { ChipGroup, toggle } from "./ChipGroup";
+import { GOAL_CHIPS, pickChip } from "@/lib/onboarding/goals";
+import { ChipGroup } from "./ChipGroup";
 import { Field } from "./Field";
 
 /** The goal question, shared by the signed-out words screen and the goal step. */
-export const GOAL_QUESTION =
-	"What would make money feel better for you right now?";
-export const GOAL_WHY =
-	"Pick any that fit, or say it in your own words. Moosa turns it into a goal.";
+export const GOAL_QUESTION = "What would make money feel better?";
+export const GOAL_WHY = "Pick one, or say it in your own words.";
 
 export type GoalWordsProps = {
 	chips: readonly string[];
@@ -18,7 +16,7 @@ export type GoalWordsProps = {
 	followUp?: string | null;
 };
 
-// The goal's chips and "In your own words" field (issue #12). One
+// The goal's chips and "Or in your own words" field (issue #12). One
 // implementation for both halves of the goal step, so they never drift.
 export function GoalWords({
 	chips,
@@ -33,7 +31,8 @@ export function GoalWords({
 				accessibilityLabel="What would make money feel better"
 				options={GOAL_CHIPS}
 				selected={chips}
-				onToggle={(c) => onChipsChange(toggle(chips, c))}
+				single
+				onToggle={(c) => onChipsChange(pickChip(chips, c))}
 			/>
 			{followUp ? (
 				<Card variant="alt">
@@ -41,10 +40,10 @@ export function GoalWords({
 				</Card>
 			) : null}
 			<Field
-				label="In your own words"
+				label="Or in your own words"
 				lines={2}
 				maxLines={4}
-				placeholder="e.g. I order too much delivery after work"
+				placeholder="e.g. a summer trip without stress"
 				value={text}
 				onChangeText={onTextChange}
 				maxLength={1000}

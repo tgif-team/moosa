@@ -16,19 +16,14 @@ const review = (stage: "learning" | "early" | "full", daysCounted: number) => ({
 	learning: { daysCounted, daysNeeded: 7 },
 });
 
-test("early stage: ready, and sharper over the days left to day 28", () => {
+test("early stage: ready, with the short history line", () => {
 	const state = doneState(review("early", 20), "early");
 	assert.deepEqual(state, { kind: "ready", sharperInDays: 8 });
 	const copy = doneCopy(state);
 	assert.equal(copy.title, "Your first score is ready");
-	assert.match(copy.why, /It gets sharper over the next 8 days\.$/);
+	assert.equal(copy.why, "Your history was enough to score your days.");
 	assert.equal(copy.primary, "See your score");
-	assert.equal(
-		doneCopy({ kind: "ready", sharperInDays: 1 }).why.endsWith(
-			"It gets sharper over the next day.",
-		),
-		true,
-	);
+	assert.equal(doneCopy({ kind: "ready", sharperInDays: 1 }).why, copy.why);
 });
 
 test("early without a review uses the imported days", () => {
@@ -43,7 +38,7 @@ test("full stage: ready, no sharper line", () => {
 	assert.deepEqual(state, { kind: "ready", sharperInDays: null });
 	assert.equal(
 		doneCopy(state).why,
-		"Your history gave Moosa enough to score your days straight away.",
+		"Your history was enough to score your days.",
 	);
 });
 
@@ -67,9 +62,9 @@ test("bank still sending: the syncing state, unless a score is ready", () => {
 	assert.deepEqual(state, { kind: "syncing" });
 	assert.equal(
 		doneCopy(state).why,
-		"Your bank is still sending your purchases. Your score appears on Today as soon as they're in.",
+		"Your bank is still sending purchases. Your score appears once they're in.",
 	);
-	assert.equal(doneCopy(state).primary, "Go to today");
+	assert.equal(doneCopy(state).primary, "Open Moosa");
 	assert.equal(
 		doneState(review("full", 40), "full", { bankPending: true }).kind,
 		"ready",
@@ -81,7 +76,7 @@ test("no history: the learning period as before", () => {
 	assert.equal(state.kind === "learning" && state.fromHistory, false);
 	assert.equal(
 		doneCopy(state).why,
-		"We'll learn you for about a week. Your first score unlocks after that.",
+		"Moosa gets to know your month. Your first score comes in about a week.",
 	);
 	assert.equal(doneCopy({ kind: "learning-unknown" }).title, "You're all set");
 });

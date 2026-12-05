@@ -32,7 +32,6 @@ import {
 	cleanCard,
 	GOAL_CHIPS,
 	isoToday,
-	SOMETHING_ELSE,
 } from "@/lib/onboarding/goals";
 import { useAddGoal, useUpdateGoal } from "@/lib/settings-data";
 import { space } from "@/lib/theme";
@@ -46,7 +45,7 @@ type CardState = {
 	used?: boolean;
 };
 
-const STARTERS = GOAL_CHIPS.filter((c) => c !== SOMETHING_ELSE);
+const STARTERS = GOAL_CHIPS;
 const TYPING_MS = 20_000;
 const SEND_FAILED = "Couldn't send. Try again.";
 

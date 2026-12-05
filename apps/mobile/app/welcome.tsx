@@ -1,87 +1,70 @@
 import { type Href, useRouter } from "expo-router";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ProgressDots } from "@/components/onboarding/ProgressDots";
-import { Button, Card, Hero, Logo, Tag, Text } from "@/components/ui";
-import { GOAL_WORDS_PATH, signedOutProgress } from "@/lib/onboarding/flow";
-import { base, HERO_HEIGHT, space } from "@/lib/theme";
+import { HeroLink } from "@/components/onboarding/StepScreen";
+import { Button, Hero, Logo, OnDark, Text } from "@/components/ui";
+import { GOAL_WORDS_PATH } from "@/lib/onboarding/flow";
+import { base, space } from "@/lib/theme";
 
-// The first screen a signed-out user sees (#12): the promise first, then
-// the goal words, then sign-up. Progress starts part-filled: this is step 1 of the flow.
-const VALUES = [
-	{ tag: "Goals", line: "Set a goal in your own words" },
-	{ tag: "Why", line: "See why you spent, not just what" },
-	{ tag: "Pause", line: "A short pause before impulse buys" },
-] as const;
-
+// The first screen a signed-out user sees (#12): one full-screen hero with the
+// promise, one white button, and a quiet way in for people who have an account.
 export default function Welcome() {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
-	const step = signedOutProgress("welcome");
 
 	return (
 		<View style={base.screen}>
-			<Hero height={HERO_HEIGHT}>
-				<View style={styles.hero}>
-					<ProgressDots {...step} />
-					<Logo variant="wordmark" onDark size={40} />
-					<Text variant="stat" tone="onDark" accessibilityRole="header">
-						Your daily money score, built around your life.
-					</Text>
-					<Text variant="body" tone="onDarkMuted">
-						We'll learn you for about a week first.
-					</Text>
-				</View>
-			</Hero>
-			<ScrollView
-				style={styles.values}
-				contentContainerStyle={styles.valuesContent}
-				showsVerticalScrollIndicator={false}
-			>
-				{VALUES.map((v) => (
-					<Card key={v.tag} style={styles.value}>
-						<View style={styles.tag}>
-							<Tag label={v.tag} variant="soft" />
+			<Hero fill>
+				<OnDark.Provider value>
+					<View style={styles.hero}>
+						<View style={styles.top}>
+							<Logo variant="wordmark" onDark size={28} />
+							<View style={styles.login}>
+								<HeroLink
+									label="Log in"
+									onPress={() => router.push("/login")}
+								/>
+							</View>
 						</View>
-						<Text variant="body" style={styles.line}>
-							{v.line}
-						</Text>
-					</Card>
-				))}
-			</ScrollView>
-			<View style={[styles.body, { paddingBottom: insets.bottom + space.xxl }]}>
-				<Text variant="body" tone="muted" style={styles.center}>
-					A few quick questions, about a minute. No guilt, no judgement.
-				</Text>
-				<Button
-					label="Get started"
-					onPress={() => router.push(GOAL_WORDS_PATH as Href)}
-				/>
-				<Button
-					variant="ghost"
-					label="I already have an account"
-					onPress={() => router.push("/login")}
-				/>
-			</View>
+						<View style={styles.lower}>
+							<View style={styles.copy}>
+								<Text variant="figure" tone="onDark" accessibilityRole="header">
+									Money that fits your day, no guilt.
+								</Text>
+								<Text variant="body" tone="onDarkMuted">
+									Moosa learns why you spend, and steps in gently before a habit
+									repeats.
+								</Text>
+							</View>
+							<View style={[styles.bottom, { paddingBottom: insets.bottom }]}>
+								<Button
+									label="Get started"
+									onPress={() => router.push(GOAL_WORDS_PATH as Href)}
+								/>
+								<Text variant="label" tone="onDarkMuted" style={styles.center}>
+									Takes about a minute
+								</Text>
+							</View>
+						</View>
+					</View>
+				</OnDark.Provider>
+			</Hero>
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	hero: { flex: 1, justifyContent: "flex-end", gap: space.lg },
-	values: { flex: 1 },
-	valuesContent: {
-		paddingHorizontal: space.screen,
-		paddingTop: space.xl,
-		gap: space.rowGap,
+	hero: { flex: 1, justifyContent: "space-between" },
+	top: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		minHeight: 44,
 	},
-	value: { flexDirection: "row", alignItems: "center", gap: space.md },
-	tag: { width: 64, alignItems: "flex-start" },
-	line: { flex: 1 },
-	body: {
-		paddingTop: space.md,
-		paddingHorizontal: space.screen,
-		gap: space.sm,
-	},
-	center: { textAlign: "center", marginBottom: space.md },
+	// The link's own padding keeps its text on the screen margin.
+	login: { marginRight: -space.md, paddingHorizontal: space.md },
+	lower: { gap: space.xxxl },
+	copy: { gap: space.lg },
+	bottom: { gap: space.md },
+	center: { textAlign: "center" },
 });

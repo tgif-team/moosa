@@ -78,11 +78,6 @@ export default function GoalWordsScreen() {
 		});
 	}
 
-	async function haveAccount() {
-		await save();
-		router.push("/login");
-	}
-
 	return (
 		<StepScreen
 			title={GOAL_QUESTION}
@@ -96,7 +91,6 @@ export default function GoalWordsScreen() {
 				onPress: next,
 				disabled: !canDraft(chips, text),
 			}}
-			secondary={{ label: "I already have an account", onPress: haveAccount }}
 		>
 			<GoalWords
 				chips={chips}

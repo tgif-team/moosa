@@ -3,23 +3,33 @@ import type { CreateGoal } from "@moosa/shared";
 // Pure helpers for the goal step: chips to words, editing the drafted goal
 // cards, and checking them before they are kept.
 
-/** The ticket's chips (issue #12, screen 2). "Something else" opens the text. */
+/** The goal chips: four, framed as what the user wants. Pick one at most. */
 export const GOAL_CHIPS = [
-	"Stop running out before month end",
+	"Money left at month end",
 	"Save for something",
-	"Spend less on impulse",
-	"Understand where it goes",
-	"Pay something off",
-	"Something else",
+	"Fewer buys I regret",
+	"See where it goes",
 ] as const;
 
-export const SOMETHING_ELSE = "Something else";
+/** Single choice: tapping the picked chip clears it, any other replaces it. */
+export function pickChip(chips: readonly string[], chip: string): string[] {
+	return chips.includes(chip) ? [] : [chip];
+}
+
+/** Known chips only, at most one: what an older stored value shrinks to. */
+export function knownChips(chips: readonly unknown[]): string[] {
+	const known: readonly string[] = GOAL_CHIPS;
+	const first = chips.find(
+		(c): c is string => typeof c === "string" && known.includes(c),
+	);
+	return first ? [first] : [];
+}
 
 export const MAX_GOAL_CARDS = 3;
 
 /** What goes to POST /api/goals/draft: the chips as sentences, then the words. */
 export function goalPrompt(chips: readonly string[], text: string): string {
-	const picked = chips.filter((c) => c !== SOMETHING_ELSE).map((c) => `${c}.`);
+	const picked = chips.map((c) => `${c}.`);
 	const words = text.trim();
 	return [...picked, words].filter(Boolean).join(" ").slice(0, 1000);
 }
