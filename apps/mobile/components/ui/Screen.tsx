@@ -62,7 +62,9 @@ export function Screen({
 		? TAB_BAR_HEIGHT + insets.bottom + space.lg
 		: insets.bottom + space.lg;
 	const paddingTop = hasHero ? 0 : insets.top;
-	const body = <View style={styles.body}>{children}</View>;
+	const body = (
+		<View style={[styles.body, !scroll && styles.fill]}>{children}</View>
+	);
 
 	if (!scroll) {
 		return (
@@ -112,6 +114,7 @@ const styles = StyleSheet.create({
 		height: 1000,
 		backgroundColor: colors.ink,
 	},
+	fill: { flex: 1 },
 	body: {
 		paddingHorizontal: space.screen,
 		paddingTop: space.md,

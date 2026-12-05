@@ -16,6 +16,7 @@ import { getSettings, type Settings, saveSettings } from "./settings";
 
 const enabled = document.getElementById("enabled") as HTMLInputElement;
 const mockMode = document.getElementById("mockMode") as HTMLInputElement;
+const showReasons = document.getElementById("showReasons") as HTMLInputElement;
 const form = document.getElementById("api-form") as HTMLFormElement;
 const apiBaseUrl = document.getElementById("apiBaseUrl") as HTMLInputElement;
 const status = document.getElementById("api-status") as HTMLElement;
@@ -129,6 +130,7 @@ async function render(): Promise<void> {
 getSettings().then((s) => {
 	enabled.checked = s.enabled;
 	mockMode.checked = s.mockMode;
+	showReasons.checked = s.showReasons;
 	apiBaseUrl.value = s.apiBaseUrl;
 	if (s.mockMode)
 		showStatus("Demo mode is on, so the server isn't used right now.");
@@ -140,6 +142,9 @@ enabled.addEventListener("change", () => {
 	void saveSettings({ enabled: enabled.checked });
 });
 
+showReasons.addEventListener("change", () => {
+	void saveSettings({ showReasons: showReasons.checked });
+});
 mockMode.addEventListener("change", () => {
 	void saveSettings({ mockMode: mockMode.checked });
 	showStatus(

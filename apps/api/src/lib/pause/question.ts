@@ -5,6 +5,7 @@ import {
 	type PauseLlmInput,
 	type PauseQuestionGenerator,
 } from "./llm";
+import { keptLine, type Room, roomLine } from "./room";
 import { type PauseCategory, type PauseInput, rulesQuestion } from "./rules";
 
 export const LLM_TIMEOUT_MS = 6000;
@@ -15,6 +16,8 @@ export type PauseQuestion = {
 	question: string;
 	goalWords: string | null;
 	source: "rules" | "llm";
+	roomLine?: string | null;
+	keptLine?: string | null;
 };
 
 const ALIGNMENTS = new Set(["aligned", "neutral", "off_goal"]);
@@ -50,6 +53,7 @@ export async function buildPauseQuestion(
 	input: PauseInput & {
 		total: PauseLlmInput["total"];
 		knownHabits?: string[];
+		room?: Room | null;
 	},
 	opts: {
 		llm?: PauseQuestionGenerator;
@@ -65,6 +69,8 @@ export async function buildPauseQuestion(
 		question: rules.question,
 		goalWords: rules.goalWords,
 		source: "rules",
+		roomLine: input.room ? roomLine(input.room) : null,
+		keptLine: input.room ? keptLine(input.room) : null,
 	};
 	if (opts.ai === false) return fallback;
 	const llm = opts.llm ?? generatePauseQuestion;
@@ -81,6 +87,7 @@ export async function buildPauseQuestion(
 			continued: rules.similar.filter((h) => h.decision === "continued").length,
 		},
 		...(input.knownHabits?.length ? { knownHabits: input.knownHabits } : {}),
+		...(input.day ? { day: input.day } : {}),
 	};
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -110,6 +117,25 @@ export async function buildPauseQuestion(
 		};
 	} catch {
 		return fallback;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+export async function withTimeout<T>(
+	p: Promise<T>,
+	ms: number,
+): Promise<T | null> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			p,
+			new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), ms);
+			}),
+		]);
+	} catch {
+		return null;
 	} finally {
 		clearTimeout(timer);
 	}

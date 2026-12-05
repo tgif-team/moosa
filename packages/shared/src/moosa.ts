@@ -38,3 +38,14 @@ export const demoNudgeSchema = z.object({
 export const pushTokenSchema = z.object({
 	token: z.string().regex(/^Expo(nent)?PushToken\[.+\]$/),
 });
+
+export const MOOSA_QUESTION_MAX = 300;
+
+export const moosaAnswerSchema = z.object({
+	type: z.literal("answer"),
+	body: z.string().min(1).max(600),
+});
+
+export type MoosaAnswer = z.infer<typeof moosaAnswerSchema>;
+
+export const inboxRefreshSchema = z.object({ type: z.literal("refresh") });

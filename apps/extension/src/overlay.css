@@ -533,3 +533,16 @@ button:active:not(:disabled) {
 		}
 	}
 }
+
+.room,
+.last {
+	margin: 8px 0 0;
+	font-size: 14px;
+	line-height: 1.45;
+	color: var(--muted);
+}
+
+.last {
+	font-style: italic;
+	overflow-wrap: anywhere;
+}

@@ -60,6 +60,7 @@ export async function loadSimilarHistory(
 			category: purchaseChecks.category,
 			site: purchaseChecks.site,
 			decision: purchaseReflections.decision,
+			reason: purchaseReflections.reason,
 			createdAt: purchaseReflections.createdAt,
 		})
 		.from(purchaseReflections)

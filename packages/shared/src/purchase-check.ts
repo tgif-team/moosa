@@ -22,6 +22,16 @@ export const purchaseCheckResponseSchema = z.object({
 	alignment: z.enum(["aligned", "neutral", "off_goal"]),
 	question: z.string().min(1),
 	goalWords: z.string().min(1).nullable(),
+	roomLine: z.string().min(1).nullable().optional(),
+	lastReasons: z
+		.array(
+			z.object({
+				reason: z.string(),
+				decision: z.enum(["continued", "left"]),
+			}),
+		)
+		.optional(),
+	keptLine: z.string().min(1).nullable().optional(),
 });
 
 export type PurchaseCheckResponse = z.infer<typeof purchaseCheckResponseSchema>;

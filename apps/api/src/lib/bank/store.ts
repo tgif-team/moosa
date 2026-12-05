@@ -15,6 +15,7 @@ import {
 import type { BankConnection } from "@moosa/shared";
 import { merchantKey, tidyMerchant } from "../import/normalise";
 import { localDay } from "../import/values";
+import { refreshLater } from "../moosa/refresh";
 import { announceRecentPurchases } from "../moosa/speak";
 import { cleanMerchant } from "../notification";
 import {
@@ -440,6 +441,10 @@ export function syncConnection(
 						backoffUntil: new Date(now.getTime() + (psu ? 15 : 360) * 60_000),
 					})
 					.where(eq(bankConnections.id, row.id));
+			if (total.imported > 0) {
+				void announceRecentPurchases(row.userId, now);
+				refreshLater(row.userId);
+			}
 			throw e;
 		}
 		await db
@@ -451,7 +456,10 @@ export function syncConnection(
 					: from,
 			})
 			.where(eq(bankConnections.id, row.id));
-		if (total.imported > 0) void announceRecentPurchases(row.userId, now);
+		if (total.imported > 0) {
+			void announceRecentPurchases(row.userId, now);
+			refreshLater(row.userId);
+		}
 		return total;
 	})().finally(() => {
 		inFlight.delete(row.id);

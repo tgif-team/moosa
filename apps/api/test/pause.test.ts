@@ -9,14 +9,23 @@ import {
 	PAUSE_TASK,
 	pauseQuestionSchema,
 } from "../src/lib/pause/llm";
-import { buildPauseQuestion } from "../src/lib/pause/question";
+import { buildPauseQuestion, withTimeout } from "../src/lib/pause/question";
+import { keptLine, type Room, roomFrom, roomLine } from "../src/lib/pause/room";
 import {
+	dayClause,
 	inferCategory,
 	matchGoals,
 	normalizeSite,
 	type PastReflection,
 	rulesQuestion,
 } from "../src/lib/pause/rules";
+import { computeDailyReview } from "../src/lib/score/index";
+import {
+	input as dayInput,
+	limitGoal,
+	makeBuilder,
+	steadyHistory,
+} from "./score/helpers";
 
 const id = "00000000-0000-0000-0000-000000000001";
 
@@ -439,4 +448,251 @@ test("wired generator: guard rejects invented numbers, long, non-questions, bann
 		llm: makePauseQuestionGenerator({ client, isLive: live }),
 	});
 	assert.equal(ok.source, "llm", "the given total may be quoted");
+});
+
+const reviewWith = (room: string, daysLeft: number) =>
+	({
+		goalCheckIns: [
+			{
+				type: "limit",
+				goalId: id,
+				label: "x",
+				subject: "food delivery",
+				period: "week",
+				periodStart: "2026-12-01",
+				periodEnd: "2026-12-07",
+				cap: { amount: "15000", currency: "HUF" },
+				spentSoFar: {
+					amount: String(15000 - Number(room) * daysLeft),
+					currency: "HUF",
+				},
+				todayRoom: { amount: room, currency: "HUF" },
+				daysLeft,
+			},
+		],
+	}) as unknown as Parameters<typeof roomFrom>[0];
+
+test("room: figure and over-the-limit wording", () => {
+	const r = reviewWith("1150", 2);
+	const over = roomFrom(
+		r,
+		delivery,
+		{ amount: "4890", currency: "HUF" },
+		"2026-12-05",
+	);
+	assert.ok(over?.wouldExceed);
+	assert.equal(
+		roomLine(over),
+		"This 4 890 Ft would take you over this week's food delivery limit: 2 300 Ft left.",
+	);
+	const fine = roomFrom(
+		r,
+		delivery,
+		{ amount: "1000", currency: "HUF" },
+		"2026-12-05",
+	);
+	assert.equal(
+		roomLine(fine as Room),
+		"2 300 Ft left of this week's food delivery limit.",
+	);
+	assert.equal(
+		keptLine(fine as Room),
+		"That keeps 1 000 Ft inside your food delivery limit.",
+	);
+	assert.equal(roomFrom(r, delivery, null, "2026-12-09"), null);
+	assert.equal(roomFrom(r, saving, null, "2026-12-05"), null);
+});
+
+const checkIn = (
+	period: "day" | "week",
+	start: string,
+	end: string,
+	spent: string,
+) =>
+	({
+		goalCheckIns: [
+			{
+				type: "limit",
+				goalId: id,
+				label: "x",
+				subject: "food delivery",
+				period,
+				periodStart: start,
+				periodEnd: end,
+				cap: { amount: "10000", currency: "HUF" },
+				spentSoFar: { amount: spent, currency: "HUF" },
+				todayRoom: { amount: "0", currency: "HUF" },
+				daysLeft: 1,
+			},
+		],
+	}) as unknown as Parameters<typeof roomFrom>[0];
+
+test("room: only a check-in containing today counts, left is cap minus spent", () => {
+	const tomorrow = checkIn("day", "2026-12-06", "2026-12-06", "0");
+	assert.equal(roomFrom(tomorrow, delivery, null, "2026-12-05"), null);
+	const week = roomFrom(
+		checkIn("week", "2026-12-01", "2026-12-07", "7700"),
+		delivery,
+		null,
+		"2026-12-05",
+	);
+	assert.match(roomLine(week as Room), /2 300 Ft left/);
+	const over = roomFrom(
+		checkIn("week", "2026-12-01", "2026-12-07", "12000"),
+		delivery,
+		{ amount: "500", currency: "HUF" },
+		"2026-12-05",
+	);
+	assert.equal(over?.remaining.amount, "0.00");
+	assert.ok(over?.wouldExceed);
+	assert.equal(keptLine(over as Room), null);
+});
+
+test("room: today's review counts a purchase made today", () => {
+	const { b, add } = makeBuilder();
+	const today = "2026-12-05";
+	steadyHistory(add, "2026-10-01", "2026-12-04");
+	add("2026-12-01", "19:00", 4000, "delivery", "Wolt", null);
+	const roomNow = () =>
+		roomFrom(computeDailyReview(dayInput(b, today)), limitGoal, null, today);
+	assert.equal(roomNow()?.remaining.amount, "11000.00");
+	add(today, "12:00", 3490, "delivery", "Wolt", null);
+	assert.equal(roomNow()?.remaining.amount, "7510.00");
+});
+
+test("room line survives with the LLM off; reasons never reach the LLM", async () => {
+	const room = roomFrom(
+		reviewWith("1150", 2),
+		delivery,
+		{ amount: "4890", currency: "HUF" },
+		"2026-12-05",
+	);
+	let seen = "";
+	const q = await buildPauseQuestion(
+		{
+			site: "wolt.com",
+			itemNames: ["Pizza"],
+			goals: [delivery],
+			history: [
+				{
+					category: "delivery",
+					site: "wolt.com",
+					decision: "left",
+					createdAt: new Date(),
+					reason: "SECRET-REASON-TEXT",
+				},
+			],
+			total: { amount: "4890", currency: "HUF" },
+			room,
+		},
+		{
+			llm: async (input) => {
+				seen = JSON.stringify(input);
+				return null;
+			},
+		},
+	);
+	assert.match(q.roomLine ?? "", /2 300 Ft left/);
+	assert.ok(seen.length > 0);
+	assert.ok(!seen.includes("SECRET-REASON-TEXT"));
+});
+
+test("dayClause copy", () => {
+	assert.equal(
+		dayClause({ longDay: true, deadlineWithin48h: false }),
+		"It's been a long day.",
+	);
+	assert.equal(
+		dayClause({ longDay: false, deadlineWithin48h: true }),
+		"You have a deadline coming up.",
+	);
+	assert.equal(
+		dayClause({ longDay: true, deadlineWithin48h: true }),
+		"Long day, and a deadline coming up.",
+	);
+	assert.equal(dayClause({ longDay: false, deadlineWithin48h: false }), null);
+	assert.equal(dayClause(undefined), null);
+	assert.equal(dayClause(null), null);
+});
+
+test("rulesQuestion carries the day clause before the base question", () => {
+	const input = {
+		site: "wolt.com",
+		itemNames: ["Pizza"],
+		goals: [delivery],
+		history: [],
+	};
+	const plain = rulesQuestion(input).question;
+	const withDay = rulesQuestion({
+		...input,
+		day: { longDay: true, deadlineWithin48h: false },
+	}).question;
+	assert.equal(withDay, `It's been a long day. ${plain}`);
+});
+
+test("day clause and room line survive with the LLM off", async () => {
+	const room = roomFrom(
+		reviewWith("1150", 2),
+		delivery,
+		{ amount: "4890", currency: "HUF" },
+		"2026-12-05",
+	);
+	let called = false;
+	const q = await buildPauseQuestion(
+		{
+			site: "wolt.com",
+			itemNames: ["Pizza"],
+			goals: [delivery],
+			history: [],
+			total: { amount: "4890", currency: "HUF" },
+			room,
+			day: { longDay: false, deadlineWithin48h: true },
+		},
+		{
+			ai: false,
+			llm: async () => {
+				called = true;
+				return null;
+			},
+		},
+	);
+	assert.ok(!called);
+	assert.ok(q.question.includes("You have a deadline coming up."));
+	assert.match(q.roomLine ?? "", /2 300 Ft left/);
+});
+
+test("only the day booleans are added to the LLM input", async () => {
+	const base = {
+		site: "wolt.com",
+		itemNames: ["Pizza"],
+		goals: [delivery],
+		history: [],
+		total: { amount: "4890", currency: "HUF" },
+	};
+	let withDay: Record<string, unknown> = {};
+	let without: Record<string, unknown> = {};
+	await buildPauseQuestion(
+		{ ...base, day: { longDay: true, deadlineWithin48h: false } },
+		{
+			llm: async (i) => {
+				withDay = i as Record<string, unknown>;
+				return null;
+			},
+		},
+	);
+	await buildPauseQuestion(base, {
+		llm: async (i) => {
+			without = i as Record<string, unknown>;
+			return null;
+		},
+	});
+	assert.deepEqual(withDay.day, { longDay: true, deadlineWithin48h: false });
+	const { day: _day, ...rest } = withDay;
+	assert.deepEqual(rest, without);
+});
+
+test("withTimeout resolves null on hang or rejection", async () => {
+	assert.equal(await withTimeout(new Promise(() => {}), 10), null);
+	assert.equal(await withTimeout(Promise.reject(new Error("x")), 10), null);
+	assert.equal(await withTimeout(Promise.resolve(5), 10), 5);
 });

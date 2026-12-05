@@ -9,10 +9,17 @@ import {
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
 import { confirmedHabits } from "../lib/habits/store";
+import { loadNow } from "../lib/moosa/now";
 import { speakLater } from "../lib/moosa/speak";
 import { getUserGoals } from "../lib/pause/goals";
-import { buildPauseQuestion } from "../lib/pause/question";
-import { inferCategory, normalizeSite } from "../lib/pause/rules";
+import { buildPauseQuestion, withTimeout } from "../lib/pause/question";
+import { loadRoom } from "../lib/pause/room";
+import {
+	inferCategory,
+	matchGoals,
+	normalizeSite,
+	similarHistory,
+} from "../lib/pause/rules";
 import {
 	createCheck,
 	findOwnCheck,
@@ -79,16 +86,22 @@ export const purchaseCheck = new Hono<Env>()
 		const body = c.req.valid("json");
 		const site = normalizeSite(body.site);
 		const itemNames = body.items.map((i) => i.name);
-		const { category } = inferCategory(site, itemNames, body.pageTitle);
-		const [goals, history, ai] = await Promise.all([
+		const { category, tags } = inferCategory(site, itemNames, body.pageTitle);
+		const [goals, history, ai, now] = await Promise.all([
 			getUserGoals(userId),
 			loadSimilarHistory(userId, category, site),
 			aiUsesPurchaseDetails(userId),
+			withTimeout(loadNow(userId, new Date()), 500),
 		]);
+		const room = await withTimeout(
+			loadRoom(userId, matchGoals(tags, goals), body.total),
+			500,
+		).catch(() => null);
 		// Off: the rules' question, and nothing goes to the AI.
 		const knownHabits = ai ? await confirmedHabits(userId) : [];
 		const q = await buildPauseQuestion(
 			{
+				room,
 				site,
 				itemNames,
 				pageTitle: body.pageTitle,
@@ -96,6 +109,12 @@ export const purchaseCheck = new Hono<Env>()
 				goals,
 				history,
 				knownHabits,
+				day: now
+					? {
+							longDay: now.similar.longDay,
+							deadlineWithin48h: now.context.deadlineWithin48h,
+						}
+					: undefined,
 			},
 			{ ai },
 		);
@@ -105,6 +124,12 @@ export const purchaseCheck = new Hono<Env>()
 			alignment: q.alignment,
 			question: q.question,
 			goalWords: q.goalWords,
+			roomLine: q.roomLine ?? null,
+			keptLine: q.keptLine ?? null,
+			lastReasons: similarHistory(history, category, site)
+				.filter((h) => h.reason)
+				.slice(0, 2)
+				.map((h) => ({ reason: h.reason as string, decision: h.decision })),
 		};
 		return c.json(res, 201);
 	})

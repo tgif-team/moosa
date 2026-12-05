@@ -18,6 +18,7 @@ export type OverlayOptions = {
 	/** Resolves with the server's question, or null to use the fallback. */
 	question: Promise<PurchaseCheckResponse | null>;
 	summary: { items: string[]; total: string | null };
+	showReasons?: boolean;
 };
 
 function chip(label: string, total: boolean): HTMLSpanElement {
@@ -53,6 +54,8 @@ const TEMPLATE = `
 			<div class="answer" hidden>
 				<span class="pill" hidden></span>
 				<h2 class="question" id="mp-question"></h2>
+				<p class="room" hidden></p>
+				<p class="last" hidden></p>
 				<div class="chips item"></div>
 				<div class="field">
 					<label for="mp-reason">Why do you want this? One sentence is enough.</label>
@@ -67,7 +70,7 @@ const TEMPLATE = `
 				<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
 			</div>
 			<h2 class="title" id="mp-done">Leaving it for now.</h2>
-			<p>Nice pause. It will still be here if you change your mind.</p>
+			<p class="kept">Nice pause. It will still be here if you change your mind.</p>
 		</section>
 
 		<div class="actions">
@@ -102,6 +105,9 @@ export function openOverlay(options: OverlayOptions): Promise<OverlayResult> {
 	const pill = $<HTMLSpanElement>(".pill");
 	const question = $<HTMLHeadingElement>(".question");
 	const item = $<HTMLDivElement>(".item");
+	const room = $<HTMLParagraphElement>(".room");
+	const last = $<HTMLParagraphElement>(".last");
+	const kept = $<HTMLParagraphElement>(".kept");
 	const reason = $<HTMLTextAreaElement>("textarea");
 	const hint = $<HTMLParagraphElement>(".hint");
 	const leaveBtn = $<HTMLButtonElement>(".leave");
@@ -151,6 +157,17 @@ export function openOverlay(options: OverlayOptions): Promise<OverlayResult> {
 			pill.className = "pill off_goal";
 			pill.hidden = false;
 		}
+		if (res?.roomLine) {
+			room.textContent = res.roomLine;
+			room.hidden = false;
+		}
+		const earlier =
+			options.showReasons === false ? undefined : res?.lastReasons?.[0];
+		if (earlier?.reason) {
+			last.textContent = `Last time you wrote: “${earlier.reason}” (you ${earlier.decision === "left" ? "left it" : "went ahead"}).`;
+			last.hidden = false;
+		}
+		if (res?.keptLine) kept.textContent = res.keptLine;
 		loading.hidden = true;
 		answer.hidden = false;
 		questionShown = true;

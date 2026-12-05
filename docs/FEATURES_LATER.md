@@ -41,6 +41,8 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Change goals after onboarding by chatting with Moosa: it answers with goal cards to add or swap in | Issue #73 (its own glass layer, opened from a "Change goals with Moosa" card on the Goals tab, on the existing goal draft endpoint; the gear by "Your goals" opens a layer to edit or remove a goal). A Moosa that remembers the conversation and sees your current goals needs a new AI endpoint: raise it with #70 (Ask Moosa) |
 | 5 Dec | Real bank accounts (own Revolut via Expo Go) next to the sandbox test bank; Mistral training off first | Issue #74 |
 | 5 Dec | AI layer: context + realtime — Moosa's live line (Clef decides, Mistral writes, dotwire delivers, push for nudges) | New issues #57 (server) and #58 (phone); spec docs/superpowers/specs/2026-12-05-moosa-live-line-design.md. Builds on Tier 1 L4/L5 without L3 patterns: evidence is a direct count. Nudges fire on app open (dotwire token, 30 min cooldown) and from the demo button |
+| 5 Dec | Use dotwire for a live Today: the phone refreshes when a purchase arrives | New issue #81. Related ideas not built: friend check-in and ask-a-friend at checkout (need a friend picker), widgets and Live Activities (need a dev build, not Expo Go) |
+| 5 Dec | L22 Chat with the companion: ask about your own spending and get answers from your data | Issue #70 (Ask Moosa: thread in the inbox room, Clef checks the topic, Mistral answers from a privacy-safe pack) |
 | 5 Dec | Instead of a plain "planned" toggle, ask what was behind the purchases that pulled a day down (planned, needed, rough day, treat, impulse, plus a few words), with the score "for now" until answered | Issue #65 part 1 (`docs/SCORE.md` "Purchase context"); `source: "chat"` reserved for #70, check-in mood as a future `rough_day` input in #66 |
 
 ## Tier 1: makes the demo much stronger
@@ -55,6 +57,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L6 | Richer onboarding | A few prompted questions about your life and routine, not just one goal box. Goals stay editable later. | |
 | L7 | Pause: smarter context | The pause uses today's score, budget left, and recent reflections, and shows past reasons for similar purchases. | Builds on the MVP extension. |
 | L8 | Demo controls [D9] | Hidden menu: time travel, set location, reset to seed. | MVP has inject and reset only. |
+| L26 | Ask a friend | When MoosPause stops a purchase at checkout, the user can tap to ask a friend whether to go ahead. | Needs friend accounts and a friend picker, which the app doesn't have; nice to have, not essential. Noted with #81 in the routing log. |
 
 ## Tier 2: real data instead of seeded
 

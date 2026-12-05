@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { DotwireHostClient, PresendResult } from "@dotwire/host";
 import { db } from "@moosa/db";
 import { MOOSA_SENDER_ID } from "@moosa/shared";
+import { maskSwears } from "./lib/mask";
+import { askLater } from "./lib/moosa/ask";
 import { moosaPostSend } from "./lib/moosa/push";
-
-const BANNED_WORDS = /\b(fuck|shit|bitch|asshole|cunt)\b/gi;
 
 export const inboxRoomId = (userId: string) => {
 	const h = createHash("sha256").update(`inbox:${userId}`).digest("hex");
@@ -18,13 +18,12 @@ export const dotwire: DotwireHostClient = new DotwireHostClient({
 	keyId: process.env.DOTWIRE_KEY_ID as string,
 	privateKeyPem: process.env.DOTWIRE_PRIVATE_KEY_PEM as string,
 	webhookSecret: process.env.DOTWIRE_WEBHOOK_SECRET,
-	presend: ({ content }) =>
-		PresendResult.accept(
-			content.replace(BANNED_WORDS, (w) => "*".repeat(w.length)),
-		),
+	presend: ({ content }) => PresendResult.accept(maskSwears(content)),
 	postSend: async (ctx) => {
 		const { roomId, seq, senderUserId } = ctx;
 		if (senderUserId === MOOSA_SENDER_ID) return moosaPostSend(ctx);
+		if (roomId === inboxRoomId(senderUserId))
+			return askLater(senderUserId, ctx.content);
 		const dm = await db.query.dms.findFirst({
 			where: (d, { eq }) => eq(d.id, roomId),
 		});

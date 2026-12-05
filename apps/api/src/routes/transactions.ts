@@ -10,6 +10,7 @@ import { Hono } from "hono";
 import { auth } from "../auth";
 import { buildContext } from "../lib/context";
 import { dateOnlyIds } from "../lib/date-only";
+import { refreshLater } from "../lib/moosa/refresh";
 import { speakLater } from "../lib/moosa/speak";
 import { categorize, parseNotification } from "../lib/notification";
 import { contextOpen } from "../lib/purchase-context/rules";
@@ -93,5 +94,6 @@ export const transactions = new Hono()
 			})
 			.returning();
 		speakLater(me, { type: "purchase", transactionId: row.id });
+		refreshLater(me);
 		return c.json(toWire(row as Row), 201);
 	});

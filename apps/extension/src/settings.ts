@@ -5,6 +5,7 @@ export type Settings = {
 	apiBaseUrl: string;
 	/** Answer from built-in keyword rules instead of the server (works offline). */
 	mockMode: boolean;
+	showReasons: boolean;
 };
 
 /** The team's deployed server; change it in the options page to use a local API. */
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	enabled: true,
 	apiBaseUrl: DEFAULT_API_BASE_URL,
 	mockMode: DEFAULT_MOCK_MODE,
+	showReasons: true,
 };
 
 export async function getSettings(): Promise<Settings> {

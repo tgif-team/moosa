@@ -1,6 +1,7 @@
 import type { PauseAlignment } from "@moosa/shared";
 import { z } from "zod";
 import { askOrNull, type SeamDeps } from "../llm-seam";
+import type { PauseDay } from "./rules";
 
 /**
  * Minimal, structured data the LLM may see (PRD §9.2): no site URL beyond
@@ -16,6 +17,7 @@ export type PauseLlmInput = {
 	similarPauses: { count: number; left: number; continued: number };
 	/** Habits the user confirmed in onboarding (#46), if any. */
 	knownHabits?: string[];
+	day?: PauseDay;
 };
 
 export type PauseLlmOutput = { alignment: PauseAlignment; question: string };
@@ -41,6 +43,7 @@ export const PAUSE_TASK = [
 	'If neutral: one light, curious check. Examples: "Do you want this right now?", "Quick pause. Is this what you need today?"',
 	'If similarPauses.count is above 0 you may kindly mention how a past pause ended (e.g. "last time you chose to leave it"), never as blame.',
 	"Do not comment on food quality, health, calories, weight or bodies. Do not mention any number except the total exactly as given.",
+	"day, if present, says whether the user has had a long day or has a deadline within 48 hours; you may mention that neutrally and briefly, never to shame or pressure.",
 	"knownHabits, if present, are habits the user confirmed about themselves; you may refer to one gently when it fits this purchase.",
 ].join("\n");
 

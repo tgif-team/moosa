@@ -11,6 +11,7 @@ import { parseResponse } from "hono/client";
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { latestRefreshSeq } from "./inbox";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
 
@@ -37,7 +38,7 @@ export function useInboxId() {
 
 export function useMoosaInbox(inbox: string): MoosaMessage | null {
 	const queryClient = useQueryClient();
-	const { messages } = useRoom(inbox, { history: 5 });
+	const { messages, status } = useRoom(inbox, { history: 50 });
 	const latest = useMemo(() => {
 		let best: { seq: number; message: MoosaMessage } | null = null;
 		for (const m of messages) {
@@ -64,6 +65,21 @@ export function useMoosaInbox(inbox: string): MoosaMessage | null {
 		}
 		seen.current = seq;
 	}, [seq, queryClient]);
+	const refreshSeq = useMemo(() => latestRefreshSeq(messages), [messages]);
+	const baseline = useRef<number | null>(null);
+	useEffect(() => {
+		if (baseline.current === null) {
+			if (status === "ready") baseline.current = refreshSeq ?? 0;
+			return;
+		}
+		if (refreshSeq === null || refreshSeq <= baseline.current) return;
+		const timer = setTimeout(() => {
+			baseline.current = refreshSeq;
+			void queryClient.invalidateQueries({ queryKey: reviewKey });
+			void queryClient.invalidateQueries({ queryKey: transactionsKey });
+		}, 1000);
+		return () => clearTimeout(timer);
+	}, [status, refreshSeq, queryClient]);
 	return latest?.message ?? null;
 }
 

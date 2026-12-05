@@ -20,6 +20,7 @@ import { dedupe } from "../lib/import/dedupe";
 import { history, userSummary } from "../lib/import/history";
 import { llmHeaderMapper } from "../lib/import/llm";
 import { buildSummary } from "../lib/import/summary";
+import { refreshLater } from "../lib/moosa/refresh";
 
 const userId = async (headers: Headers) =>
 	(await auth.api.getSession({ headers }))?.user.id;
@@ -137,6 +138,7 @@ export const importer = new Hono()
 					);
 				}
 			});
+			if (fresh.length > 0) refreshLater(me);
 			return c.json(result, 201);
 		},
 	)
