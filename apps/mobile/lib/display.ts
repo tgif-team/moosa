@@ -1,4 +1,11 @@
-import type { CreateGoal, Money } from "@moosa/shared";
+import type {
+	ContextSnapshot,
+	ContributorKey,
+	CreateGoal,
+	GoalCheckIn,
+	Money,
+	ScoreTier,
+} from "@moosa/shared";
 
 export type Tier = "good" | "okay" | "low";
 
@@ -97,6 +104,191 @@ export function describeGoal(goal: CreateGoal): GoalText {
 			return {
 				kind: "Saving",
 				title: `${formatMoney(goal.target)} by ${formatDate(goal.by)}`,
+			};
+	}
+}
+
+// ---- Today screen (docs/SCORE.md) ----
+
+// The server reviews days in this zone, so the app reads the clock the same
+// way wherever the phone is.
+const REVIEW_TIME_ZONE = "Europe/Budapest";
+
+const TIER_TONES: Record<ScoreTier["key"], Tier> = {
+	green: "good",
+	yellow: "okay",
+	red: "low",
+};
+
+/** The API's tier key as the design tier that picks a gradient. */
+export function tierTone(key: ScoreTier["key"]): Tier {
+	return TIER_TONES[key];
+}
+
+/**
+ * The insight arrives as one string: "<what shaped the day> Try tomorrow:
+ * <tip>", sometimes ending in "Today's room for <goal>: <amount>." The room
+ * has its own place on the screen, so it is dropped here.
+ */
+export function splitInsight(text: string): {
+	summary: string;
+	tip: string | null;
+} {
+	const body = text.replace(/\s*Today's room for .*$/is, "");
+	const match = /\btry tomorrow:\s*/i.exec(body);
+	if (!match) return { summary: body.trim(), tip: null };
+	return {
+		summary: body.slice(0, match.index).trim(),
+		tip: body.slice(match.index + match[0].length).trim() || null,
+	};
+}
+
+function zonedParts(date: Date, timeZone: string): Record<string, string> {
+	const parts = new Intl.DateTimeFormat("en-GB", {
+		timeZone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+	}).formatToParts(date);
+	return Object.fromEntries(parts.map((p) => [p.type, p.value]));
+}
+
+/** Today's date ("2026-12-06") where the server reviews days. */
+export function localDate(now: Date, timeZone = REVIEW_TIME_ZONE): string {
+	const p = zonedParts(now, timeZone);
+	return `${p.year}-${p.month}-${p.day}`;
+}
+
+/** An ISO timestamp as "23:40" where the server reviews days. */
+export function formatTime(iso: string, timeZone = REVIEW_TIME_ZONE): string {
+	const p = zonedParts(new Date(iso), timeZone);
+	return `${p.hour}:${p.minute}`;
+}
+
+/** Short facts about the moment of a purchase. Only what the snapshot holds. */
+export function contextChips(context: ContextSnapshot): string[] {
+	const chips: string[] = [];
+	if (context.workoutToday) chips.push("gym day");
+	if (context.hoursBooked >= 4)
+		chips.push(`${Math.round(context.hoursBooked)}h booked`);
+	if (context.deadlineWithin48h) chips.push("deadline soon");
+	if (context.timeOfDay === "night") chips.push("late night");
+	const sinceFood = context.hoursSinceLastFoodPurchase;
+	if (sinceFood !== null && sinceFood >= 5)
+		chips.push(`${Math.round(sinceFood)}h since food`);
+	return chips;
+}
+
+const CONTRIBUTOR_LABELS: Record<ContributorKey, string> = {
+	goals: "Goals",
+	spending_rhythm: "Spending rhythm",
+	conscious_choices: "Conscious choices",
+	day_fit: "Day fit",
+};
+
+export function contributorLabel(key: ContributorKey): string {
+	return CONTRIBUTOR_LABELS[key];
+}
+
+/** Adds up the amounts in the first currency; null for an empty list. */
+export function sumMoney(items: Money[]): Money | null {
+	const currency = items[0]?.currency;
+	if (currency === undefined) return null;
+	const total = items
+		.filter((m) => m.currency === currency)
+		.reduce((sum, m) => sum + Number(m.amount), 0);
+	// Two decimals at most, without float noise or a trailing ".00".
+	return { amount: String(Math.round(total * 100) / 100), currency };
+}
+
+export type CheckInSummary = {
+	title: string;
+	status: string;
+	/** 0..1 for a bar; null when there is nothing to measure yet. */
+	progress: number | null;
+	lines: string[];
+};
+
+const PERIOD_WORDS = { day: "today", week: "this week", month: "this month" };
+
+const PERIOD_LIMITS = {
+	day: "today's",
+	week: "this week's",
+	month: "this month's",
+};
+
+function times(n: number): string {
+	return n === 1 ? "once" : `${n} times`;
+}
+
+function days(n: number): string {
+	return n === 1 ? "1 day" : `${n} days`;
+}
+
+/** A goal check-in as a title, a calm status and one fact per line. */
+export function checkInSummary(c: GoalCheckIn): CheckInSummary {
+	const title = capitalise(c.label);
+	switch (c.type) {
+		case "limit": {
+			const status = {
+				over_cap: `Past ${PERIOD_LIMITS[c.period]} limit`,
+				over_pace: "Ahead of an even pace",
+				on_pace: "On an even pace",
+				under_pace: "Under an even pace",
+			}[c.status];
+			const lines = [
+				`${formatMoney(c.spentSoFar)} of ${formatMoney(c.cap)} ${PERIOD_WORDS[c.period]}`,
+			];
+			if (c.yesterdayShareOfCap > 0)
+				lines.push(
+					`This day used ${Math.round(c.yesterdayShareOfCap * 100)}% of the limit`,
+				);
+			lines.push(
+				`Room today: ${formatMoney(c.todayRoom)}, with ${days(c.daysLeft)} left`,
+			);
+			return {
+				title,
+				status,
+				progress: clamp(
+					Number(c.spentSoFar.amount) / Number(c.cap.amount),
+					0,
+					1,
+				),
+				lines,
+			};
+		}
+		case "swap": {
+			const total = c.preferCount + c.avoidCount;
+			return {
+				title,
+				status: {
+					on_track: "On track",
+					slipping: "Drifting",
+					no_data: "Nothing to go on yet",
+				}[c.status],
+				progress: total > 0 ? c.preferCount / total : null,
+				lines:
+					total > 0
+						? [
+								capitalise(
+									`${c.prefer} ${times(c.preferCount)}, ${c.avoid} ${times(c.avoidCount)}`,
+								),
+							]
+						: [],
+			};
+		}
+		case "save_toward":
+			return {
+				title,
+				status: "Not tracked yet",
+				progress: null,
+				lines: [
+					`${formatMoney(c.target)} by ${formatDate(c.by)}`,
+					`About ${formatMoney(c.perDayNeeded)} a day for the ${days(c.daysLeft)} left`,
+				],
 			};
 	}
 }
