@@ -184,7 +184,14 @@ export function visibleDays<T>(days: readonly T[], expanded: boolean): T[] {
 	return expanded ? [...days] : days.slice(0, DAYS_SHOWN);
 }
 
-/** What "Fine for me" means, said before it is saved: it can't be undone. */
+/**
+ * The one question under a pattern. Convenience food on training days or on
+ * hard days (#145) is never a fault, so it asks for a plan instead.
+ */
+export function patternQuestion(p: Pick<Pattern, "care">): string {
+	return p.care?.question ?? "Would you like to change this?";
+}
+
 /**
  * The server drafts a Swap with the category's key in "Instead of"
  * ("fast_food"). People read and edit that field, so it goes in words; the
@@ -195,6 +202,7 @@ export function readableDraft(draft: CreateGoal): CreateGoal {
 	return { ...draft, avoid: categoryWords(draft.avoid) };
 }
 
+/** What "Fine for me" means, said before it is saved: it can't be undone. */
 export function fineMessage(category: string): string {
 	return `Moosa won't bring up ${categoryWords(category)} patterns again.`;
 }

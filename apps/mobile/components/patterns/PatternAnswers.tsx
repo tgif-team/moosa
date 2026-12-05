@@ -3,7 +3,11 @@ import { useRouter } from "expo-router";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { Button, Card, Text } from "@/components/ui";
 import { describeGoal } from "@/lib/display";
-import { fineMessage, type PatternState } from "@/lib/patterns";
+import {
+	fineMessage,
+	type PatternState,
+	patternQuestion,
+} from "@/lib/patterns";
 import { space } from "@/lib/theme";
 import { TextLink } from "./TextLink";
 
@@ -79,9 +83,7 @@ export function PatternAnswers({
 		<View style={styles.block}>
 			<View style={styles.words}>
 				<Text variant="title" accessibilityRole="header">
-					{unfinished
-						? "You wanted to change this"
-						: "Would you like to change this?"}
+					{unfinished ? "You wanted to change this" : patternQuestion(pattern)}
 				</Text>
 				{unfinished ? (
 					<Text variant="body" tone="muted">

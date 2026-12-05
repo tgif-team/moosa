@@ -12,7 +12,7 @@ import { AlsoNoticed } from "@/components/patterns/AlsoNoticed";
 import { EvidenceDays } from "@/components/patterns/EvidenceDays";
 import { PatternAnswers } from "@/components/patterns/PatternAnswers";
 import { PatternHero } from "@/components/patterns/PatternHero";
-import { Card, Empty, ErrorState, Screen } from "@/components/ui";
+import { Card, Empty, ErrorState, Screen, Text } from "@/components/ui";
 import { errorText, LATER } from "@/lib/connections-data";
 import { useGoals } from "@/lib/goals";
 import {
@@ -130,6 +130,16 @@ export default function Patterns() {
 			) : null}
 			{lead ? (
 				<Animated.View style={[styles.lead, { opacity: fade }]}>
+					{/* Training-day and hard-day food (#145): the kind words and the
+					    option for next time, with where the option comes from. */}
+					{lead.care ? (
+						<Card style={styles.care}>
+							<Text variant="body">{lead.sentence}</Text>
+							<Text variant="caption" tone="muted">
+								{lead.care.option.sourceNote}
+							</Text>
+						</Card>
+					) : null}
 					{/* Keyed, so "Show all" starts closed again for another pattern. */}
 					<EvidenceDays key={lead.id} days={lead.evidence} />
 					<PatternAnswers
@@ -160,6 +170,7 @@ export default function Patterns() {
 const styles = StyleSheet.create({
 	// The body's own row gap, kept inside the fading wrapper.
 	lead: { gap: space.rowGap },
+	care: { gap: space.sm },
 	placeholderShort: { height: 72 },
 	placeholderTall: { height: 160 },
 });
