@@ -7,7 +7,7 @@
 		"db:seed": "pnpm --filter @moosa/api seed",
 		"dev": "pnpm -r --parallel --filter @moosa/mobile --filter @moosa/api dev",
 		"test": "pnpm -r --if-present test",
-		"typecheck": "pnpm -r exec tsc --noEmit",
+		"typecheck": "pnpm --filter @moosa/mobile exec expo customize tsconfig.json && pnpm -r exec tsc --noEmit",
 		"lint": "biome check",
 		"db:up": "docker compose up -d --wait",
 		"db:down": "docker compose down",

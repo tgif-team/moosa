@@ -44,6 +44,6 @@
 pre-commit:
   commands:
     typecheck:
-      run: pnpm -r exec tsc --noEmit
+      run: pnpm typecheck
     biome:
       run: pnpm biome check --staged --no-errors-on-unmatched
