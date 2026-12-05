@@ -60,7 +60,7 @@ export function Unfold({ open, gap, onClosed, children }: Props) {
 	};
 
 	return (
-		<Animated.View style={moving ? [style, { overflow: "hidden" }] : undefined}>
+		<Animated.View style={[style, moving && { overflow: "hidden" }]}>
 			<Animated.View onLayout={onLayout}>{children}</Animated.View>
 		</Animated.View>
 	);

@@ -38,6 +38,11 @@ function Inbox({ inbox }: { inbox: string }) {
 				accessibilityLabel={
 					noticed ? "Open what Moosa knows about you" : "Open Ask Moosa"
 				}
+				accessibilityActions={[{ name: "dismiss", label: "Dismiss" }]}
+				onAccessibilityAction={(e) => {
+					if (e.nativeEvent.actionName === "dismiss")
+						dispatch({ type: "dismiss" });
+				}}
 				onPress={() => router.push(noticed ? "/knows" : "/moosa")}
 			>
 				<Card variant="highlight" style={styles.card}>

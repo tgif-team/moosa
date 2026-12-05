@@ -39,9 +39,7 @@ export const timing = {
 	swapIn: { duration: 200, easing: EASE_OUT, ...always },
 	/** Chips and rows in the day card, under a finger. */
 	press: { duration: 120, easing: EASE_OUT, ...always },
-	/** A row or card unfolding into the page. */
 	enter: { duration: 250, easing: EASE_OUT, ...always },
-	/** A row or card folding away. */
 	leave: { duration: 150, easing: EASE_OUT, ...always },
 	/** Loaded content, and every change while Reduce Motion is on. */
 	fade: { duration: 200, easing: EASE_OUT, ...always },
@@ -63,7 +61,6 @@ export const LOADING_HOLD = 600;
 export const SWAP_DISTANCE = 16;
 /** How far a chip or a row sinks under a finger. */
 export const PRESS_SCALE = 0.97;
-/** How far an entering row or card rises as it unfolds, in points. */
 export const ENTER_RISE = 8;
 /** The ease-out curve again, in the form Reanimated's CSS transitions take. */
 export const cssEaseOut = cubicBezier(0.23, 1, 0.32, 1);
