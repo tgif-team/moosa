@@ -15,7 +15,7 @@ Draft, Sat 5 Dec 2026. Facts read from the code on `main` (fcfe47e); the running
 
 Consequences for #46:
 
-- One server holds one Enable Banking application. It offers **either** the test bank **or** the registrant's real account, not both at once.
+- A server can hold two Enable Banking applications (#74): the sandbox for everyone, and a production one whose real banks only the allow-listed user ids (`EB_ALLOWED_USER_IDS`) see. Each connection stays with the application it was made with.
 - A real account in the demo must belong to whoever registered the application.
 - Never set `EB_SANDBOX=true` with a production application: it opens the connect button to every user.
 

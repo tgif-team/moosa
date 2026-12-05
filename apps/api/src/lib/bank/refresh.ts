@@ -6,7 +6,14 @@
 import { db } from "@moosa/db";
 import type { Context, MiddlewareHandler } from "hono";
 import { auth } from "../../auth";
-import { bankClient, mayConnect, type Psu, readConfig } from "./client";
+import {
+	asSetup,
+	type BankSetups,
+	bankClient,
+	type Psu,
+	readSetups,
+	setupsFor,
+} from "./client";
 import { refreshStaleBanks } from "./store";
 
 /** Someone opening the app twice in a minute asks the bank once. */
@@ -28,15 +35,27 @@ export function psuFrom(c: Context): Psu | null {
 	};
 }
 
+/**
+ * Each connection is fetched with the application it was made with, and only
+ * while this user may still use that application.
+ */
+export const clientsFor = (setups: BankSetups, userId: string) => {
+	const mine = setupsFor(setups, userId);
+	return (row: { setup: string }) => {
+		const config = mine[asSetup(row.setup)];
+		return config ? bankClient(config) : null;
+	};
+};
+
 /** Before a review: bring in what the bank has, waiting a few seconds at most. */
 export const refreshBankOnOpen: MiddlewareHandler = async (c, next) => {
-	const config = readConfig();
-	if (config && c.req.method === "GET") {
+	const setups = readSetups();
+	if ((setups.default || setups.production) && c.req.method === "GET") {
 		const session = await auth.api.getSession({ headers: c.req.raw.headers });
 		const userId = session?.user.id;
-		if (userId && mayConnect(config, userId)) {
+		if (userId) {
 			const psu = psuFrom(c);
-			await refreshStaleBanks(userId, bankClient(config), {
+			await refreshStaleBanks(userId, clientsFor(setups, userId), {
 				psu,
 				everyMs: psu ? PRESENT_EVERY_MS : BACKGROUND_EVERY_MS,
 				budgetMs: 5000,
@@ -49,19 +68,18 @@ export const refreshBankOnOpen: MiddlewareHandler = async (c, next) => {
 /** Keeps connections current while nobody has the app open. */
 export function startBankSchedule() {
 	const tick = async () => {
-		const config = readConfig();
-		if (!config) return;
+		const setups = readSetups();
+		if (!setups.default && !setups.production) return;
 		const rows = await db.query.bankConnections.findMany({
 			columns: { userId: true },
 		});
 		const users = new Set(rows.map((r) => r.userId));
 		for (const userId of users)
-			if (mayConnect(config, userId))
-				await refreshStaleBanks(userId, bankClient(config), {
-					psu: null,
-					everyMs: BACKGROUND_EVERY_MS,
-					budgetMs: 60_000,
-				});
+			await refreshStaleBanks(userId, clientsFor(setups, userId), {
+				psu: null,
+				everyMs: BACKGROUND_EVERY_MS,
+				budgetMs: 60_000,
+			});
 	};
 	setInterval(() => {
 		tick().catch((e) =>

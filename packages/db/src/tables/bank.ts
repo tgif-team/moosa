@@ -36,6 +36,8 @@ export const bankConnections = pgTable(
 		backoffUntil: timestamp("backoff_until", { withTimezone: true }),
 		/** First day a successful fetch covered: these days count as data days. */
 		fetchedFrom: date("fetched_from"),
+		/** Enable Banking application it was made with (#74): "default" or "production". */
+		setup: text("setup").notNull().default("default"),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
 			.notNull(),
@@ -96,6 +98,8 @@ export const bankAuthStates = pgTable("bank_auth_states", {
 	bank: text("bank").notNull(),
 	country: text("country").notNull(),
 	returnUrl: text("return_url").notNull(),
+	/** Which Enable Banking application the login was started with (#74). */
+	setup: text("setup").notNull().default("default"),
 	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 	/** When /complete took it; null while unused. */
 	consumedAt: timestamp("consumed_at", { withTimezone: true }),
