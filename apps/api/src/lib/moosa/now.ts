@@ -10,11 +10,9 @@ import {
 } from "@moosa/db";
 import type { ContextSnapshot, Goal } from "@moosa/shared";
 import { buildContext } from "../context";
+import { LOOKBACK_DAYS, type Similar, similarDays } from "../patterns/similar";
+import { fineCategories } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
-
-export const LONG_DAY_HOURS = 5;
-export const WINDOW_MIN = 90;
-export const LOOKBACK_DAYS = 42;
 
 const TIME_ZONE = "Europe/Budapest";
 const HOUR = 3_600_000;
@@ -29,6 +27,8 @@ export type NowInput = {
 		amount: string;
 		currency: string;
 		fixedCost: boolean;
+		/** The source gave only a date: never counts toward a time window. */
+		dateOnly?: boolean;
 	}[];
 	events: { kind: "class" | "deadline"; startsAt: Date; endsAt: Date }[];
 	workouts: { startedAt: Date }[];
@@ -41,42 +41,13 @@ export type NowContext = {
 	goals: { id: string; type: Goal["type"]; words: string }[];
 	spentToday: { amount: string; currency: string } | null;
 	nudgesToday: number;
-	similar: {
-		matched: number;
-		of: number;
-		outcome: string | null;
-		label: string | null;
-		longDay: boolean;
-	};
+	similar: Similar;
+	/** Categories the user marked "fine for me" (#67): never nudged about. */
+	fine?: string[];
 };
 
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE });
-const weekdayFmt = new Intl.DateTimeFormat("en-US", {
-	timeZone: TIME_ZONE,
-	weekday: "long",
-});
-const clockFmt = new Intl.DateTimeFormat("en-GB", {
-	timeZone: TIME_ZONE,
-	hour: "2-digit",
-	minute: "2-digit",
-	hourCycle: "h23",
-});
-
 const day = (d: Date) => dayFmt.format(d);
-
-function minutes(d: Date) {
-	const [h, m] = clockFmt.format(d).split(":").map(Number);
-	return h * 60 + m;
-}
-
-function classHours(events: NowInput["events"], date: string) {
-	return events
-		.filter((e) => e.kind === "class" && day(e.startsAt) === date)
-		.reduce(
-			(sum, e) => sum + (e.endsAt.getTime() - e.startsAt.getTime()) / HOUR,
-			0,
-		);
-}
 
 export function summarizeNow(input: NowInput, at: Date): NowContext {
 	const past = input.transactions.filter((t) => t.occurredAt < at);
@@ -110,50 +81,6 @@ export function summarizeNow(input: NowInput, at: Date): NowContext {
 			}
 		: null;
 
-	const longDay = classHours(input.events, today) >= LONG_DAY_HOURS;
-	const weekday = weekdayFmt.format(at);
-	const base = Date.UTC(
-		Number(today.slice(0, 4)),
-		Number(today.slice(5, 7)) - 1,
-		Number(today.slice(8, 10)),
-	);
-	const atMinutes = minutes(at);
-	const counts = new Map<string, number>();
-	let of = 0;
-	const dayCategories: Set<string>[] = [];
-	for (let n = 7; n <= LOOKBACK_DAYS; n += 7) {
-		const date = new Date(base - n * DAY_MS).toISOString().slice(0, 10);
-		const known =
-			input.events.some((e) => day(e.startsAt) === date) ||
-			past.some((t) => day(t.occurredAt) === date);
-		if (!known || classHours(input.events, date) >= LONG_DAY_HOURS !== longDay)
-			continue;
-		of++;
-		const cats = new Set<string>();
-		for (const t of past) {
-			if (
-				t.category &&
-				day(t.occurredAt) === date &&
-				Math.abs(minutes(t.occurredAt) - atMinutes) <= WINDOW_MIN
-			) {
-				cats.add(t.category);
-				counts.set(t.category, (counts.get(t.category) ?? 0) + 1);
-			}
-		}
-		dayCategories.push(cats);
-	}
-	const outcome =
-		[...counts.entries()].sort(
-			(a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-		)[0]?.[0] ?? null;
-	const matched = outcome
-		? dayCategories.filter((c) => c.has(outcome)).length
-		: 0;
-	const label =
-		of === 0 || outcome === null
-			? null
-			: `${matched} of your last ${of} ${longDay ? "long " : ""}${weekday}s`;
-
 	return {
 		at: at.toISOString(),
 		context,
@@ -164,8 +91,21 @@ export function summarizeNow(input: NowInput, at: Date): NowContext {
 		})),
 		spentToday,
 		nudgesToday: input.nudgesToday,
-		similar: { matched, of, outcome, label, longDay },
+		similar: similarDays({ transactions: past, events: input.events, at }),
 	};
+}
+
+/** Verdicts are an extra: failing to read them must not stop a nudge. */
+export async function fineOrNone(
+	userId: string,
+	read: (userId: string) => Promise<Iterable<string>> = fineCategories,
+): Promise<string[]> {
+	try {
+		return [...(await read(userId))];
+	} catch {
+		console.warn("[moosa] verdicts not read");
+		return [];
+	}
 }
 
 export async function loadNow(
@@ -175,6 +115,8 @@ export async function loadNow(
 ): Promise<NowContext> {
 	const from = new Date(at.getTime() - (LOOKBACK_DAYS + 1) * DAY_MS);
 	const until = new Date(at.getTime() + 48 * HOUR);
+	// Never rejects, so it can run beside the queries below.
+	const fine = fineOrNone(userId);
 	const [goals, txRows, eventRows, workoutRows, nudgeRows] = await Promise.all([
 		getUserGoals(userId),
 		db
@@ -185,6 +127,7 @@ export async function loadNow(
 				amount: transactions.amount,
 				currency: transactions.currency,
 				fixedCost: transactionFlags.fixedCost,
+				dateOnly: transactionFlags.dateOnly,
 			})
 			.from(transactions)
 			.leftJoin(
@@ -218,12 +161,13 @@ export async function loadNow(
 			),
 	]);
 	const todayKey = day(today);
-	return summarizeNow(
+	const now = summarizeNow(
 		{
 			goals,
 			transactions: txRows.map((r) => ({
 				...r,
 				fixedCost: r.fixedCost ?? false,
+				dateOnly: r.dateOnly ?? false,
 			})),
 			events: eventRows.filter(
 				(e): e is typeof e & { kind: "class" | "deadline" } =>
@@ -235,4 +179,5 @@ export async function loadNow(
 		},
 		at,
 	);
+	return { ...now, fine: await fine };
 }
