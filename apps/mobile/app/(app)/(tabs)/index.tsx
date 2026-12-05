@@ -1,4 +1,3 @@
-import { WEEK_TREND_DAYS } from "@moosa/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -16,7 +15,7 @@ import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
 import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
-import { useReview } from "@/lib/review";
+import { dayFrom, useReviewToday } from "@/lib/review";
 import { space } from "@/lib/theme";
 import {
 	checkInWeekStart,
@@ -26,10 +25,9 @@ import {
 	isReviewDay,
 	remapSelection,
 	selectionFor,
-	shiftDate,
 	showWeekCard,
 } from "@/lib/week";
-import { useReviewRange, useWeekAnswers } from "@/lib/week-data";
+import { useWeekAnswers } from "@/lib/week-data";
 
 export default function Today() {
 	const [picked, setDay] = useState<DaySelection>("Yesterday");
@@ -37,11 +35,8 @@ export default function Today() {
 	// The tab can stay open past midnight, so the picked day is read against
 	// today on every render.
 	const day = remapSelection(picked, today);
-	const query = useReview(day);
-	useReview(day === "Today" ? "Yesterday" : "Today");
-	// The week's seven days and the 21 before them, its usual.
-	const range = useReviewRange(shiftDate(today, -(6 + WEEK_TREND_DAYS)), today);
-	const review = query.data;
+	const query = useReviewToday();
+	const review = dayFrom(query.data, dateOf(day, today));
 	const router = useRouter();
 	const openWeek = () => router.push("/week");
 	// Counted over the goals there are now, so a dropped goal never holds it up.
@@ -55,25 +50,18 @@ export default function Today() {
 		refreshing: pulled,
 		onRefresh: () => {
 			setPulled(true);
-			// The spinner ends when both the day and the week are back.
-			Promise.all([query.refetch(), range.refetch()]).finally(() =>
-				setPulled(false),
-			);
+			query.refetch().finally(() => setPulled(false));
 		},
 	};
 	// Coming back to the tab refetches, so a purchase that arrived meanwhile
 	// shows up. The first focus is the mount, which already fetches.
 	const { refetch } = query;
-	const { refetch: refetchRange } = range;
 	const mounted = useRef(false);
 	useFocusEffect(
 		useCallback(() => {
-			if (mounted.current) {
-				refetch({ cancelRefetch: false });
-				refetchRange({ cancelRefetch: false });
-			}
+			if (mounted.current) refetch({ cancelRefetch: false });
 			mounted.current = true;
-		}, [refetch, refetchRange]),
+		}, [refetch]),
 	);
 	const insight = review ? splitInsight(review.insight) : null;
 
@@ -111,9 +99,9 @@ export default function Today() {
 			) : null}
 			{weekReady ? <WeekReadyCard onPress={openWeek} /> : null}
 			{/* A failed background refetch keeps the last good week on screen. */}
-			{range.isError && !range.data ? null : (
+			{query.isError && !query.data ? null : (
 				<WeekColumns
-					days={range.data?.days}
+					days={query.data?.range}
 					selected={dateOf(day, today)}
 					onSelect={(d) => setDay(selectionFor(d, today))}
 					onOpenWeek={openWeek}
