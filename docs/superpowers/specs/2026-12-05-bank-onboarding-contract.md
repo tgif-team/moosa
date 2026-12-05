@@ -17,10 +17,10 @@ Written 5 Dec by the orchestrator so the server and app work can run in parallel
 ### `GET /api/bank/banks?country=HU`, changed
 
 ```ts
-{ banks: { name: string; country: string; logo: string | null }[] }
+{ banks: { name: string; country: string; logo: string | null; sandbox: boolean }[] }
 ```
 
-`logo` is the ASPSP logo URL from Enable Banking, if any. In sandbox the list also contains the mock bank (whatever country it sits under), sorted first.
+`logo` is the ASPSP logo URL from Enable Banking, if any. In sandbox the list also contains the mock bank (whatever country it sits under), sorted first. `sandbox` is true for that test bank, so the app can show a "this is a test bank" note.
 
 ### `BankConnection`, one field added
 
@@ -80,3 +80,15 @@ As today: `{ code, error }` for bank errors. 401, 404 and 500 have no `code`, so
 - `apps/mobile/lib/onboarding/bank-consent.ts` holds all the wording shown before and around the bank login. It is owned by the consent-wording agent; the app builder imports it and does not edit it.
 - Return URL: `Linking.createURL("bank")`. That gives `moosa://bank` in a build and `exp://…/--/bank` in Expo Go. Open the login with `WebBrowser.openAuthSessionAsync(url, returnUrl)`. Add `app/bank.tsx` as a fallback for when the OS opens the link in the app directly: it finishes the login the same way, then returns to the step.
 - The purchases step keeps its step key; the new screens are phases inside it, so no shared enum change is needed.
+
+## Server build notes (5 Dec, server builder)
+
+Where the server differs from or adds to the text above:
+
+- `summary.learning.purchases` now counts **flexible** purchases (fixed costs left out), because that is what the score engine counts for its stage. `stage` calls the engine's own rule (`stageOf` in `lib/score/stage.ts`): day 7 is still learning.
+- The score engine itself still counts only days with a purchase or a reflection; covered statement and bank periods count in the summary only. So right after a bank connect the summary can say a later stage than the Today screen. Not changed here.
+- `POST /api/bank/connect`: the app may send `country: "HU"` for the test bank; the server looks it up by name and uses the country Enable Banking lists it under.
+- `POST /api/bank/complete`: a repeat while the first request is still exchanging the code waits up to 35 s for it, then gives `bank_unreachable` (502). After `no_accounts` the login is used up (a repeat gives `login_expired`). A failed code exchange leaves the login usable for another try.
+- `POST /api/bank/connections/:id/sync` also returns `linked`.
+- `GET /api/bank/callback` for an unknown or expired state: status 400, HTML; the link goes to the login's own return URL (e.g. `exp://…/--/bank`) with `?error=expired` when the state is known, else `moosa://bank?error=expired`.
+- Habits: answered habits are kept and returned on later calls (with their `answer`); a `?refresh=true` rebuild only replaces unanswered ones and never suggests an answered fact again.

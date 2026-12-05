@@ -7,6 +7,7 @@ import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
 import { demo } from "./routes/demo";
 import { goals } from "./routes/goals";
+import { habits } from "./routes/habits";
 import { importer } from "./routes/import";
 import { onboarding } from "./routes/onboarding";
 import { posts } from "./routes/posts";
@@ -26,6 +27,7 @@ export const app = new Hono()
 	.route("/chat", chat)
 	.route("/demo", demo)
 	.route("/goals", goals)
+	.route("/habits", habits)
 	.route("/import", importer)
 	.route("/onboarding", onboarding)
 	.route("/profile", profile)

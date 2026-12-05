@@ -5,6 +5,7 @@ import type {
 	ReviewRangeItem,
 	TodayResponse,
 } from "@moosa/shared";
+import { confirmedHabits } from "../habits/store";
 import { computeDailyReview, type ScoreInput } from "../score/index";
 import { addDays } from "../score/util";
 import { composeInsight, insightLlm } from "./insight";
@@ -96,6 +97,7 @@ async function reviewFor(
 	date: string,
 	cached: CacheRow | undefined,
 	withLlm: boolean,
+	habits: string[] = [],
 ): Promise<{ review: DailyReview; input: ScoreInput; hit: boolean }> {
 	const input = scoreInputFor(w, date);
 	const fp = fingerprint(input);
@@ -104,7 +106,7 @@ async function reviewFor(
 		// A range request stores the rules insight; upgrade it once an LLM is wired.
 		if (!withLlm || cached.insightSource === "llm" || !insightLlm.isLive)
 			return { review, input, hit: true };
-		const insight = await composeInsight(review);
+		const insight = await composeInsight(review, undefined, undefined, habits);
 		const upgraded = { ...review, insight: insight.text };
 		if (insight.source === "llm")
 			await store(userId, date, fp, upgraded, "llm");
@@ -112,7 +114,7 @@ async function reviewFor(
 	}
 	const computed = computeDailyReview(input);
 	const insight = withLlm
-		? await composeInsight(computed)
+		? await composeInsight(computed, undefined, undefined, habits)
 		: { text: computed.insight, source: "rules" as const };
 	const review = { ...computed, insight: insight.text };
 	await store(userId, date, fp, review, insight.source);
@@ -124,9 +126,10 @@ export async function getDailyReview(
 	userId: string,
 	date: string,
 ): Promise<ReviewOutcome> {
-	const [w, cached] = await Promise.all([
+	const [w, cached, habits] = await Promise.all([
 		loadReviewWindow(userId, date, date),
 		cachedRows(userId, date, date),
+		confirmedHabits(userId),
 	]);
 	const { review, input, hit } = await reviewFor(
 		userId,
@@ -134,6 +137,7 @@ export async function getDailyReview(
 		date,
 		cached.get(date),
 		true,
+		habits,
 	);
 	return {
 		body: { ...review, timeline: timelineFor(w, input) },

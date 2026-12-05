@@ -47,7 +47,10 @@ const usable = (q: unknown, input: PauseLlmInput): q is string => {
  * reword the question. When the rules say neutral, the LLM may classify.
  */
 export async function buildPauseQuestion(
-	input: PauseInput & { total: PauseLlmInput["total"] },
+	input: PauseInput & {
+		total: PauseLlmInput["total"];
+		knownHabits?: string[];
+	},
 	opts: { llm?: PauseQuestionGenerator; timeoutMs?: number } = {},
 ): Promise<PauseQuestion> {
 	const rules = rulesQuestion(input);
@@ -71,6 +74,7 @@ export async function buildPauseQuestion(
 			left: rules.similar.filter((h) => h.decision === "left").length,
 			continued: rules.similar.filter((h) => h.decision === "continued").length,
 		},
+		...(input.knownHabits?.length ? { knownHabits: input.knownHabits } : {}),
 	};
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;

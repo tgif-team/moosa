@@ -8,6 +8,7 @@ import {
 } from "@moosa/shared";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
+import { confirmedHabits } from "../lib/habits/store";
 import { getUserGoals } from "../lib/pause/goals";
 import { buildPauseQuestion } from "../lib/pause/question";
 import { inferCategory, normalizeSite } from "../lib/pause/rules";
@@ -77,9 +78,10 @@ export const purchaseCheck = new Hono<Env>()
 		const site = normalizeSite(body.site);
 		const itemNames = body.items.map((i) => i.name);
 		const { category } = inferCategory(site, itemNames, body.pageTitle);
-		const [goals, history] = await Promise.all([
+		const [goals, history, knownHabits] = await Promise.all([
 			getUserGoals(userId),
 			loadSimilarHistory(userId, category, site),
+			confirmedHabits(userId),
 		]);
 		const q = await buildPauseQuestion({
 			site,
@@ -88,6 +90,7 @@ export const purchaseCheck = new Hono<Env>()
 			total: body.total,
 			goals,
 			history,
+			knownHabits,
 		});
 		const row = await createCheck(userId, site, body, q);
 		const res: PurchaseCheckResponse = {

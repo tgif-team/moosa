@@ -71,6 +71,7 @@ async function toWire(row: ConnectionRow, now: Date): Promise<BankConnection> {
 			last4: a.last4,
 			currency: a.currency,
 		})),
+		syncing: firstFetches.has(row.id),
 	};
 }
 
@@ -151,14 +152,17 @@ type Window = {
 	now: Date;
 };
 
-/** Brings one account up to date. Returns how many purchases were added. */
+/** New purchases saved, and ones we already had that were matched instead. */
+export type SyncResult = { imported: number; linked: number };
+
+/** Brings one account up to date. */
 async function store(
 	userId: string,
 	connectionId: string,
 	accountId: string,
 	purchases: BankPurchase[],
 	{ from, since, now }: Window,
-): Promise<number> {
+): Promise<SyncResult> {
 	return db.transaction(async (tx) => {
 		// Two syncs of one connection must not both add the same entry.
 		await tx
@@ -258,11 +262,13 @@ async function store(
 
 		const links: (typeof bankEntries.$inferInsert)[] = [];
 		const fresh: BankPurchase[] = [];
+		let linked = 0;
 		for (const p of added) {
 			const match = spare
 				.get(dayKey(p.cents, p.currency, merchantKey(p), p.day))
 				?.shift();
-			if (match)
+			if (match) {
+				linked++;
 				links.push({
 					accountId,
 					refHash: p.refHash,
@@ -270,7 +276,7 @@ async function store(
 					owned: false,
 					pending: p.pending,
 				});
-			else if (since && now.getTime() - since.getTime() <= JUST_NOW_MS) {
+			} else if (since && now.getTime() - since.getTime() <= JUST_NOW_MS) {
 				const justNow = p.day === localDay(now);
 				fresh.push(justNow ? { ...p, occurredAt: now, dateOnly: false } : p);
 			} else fresh.push(p);
@@ -354,17 +360,23 @@ async function store(
 		}
 		for (let i = 0; i < links.length; i += CHUNK)
 			await tx.insert(bankEntries).values(links.slice(i, i + CHUNK));
-		return fresh.length;
+		return { imported: fresh.length, linked };
 	});
 }
 
-const inFlight = new Map<string, Promise<number>>();
+const inFlight = new Map<string, Promise<SyncResult>>();
+/** Connections whose first fetch after a login is still running. */
+const firstFetches = new Set<string>();
 
 export function syncConnection(
 	client: BankClient,
 	row: ConnectionRow,
-	{ psu = null, now = new Date() }: { psu?: Psu | null; now?: Date } = {},
-): Promise<number> {
+	{
+		psu = null,
+		now = new Date(),
+		first = false,
+	}: { psu?: Psu | null; now?: Date; first?: boolean } = {},
+): Promise<SyncResult> {
 	const running = inFlight.get(row.id);
 	if (running) return running;
 	const run = (async () => {
@@ -389,17 +401,19 @@ export function syncConnection(
 		const from = new Date(now.getTime() - days * 86_400_000)
 			.toISOString()
 			.slice(0, 10);
-		let added = 0;
+		const total: SyncResult = { imported: 0, linked: 0 };
 		try {
 			for (const account of await accountsOf(row.id)) {
 				const entries = await client.transactions(account.uid, from, psu);
-				added += await store(
+				const done = await store(
 					row.userId,
 					row.id,
 					account.id,
 					toPurchases(entries),
 					{ from, since: row.lastSyncedAt, now },
 				);
+				total.imported += done.imported;
+				total.linked += done.linked;
 			}
 		} catch (e) {
 			if (e instanceof BankFailure && e.code === "session_expired")
@@ -415,12 +429,32 @@ export function syncConnection(
 		}
 		await db
 			.update(bankConnections)
-			.set({ lastSyncedAt: now })
+			.set({
+				lastSyncedAt: now,
+				fetchedFrom: sql`least(${bankConnections.fetchedFrom}, ${from}::date)`,
+			})
 			.where(eq(bankConnections.id, row.id));
-		return added;
-	})().finally(() => inFlight.delete(row.id));
+		return total;
+	})().finally(() => {
+		inFlight.delete(row.id);
+		firstFetches.delete(row.id);
+	});
 	inFlight.set(row.id, run);
+	if (first) firstFetches.add(row.id);
 	return run;
+}
+
+/**
+ * The days the user's bank connections were fetched for: each counts as a
+ * day with data, like a statement's period (docs/SCORE.md "Head start").
+ */
+export async function bankPeriods(userId: string) {
+	const rows = await connectionRows(userId);
+	return rows.flatMap((r) =>
+		r.fetchedFrom && r.lastSyncedAt
+			? [{ from: r.fetchedFrom, to: localDay(r.lastSyncedAt) }]
+			: [],
+	);
 }
 
 /** Removes the connection and the purchases it added. */

@@ -23,6 +23,8 @@ export type InsightLlmInput = {
 	todaysRoom: { label: string; amount: string; currency: string } | null;
 	/** The engine's own wording, as a fallback and a style hint. */
 	draft: string;
+	/** Habits the user confirmed in onboarding (#46), if any. */
+	knownHabits?: string[];
 };
 
 /** Returns the reworded insight, or null to keep the engine's. */
@@ -39,6 +41,7 @@ export const INSIGHT_TASK = [
 	'insight: English, plain text. One or two sentences on what shaped the day, then "Try tomorrow: <one small, concrete step>". At most 3 sentences and 300 characters in total.',
 	"Friendly and calm, never shaming; the choice is the user's. Do not comment on food quality, health, calories, weight or bodies.",
 	"Use only numbers that appear in the input, written the same way (a thousands separator is fine). If unsure, use no numbers.",
+	"knownHabits, if present, are habits the user confirmed about themselves; use one only when it helps the try-tomorrow step fit.",
 ].join("\n");
 
 /** The real writer, on the shared client. Null keeps the engine's text. */
@@ -68,7 +71,10 @@ export const INSIGHT_TIMEOUT_MS = 3000;
 const MAX_INSIGHT_CHARS = 400;
 const MAX_SENTENCES = 3;
 
-export function insightInput(review: DailyReview): InsightLlmInput | null {
+export function insightInput(
+	review: DailyReview,
+	knownHabits: string[] = [],
+): InsightLlmInput | null {
 	if (
 		review.score === null ||
 		review.tier === null ||
@@ -131,6 +137,7 @@ export function insightInput(review: DailyReview): InsightLlmInput | null {
 				}
 			: null,
 		draft: review.insight,
+		...(knownHabits.length ? { knownHabits } : {}),
 	};
 }
 
@@ -222,9 +229,10 @@ export async function composeInsight(
 	review: DailyReview,
 	llm: InsightLlm = (i, s) => insightLlm.write(i, s),
 	timeoutMs = INSIGHT_TIMEOUT_MS,
+	knownHabits: string[] = [],
 ): Promise<WrittenInsight> {
 	const fallback: WrittenInsight = { text: review.insight, source: "rules" };
-	const input = insightInput(review);
+	const input = insightInput(review, knownHabits);
 	if (!input) return fallback;
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;

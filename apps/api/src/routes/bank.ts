@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { zValidator } from "@hono/zod-validator";
-import { and, bankAuthStates, db, eq } from "@moosa/db";
+import { and, bankAuthStates, db, eq, sql } from "@moosa/db";
 import {
+	type BankCompleteResponse,
 	type BankError,
+	type BankListItem,
 	bankCompleteSchema,
 	bankConnectSchema,
 	idSchema,
@@ -11,9 +13,11 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
 import {
+	type BankClient,
 	type BankConfig,
 	BankFailure,
 	bankClient,
+	type EbAspsp,
 	mayConnect,
 	readConfig,
 } from "../lib/bank/client";
@@ -23,18 +27,27 @@ import {
 	deleteConnection,
 	getConnection,
 	listConnections,
+	type SyncResult,
 	saveSession,
 	syncConnection,
 } from "../lib/bank/store";
+import { userSummary } from "../lib/import/history";
 
 /**
  * Bank connection (#46) through Enable Banking. Read-only: no payments.
- * Shapes: packages/shared/src/bank.ts.
+ * Shapes: packages/shared/src/bank.ts. Contract:
+ * docs/superpowers/specs/2026-12-05-bank-onboarding-contract.md.
  */
 
 const APP_RETURN = "moosa://bank";
 const LOGIN_MINUTES = 10;
+/** A used login can be sent again this long and gets the current result. */
+const RETRY_MINUTES = 10;
 const MAX_CONSENT_SECONDS = 90 * 86_400;
+/** How long /complete waits for the first fetch before it continues alone. */
+const COMPLETE_BUDGET_MS = 20_000;
+/** A repeat waits this long for the first request to save the connection. */
+const RETRY_WAIT_MS = 35_000;
 
 const bad = (code: BankError["code"], error: string): BankError => ({
 	code,
@@ -46,6 +59,9 @@ const MSG = {
 	notConfigured: "Connecting a bank isn't available yet.",
 	notAllowed: "Connecting a bank isn't open for this account yet.",
 	loginExpired: "That bank login is no longer valid. Please start again.",
+	noAccounts: "The bank didn't share any account.",
+	stillWorking:
+		"The bank is still answering. Please try again in a few seconds.",
 	notFound: "Bank connection not found",
 } as const;
 
@@ -55,19 +71,98 @@ export type BankDeps = {
 	/** SEAM: tests inject their own settings and a faked Enable Banking. */
 	config: () => BankConfig | null;
 	fetcher?: typeof fetch;
+	/** SEAM: tests sign in without a session cookie. */
+	userId?: (headers: Headers) => Promise<string | null>;
+	/** SEAM: tests shorten the first fetch's time budget. */
+	completeBudgetMs?: number;
 };
+
+const sessionUser = async (headers: Headers) =>
+	(await auth.api.getSession({ headers }))?.user.id ?? null;
 
 // Expo Go returns through exp://, which any dev server can claim: test banks only.
 const allowedReturn = (url: string, config: BankConfig) =>
 	url.startsWith("moosa://") || (config.sandbox && url.startsWith("exp://"));
 
+/** Enable Banking's sandbox test bank ("Mock ASPSP"). */
+const isMock = (name: string) => /\bmock\b/i.test(name);
+
+/**
+ * The banks to offer for `country`. In sandbox the test bank is added from
+ * wherever Enable Banking lists it, and comes first.
+ */
+async function bankList(
+	eb: BankClient,
+	config: BankConfig,
+	country: string,
+): Promise<EbAspsp[]> {
+	const banks = await eb.banks(country);
+	if (config.sandbox && !banks.some((b) => isMock(b.name))) {
+		const mock = (await eb.banks()).find((b) => isMock(b.name));
+		if (mock) banks.push(mock);
+	}
+	const mockFirst = (b: EbAspsp) => (config.sandbox && isMock(b.name) ? 0 : 1);
+	return banks.sort(
+		(a, b) => mockFirst(a) - mockFirst(b) || a.name.localeCompare(b.name),
+	);
+}
+
+const toListItem = (b: EbAspsp, config: BankConfig): BankListItem => ({
+	name: b.name,
+	country: b.country,
+	logo: b.logo || null,
+	sandbox: config.sandbox && isMock(b.name),
+});
+
+const escapeHtml = (text: string) =>
+	text.replace(
+		/[&<>"']/g,
+		(ch) =>
+			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+				ch
+			] as string,
+	);
+
+/** The calm page for a bank login that is no longer valid. */
+export function expiredPage(backUrl: string) {
+	const href = escapeHtml(backUrl);
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moosa</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,system-ui,sans-serif;background:#f7f5f0;color:#1d1d1b}
+main{max-width:22rem;padding:2rem 1.5rem;text-align:center}
+h1{font-size:1.25rem;margin:0 0 .75rem}
+p{margin:0 0 1.5rem;line-height:1.5;color:#55534e}
+a{display:inline-block;padding:.8rem 1.4rem;border-radius:999px;background:#1d1d1b;color:#fff;text-decoration:none;font-weight:600}
+@media (prefers-color-scheme:dark){body{background:#151513;color:#f2f0ea}p{color:#b5b2aa}a{background:#f2f0ea;color:#151513}}
+</style>
+</head>
+<body>
+<main>
+<h1>This bank login has expired</h1>
+<p>Go back to Moosa and try again.</p>
+<a href="${href}">Back to Moosa</a>
+</main>
+</body>
+</html>`;
+}
+
+type AuthState = typeof bankAuthStates.$inferSelect;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 	const client = (config: BankConfig) => bankClient(config, deps.fetcher);
+	const budgetMs = deps.completeBudgetMs ?? COMPLETE_BUDGET_MS;
 
 	const requireUser: MiddlewareHandler<Env> = async (c, next) => {
-		const session = await auth.api.getSession({ headers: c.req.raw.headers });
-		if (!session) return c.json({ error: "Unauthorized" }, 401);
-		c.set("userId", session.user.id);
+		const me = await (deps.userId ?? sessionUser)(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		c.set("userId", me);
 		await next();
 	};
 
@@ -79,6 +174,43 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 		c.set("config", config);
 		await next();
 	};
+
+	const byState = (state: string) => eq(bankAuthStates.state, state);
+
+	/** Takes an unused, unexpired login for this user; undefined otherwise. */
+	const claim = async (me: string, state: string) =>
+		(
+			await db
+				.update(bankAuthStates)
+				.set({ consumedAt: new Date() })
+				.where(
+					and(
+						byState(state),
+						eq(bankAuthStates.userId, me),
+						sql`${bankAuthStates.consumedAt} is null`,
+						sql`${bankAuthStates.expiresAt} > now()`,
+					),
+				)
+				.returning()
+		)[0];
+
+	/** What a used login has led to so far. */
+	async function current(
+		me: string,
+		row: AuthState,
+	): Promise<BankCompleteResponse | null> {
+		if (!row.connectionId) return null;
+		const connection = await connectionWire(me, row.connectionId);
+		if (!connection) return null;
+		return {
+			connection,
+			imported: row.imported,
+			linked: row.linked,
+			syncing: connection.syncing,
+			warning: row.warning,
+			summary: connection.syncing ? null : await userSummary(me),
+		};
+	}
 
 	return (
 		new Hono<Env>()
@@ -110,13 +242,23 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 							where: (s, { eq }) => eq(s.state, state),
 						})
 					: undefined;
-				if (!pending) return c.text(MSG.loginExpired, 400);
+				c.header("Cache-Control", "no-store");
+				c.header("Referrer-Policy", "no-referrer");
+				if (!pending || pending.expiresAt <= new Date()) {
+					const back = new URL(pending?.returnUrl ?? APP_RETURN);
+					back.search = "";
+					back.searchParams.set("error", "expired");
+					c.header("X-Content-Type-Options", "nosniff");
+					c.header(
+						"Content-Security-Policy",
+						"default-src 'none'; style-src 'unsafe-inline'",
+					);
+					return c.html(expiredPage(back.toString()), 400);
+				}
 				const back = new URL(pending.returnUrl);
 				back.searchParams.set("state", pending.state);
 				if (code) back.searchParams.set("code", code);
 				else back.searchParams.set("error", error ?? "not_approved");
-				c.header("Cache-Control", "no-store");
-				c.header("Referrer-Policy", "no-referrer");
 				return c.redirect(back.toString(), 302);
 			})
 			.use("*", requireUser)
@@ -135,13 +277,9 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 				const country = c.req.query("country") ?? "HU";
 				if (!/^[A-Z]{2}$/.test(country))
 					return c.json(bad("bad_request", MSG.badRequest), 400);
-				const banks = await client(c.get("config")).banks(country);
-				return c.json(
-					{
-						banks: banks.map((b) => b.name).sort((a, b) => a.localeCompare(b)),
-					},
-					200,
-				);
+				const config = c.get("config");
+				const banks = await bankList(client(config), config, country);
+				return c.json({ banks: banks.map((b) => toListItem(b, config)) }, 200);
 			})
 			.post(
 				"/connect",
@@ -156,7 +294,9 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 					if (!allowedReturn(returnUrl, config))
 						return c.json(bad("bad_request", MSG.badRequest), 400);
 					const eb = client(config);
-					const match = (await eb.banks(country)).find((b) => b.name === bank);
+					const match = (await bankList(eb, config, country)).find(
+						(b) => b.name === bank,
+					);
 					if (!match)
 						return c.json(bad("unknown_bank", "We don't know that bank."), 400);
 					const seconds = Math.min(
@@ -164,17 +304,24 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 						MAX_CONSENT_SECONDS,
 					);
 					const state = randomUUID();
+					// The test bank may sit under another country than the one asked.
 					const { url } = await eb.startAuth({
 						bank,
-						country,
+						country: match.country,
 						state,
 						validUntil: new Date(Date.now() + (seconds - 60) * 1000),
 					});
+					// Old logins, used or not, are no use to anyone.
+					await db
+						.delete(bankAuthStates)
+						.where(
+							sql`${bankAuthStates.expiresAt} < now() - interval '30 minutes'`,
+						);
 					await db.insert(bankAuthStates).values({
 						state,
 						userId: c.get("userId"),
 						bank,
-						country,
+						country: match.country,
 						returnUrl,
 						expiresAt: new Date(Date.now() + LOGIN_MINUTES * 60_000),
 					});
@@ -191,48 +338,121 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 				async (c) => {
 					const me = c.get("userId");
 					const { code, state } = c.req.valid("json");
-					// Deleting while reading makes the state single use.
-					const [pending] = await db
-						.delete(bankAuthStates)
-						.where(
-							and(
-								eq(bankAuthStates.state, state),
-								eq(bankAuthStates.userId, me),
-							),
+					const expired = () =>
+						c.json(bad("login_expired", MSG.loginExpired), 400);
+					const deadline = Date.now() + RETRY_WAIT_MS;
+					let pending = await claim(me, state);
+					// Sent again (a retry or a double tap): the current result.
+					while (!pending) {
+						const row = await db.query.bankAuthStates.findFirst({
+							where: (s, { and, eq }) =>
+								and(eq(s.state, state), eq(s.userId, me)),
+						});
+						if (
+							!row?.consumedAt ||
+							Date.now() - row.consumedAt.getTime() > RETRY_MINUTES * 60_000
 						)
-						.returning();
-					if (!pending || pending.expiresAt <= new Date())
-						return c.json(bad("login_expired", MSG.loginExpired), 400);
+							return expired();
+						if (row.connectionId) {
+							const result = await current(me, row);
+							return result ? c.json(result, 201) : expired();
+						}
+						if (Date.now() > deadline)
+							return c.json(bad("bank_unreachable", MSG.stillWorking), 502);
+						await sleep(500);
+						pending = await claim(me, state);
+					}
+
 					const eb = client(c.get("config"));
-					const session = await eb.createSession(code);
-					if (!session.accounts?.length)
-						return c.json(
-							bad("no_accounts", "The bank didn't share any account."),
-							400,
-						);
+					let session: Awaited<ReturnType<BankClient["createSession"]>>;
+					try {
+						session = await eb.createSession(code);
+					} catch (e) {
+						// Not used up: the app may try again while the login is valid.
+						await db
+							.update(bankAuthStates)
+							.set({ consumedAt: null })
+							.where(byState(state));
+						throw e;
+					}
+					if (!session.accounts?.length) {
+						await db.delete(bankAuthStates).where(byState(state));
+						return c.json(bad("no_accounts", MSG.noAccounts), 400);
+					}
 					const row = await saveSession(
 						me,
 						pending.bank,
 						pending.country,
 						session,
 					);
-					let imported = 0;
-					let warning: string | null = null;
-					try {
-						imported = await syncConnection(eb, row, { psu: psuFrom(c) });
-					} catch (e) {
-						// Connected; the first download can be retried.
-						if (!(e instanceof BankFailure)) throw e;
-						warning = e.message;
-					}
-					return c.json(
-						{
-							connection: await connectionWire(me, row.id),
-							imported,
-							warning,
-						},
-						201,
+					await db
+						.update(bankAuthStates)
+						.set({ connectionId: row.id })
+						.where(byState(state));
+
+					type Outcome =
+						| { ok: true; result: SyncResult }
+						| { ok: false; error: unknown };
+					const fetching: Promise<Outcome> = syncConnection(eb, row, {
+						psu: psuFrom(c),
+						first: true,
+					}).then(
+						(result) => ({ ok: true, result }),
+						(error) => ({ ok: false, error }),
 					);
+					// Remembered for a repeated /complete, also after the budget.
+					const recorded = fetching.then(async (o) => {
+						const values = o.ok
+							? { ...o.result, warning: null }
+							: {
+									warning:
+										o.error instanceof BankFailure
+											? o.error.message
+											: "We couldn't fetch your purchases yet. Please try again later.",
+								};
+						await db
+							.update(bankAuthStates)
+							.set(values)
+							.where(byState(state))
+							.catch(() => {});
+						if (!o.ok && !(o.error instanceof BankFailure))
+							console.error(
+								`bank first fetch failed: ${(o.error as Error)?.name ?? "error"}`,
+							);
+						return o;
+					});
+					let timer: NodeJS.Timeout | undefined;
+					const outcome = await Promise.race([
+						recorded,
+						new Promise<null>((resolve) => {
+							timer = setTimeout(() => resolve(null), budgetMs);
+						}),
+					]);
+					clearTimeout(timer);
+
+					if (!outcome) {
+						const slow: BankCompleteResponse = {
+							connection: await connectionWire(me, row.id),
+							imported: 0,
+							linked: 0,
+							syncing: true,
+							warning: null,
+							summary: null,
+						};
+						return c.json(slow, 201);
+					}
+					// Connected either way; the first download can be retried.
+					if (!outcome.ok && !(outcome.error instanceof BankFailure))
+						throw outcome.error;
+					const done: BankCompleteResponse = {
+						connection: await connectionWire(me, row.id),
+						imported: outcome.ok ? outcome.result.imported : 0,
+						linked: outcome.ok ? outcome.result.linked : 0,
+						syncing: false,
+						warning: outcome.ok ? null : (outcome.error as BankFailure).message,
+						summary: await userSummary(me),
+					};
+					return c.json(done, 201);
 				},
 			)
 			.post("/connections/:id/sync", requireBank, async (c) => {
@@ -240,11 +460,13 @@ export function bankRouter(deps: BankDeps = { config: () => readConfig() }) {
 				const id = idSchema.safeParse(c.req.param("id")).data;
 				const row = id ? await getConnection(me, id) : undefined;
 				if (!row) return c.json({ error: MSG.notFound }, 404);
-				const imported = await syncConnection(client(c.get("config")), row, {
-					psu: psuFrom(c),
-				});
+				const { imported, linked } = await syncConnection(
+					client(c.get("config")),
+					row,
+					{ psu: psuFrom(c) },
+				);
 				return c.json(
-					{ connection: await connectionWire(me, row.id), imported },
+					{ connection: await connectionWire(me, row.id), imported, linked },
 					200,
 				);
 			})
