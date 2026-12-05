@@ -115,6 +115,23 @@ test("the pack holds the day's amounts and no dates or private text", () => {
 	const limit = (pack.yesterday.goalCheckIns as Record<string, unknown>[])[0];
 	assert.equal(limit.yesterday, "4890.00");
 	assert.equal(limit.leftInPeriod, "2300.00");
+	assert.ok(!("overBy" in limit));
+	const over = buildPack(
+		now,
+		{
+			...review,
+			goalCheckIns: [
+				{ ...review.goalCheckIns[0], spentSoFar: { amount: "11530.00" } },
+			],
+		} as unknown as DailyReview,
+		[],
+		[],
+	);
+	assert.ok(over.yesterday);
+	const overLimit = (
+		over.yesterday.goalCheckIns as Record<string, unknown>[]
+	)[0];
+	assert.equal(overLimit.overBy, "1530.00");
 	assert.deepEqual(
 		pack.week.map((d) => [d.day, d.score]),
 		[
