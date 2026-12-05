@@ -8,7 +8,7 @@ import {
 	type SummaryTransaction,
 } from "../import/summary";
 import { localDay } from "../import/values";
-import type { ClaimFilter } from "./claims";
+import { type ClaimFilter, periodWords } from "./claims";
 
 export type HabitRow = SummaryTransaction & { merchantName: string | null };
 type Period = { from: string; to: string };
@@ -179,7 +179,7 @@ export function findFacts(
 			key: `merchant:${name.toLowerCase()}`,
 			kind: "merchant",
 			text: `You're a regular at ${name}.`,
-			evidence: `${list.length} purchases in ${Math.round(weeks)} weeks`,
+			evidence: `${list.length} purchases in ${periodWords(daysCovered)}`,
 			category: list[0]?.category ?? null,
 			subject: { merchant: name, category: null, weekday: null },
 			strength: list.length / weeks,

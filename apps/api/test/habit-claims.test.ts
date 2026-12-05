@@ -139,8 +139,27 @@ test("a claim that holds is recounted and gets code-written evidence", () => {
 		list,
 	);
 	assert.ok(count.ok, count.ok ? "" : count.why);
-	assert.equal(count.claim.evidence, "14 purchases at Lidl in 4 weeks");
-	assert.deepEqual(count.claim.numbers, ["14", "4", "28"]);
+	assert.equal(
+		count.claim.evidence,
+		"14 purchases at Lidl in the last 4 weeks",
+	);
+	assert.deepEqual(count.claim.numbers, ["14", "28", "4"]);
+});
+
+test("a plain count says its real period, never a rounded week", () => {
+	const ten = checkClaim(
+		claim({
+			match: { merchant: "Lidl", category: null, weekday: null },
+			among: null,
+			days: 10,
+			count: 5,
+			outOf: null,
+		}),
+		list,
+	);
+	assert.ok(ten.ok, ten.ok ? "" : ten.why);
+	assert.equal(ten.claim.evidence, "5 purchases at Lidl in the last 10 days");
+	assert.ok(!ten.claim.numbers.includes("1"));
 });
 
 test("a claim that doesn't hold is dropped", () => {

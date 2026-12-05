@@ -160,6 +160,7 @@ export type CheckedClaim = {
 	count: number;
 	outOf: number | null;
 	days: number;
+	/** The period in weeks, not rounded. */
 	weeks: number;
 	/** Written from the recount. */
 	evidence: string;
@@ -229,7 +230,7 @@ export function checkClaim(raw: unknown, list: PurchaseList): ClaimResult {
 		FIELDS.every((k) => f[k] === null || l[k] === f[k]);
 	const count = period.filter((l) => fits(l, match)).length;
 	const outOf = among ? period.filter((l) => fits(l, among)).length : null;
-	const weeks = Math.max(1, Math.round(claim.days / 7));
+	const weeks = claim.days / 7;
 
 	if (!close(claim.count, count))
 		return { ok: false, why: `count is ${count}, not ${claim.count}` };
@@ -247,7 +248,7 @@ export function checkClaim(raw: unknown, list: PurchaseList): ClaimResult {
 		if (share < needed) return { ok: false, why: "too small a share" };
 	}
 
-	const evidence = evidenceFor(match, among, count, outOf, weeks);
+	const evidence = evidenceFor(match, among, count, outOf, claim.days);
 	if (evidence.length > 80) return { ok: false, why: "evidence too long" };
 	const key = `ai:${FIELDS.map((k) => match[k]?.toLowerCase() ?? "-").join(":")}`;
 	const kind: NoticedHabitKind = match.weekday
@@ -258,8 +259,8 @@ export function checkClaim(raw: unknown, list: PurchaseList): ClaimResult {
 	const numbers = [
 		count,
 		outOf,
-		weeks,
 		claim.days,
+		Number.isInteger(weeks) ? weeks : null,
 		share && Math.round(share * 100),
 	]
 		.filter((n): n is number => typeof n === "number")
@@ -288,7 +289,7 @@ function evidenceFor(
 	among: ClaimFilter | null,
 	count: number,
 	outOf: number | null,
-	weeks: number,
+	days: number,
 ): string {
 	const what = (f: ClaimFilter) =>
 		[f.category ? label(f.category) : null, "purchases"]
@@ -320,10 +321,19 @@ function evidenceFor(
 		const whose = [what(among), where(among)].filter(Boolean).join(" ");
 		return `${count} of your ${outOf} ${whose} were ${extraWords}`;
 	}
-	const unit = weeks === 1 ? "week" : "weeks";
-	return [`${count} ${what(match)}`, where(match, true), `in ${weeks} ${unit}`]
+	return [
+		`${count} ${what(match)}`,
+		where(match, true),
+		`in the last ${periodWords(days)}`,
+	]
 		.filter(Boolean)
 		.join(" ");
+}
+
+/** "4 weeks" for whole weeks, else "10 days": never rounded. */
+export function periodWords(days: number): string {
+	if (days % 7 === 0) return days === 7 ? "week" : `${days / 7} weeks`;
+	return `${days} days`;
 }
 
 /** Words that say how often or how many: none the recount could back up. */

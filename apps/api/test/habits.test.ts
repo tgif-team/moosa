@@ -164,6 +164,14 @@ test("facts find the Sunday delivery, the regular shop and the bills", () => {
 	}
 });
 
+test("a regular shop's evidence says its real period, not rounded weeks", () => {
+	const rows = Array.from({ length: 17 }, (_, i) =>
+		row(addDays("2026-11-01", i), "1000", "groceries", "Lidl"),
+	);
+	const lidl = findFacts(rows).find((f) => f.key === "merchant:lidl");
+	assert.equal(lidl?.evidence, "17 purchases in 17 days");
+});
+
 test("facts about the user's goals come first", () => {
 	const goal: Goal = {
 		id: "00000000-0000-4000-9000-000000000001",
