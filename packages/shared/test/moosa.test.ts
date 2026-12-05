@@ -4,6 +4,9 @@ import {
 	demoNudgeSchema,
 	moosaAnswerSchema,
 	moosaMessageSchema,
+	PURCHASE_CONTEXT_KINDS,
+	PURCHASE_CONTEXT_LABELS,
+	parseMoosaCard,
 	pushTokenSchema,
 } from "../src/index";
 
@@ -75,4 +78,50 @@ test("an unknown reason or bad suggestions never hide the body", () => {
 	assert.equal(a.body, "Hi");
 	assert.equal(a.reason, undefined);
 	assert.equal(a.suggestions, undefined);
+});
+
+test("a card, a tap and a result parse; anything else is null", () => {
+	const card = {
+		type: "proposal",
+		asked: 7,
+		body: "Save this?",
+		title: "Wolt · 4 890 Ft · yesterday",
+		detail: "Planned it",
+		confirm: "Save it",
+		action: {
+			type: "purchase_context",
+			transactionId: "00000000-0000-4000-8000-000000000001",
+			kind: "planned",
+			note: null,
+		},
+	};
+	assert.equal(parseMoosaCard(JSON.stringify(card))?.type, "proposal");
+	assert.equal(parseMoosaCard('{"type":"confirm","seq":8}')?.type, "confirm");
+	assert.equal(
+		parseMoosaCard(
+			'{"type":"result","seq":8,"ok":false,"body":"x","action":null}',
+		)?.type,
+		"result",
+	);
+	const { asked: _, ...noAsked } = card;
+	assert.equal(parseMoosaCard(JSON.stringify(noAsked)), null);
+	assert.equal(parseMoosaCard("yesterday's Wolt was planned"), null);
+	assert.equal(parseMoosaCard('{"type":"answer","body":"Hi"}'), null);
+	assert.equal(parseMoosaCard('{"type":"confirm","seq":-1}'), null);
+});
+
+test("clarify is a reason, and the labels cover every kind", () => {
+	assert.equal(
+		moosaAnswerSchema.parse({
+			type: "answer",
+			body: "Which?",
+			reason: "clarify",
+		}).reason,
+		"clarify",
+	);
+	assert.deepEqual(
+		Object.keys(PURCHASE_CONTEXT_LABELS).sort(),
+		[...PURCHASE_CONTEXT_KINDS].sort(),
+	);
+	assert.equal(PURCHASE_CONTEXT_LABELS.treat, "A treat, on purpose");
 });
