@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildPersona } from "../../../../packages/db/src/seed/persona";
-import { type OptionPurchase, optionFrom } from "../../src/lib/moosa/option";
+import {
+	type OptionPurchase,
+	optionFrom,
+	pauseOptionFrom,
+} from "../../src/lib/moosa/option";
 
 const at = new Date("2026-12-01T17:15:00+01:00"); // the demo's long Tuesday
 const purchases: OptionPurchase[] = buildPersona(
@@ -107,4 +111,40 @@ test("with a position and nothing fitting near it, the campus pick is used", () 
 	});
 	assert.ok(near);
 	assert.match(near.line, /walk away\.$/);
+});
+
+test("a left clothes basket gets a cheaper clothes shop, not one bought from this week (#147)", () => {
+	const sunday = new Date("2026-12-06T15:00:00+01:00");
+	const total = { amount: "15990", currency: "HUF" };
+	const got = pauseOptionFrom({ at: sunday, total, goals: [], purchases: [] });
+	assert.ok(got);
+	assert.ok(Number(got.price.amount) < 15990);
+	assert.match(got.line, /^If you still need something, /);
+
+	const boughtThere = pauseOptionFrom({
+		at: sunday,
+		total,
+		goals: [],
+		purchases: [
+			{
+				category: "shopping",
+				occurredAt: new Date("2026-12-04T12:00:00+01:00"),
+				amount: "1800",
+				currency: "HUF",
+				merchantName: got.name,
+				merchantRaw: got.name.toUpperCase(),
+				locationType: null,
+			},
+		],
+	});
+	assert.notEqual(boughtThere?.placeId, got.placeId);
+	assert.equal(
+		pauseOptionFrom({
+			at: sunday,
+			total: { amount: "900", currency: "HUF" },
+			goals: [],
+			purchases: [],
+		}),
+		null,
+	);
 });
