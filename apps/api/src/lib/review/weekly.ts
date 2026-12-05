@@ -34,8 +34,11 @@ export function weekOf(start: string, today: string) {
 		start,
 		end,
 		through: today < end ? today : end,
-		// The Monday after still can't be final: purchases can arrive late.
-		complete: today > addDays(end, 1),
+		// From the Monday after, the week reads as finished ("Held", "Your week
+		// averaged"): Monday is the only day the check-in still shows it (from
+		// Tuesday it moves on), so waiting a day longer meant never. A purchase
+		// that lands late on Monday can still move the figures.
+		complete: today > end,
 	};
 }
 
