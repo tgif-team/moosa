@@ -22,7 +22,7 @@ Status values: `todo`, `brainstorm`, `plan`, `build`, `review`, `committed` (bui
 | 6 | #125 | Ask Moosa gets structured goals | no | committed | none | none | API tests (544), type-check, lint and a real-model replay pass |
 | 7 | #126 | Ask Moosa hands off to the goal chat | yes (3 questions, built directly) | committed | none | none | API tests (545), mobile tests (214), type-check, lint and a real-model replay pass |
 | 8 | #129 | Loading states in both chats | no | committed | none | none | Mobile tests (214), type-check and lint; feel not yet checked on the phone |
-| 9 | #130 | "Use instead of one of mine" as a drawer | no | todo | | | |
+| 9 | #130 | "Use instead of one of mine" as a drawer | no | committed | none | none | Mobile tests (214), type-check and lint; not yet opened on the phone |
 | 10 | #131 | Message entrance animation and typing indicator | yes | todo | | | |
 | 11 | #132 | Tab switch transitions | no | todo | | | |
 
@@ -123,6 +123,14 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 - On `error` or `revoked` the chats fall through to the empty state, as before. The composer stays usable while loading.
 - Verified: mobile tests (214), type-check, lint (the 2 warnings `main` already has). No component tests cover the screens; the feel is for Márk's phone.
 - Commit: `0b649b9`.
+
+### Step 9 (#130)
+
+- Built: a new route `apps/mobile/app/(app)/goal-swap.tsx`, a `GlassSheet` panel titled "Use it instead of" that lists the saved goals as `GroupRow`s (title, kind under it), registered in `_layout.tsx` with `sheetOptions` like `pattern-goal`. `swapGoal` in `GoalChat.tsx` no longer opens `Alert.alert`: it stores what to do with the picked goal in `swapPick` (`lib/goal-chat.ts`) and pushes `/goal-swap`. Picking a row runs that and closes the panel; tapping the blur or pulling it down cancels.
+- `GlassSheet` `children` may now be a function that receives `close`, so a pick slides the panel out the same way a tap on the blur does, instead of vanishing on a bare `router.back()`.
+- Typed routes live in the ignored `.expo/types`: after pulling, `expo start` (or the type-check after it) picks up `/goal-swap`; a type-check run before that fails on the new path.
+- Verified: mobile tests (214), type-check, lint (the 2 warnings `main` already has). Not opened on a device: the panel stacking over the full goal chat sheet is the part to check on the phone.
+- Commit: `af12822`.
 
 ## How to verify
 
