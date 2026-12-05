@@ -57,7 +57,7 @@ Problem in the moment, who has it, the loop, the loop working live, why it's dif
 ### 6. What's different (3:05–3:20)
 
 - **Message:** pausing at checkout is not new; the combination is.
-- **On screen:** four ingredients: your goal in your own words, the context of your day, a score against your own normal, a pause that uses all three. Next to them, what the closest products do: Why Buy (AI second opinion and a 24-hour waiting room), checkout-pause extensions (a delay or checklist), YNAB and Cleo (budgeting, chat).
+- **On screen:** four ingredients: your goal in your own words, the context of your day, a score against your own normal, a pause tied to your goal. (Today the Pause uses your goals and similar past purchases; using the score and the day is planned, FEATURES_LATER L7. Do not say it uses all three.) Next to them, what the closest products do: Why Buy (AI second opinion and a 24-hour waiting room), checkout-pause extensions (a delay or checklist), YNAB and Cleo (budgeting, chat).
 - **Say:** "Others pause you, or budget for you. We found no product that does all four together. That's not proof none exists, but it's what we found."
 - **Backed by:** [BUSINESS.md competitors](BUSINESS.md#competitors). Some competitor rows rest on search summaries only; do not add claims beyond that table.
 
@@ -67,7 +67,7 @@ Problem in the moment, who has it, the loop, the loop working live, why it's dif
 - **On screen:** five short pairs.
   - No notification reading: iOS doesn't let our app read them, so a real bank connection with a statement-import fallback.
   - No AI-made number: rules compute the score, AI only words it.
-  - No score until we know you: 7 days and 10 purchases first.
+  - No score without data: 7 days and 10 purchases first; imported history counts.
   - No blocking: "Leave it" is always one click; continuing asks for one sentence first.
   - No lending, no product offers: we never earn when you spend.
 - **Say:** "In a study of a pause for phone apps, the option to back out did the most, and the reflective message did not. So Leave it is always one click away, and we don't claim our question changes behaviour until we've tested it."
