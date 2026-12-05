@@ -74,7 +74,7 @@ A short, separate step on its own account, not the persona's: in onboarding's he
 | Bank notifications | **Mocked**: injector, a demo tool only. We do not read notifications and no longer plan to in the hackathon | On `main`, in the hidden demo menu |
 | Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is on `main` (#42), not in the script |
 | Persona | **Mocked**: invented student | On `main` |
-| Patterns ("4 of your last 5 long Tuesdays") | The detector is real rules; the persona's habit it finds is **planted** in invented data | API on branch `feat/67-patterns` (#67); no screen yet (#68) |
+| Patterns ("4 of your last 5 long Tuesdays") | The detector is real rules; the persona's habit it finds is **planted** in invented data | API in PR (#67); no screen yet (#68) |
 
 ## Open points
 
