@@ -1,5 +1,9 @@
 import { zValidator } from "@hono/zod-validator";
-import { reviewQuerySchema, reviewRangeQuerySchema } from "@moosa/shared";
+import {
+	reviewQuerySchema,
+	reviewRangeQuerySchema,
+	weekQuerySchema,
+} from "@moosa/shared";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
 import {
@@ -8,6 +12,8 @@ import {
 	reviewDateError,
 } from "../lib/review/dates";
 import { getDailyReview, getReviewRange } from "../lib/review/service";
+import { weekStartError } from "../lib/review/weekly";
+import { getWeekSummary } from "../lib/review/weekly-service";
 
 type Env = { Variables: { userId: string } };
 
@@ -66,4 +72,11 @@ export const review = new Hono<Env>()
 			c.header("X-Review-Cache", `hits=${hits}; misses=${misses}`);
 			return c.json({ from, to, days });
 		},
-	);
+	)
+	.get("/week", zValidator("query", weekQuerySchema, invalid), async (c) => {
+		const now = new Date();
+		const { start } = c.req.valid("query");
+		const error = weekStartError(start, now);
+		if (error) return c.json({ error }, 400);
+		return c.json(await getWeekSummary(c.get("userId"), start, now));
+	});

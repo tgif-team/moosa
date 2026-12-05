@@ -17,6 +17,7 @@ import {
 	timelineFor,
 } from "./load";
 import { dayKinds, settleState } from "./settle";
+import type { WeekDay } from "./weekly";
 
 /**
  * Bump when the engine, the loader or the insight rules change in a way
@@ -194,22 +195,22 @@ export async function getDailyReview(
 	};
 }
 
-/** GET /api/review/range: score, tier and stage per day, oldest first. */
-export async function getReviewRange(
+/** Each day's full review and purchase count, oldest first. */
+export async function getReviewDays(
 	userId: string,
 	from: string,
 	to: string,
-): Promise<{ days: ReviewRangeItem[]; hits: number; misses: number }> {
+): Promise<{ days: WeekDay[]; ai: boolean; hits: number; misses: number }> {
 	// The same context as the daily review, so both share the cached day.
 	const [w, cached, context] = await Promise.all([
 		loadReviewWindow(userId, from, to),
 		cachedRows(userId, from, to),
 		insightContext(userId),
 	]);
-	const days: ReviewRangeItem[] = [];
+	const days: WeekDay[] = [];
 	let hits = 0;
 	for (let d = from; d <= to; d = addDays(d, 1)) {
-		const { review, hit } = await reviewFor(
+		const { review, input, hit } = await reviewFor(
 			userId,
 			w,
 			d,
@@ -218,12 +219,26 @@ export async function getReviewRange(
 			context,
 		);
 		if (hit) hits++;
-		days.push({
-			date: d,
+		days.push({ review, purchases: timelineFor(w, input).length });
+	}
+	return { days, ai: context.ai, hits, misses: days.length - hits };
+}
+
+/** GET /api/review/range: score, tier and stage per day, oldest first. */
+export async function getReviewRange(
+	userId: string,
+	from: string,
+	to: string,
+): Promise<{ days: ReviewRangeItem[]; hits: number; misses: number }> {
+	const { days, hits, misses } = await getReviewDays(userId, from, to);
+	return {
+		days: days.map(({ review }) => ({
+			date: review.date,
 			stage: review.stage,
 			score: review.score,
 			tier: review.tier,
-		});
-	}
-	return { days, hits, misses: days.length - hits };
+		})),
+		hits,
+		misses,
+	};
 }
