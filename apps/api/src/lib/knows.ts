@@ -1,7 +1,10 @@
 import { db } from "@moosa/db";
 import {
+	categoryLabel,
 	categoryWords,
+	type Direction,
 	type HabitSummary,
+	incomeLabel,
 	type KnowsLine,
 	type KnowsResponse,
 	type NoticedHabit,
@@ -14,6 +17,7 @@ import {
 import { habitRows } from "./habits/store";
 import { userSummary } from "./import/history";
 import { formatMoney } from "./money";
+import { peopleFor } from "./money/store";
 import { dbPatternStore } from "./patterns/store";
 
 export const ANSWERS_MIN = 3;
@@ -39,6 +43,14 @@ export type KnowsInput = {
 	answers: PurchaseContextKind[];
 	pauses: { decision: "continued" | "left"; reason: string }[];
 	summary: HabitSummary | null;
+	people: {
+		key: string;
+		direction: Direction;
+		category: string | null;
+		note: string | null;
+		name: string | null;
+		count: number;
+	}[];
 };
 
 const cut = (s: string, n: number) =>
@@ -133,6 +145,28 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 		});
 	}
 
+	for (const p of input.people) {
+		if (!p.category) continue;
+		const out = p.direction === "out";
+		const who = p.name ?? (out ? "Someone you pay" : "Someone who pays you");
+		const what = out ? categoryLabel(p.category) : incomeLabel(p.category);
+		const payments = `${p.count} ${p.count === 1 ? "payment" : "payments"}`;
+		lines.push({
+			id: `person:${p.direction}:${p.key}`,
+			kind: "people",
+			text: cut(`${out ? "To" : "From"} ${who}: ${what}.`, 200),
+			evidence: cut(p.note ? `“${p.note}” · ${payments}` : payments, 120),
+			source: "Your answer about this person. Their name stays with Moosa.",
+			effect: !out
+				? "Shown as money in. It never moves your score."
+				: p.category === "transfer"
+					? "Left out of your score."
+					: `Counts as ${categoryWords(p.category)} in your score.`,
+			remove: { type: "person", key: p.key, direction: p.direction },
+			link: null,
+		});
+	}
+
 	const s = input.summary;
 	if (s?.currency && s.learning.stage !== "learning") {
 		const { currency } = s;
@@ -217,6 +251,7 @@ const defaults: KnowsDeps = {
 			orderBy: (r, { desc }) => desc(r.createdAt),
 		}),
 	summary: userSummary,
+	people: peopleFor,
 };
 
 const EMPTY: KnowsInput = {
@@ -225,6 +260,7 @@ const EMPTY: KnowsInput = {
 	answers: [],
 	pauses: [],
 	summary: null,
+	people: [],
 };
 
 export async function knowsFor(

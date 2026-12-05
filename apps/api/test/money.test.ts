@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { EbTransaction } from "../src/lib/bank/client";
+import { toIncomes, toPurchases } from "../src/lib/bank/map";
+import { keyOf, pickAsks } from "../src/lib/money/store";
+
+const entry = (over: Partial<EbTransaction>): EbTransaction => ({
+	transaction_amount: { amount: "10000.00", currency: "HUF" },
+	credit_debit_indicator: "CRDT",
+	status: "BOOK",
+	booking_date: "2026-12-01",
+	...over,
+});
+
+test("money in from others is kept, own movements and pending are not", () => {
+	const incomes = toIncomes([
+		entry({
+			debtor: { name: "ACME Kft" },
+			remittance_information: ["Munkabér november"],
+		}),
+		entry({ debtor: { name: "Kovács Anna" } }),
+		entry({ remittance_information: ["Top-up from Revolut savings vault"] }),
+		entry({ debtor: { name: "Péntek Gábor" }, status: "PDNG" }),
+		entry({ credit_debit_indicator: "DBIT", creditor: { name: "Lidl" } }),
+		entry({
+			debtor: { name: "Budapesti Corvinus Egyetem" },
+			remittance_information: ["Tanulmányi ösztöndíj"],
+		}),
+	]);
+	assert.deepEqual(
+		incomes.map((i) => [i.payerName, i.payerKey, i.category, i.amount]),
+		[
+			["ACME Kft", "acmekft", "salary", "10000.00"],
+			["Kovács Anna", "kovacsanna", null, "10000.00"],
+			[
+				"Budapesti Corvinus Egyetem",
+				"budapesticorvinusegyetem",
+				"scholarship",
+				"10000.00",
+			],
+		],
+	);
+});
+
+test("a payment to a person is a purchase with the same key its income uses", () => {
+	const [p] = toPurchases([
+		entry({
+			credit_debit_indicator: "DBIT",
+			creditor: { name: "KOVÁCS ANNA" },
+		}),
+	]);
+	assert.ok(p);
+	assert.equal(p.category, null);
+	assert.equal(keyOf(p), "kovacsanna");
+});
+
+const NOW = new Date("2026-12-05T12:00:00Z");
+const row = (
+	key: string,
+	amount: string,
+	day: string,
+	direction: "in" | "out" = "out",
+) => ({
+	key,
+	direction,
+	name: key,
+	amount,
+	currency: "HUF",
+	occurredAt: new Date(`${day}T12:00:00Z`),
+});
+
+test("asks are grouped per person, biggest first, at most three", () => {
+	const asks = pickAsks(
+		[
+			row("anna", "4000", "2026-12-01"),
+			row("anna", "6000", "2026-12-03"),
+			row("bela", "150000", "2026-12-02"),
+			row("cili", "500", "2026-12-04"),
+			row("dani", "300", "2026-12-04"),
+			row("anna", "2000", "2026-12-04", "in"),
+		],
+		new Map(),
+		NOW,
+	);
+	assert.deepEqual(
+		asks.map((a) => [a.key, a.direction, a.count, a.total.amount]),
+		[
+			["bela", "out", 1, "150000.00"],
+			["anna", "out", 2, "10000.00"],
+			["anna", "in", 1, "2000.00"],
+		],
+	);
+	assert.equal(asks[1]?.lastAt, "2026-12-03T12:00:00.000Z");
+});
+
+test("answered and snoozed people are not asked, old payments are ignored", () => {
+	const label = (
+		key: string,
+		category: string | null,
+		snoozedUntil: Date | null,
+	) => ({
+		userId: "u",
+		key,
+		direction: "out" as const,
+		category,
+		note: null,
+		snoozedUntil,
+		updatedAt: NOW,
+	});
+	const asks = pickAsks(
+		[
+			row("anna", "4000", "2026-12-01"),
+			row("bela", "5000", "2026-12-01"),
+			row("cili", "5000", "2026-12-01"),
+			row("old", "99000", "2026-08-01"),
+		],
+		new Map([
+			["out|anna", label("anna", "restaurant", null)],
+			["out|bela", label("bela", null, new Date("2026-12-07T00:00:00Z"))],
+			["out|cili", label("cili", null, new Date("2026-12-04T00:00:00Z"))],
+		]),
+		NOW,
+	);
+	assert.deepEqual(
+		asks.map((a) => a.key),
+		["cili"],
+	);
+});

@@ -31,7 +31,10 @@ export function KnowsLineRow({
 			) : null}
 			{remove ? (
 				<View style={styles.action}>
-					<RowAction label="That's not me" onPress={() => onTakeBack(remove)} />
+					<RowAction
+						label={remove.type === "person" ? "Forget this" : "That's not me"}
+						onPress={() => onTakeBack(remove)}
+					/>
 				</View>
 			) : null}
 		</View>

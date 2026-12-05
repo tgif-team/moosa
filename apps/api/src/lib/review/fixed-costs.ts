@@ -26,6 +26,8 @@ export const FIXED_CATEGORIES = [
 	"subscription",
 	"subscriptions",
 	"insurance",
+	// #199: a person payment the user marked as not spending.
+	"transfer",
 ];
 
 /** Whole-word (normalised) merchant keywords. */

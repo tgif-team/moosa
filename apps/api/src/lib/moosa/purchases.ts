@@ -5,6 +5,7 @@ import type { HabitRow } from "../habits/facts";
 import { FIXED_CATEGORIES } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
 import { formatMoney } from "../money";
+import { hiddenKeys, keyOf } from "../money/store";
 import { addDays, daysBetween } from "../score/util";
 
 export const RECENT_MAX = 40;
@@ -105,6 +106,7 @@ export async function loadPurchases(
 			occurredAt: transactions.occurredAt,
 			fixedCost: transactionFlags.fixedCost,
 			dateOnly: transactionFlags.dateOnly,
+			source: transactions.source,
 		})
 		.from(transactions)
 		.leftJoin(
@@ -115,11 +117,19 @@ export async function loadPurchases(
 			sql`${transactions.userId} = ${userId} and ${transactions.occurredAt} >= ${new Date(`${addDays(from, -1)}T00:00:00Z`)} and ${transactions.occurredAt} < ${new Date(`${addDays(to, 2)}T00:00:00Z`)}`,
 		)
 		.orderBy(sql`${transactions.occurredAt} desc`);
+	// #199: a bank payment to someone Moosa doesn't know, or one the user
+	// labelled, is often a private person: their name never reaches an AI.
+	const hidden = await hiddenKeys(userId);
 	return rows
 		.filter((r) => {
 			const day = localDay(r.occurredAt);
 			return day >= from && day <= to;
 		})
+		.map(({ source, ...r }) =>
+			source === "bank" && (r.category === null || hidden.has(keyOf(r)))
+				? { ...r, merchantName: "Bank transfer", merchantRaw: "Bank transfer" }
+				: r,
+		)
 		.map((r) => ({
 			...r,
 			fixedCost:

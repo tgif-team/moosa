@@ -12,6 +12,7 @@ const EMPTY: KnowsInput = {
 	answers: [],
 	pauses: [],
 	summary: null,
+	people: [],
 };
 const h = (id: string, answer: string | null) => ({
 	id,
@@ -175,6 +176,7 @@ test("one source failing leaves the others standing", async (t) => {
 		answers: async () => [],
 		pauses: async () => [],
 		summary: async () => null,
+		people: async () => [],
 	});
 	assert.deepEqual(
 		out.lines.map((l) => l.id),
@@ -198,4 +200,70 @@ test("every profile parses, whatever the text", () => {
 		],
 	});
 	assert.doesNotThrow(() => knowsResponseSchema.parse(out));
+});
+
+test("an answer about a person reads with its effect and can be taken back", () => {
+	const out = buildKnows({
+		...EMPTY,
+		people: [
+			{
+				key: "kovacsanna",
+				direction: "out",
+				category: "restaurant",
+				note: "flatmate, we split dinner",
+				name: "Kovács Anna",
+				count: 3,
+			},
+			{
+				key: "kovacsanna",
+				direction: "in",
+				category: "paid_back",
+				note: null,
+				name: "Kovács Anna",
+				count: 1,
+			},
+			{
+				key: "nagybela",
+				direction: "out",
+				category: "transfer",
+				note: null,
+				name: null,
+				count: 2,
+			},
+			{
+				key: "snoozed",
+				direction: "out",
+				category: null,
+				note: null,
+				name: "X",
+				count: 1,
+			},
+		],
+	});
+	assert.doesNotThrow(() => knowsResponseSchema.parse(out));
+	assert.deepEqual(
+		out.lines.map((l) => [l.text, l.evidence, l.effect]),
+		[
+			[
+				"To Kovács Anna: Eating out.",
+				"“flatmate, we split dinner” · 3 payments",
+				"Counts as eating out in your score.",
+			],
+			[
+				"From Kovács Anna: Paid back to you.",
+				"1 payment",
+				"Shown as money in. It never moves your score.",
+			],
+			[
+				"To Someone you pay: Not spending.",
+				"2 payments",
+				"Left out of your score.",
+			],
+		],
+	);
+	assert.deepEqual(out.lines[0]?.remove, {
+		type: "person",
+		key: "kovacsanna",
+		direction: "out",
+	});
 });

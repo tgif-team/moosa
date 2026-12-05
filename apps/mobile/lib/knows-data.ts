@@ -39,9 +39,18 @@ export function useTakeBack() {
 						json: { answer: "no" },
 					}),
 				)
-			: parseResponse(
-					api.api.patterns[":id"].verdict.$delete({ param: { id: remove.id } }),
-				),
+			: remove.type === "person"
+				? parseResponse(
+						api.api.money.people[":key"].$delete({
+							param: { key: remove.key },
+							query: { direction: remove.direction },
+						}),
+					)
+				: parseResponse(
+						api.api.patterns[":id"].verdict.$delete({
+							param: { id: remove.id },
+						}),
+					),
 	);
 }
 

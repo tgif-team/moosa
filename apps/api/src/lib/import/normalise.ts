@@ -93,6 +93,8 @@ const FIXED_CATEGORIES = new Set([
 	"phone",
 	"insurance",
 	"subscription",
+	// #199: a person payment the user marked as not spending.
+	"transfer",
 ]);
 
 const fold = (s: string) =>
@@ -337,4 +339,4 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 	};
 }
 
-export { FIXED_CATEGORIES, merchantKey };
+export { FIXED_CATEGORIES, fold, merchantKey, OWN_MOVEMENT };

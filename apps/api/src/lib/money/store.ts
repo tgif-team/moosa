@@ -1,0 +1,430 @@
+// Incomes and the user's answers about people (#199). Names stay in the
+// database and on the phone: nothing here sends one to an AI.
+import {
+	and,
+	counterpartyLabels,
+	db,
+	eq,
+	inArray,
+	moneyIn,
+	sql,
+	transactions,
+} from "@moosa/db";
+import {
+	ASK_MAX,
+	type CounterpartyAsk,
+	type CounterpartyLabel,
+	type CounterpartyOf,
+	type Direction,
+	type MoneyInItem,
+} from "@moosa/shared";
+import type { BankIncome } from "../bank/map";
+import { merchantKey } from "../import/normalise";
+import { localDay } from "../import/values";
+
+export const SNOOZE_DAYS = 3;
+const ASK_DAYS = 60;
+const DAY_MS = 86_400_000;
+
+type LabelRow = typeof counterpartyLabels.$inferSelect;
+type Labels = Map<string, LabelRow>;
+
+const labelId = (key: string, direction: Direction) => `${direction}|${key}`;
+
+/** The key of a stored purchase, as the bank import and the labels use it. */
+export const keyOf = (row: {
+	merchantName: string | null;
+	merchantRaw: string;
+}) => merchantKey(row).slice(0, 80) || "unknown";
+
+export async function labelsOf(userId: string): Promise<Labels> {
+	const rows = await db.query.counterpartyLabels.findMany({
+		where: (l, { eq }) => eq(l.userId, userId),
+	});
+	return new Map(rows.map((r) => [labelId(r.key, r.direction), r]));
+}
+
+const answered = (
+	l: LabelRow | undefined,
+): l is LabelRow & { category: string } => Boolean(l?.category);
+
+/** Saves a bank account's incomes; ones already stored stay as they are. */
+export async function storeIncomes(
+	userId: string,
+	accountId: string,
+	incomes: BankIncome[],
+): Promise<number> {
+	if (!incomes.length) return 0;
+	const labels = await labelsOf(userId);
+	const rows = await db
+		.insert(moneyIn)
+		.values(
+			incomes.map((i) => {
+				const label = labels.get(labelId(i.payerKey, "in"));
+				return {
+					userId,
+					accountId,
+					refHash: i.refHash,
+					amount: i.amount,
+					currency: i.currency,
+					payerName: i.payerName,
+					payerKey: i.payerKey,
+					category: answered(label) ? label.category : i.category,
+					occurredAt: i.occurredAt,
+				};
+			}),
+		)
+		.onConflictDoNothing()
+		.returning({ id: moneyIn.id });
+	return rows.length;
+}
+
+const bankPurchases = (userId: string) =>
+	db
+		.select({
+			id: transactions.id,
+			merchantName: transactions.merchantName,
+			merchantRaw: transactions.merchantRaw,
+			category: transactions.category,
+			amount: transactions.amount,
+			currency: transactions.currency,
+			occurredAt: transactions.occurredAt,
+		})
+		.from(transactions)
+		.where(
+			and(eq(transactions.userId, userId), eq(transactions.source, "bank")),
+		);
+
+/**
+ * Gives every bank purchase and income with an answered key that answer's
+ * category. Returns how many rows changed.
+ */
+export async function applyLabels(userId: string): Promise<number> {
+	const labels = await labelsOf(userId);
+	const out = [...labels.values()].filter(
+		(l) => l.direction === "out" && answered(l),
+	);
+	let changed = 0;
+	if (out.length) {
+		const byKey = new Map(out.map((l) => [l.key, l.category as string]));
+		const moves = new Map<string, string[]>();
+		for (const row of await bankPurchases(userId)) {
+			const category = byKey.get(keyOf(row));
+			if (!category || row.category === category) continue;
+			moves.set(category, [...(moves.get(category) ?? []), row.id]);
+		}
+		for (const [category, ids] of moves) {
+			await db
+				.update(transactions)
+				.set({ category })
+				.where(inArray(transactions.id, ids));
+			changed += ids.length;
+		}
+	}
+	for (const l of labels.values()) {
+		if (l.direction !== "in" || !answered(l)) continue;
+		const rows = await db
+			.update(moneyIn)
+			.set({ category: l.category })
+			.where(
+				and(
+					eq(moneyIn.userId, userId),
+					eq(moneyIn.payerKey, l.key),
+					sql`${moneyIn.category} is distinct from ${l.category}`,
+				),
+			)
+			.returning({ id: moneyIn.id });
+		changed += rows.length;
+	}
+	return changed;
+}
+
+/** Saves the user's answer for one person and applies it everywhere. */
+export async function setLabel(
+	userId: string,
+	key: string,
+	label: CounterpartyLabel,
+	now = new Date(),
+): Promise<number> {
+	const values = {
+		category: label.category,
+		note: label.note?.trim() || null,
+		snoozedUntil: null,
+		updatedAt: now,
+	};
+	await db
+		.insert(counterpartyLabels)
+		.values({ userId, key, direction: label.direction, ...values })
+		.onConflictDoUpdate({
+			target: [
+				counterpartyLabels.userId,
+				counterpartyLabels.key,
+				counterpartyLabels.direction,
+			],
+			set: values,
+		});
+	return applyLabels(userId);
+}
+
+/**
+ * Forgets an answer. The payments it categorised go back to unknown; a
+ * category a rule gave an income is not restored (it is guessed again on
+ * the next bank import of a new entry only).
+ */
+export async function removeLabel(
+	userId: string,
+	key: string,
+	direction: Direction,
+): Promise<boolean> {
+	const [gone] = await db
+		.delete(counterpartyLabels)
+		.where(
+			and(
+				eq(counterpartyLabels.userId, userId),
+				eq(counterpartyLabels.key, key),
+				eq(counterpartyLabels.direction, direction),
+			),
+		)
+		.returning();
+	if (!gone?.category) return Boolean(gone);
+	if (direction === "out") {
+		const ids = (await bankPurchases(userId))
+			.filter((r) => keyOf(r) === key && r.category === gone.category)
+			.map((r) => r.id);
+		if (ids.length)
+			await db
+				.update(transactions)
+				.set({ category: null })
+				.where(inArray(transactions.id, ids));
+	} else
+		await db
+			.update(moneyIn)
+			.set({ category: null })
+			.where(
+				and(
+					eq(moneyIn.userId, userId),
+					eq(moneyIn.payerKey, key),
+					eq(moneyIn.category, gone.category),
+				),
+			);
+	return true;
+}
+
+/** "Not now": the person is not asked about again for a few days. */
+export async function snooze(
+	userId: string,
+	key: string,
+	direction: Direction,
+	now = new Date(),
+) {
+	const snoozedUntil = new Date(now.getTime() + SNOOZE_DAYS * DAY_MS);
+	await db
+		.insert(counterpartyLabels)
+		.values({ userId, key, direction, snoozedUntil, updatedAt: now })
+		.onConflictDoUpdate({
+			target: [
+				counterpartyLabels.userId,
+				counterpartyLabels.key,
+				counterpartyLabels.direction,
+			],
+			set: { snoozedUntil, updatedAt: now },
+		});
+}
+
+type Group = {
+	key: string;
+	direction: Direction;
+	name: string;
+	count: number;
+	cents: number;
+	currency: string;
+	lastAt: Date;
+};
+
+/** Pure: the people to ask about, biggest amount first. */
+export function pickAsks(
+	rows: {
+		key: string;
+		direction: Direction;
+		name: string;
+		amount: string;
+		currency: string;
+		occurredAt: Date;
+	}[],
+	labels: Labels,
+	now: Date,
+	max = ASK_MAX,
+): CounterpartyAsk[] {
+	const since = now.getTime() - ASK_DAYS * DAY_MS;
+	const groups = new Map<string, Group>();
+	for (const r of rows) {
+		if (r.occurredAt.getTime() < since) continue;
+		const label = labels.get(labelId(r.key, r.direction));
+		if (answered(label)) continue;
+		if (label?.snoozedUntil && label.snoozedUntil > now) continue;
+		const id = `${labelId(r.key, r.direction)}|${r.currency}`;
+		const cents = Math.round(Math.abs(Number(r.amount)) * 100);
+		const g = groups.get(id);
+		if (g) {
+			g.count++;
+			g.cents += cents;
+			if (r.occurredAt > g.lastAt) g.lastAt = r.occurredAt;
+		} else
+			groups.set(id, {
+				key: r.key,
+				direction: r.direction,
+				name: r.name,
+				count: 1,
+				cents,
+				currency: r.currency,
+				lastAt: r.occurredAt,
+			});
+	}
+	const seen = new Set<string>();
+	return [...groups.values()]
+		.sort(
+			(a, b) => b.cents - a.cents || b.lastAt.getTime() - a.lastAt.getTime(),
+		)
+		.filter((g) => {
+			const id = labelId(g.key, g.direction);
+			if (seen.has(id)) return false;
+			seen.add(id);
+			return true;
+		})
+		.slice(0, max)
+		.map((g) => ({
+			key: g.key,
+			direction: g.direction,
+			name: g.name,
+			count: g.count,
+			total: { amount: (g.cents / 100).toFixed(2), currency: g.currency },
+			lastAt: g.lastAt.toISOString(),
+		}));
+}
+
+export async function asksFor(
+	userId: string,
+	now = new Date(),
+): Promise<CounterpartyAsk[]> {
+	const [labels, out, incoming] = await Promise.all([
+		labelsOf(userId),
+		bankPurchases(userId),
+		db.query.moneyIn.findMany({
+			where: (m, { and, eq, isNull }) =>
+				and(eq(m.userId, userId), isNull(m.category)),
+		}),
+	]);
+	return pickAsks(
+		[
+			...out
+				.filter((r) => r.category === null)
+				.map((r) => ({
+					key: keyOf(r),
+					direction: "out" as const,
+					name: r.merchantName ?? r.merchantRaw,
+					amount: r.amount,
+					currency: r.currency,
+					occurredAt: r.occurredAt,
+				})),
+			...incoming.map((r) => ({
+				key: r.payerKey,
+				direction: "in" as const,
+				name: r.payerName ?? "Someone",
+				amount: r.amount,
+				currency: r.currency,
+				occurredAt: r.occurredAt,
+			})),
+		],
+		labels,
+		now,
+	);
+}
+
+/** One day's money in, oldest first. */
+export async function moneyInOn(
+	userId: string,
+	date: string,
+): Promise<MoneyInItem[]> {
+	const from = new Date(Date.parse(`${date}T00:00:00Z`) - DAY_MS);
+	const to = new Date(Date.parse(`${date}T00:00:00Z`) + 2 * DAY_MS);
+	const [rows, labels] = await Promise.all([
+		db.query.moneyIn.findMany({
+			where: (m, { and, eq, gte, lt }) =>
+				and(
+					eq(m.userId, userId),
+					gte(m.occurredAt, from),
+					lt(m.occurredAt, to),
+				),
+			orderBy: (m, { asc }) => asc(m.occurredAt),
+		}),
+		labelsOf(userId),
+	]);
+	return rows
+		.filter((r) => localDay(r.occurredAt) === date)
+		.map((r) => ({
+			id: r.id,
+			money: { amount: r.amount, currency: r.currency },
+			payer: r.payerName,
+			key: r.payerKey,
+			category: r.category,
+			note: labels.get(labelId(r.payerKey, "in"))?.note ?? null,
+			occurredAt: r.occurredAt.toISOString(),
+		}));
+}
+
+/** What Moosa knows about the other side of one bank purchase, or null. */
+export async function counterpartyOf(
+	userId: string,
+	transactionId: string,
+): Promise<CounterpartyOf | null> {
+	const row = await db.query.transactions.findFirst({
+		where: (t, { and, eq }) =>
+			and(eq(t.id, transactionId), eq(t.userId, userId)),
+	});
+	if (!row || row.source !== "bank") return null;
+	const key = keyOf(row);
+	const label = (await labelsOf(userId)).get(labelId(key, "out"));
+	if (answered(label))
+		return {
+			key,
+			direction: "out",
+			label: { direction: "out", category: label.category, note: label.note },
+			unknown: false,
+		};
+	return { key, direction: "out", label: null, unknown: row.category === null };
+}
+
+/** Answers with a name to show, for "What Moosa knows about you". */
+export async function peopleFor(userId: string) {
+	const labels = [...(await labelsOf(userId)).values()].filter(answered);
+	if (!labels.length) return [];
+	const [out, incoming] = await Promise.all([
+		bankPurchases(userId),
+		db.query.moneyIn.findMany({ where: (m, { eq }) => eq(m.userId, userId) }),
+	]);
+	const names = new Map<string, { name: string; count: number }>();
+	const see = (id: string, name: string) => {
+		const n = names.get(id);
+		names.set(id, { name: n?.name ?? name, count: (n?.count ?? 0) + 1 });
+	};
+	for (const r of out)
+		see(labelId(keyOf(r), "out"), r.merchantName ?? r.merchantRaw);
+	for (const r of incoming)
+		see(labelId(r.payerKey, "in"), r.payerName ?? "Someone");
+	return labels.map((l) => ({
+		key: l.key,
+		direction: l.direction,
+		category: l.category,
+		note: l.note,
+		name: names.get(labelId(l.key, l.direction))?.name ?? null,
+		count: names.get(labelId(l.key, l.direction))?.count ?? 0,
+	}));
+}
+
+/** Keys whose names an AI must not see: unknown or answered bank payees. */
+export async function hiddenKeys(userId: string): Promise<Set<string>> {
+	const labels = await labelsOf(userId);
+	return new Set(
+		[...labels.values()].filter((l) => l.direction === "out").map((l) => l.key),
+	);
+}

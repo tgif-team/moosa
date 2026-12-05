@@ -9,6 +9,7 @@ export * from "./gym";
 export * from "./habits";
 export * from "./import";
 export * from "./knows";
+export * from "./money";
 export * from "./moosa";
 export * from "./moospause";
 export * from "./onboarding";
