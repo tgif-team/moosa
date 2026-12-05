@@ -14,10 +14,10 @@ Backing for [BUSINESS.md](../BUSINESS.md). Researched 5 Dec 2026. Every figure b
 
 | Finding | Who, where, when | Source |
 |---|---|---|
-| The new Consumer Credit Directive brings most BNPL into scope (recital 16) and applies from 20 Nov 2026 (Art. 48) | EU law | [Directive (EU) 2023/2225](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32023L2225) |
+| The new Consumer Credit Directive brings BNPL credit from third-party creditors into scope (recital 16; a seller's own interest-free deferred payment stays out) and applies from 20 Nov 2026 (Art. 48) | EU law | [Directive (EU) 2023/2225](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32023L2225) |
 | Hungary's central bank names "impulse buying, overspending" among BNPL risks, and calls BNPL attractive "especially for younger generations" | Hungary, MNB | [MNB Fintech and Digitalisation Report (PDF)](https://www.mnb.hu/letoltes/fintech-es-digitalizacios-jelentes-2025-hun-1103-en-final.pdf), Nov 2025 |
 | Most BNPL app users across the countries studied are under 35 | 34 countries, app data 2015–2022 | [BIS Quarterly Review](https://www.bis.org/publ/qtrpdf/r_qt2312e.htm), Dec 2023 |
-| BNPL use: 25–34 39% (highest), 18–24 33%, 65+ 9%. 37% of users had low resilience to financial shocks, against 22% of non-users | UK adults, 5,286 people, Jan 2023 | [FCA research note (PDF)](https://www.fca.org.uk/publication/research-notes/deferred-payment-credit.pdf), Oct 2023 |
+| BNPL use in the past 6 months: 25–34 39% (highest), 18–24 33%, 65+ 9% (5,286 UK adults, Jan 2023). Separately, 37% of past-year users had low resilience to financial shocks, against 22% of non-users (Financial Lives 2022, 19,145 adults) | UK adults, two FCA surveys | [FCA research note (PDF)](https://www.fca.org.uk/publication/research-notes/deferred-payment-credit.pdf), Oct 2023 |
 | BNPL use in the past year: 18–24 31%, 25–34 30%, 65+ 8%. Low financial literacy goes with frequent use | 3,001 Irish online shoppers, Jan 2024 | [Central Bank of Ireland, Staff Insights 2025 No. 7](https://edit.centralbank.ie/publication/research-publications/staff-insights/who-clicks-pay-later---financial-vulnerability-and-buy-now-pay-later-usage), Oct 2025 |
 
 We found no Hungarian figure on BNPL use by age.
@@ -37,7 +37,7 @@ We found no Hungarian figure on BNPL use by age.
 |---|---|---|
 | Hungary ranked 4th of 39 countries on financial knowledge but in the bottom quarter on financial behaviour (overall 23rd) | OECD/INFE 2023 survey. **Secondary report**: we could not open the OECD report itself (HTTP 403) | [Eduline, citing MTI](https://eduline.hu/campus-life/20231215_penzugyi-tudas-OECD-Magyarorszag-penzugyi-ismeretek), Dec 2023 |
 | 23% of Hungarian students report severe or very severe financial difficulties; about 1 in 6 could not cover an unexpected HUF 100,000 expense | 14,839 students, spring 2022 | [EUROSTUDENT 8 Flash Report, Hungary (PDF)](https://www.eurostudent.eu/storage/327/eurostudent_8_flash_report.pdf) |
-| 25% of 19–29-year-olds cannot save at all; 43% save every month | Hungary, Q4 2024, K&H Bank survey, sample not stated | [Trade Magazin](https://trademagazin.hu/en/kh-mit-mutat-a-fiatalok-penztarcaja-minden-negyedik-magyar-huszoneves-keptelen-felretenni), 13 Feb 2025 |
+| 25% of 19–29-year-olds were unable to save regularly; 43% save every month | Hungary, Q4 2024, K&H Bank survey, sample not stated | [Trade Magazin](https://trademagazin.hu/en/kh-mit-mutat-a-fiatalok-penztarcaja-minden-negyedik-magyar-huszoneves-keptelen-felretenni), 13 Feb 2025 |
 | Employment rate 2025: 20–24 46.8%, 25–29 81.6% | Hungary | [Eurostat lfsa_ergan](https://ec.europa.eu/eurostat/databrowser/view/lfsa_ergan/default/table) |
 | Average age of leaving the parental home: 27.3 (EU 26.3) | Hungary, 2025 | [Eurostat yth_demo_030](https://ec.europa.eu/eurostat/databrowser/view/yth_demo_030/default/table) |
 
@@ -50,8 +50,8 @@ We found no Hungarian figure on BNPL use by age.
 | Higher-education students, 2025/26 | 350,989 in Hungary | [KSH table 23.1.1.20](https://www.ksh.hu/stadat_files/okt/en/okt0020.html) |
 | Full-time students at Budapest institutions, 2025/26 | 128,708 | [KSH table 23.1.2.11](https://www.ksh.hu/stadat_files/okt/en/okt0041.html) |
 | EU-27, aged 20–34, 1 Jan 2025 | 77,370,319 (our sum of 5-year bands; provisional) | [Eurostat demo_pjangroup](https://ec.europa.eu/eurostat/databrowser/view/demo_pjangroup/default/table) |
-| Budgeting-app use | UK 25–34: 57% have a budget and 21% use an app; 18–24: 58% and 16%. YouGov does not state clearly whether the app share is of everyone or of budgeters. No Hungarian figure found | [YouGov](https://yougov.com/en-gb/articles/54168-uk-financial-outlook-2026-consumer-spending-trends-budgeting-habits-and-financial-expectations), Feb 2026, 2,087 adults |
-| Paid conversion | Median 2.0% of installs pay within 35 days; freemium 2.1%, hard paywall 10.7%. No separate finance category | [RevenueCat State of Subscription Apps 2026](https://www.revenuecat.com/state-of-subscription-apps-2026/) |
+| Budgeting-app use | GB 25–34: 57% have a budget and 21% use an app; 18–24: 58% and 16%. The app shares sit in the paragraph on budgeters' tools, so they are most likely shares of budgeters (57% × 21% ≈ 12% of all 25–34s, our calculation); YouGov does not state the base outright. No Hungarian figure found | [YouGov](https://yougov.com/en-gb/articles/54168-uk-financial-outlook-2026-consumer-spending-trends-budgeting-habits-and-financial-expectations), Feb 2026, 2,087 GB adults aged 16+ |
+| Paid conversion | Median 2.0% of installs pay within 35 days; freemium 2.1%, hard paywall 10.7%. Finance has no category of its own (RevenueCat groups it under Utilities, with no conversion figure we found) | [RevenueCat State of Subscription Apps 2026](https://www.revenuecat.com/state-of-subscription-apps-2026/) |
 | Earnings | Full-time employees, Sep 2026: median net 435,600 Ft a month | [KSH first release](https://www.ksh.hu/en/first-releases/ker/eker2609.html), 18 Nov 2026 |
 
 ## Prices people already pay

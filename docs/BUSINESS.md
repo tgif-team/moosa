@@ -29,7 +29,7 @@ Every multiplier below is either sourced or marked as our assumption. The point 
 |---|---|---|---|
 | People aged 20–34 | 1,629,058 | 77,370,319 | [KSH](https://www.ksh.hu/stadat_files/nep/en/nep0003.html) 2026; [Eurostat](https://ec.europa.eu/eurostat/databrowser/view/demo_pjangroup/default/table) 2025 (our sums) |
 | × banks online | × 80% = 1.30 million | × 75% = 58.0 million | Hungary 78–81% for 16–34, EU 68–82% ([Eurostat](https://ec.europa.eu/eurostat/databrowser/view/isoc_ci_ac_i/default/table) 2025); rounded by us |
-| × already uses a money app | × 12% = **156,000** | × 12% = **7.0 million** | **Assumption.** UK 25–34: 57% budget, 21% of them use an app ([YouGov](https://yougov.com/en-gb/articles/54168-uk-financial-outlook-2026-consumer-spending-trends-budgeting-habits-and-financial-expectations)). No Hungarian figure exists that we found |
+| × already uses a money app | × 12% = **156,000** | × 12% = **7.0 million** | **Assumption.** GB 25–34: 57% budget, 21% of them use an app ([YouGov](https://yougov.com/en-gb/articles/54168-uk-financial-outlook-2026-consumer-spending-trends-budgeting-habits-and-financial-expectations)). No Hungarian figure exists that we found |
 | × would pay | × 2.1% = about 3,300 | × 2.1% = about 146,000 | Median freemium conversion of installs ([RevenueCat 2026](https://www.revenuecat.com/state-of-subscription-apps-2026/)); not finance-specific |
 | × price a year | × 17,880 Ft = **about 59 million Ft** | × €59.88 = **about €8.8 million** | Our price assumption below: 1,490 Ft or €4.99 a month |
 
@@ -68,7 +68,7 @@ Price check: YNAB $14.99, Monarch $14.99 and Emma Plus £4.99 a month; Why Buy f
 
 Extension and Koin rows rest on search summaries, not on opening the product.
 
-**Say:** pausing at checkout is not new. Our difference is the combination: your goal in your own words, the context of your day, a score against your own normal, and a pause that uses all of it. We found no product doing all four, which is not proof that none exists.
+**Say:** pausing at checkout is not new. Our difference is the combination: your goal in your own words, the context of your day, a score against your own normal, and a pause tied to your goal. Today the Pause uses your goals and similar past purchases; using the score and the day is planned (FEATURES_LATER L7). We found no product doing all four, which is not proof that none exists.
 
 ## Does a pause work?
 
@@ -84,16 +84,16 @@ So: make "Leave it" easy and prominent, and do not claim that our question or th
 
 | Data | What real use would need |
 |---|---|
-| **Bank data by open banking (Enable Banking)** | **Now our primary source** (MVP decision 14). The demo uses Enable Banking's [sandbox](https://enablebanking.com/docs/api/sandbox/) test bank. Its restricted production mode reads only [accounts linked to the app](https://enablebanking.com/docs/api/linked-accounts/), for evaluation or non-commercial use, which for us means the registering person's own accounts. Real users need a signed agreement with Enable Banking. Separately, an account-information-only provider in Hungary [registers with the MNB](https://www.mnb.hu/letoltes/registration-of-the-activity-of-enterprises-providing-solely-account-information-services.pdf): explicit consent, professional indemnity insurance, internal auditor, business plan, HUF 1,400,000 fee (guide last amended Aug 2023). Whether working under Enable Banking's licence avoids this: ask a lawyer. EU payment rules are [being replaced](https://www.dlapiper.com/en/insights/publications/2026/03/psd3-and-psr) (PSD3/PSR) |
+| **Bank data by open banking (Enable Banking)** | **Now our primary source** (MVP decision 14). The demo uses Enable Banking's [sandbox](https://enablebanking.com/docs/api/sandbox/) test bank. Its restricted production mode reads only [accounts linked to the app](https://enablebanking.com/docs/api/linked-accounts/), for evaluation or non-commercial use, which for us means the registering person's own accounts. Real users need a signed agreement with Enable Banking. Separately, an account-information-only provider in Hungary [registers with the MNB](https://www.mnb.hu/letoltes/registration-of-the-activity-of-enterprises-providing-solely-account-information-services.pdf): services only on the user's consent (PSD2 requires it to be explicit), professional indemnity insurance, an internal auditor, a business plan, HUF 1,400,000 fee (PDF dated Aug 2023; the guide prints no date). Whether working under Enable Banking's licence avoids this: ask a lawyer. EU payment rules are [being replaced](https://www.dlapiper.com/en/insights/publications/2026/03/psd3-and-psr) (PSD3/PSR) |
 | **Bank statement import** (the fallback) | GDPR: clear consent or contract basis, say what is kept and for how long, allow deletion |
 | **Bank notifications** | Not pursued (MVP decision 15). Our own app cannot read them as far as we found; see [DATA_SOURCES.md](DATA_SOURCES.md) |
 | **Calendar, location, workouts** | Separate opt-in per source, only what is needed, off switch. Titles and places can reveal sensitive things |
 | **Merchants and cart items** | The EU court holds that data which [indirectly reveals sensitive facts](https://www.twobirds.com/en/insights/2022/global/what-is-in-a-name-cjeu) gets the stricter Article 9 protection. Our reading: a pharmacy, clinic or church purchase could count |
 | **Chrome extension** | [Chrome Web Store rules](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq.md.txt): disclosure and a clear agreement inside the extension before collecting, plus a privacy policy |
-| **Text sent to AI (Mistral)** | Mistral is our processor under its [data processing addendum](https://legal.mistral.ai/terms/data-processing-addendum), and may train on data unless opted out. [Opt out](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training) before any real user data; the API default is not stated |
+| **Text sent to AI (Mistral)** | Mistral is our processor under its [data processing addendum](https://legal.mistral.ai/terms/data-processing-addendum), but acts as controller for model training, and trains on our data unless we opt out. On the free API tier training is on by default; for paid pay-as-you-go the default is not stated. [Opt out](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training) before any real user data; the opt-out does not cover Labs or preview models |
 | **AI talking to users** | EU AI Act: people must be [told they are dealing with AI](https://www.ropesgray.com/en/insights/viewpoints/2026/08/102nfqm/you-talkin-to-me-operationalising-the-eu-ai-acts-transparency-obligations), applying since 2 Aug 2026 |
 
-[GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj) applies throughout. Profiling is on [Hungary's list of processing that needs an impact assessment](https://naih.hu/data-protection/gdpr-35-4-mandatory-dpia-list); expect to need one. Never use the score to judge creditworthiness.
+[GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj) applies throughout. Large-scale, systematic profiling is on [Hungary's list of processing that needs an impact assessment](https://naih.hu/data-protection/gdpr-35-4-mandatory-dpia-list); expect to need one. Never use the score to judge creditworthiness.
 
 ## Where the build stands
 
