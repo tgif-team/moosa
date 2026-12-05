@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { GoalCardEditor } from "@/components/onboarding/GoalCardEditor";
 import { Card, Group, GroupRow, RowAction, Text } from "@/components/ui";
+import { useFreshAfter } from "@/components/ui/RevealText";
 import { authClient } from "@/lib/auth-client";
 import { errorText, LATER } from "@/lib/connections-data";
 import { describeGoal } from "@/lib/display";
@@ -239,6 +240,7 @@ export function GoalThread({ chat }: { chat: GoalChatState }) {
 	const { goals, items, separators, today, saving, send, edit, slot } = chat;
 	const now = new Date();
 	const stale = isStale(items, now) && !chat.busy && !chat.timedOut;
+	const fresh = useFreshAfter(items.at(-1)?.seq);
 
 	return (
 		<View style={styles.chat}>
@@ -252,7 +254,7 @@ export function GoalThread({ chat }: { chat: GoalChatState }) {
 					{item.kind === "you" ? (
 						<ChatBubble from="you" text={item.text} />
 					) : item.kind === "drafts" ? (
-						<ChatBubble from="moosa" text={item.text}>
+						<ChatBubble from="moosa" text={item.text} reveal={item.seq > fresh}>
 							{item.cards?.map((c, i) => {
 								const card = chat.shown(item, i) ?? c.card;
 								const key = `${item.seq}:${i}`;
@@ -304,7 +306,11 @@ export function GoalThread({ chat }: { chat: GoalChatState }) {
 							})}
 						</ChatBubble>
 					) : (
-						<ChatBubble from="moosa" text={item.text} />
+						<ChatBubble
+							from="moosa"
+							text={item.text}
+							reveal={item.seq > fresh}
+						/>
 					)}
 				</Fragment>
 			))}

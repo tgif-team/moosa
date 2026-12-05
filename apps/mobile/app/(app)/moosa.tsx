@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
 	Alert,
+	Image,
 	KeyboardAvoidingView,
 	Platform,
 	Pressable,
@@ -29,6 +30,7 @@ import {
 	Text,
 	TextField,
 } from "@/components/ui";
+import { RevealText, useFreshAfter } from "@/components/ui/RevealText";
 import { authClient } from "@/lib/auth-client";
 import {
 	actionFor,
@@ -45,6 +47,7 @@ import { useClearInbox, useInboxId } from "@/lib/moosa";
 import { base, colors, HERO_HEIGHT, space } from "@/lib/theme";
 
 const TYPING_MS = 20_000;
+const loader = require("../../assets/images/ai.gif");
 const LOAD_OLDER_PX = 200;
 const FILL_ITEMS = 12;
 const RETRY_OLDER_MS = 5_000;
@@ -98,6 +101,7 @@ function Thread({ inbox }: { inbox: string }) {
 	}, [ackSeq]);
 
 	const typing = awaitingAnswer(items, ackSeq);
+	const fresh = useFreshAfter(items.at(-1)?.seq);
 
 	async function submit(raw: string) {
 		const t = raw.trim();
@@ -180,7 +184,10 @@ function Thread({ inbox }: { inbox: string }) {
 									variant={item.from === "moosa" ? "highlight" : "alt"}
 									style={item.from === "me" ? styles.mine : styles.theirs}
 								>
-									<Text variant="body">{item.body}</Text>
+									<RevealText
+										text={item.body}
+										reveal={item.from === "moosa" && item.seq > fresh}
+									/>
 								</Card>
 								{item === hint
 									? hint.suggestions?.map((s) => (
@@ -205,7 +212,13 @@ function Thread({ inbox }: { inbox: string }) {
 								) : null}
 							</Fragment>
 						))}
-				{typing ? <Text variant="caption">Moosa is typing…</Text> : null}
+				{typing ? (
+					<Image
+						accessibilityLabel="Moosa is typing"
+						source={loader}
+						style={styles.loader}
+					/>
+				) : null}
 			</ScrollView>
 			<View style={styles.input}>
 				<TextField
@@ -314,4 +327,5 @@ const styles = StyleSheet.create({
 	separator: { alignSelf: "center" },
 	mine: { alignSelf: "flex-end", maxWidth: "85%" },
 	theirs: { alignSelf: "flex-start", maxWidth: "85%" },
+	loader: { width: 40, height: 40 },
 });

@@ -53,6 +53,7 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 | Files | Step | Since |
 |---|---|---|
 | `docs/FEATURES_LATER.md` (one routing-log line), this ledger | none | 5 Dec |
+| `assets/images/ai.gif` as the loader in both chats; word-by-word reveal of new Moosa replies (`components/ui/RevealText.tsx`, `ChatBubble.tsx`, `GoalChat.tsx`, `app/(app)/moosa.tsx`) | 10 (part) | 5 Dec |
 
 ## Notes per step
 
