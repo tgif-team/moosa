@@ -11,6 +11,7 @@ import {
 	type IncomeRow,
 	type Stream,
 } from "./recurring";
+import { labelsOf } from "./store";
 
 const money = (cents: number, currency: string) => ({
 	amount: (Math.round(cents) / 100).toFixed(2),
@@ -46,10 +47,11 @@ export async function budgetFor(
 	userId: string,
 	now = new Date(),
 ): Promise<Budget> {
-	const [rows, purchases, own] = await Promise.all([
+	const [rows, purchases, own, labels] = await Promise.all([
 		incomeRows(userId),
 		history(userId),
 		db.query.budgets.findFirst({ where: (b, { eq }) => eq(b.userId, userId) }),
+		labelsOf(userId),
 	]);
 	const streams = detectStreams(rows);
 	const summary = buildSummary(purchases, []);
@@ -96,7 +98,8 @@ export async function budgetFor(
 			key: s.key,
 			name: s.name,
 			kind: s.kind,
-			assumed: s.assumed,
+			// Moosa's guess unless the user answered about this payer.
+			assumed: s.kind !== null && !labels.get(`in|${s.key}`)?.category,
 			rhythm: s.rhythm,
 			typical: money(s.typical, s.currency),
 			count: s.count,

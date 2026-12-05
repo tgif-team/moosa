@@ -340,6 +340,10 @@ export async function asksFor(
 	userId: string,
 	now = new Date(),
 ): Promise<CounterpartyAsk[]> {
+	// A regular payer Moosa can name (pay from a company) is never asked.
+	await assumeRegular(userId).catch(() =>
+		console.warn("[money] regular income not guessed"),
+	);
 	const [labels, out, incoming] = await Promise.all([
 		labelsOf(userId),
 		bankPurchases(userId),
