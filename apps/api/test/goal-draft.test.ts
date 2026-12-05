@@ -418,3 +418,92 @@ test("a saving date already past is moved to next year", () => {
 		["2027-06-21", TODAY, "2025-01-01", "2027-03-01"],
 	);
 });
+
+test("a tweak to the last card is applied in code, keeping its period", async () => {
+	const cases: [string, unknown, [string, string]][] = [
+		["actually lets make that 12000", delivery("15000"), ["12000", "week"]],
+		[
+			"make it 8000",
+			{ ...delivery("8000"), period: "month" },
+			["8000", "week"],
+		],
+		["make it 40000 a month", delivery("15000"), ["9200", "week"]],
+		["make it 3000 a day", delivery("15000"), ["3000", "day"]],
+	];
+	for (const [text, goal, expected] of cases) {
+		modelReplies({ goals: [goal], followUp: null, about: [1] });
+		const result = await draftGoals(text, TODAY, drafted);
+		assert.ok("goals" in result, text);
+		const [limit] = result.goals;
+		assert.deepEqual(
+			limit?.type === "limit" && [limit.cap.amount, limit.period],
+			expected,
+			text,
+		);
+		assert.equal(limit?.originalWords, "I spend too much on food delivery");
+	}
+});
+
+test("a tweak leaves other goals and a changed period alone", async () => {
+	modelReplies({
+		goals: [{ ...delivery("5000"), subject: "coffee" }, swap],
+		followUp: null,
+		about: [0, 0],
+	});
+	const other = await draftGoals(
+		"coffee 5000 a week and gym swap",
+		TODAY,
+		drafted,
+	);
+	assert.ok("goals" in other);
+	assert.deepEqual(
+		other.goals.map((g) => g.type === "limit" && g.cap.amount),
+		["5000", false],
+	);
+	modelReplies({
+		goals: [{ ...delivery("65000"), period: "month" }],
+		followUp: null,
+		about: [1],
+	});
+	const monthly = await draftGoals("monthly instead", TODAY, drafted);
+	assert.ok("goals" in monthly);
+	const [limit] = monthly.goals;
+	assert.deepEqual(
+		limit?.type === "limit" && [limit.cap.amount, limit.period],
+		["65000", "month"],
+	);
+});
+
+test("a saving tweak changes the target and keeps the model's date", async () => {
+	const saved = [
+		user("save 100k by summer"),
+		moosa(
+			JSON.stringify([
+				{
+					type: "save_toward",
+					target: { amount: "100000", currency: "HUF" },
+					by: "2027-06-21",
+				},
+			]),
+		),
+	];
+	modelReplies({
+		goals: [
+			{
+				type: "save_toward",
+				originalWords: "x",
+				target: { amount: "100000", currency: "HUF" },
+				by: "2027-06-21",
+			},
+		],
+		followUp: null,
+		about: [1],
+	});
+	const result = await draftGoals("make it 150k", TODAY, saved);
+	assert.ok("goals" in result);
+	const [goal] = result.goals;
+	assert.deepEqual(
+		goal?.type === "save_toward" && [goal.target.amount, goal.by],
+		["150000", "2027-06-21"],
+	);
+});

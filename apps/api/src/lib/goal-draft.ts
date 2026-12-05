@@ -117,10 +117,42 @@ export function ruleDraft(text: string, today: string): Reply {
 	return { goals, followUp: goals.length ? null : FOLLOW_UP };
 }
 
-export function weekly(
-	goal: z.infer<typeof draftSchema>,
-	text: string,
-): CreateGoal {
+type Draft = z.infer<typeof draftSchema>;
+
+const periodIn = (words: string) =>
+	/\bdays?\b|daily|napi/.test(words)
+		? "day"
+		: /week|heti/.test(words)
+			? "week"
+			: /month|havi|honap/.test(words)
+				? "month"
+				: /year|annual|eves/.test(words)
+					? "year"
+					: null;
+
+export function tweaked(goal: Draft, text: string, last: Draft[]): Draft {
+	const words = plain(text);
+	const amount = amountIn(words);
+	if (amount === null) return goal;
+	const value = String(amount);
+	if (
+		goal.type === "save_toward" &&
+		last.some((old) => old.type === "save_toward")
+	)
+		return { ...goal, target: { ...goal.target, amount: value } };
+	if (goal.type !== "limit") return goal;
+	const old = last.find(
+		(old) => old.type === "limit" && old.subject === goal.subject,
+	);
+	if (old?.type !== "limit") return goal;
+	return {
+		...goal,
+		cap: { ...goal.cap, amount: value },
+		period: periodIn(words) ?? old.period,
+	};
+}
+
+export function weekly(goal: Draft, text: string): CreateGoal {
 	if (goal.type !== "limit") return goal;
 	const { period, ...rest } = goal;
 	const words = plain(text);
@@ -177,15 +209,28 @@ export function missingPiece(goal: CreateGoal, saidAmount: boolean): string {
 
 const bare = ({ originalWords, ...rest }: CreateGoal) => rest;
 
-const draftedBefore = (history: HistoryTurn[]) =>
-	history.flatMap((turn) => {
-		if (turn.from !== "moosa") return [];
-		try {
-			const goals: unknown = JSON.parse(turn.text);
-			return Array.isArray(goals) ? goals : [];
-		} catch {
-			return [];
-		}
+const goalsIn = (turn: HistoryTurn): unknown[] => {
+	if (turn.from !== "moosa") return [];
+	try {
+		const goals: unknown = JSON.parse(turn.text);
+		return Array.isArray(goals) ? goals : [];
+	} catch {
+		return [];
+	}
+};
+
+const lastDraft = (history: HistoryTurn[]): Draft[] =>
+	(
+		history
+			.map(goalsIn)
+			.filter((goals) => goals.length)
+			.at(-1) ?? []
+	).flatMap((goal) => {
+		const parsed = draftSchema.safeParse({
+			originalWords: "-",
+			...Object(goal),
+		});
+		return parsed.success ? [parsed.data] : [];
 	});
 
 const historyTask = [
@@ -248,9 +293,10 @@ export async function draftGoals(
 				fallback: ruleDraft(text, today),
 			});
 	const about = ruleDraft(text, today).goals.length ? [] : (reply.about ?? []);
-	const before = draftedBefore(history);
+	const before = history.flatMap(goalsIn);
+	const last = lastDraft(history);
 	const drafted = reply.goals.map((goal, i) => ({
-		goal: ahead(weekly(goal, text), today),
+		goal: ahead(weekly(tweaked(goal, text, last), text), today),
 		about: about[i] ?? 0,
 	}));
 	const fresh = drafted.filter(
