@@ -1,5 +1,6 @@
 import { and, db, eq, patternRuns, patterns, sql } from "@moosa/db";
 import type { PatternVerdict, Transaction } from "@moosa/shared";
+import type { HardDayHabit } from "./care";
 import type { DetectedPattern, Detection } from "./types";
 
 export type Wording = {
@@ -208,4 +209,29 @@ export async function fineCategories(
 	store: Pick<PatternStore, "list"> = dbPatternStore,
 ): Promise<Set<string>> {
 	return fineCategoriesOf(await store.list(userId));
+}
+
+/**
+ * The user's hard-day habits (#145) for `isRecurringHardDayHabit`: hard-day
+ * patterns still detected. A category the user marked "fine for me" is left
+ * out: their answer wins, so the day may still explain it.
+ */
+export async function hardDayHabits(
+	userId: string,
+	store: Pick<PatternStore, "list"> = dbPatternStore,
+): Promise<HardDayHabit[]> {
+	const rows = await store.list(userId);
+	const fine = fineCategoriesOf(rows);
+	return rows
+		.filter(
+			(r) =>
+				r.active &&
+				r.data.care?.kind === "hard_day" &&
+				!fine.has(r.data.category),
+		)
+		.map(({ data }) => ({
+			category: data.category,
+			situation: data.situation,
+			care: data.care,
+		}));
 }
