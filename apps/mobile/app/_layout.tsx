@@ -30,12 +30,14 @@ export default function RootLayout() {
 		<QueryClientProvider client={queryClient}>
 			<Stack screenOptions={{ headerShown: false }}>
 				<Stack.Protected guard={!session}>
+					<Stack.Screen name="welcome" />
+					<Stack.Screen name="start" />
 					<Stack.Screen name="login" />
 					<Stack.Screen name="register" />
 				</Stack.Protected>
 				{/* Without redirectTo, a signed-out user falls through to the first
 				    unguarded route by name length, which is the /ui preview. */}
-				<Stack.Protected guard={!!session} redirectTo="/login">
+				<Stack.Protected guard={!!session} redirectTo="/welcome">
 					<Stack.Screen name="(app)" />
 				</Stack.Protected>
 			</Stack>

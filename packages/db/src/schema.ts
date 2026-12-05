@@ -4,6 +4,7 @@ export * from "./tables/bank";
 export * from "./tables/calendar-sources";
 export * from "./tables/chat";
 export * from "./tables/goals";
+export * from "./tables/onboarding";
 export * from "./tables/posts";
 export * from "./tables/profile";
 export * from "./tables/purchase-check";
