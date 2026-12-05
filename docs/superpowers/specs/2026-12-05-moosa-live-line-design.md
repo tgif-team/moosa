@@ -17,7 +17,7 @@
   - **Pause messages use a fixed template, not Mistral.** They have to be instant.
   - **"Max 2 a day" covers nudges only.** Pause and purchase messages answer something the user did.
 - **Open assumptions** (each has a check in the handoff):
-  - dotwire's postSend hook also runs for `sendAsUser`. The SDK only states it for presend. If not, the push call moves next to the send in `speak`.
+  - ~~dotwire's postSend hook also runs for `sendAsUser`.~~ **Verified 2026-12-05** on local dotwire 0.7.1: `sendAsUser` fires presend then postSend; `sendSystemMessage` fires neither. Push stays in the postSend hook (preferred: dotwire carries every Moosa message and its push).
   - `expo-notifications` remote push works in Expo Go on a physical iPhone on SDK 58 with an EAS project ID. If not, the demo needs a development build.
   - The Clef threshold of 0.5 holds on the seeded persona's demo moment (the probe below gave 0.63 for a hand-written equivalent).
 
@@ -179,7 +179,7 @@ PRD N4's "suppress if an aligned purchase already happened" is left out (my call
   4. Store the returned `seq`.
   5. If dotwire throws, log `[moosa] undelivered <kind>` (no content) and leave `dotwire_seq` null.
 - **Returns** `{ sent, message?, decision?, reason? }`.
-- **Bot role:** `dotwire.setUserRole(MOOSA_SENDER_ID, "member")` runs once, lazily, on the first send. It's cached in module state.
+- **Bot role:** none needed. The probe sent as `moosa` after only `addMembers`, with no `setUserRole`.
 
 **`push.ts`: `pushNudge(userId, message)`**
 - One `fetch` to `https://exp.host/--/api/v2/push/send` with `[{ to, title: "Moosa", body, data: { id } }]` for each of the user's tokens.
@@ -277,11 +277,11 @@ PRD N4's "suppress if an aligned purchase already happened" is left out (my call
 - **Seed trace** (read, not run): with `at` = the most recent Tuesday 17:15, the evidence is 4 of the last 5 long Tuesdays, which passes `no_evidence`. Details are under "The demo moment".
 - `rg setInterval|cron` on the local branch found nothing. Main has `startBankSchedule`, so background bank purchases will also hit the purchase trigger (intended, and limited by "just now" + at most 3).
 
+**postSend probe (ran):** a scratch script used the API's `dotwire` client against local dotwire 0.7.1: `room.addMembers(["probe-user","moosa"])` on a fresh room, then `sendAsUser("moosa", …)` returned seq 1 and dotwire's log showed `POST /api/dotwire/presend` 200 then `POST /api/dotwire/postsend` 200. `sendSystemMessage` returned seq 2 with no webhook call. So never-seen user ids can be added as members, and `moosa` needs no role call.
+
 **Not verified:**
-- postSend running for `sendAsUser`
 - Expo Go remote push on SDK 58
 - Mistral's nudge wording quality
-- that `addRoomMembers` accepts a user id that has never minted a token
 
 None of the proposed code exists yet.
 
@@ -292,14 +292,14 @@ None of the proposed code exists yet.
 | `moosaMessageSchema`, `MOOSA_SENDER_ID` in `packages/shared/src/moosa.ts` | none | the contract above | API `speak`, `dotwire.ts` postSend, mobile `useMoosaInbox` | shared unit test: a valid message parses; a DM notification `{roomId,senderId,seq}` fails to parse | new |
 | `moosa_messages`, `push_tokens` in `packages/db/src/tables/moosa.ts` | none | the columns above, cascade on user delete | `speak`, `push.ts`, `/push-token` | `pnpm db:push` succeeds; deleting a seeded user removes their rows | new |
 | `buildNow` in `lib/moosa/now.ts` | none; `buildContext` is per transaction | reuses `buildContext` with the synthetic "now" transaction, plus goals, `spentToday`, `nudgesToday`, `similar` | `speak` | unit test with fixture rows: a 4-of-5 long-Tuesday history gives `similar = {matched:4, of:5, label:"4 of your last 5 long Tuesdays"}`; no event `title` field anywhere in the output | `buildContext` inspected |
-| `nudgeGate` in `lib/moosa/rules.ts` | none | ordered reasons `no_goals`, `daily_limit`, `no_evidence`, `already_aligned` | `speak`, `/demo/nudge` reply | unit test for each reason and the pass case; 3/5 passes, 2/5 and 3/6 fail | PRD P1 thresholds |
+| `nudgeGate` in `lib/moosa/rules.ts` | none | ordered reasons `no_goals`, `daily_limit`, `no_evidence` | `speak`, `/demo/nudge` reply | unit test for each reason and the pass case; 3/5 passes, 2/5 and 3/6 fail | PRD P1 thresholds |
 | `speak` in `lib/moosa/speak.ts` | none | three kinds; fire-and-forget safe | three triggers | tests with fake `decide`, `askOrNull`, dotwire and db deps: (a) Clef 0.63 → sent, Mistral text; (b) Clef 0.3 → `clef_said_no`; (c) Mistral null → template; (d) dotwire throws → row kept with null seq, no throw; (e) `force` skips gate and Clef | probe numbers |
 | `decide()` in `lib/decide.ts` | used by `categorize` only | also nudge `speak`/`goal` and purchase `loop` | none | unchanged | probe ran OK |
 | `askOrNull` + `NUDGE_TASK` | 4 seams | 5th seam; output guard like `insight.ts` | none | guard test: over 200 chars or a number not in the input → template | `insight.ts` guard inspected |
 | `purchaseCheck` `POST /:id/reflection` | 201 with the saved reflection | the same response, plus a non-blocking `speak` | extension unaffected (the response shape is unchanged) | existing `apps/api/test/pause.test.ts` passes; the reflection reply time doesn't include dotwire (fake a slow dotwire, reply still immediate) | 409 path stays silent |
 | `POST /api/transactions/inject` | 201 with the transaction | the same, plus a non-blocking `speak` | mobile `useInjectNotification` unchanged | manual: inject on the deployed API → card on the phone in under 2 s | |
 | bank insert in `lib/bank/store.ts` | inserts, no side effects | after commit, `speak` for at most 3 "just now" rows | `syncConnection`, `refreshStaleBanks`, `startBankSchedule` | `apps/api/test/bank.test.ts` passes; a history sync of 89 days sends 0 messages | runs inside a db transaction, so the call must come after the commit |
-| `dotwire.ts` postSend | DM → system notification to the recipient's inbox | plus: Moosa nudge → `pushNudge` | none | unit test: a postSend context with sender `moosa` and kind `nudge` calls push once; kind `pause` doesn't; a DM still works | **unverified:** postSend fires for `sendAsUser`. Check on the deployed dotwire with a log line first; if not, call `pushNudge` from `speak` after a successful send |
+| `dotwire.ts` postSend | DM → system notification to the recipient's inbox | plus: Moosa nudge → `pushNudge` | none | unit test: a postSend context with sender `moosa` and kind `nudge` calls push once; kind `pause` doesn't; a DM still works | **verified locally:** postSend fires for `sendAsUser` (dotwire logs show presend 200 then postsend 200); re-check once on the deployed dotwire |
 | `POST /api/demo/nudge` in `routes/demo.ts` | `/reset` only | `{at?, force?}` → `speak` result with `decision` | the debug menu (#17 owner; or the phone issue adds a button) | manual after `/demo/reset`: `at` = the most recent Tuesday 17:15 → `sent: true`, evidence `4 of your last 5 long Tuesdays`, Clef ≥ 0.5; `at` = Saturday 11:00 → `no_evidence` | seed traced by reading; the Clef number on the real pack is unverified |
 | `POST /api/push-token` in `routes/push.ts` | none | upsert, 401 without a session | mobile push registration | route test: 401 signed out; the same token re-posted by another user moves it | |
 | `useMoosaInbox`, `MoosaCard`, Today | Today refetches on focus and pull only | a live card plus invalidation on a new Moosa message | `(tabs)/index.tsx` | manual on an iPhone: Pause "Leave it" on the laptop → the card appears in under 2 s with no pull; dismiss hides it until the next one | `useRoom` README |
