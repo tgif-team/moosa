@@ -250,6 +250,20 @@ test("demo nudge not sent when composer declines", async () => {
 	assert.equal(calls.inserted.length, 0);
 });
 
+test("an overlong nudge body is cut to the schema limit", async () => {
+	const { deps } = fakes({
+		composeNudge: async () => ({ ...sendPlan, body: "y".repeat(400) }),
+	});
+	const r = await speak(
+		"u1",
+		{ type: "demo", at: "x", forced: false },
+		{},
+		deps,
+	);
+	assert.ok(r.sent);
+	assert.equal(moosaMessageSchema.parse(r.message).body.length, 300);
+});
+
 test("demo nudge stores kind, evidence, goalId and goalWords", async () => {
 	const { deps, calls } = fakes({ composeNudge: async () => sendPlan });
 	const r = await speak(

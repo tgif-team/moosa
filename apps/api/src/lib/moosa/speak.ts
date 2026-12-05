@@ -16,7 +16,7 @@ import { type Answer, decide } from "../decide";
 import { askOrNull } from "../llm-seam";
 import { getUserGoals } from "../pause/goals";
 import { keptLine, loadRoom } from "../pause/room";
-import { matchGoals, type PauseCategory } from "../pause/rules";
+import { inferCategory, matchGoals } from "../pause/rules";
 import { loadNow } from "./now";
 import { composeNudge, guardNudge } from "./nudge";
 import { loadOption } from "./option";
@@ -109,7 +109,8 @@ const defaults: SpeakDeps = {
 			.select({
 				site: purchaseChecks.site,
 				decision: purchaseReflections.decision,
-				category: purchaseChecks.category,
+				pageTitle: purchaseChecks.pageTitle,
+				items: purchaseChecks.items,
 				total: purchaseChecks.total,
 			})
 			.from(purchaseChecks)
@@ -128,7 +129,11 @@ const defaults: SpeakDeps = {
 				const room = await loadRoom(
 					userId,
 					matchGoals(
-						[row.category as PauseCategory],
+						inferCategory(
+							row.site,
+							row.items.map((i) => i.name),
+							row.pageTitle,
+						).tags,
 						await getUserGoals(userId),
 					),
 					row.total,
@@ -313,6 +318,7 @@ export async function speak(
 		if (option) decision = { ...decision, option };
 	}
 
+	body = body.slice(0, 300);
 	const row = await d.insertMessage({
 		userId,
 		kind,

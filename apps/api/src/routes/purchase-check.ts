@@ -91,9 +91,13 @@ export const purchaseCheck = new Hono<Env>()
 			getUserGoals(userId),
 			loadSimilarHistory(userId, category, site),
 			aiUsesPurchaseDetails(userId),
-			withTimeout(loadNow(userId, new Date()), 1500),
+			withTimeout(loadNow(userId, new Date()), 500),
 		]);
-		const room = await loadRoom(userId, matchGoals(tags, goals), body.total);
+		const room = await loadRoom(
+			userId,
+			matchGoals(tags, goals),
+			body.total,
+		).catch(() => null);
 		// Off: the rules' question, and nothing goes to the AI.
 		const knownHabits = ai ? await confirmedHabits(userId) : [];
 		const q = await buildPauseQuestion(

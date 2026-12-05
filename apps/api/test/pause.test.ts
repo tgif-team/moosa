@@ -455,6 +455,10 @@ const reviewWith = (room: string, daysLeft: number) =>
 				periodStart: "2026-12-01",
 				periodEnd: "2026-12-07",
 				cap: { amount: "15000", currency: "HUF" },
+				spentSoFar: {
+					amount: String(15000 - Number(room) * daysLeft),
+					currency: "HUF",
+				},
 				todayRoom: { amount: room, currency: "HUF" },
 				daysLeft,
 			},
@@ -490,6 +494,50 @@ test("room: figure and over-the-limit wording", () => {
 	);
 	assert.equal(roomFrom(r, delivery, null, "2026-12-09"), null);
 	assert.equal(roomFrom(r, saving, null, "2026-12-05"), null);
+});
+
+const checkIn = (
+	period: "day" | "week",
+	start: string,
+	end: string,
+	spent: string,
+) =>
+	({
+		goalCheckIns: [
+			{
+				type: "limit",
+				goalId: id,
+				label: "x",
+				subject: "food delivery",
+				period,
+				periodStart: start,
+				periodEnd: end,
+				cap: { amount: "10000", currency: "HUF" },
+				spentSoFar: { amount: spent, currency: "HUF" },
+				todayRoom: { amount: "0", currency: "HUF" },
+				daysLeft: 1,
+			},
+		],
+	}) as unknown as Parameters<typeof roomFrom>[0];
+
+test("room: only a check-in containing today counts, left is cap minus spent", () => {
+	const tomorrow = checkIn("day", "2026-12-06", "2026-12-06", "0");
+	assert.equal(roomFrom(tomorrow, delivery, null, "2026-12-05"), null);
+	const week = roomFrom(
+		checkIn("week", "2026-12-01", "2026-12-07", "7700"),
+		delivery,
+		null,
+		"2026-12-05",
+	);
+	assert.match(roomLine(week as Room), /2 300 Ft left/);
+	const over = roomFrom(
+		checkIn("week", "2026-12-01", "2026-12-07", "12000"),
+		delivery,
+		{ amount: "500", currency: "HUF" },
+		"2026-12-05",
+	);
+	assert.equal(over?.remaining.amount, "0.00");
+	assert.ok(over?.wouldExceed);
 });
 
 test("room line survives with the LLM off; reasons never reach the LLM", async () => {
