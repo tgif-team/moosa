@@ -62,6 +62,7 @@ export const WEEK_SENTENCES_TASK = [
 	"sentences: English, plain text. Rewrite draft as at most two friendly sentences, from the input only, at most 300 characters in total.",
 	"Calm and never shaming; the choice is the user's. A slipped goal is information, with the option to adjust it, never a fault.",
 	"Use only numbers that appear in the input, written the same way. If unsure, use no numbers.",
+	"When the input has a trend, the first sentence keeps it (above, under or level with the last three weeks): the screen shows it nowhere else.",
 	'Do not add a "try tomorrow" step.',
 ].join("\n");
 
