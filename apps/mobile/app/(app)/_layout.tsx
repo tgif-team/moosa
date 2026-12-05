@@ -82,6 +82,7 @@ export default function AppLayout() {
 					<Stack.Screen name="profile/[section]" options={sheetOptions} />
 					<Stack.Screen name="goals-chat" options={sheetOptions} />
 					<Stack.Screen name="goals-settings" options={sheetOptions} />
+					<Stack.Screen name="pattern-goal" options={sheetOptions} />
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />

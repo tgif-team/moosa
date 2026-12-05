@@ -44,6 +44,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Use dotwire for a live Today: the phone refreshes when a purchase arrives | New issue #81. Related ideas not built: friend check-in and ask-a-friend at checkout (need a friend picker), widgets and Live Activities (need a dev build, not Expo Go) |
 | 5 Dec | L22 Chat with the companion: ask about your own spending and get answers from your data | Issue #70 (Ask Moosa: thread in the inbox room, Clef checks the topic, Mistral answers from a privacy-safe pack) |
 | 5 Dec | Instead of a plain "planned" toggle, ask what was behind the purchases that pulled a day down (planned, needed, rough day, treat, impulse, plus a few words), with the score "for now" until answered | Issue #65 part 1 (`docs/SCORE.md` "Purchase context"); `source: "chat"` reserved for #70, check-in mood as a future `rough_day` input in #66 |
+| 5 Dec | Patterns tab polish: more distinction between patterns and between the parts of the screen, and analytics-style visuals for the numbers (occasions as segments, amounts as bars, time of day, weeks) | New issue #96 (after #68); the occasions view needs the skipped dates from the server (#94) |
 
 ## Tier 1: makes the demo much stronger
 

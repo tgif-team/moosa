@@ -1,8 +1,17 @@
 import { useFocusEffect } from "expo-router";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
+import {
+	type ComponentRef,
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+} from "react";
 import {
 	Animated,
 	RefreshControl,
+	type ScrollView,
 	StatusBar,
 	StyleSheet,
 	View,
@@ -21,6 +30,8 @@ export type ScreenProps = {
 	refresh?: { refreshing: boolean; onRefresh: () => void };
 	/** The page has a text field: it scrolls clear of the keyboard (iOS). */
 	keyboard?: boolean;
+	/** The scroll view, for a screen that sends itself back to the top. */
+	scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
 };
 
 export function Screen({
@@ -30,6 +41,7 @@ export function Screen({
 	tabBar = true,
 	refresh,
 	keyboard = false,
+	scrollRef,
 }: ScreenProps) {
 	const insets = useSafeAreaInsets();
 	const hasHero = hero !== undefined && hero !== null;
@@ -76,6 +88,7 @@ export function Screen({
 	}
 	return (
 		<Animated.ScrollView
+			ref={scrollRef}
 			style={base.screen}
 			onScroll={follow ? onScroll : undefined}
 			scrollEventThrottle={16}
