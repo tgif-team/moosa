@@ -304,6 +304,65 @@ test("the pack holds the day's amounts and no dates or private text", () => {
 	assert.equal(buildPack(now, null, [], []).yesterday, null);
 });
 
+test("goals reach the model as their parts, not one sentence", () => {
+	const money = (amount: string) => ({ amount, currency: "HUF" as const });
+	const goals = buildPack(
+		now,
+		null,
+		[],
+		[],
+		[
+			{
+				id: "g1",
+				type: "limit",
+				originalWords: "car maintenance, 15000 less per week",
+				subject: "car_maintenance",
+				cap: money("15000.00"),
+				period: "week",
+			},
+			{
+				id: "g2",
+				type: "swap",
+				originalWords: "Better food on gym days",
+				situation: "after training",
+				avoid: "fast food",
+				prefer: "a cooked meal",
+			},
+			{
+				id: "g3",
+				type: "save_toward",
+				originalWords: "New phone by summer",
+				target: money("200000.00"),
+				by: "2027-06-21",
+			},
+		],
+	).goals;
+	assert.deepEqual(goals, [
+		{
+			title: "car maintenance, 15000 less per week",
+			type: "limit",
+			subject: "car maintenance",
+			cap: "15000.00",
+			currency: "HUF",
+			period: "week",
+		},
+		{
+			title: "Better food on gym days",
+			type: "swap",
+			situation: "after training",
+			avoid: "fast food",
+			prefer: "a cooked meal",
+		},
+		{
+			title: "New phone by summer",
+			type: "save_toward",
+			target: "200000.00",
+			currency: "HUF",
+			by: "2027-06-21",
+		},
+	]);
+});
+
 test("an answer from the user's data is sent with its real amounts", async () => {
 	const { calls, deps } = fakes();
 	const body = await askMoosa("u1", " Why was yesterday red? ", deps);

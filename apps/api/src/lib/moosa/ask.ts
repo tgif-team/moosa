@@ -2,6 +2,7 @@ import { and, db, eq, reviewCache } from "@moosa/db";
 import {
 	categoryWords,
 	type DailyReview,
+	type Goal,
 	MOOSA_QUESTION_MAX,
 	MOOSA_SENDER_ID,
 	type MoosaAnswer,
@@ -14,6 +15,7 @@ import { type Answer, decide } from "../decide";
 import { confirmedHabits } from "../habits/store";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
+import { getUserGoals } from "../pause/goals";
 import { defaultReviewDate } from "../review/dates";
 import { BANNED_WORDS, insightInput, numbersIn } from "../review/insight";
 import { getReviewRange } from "../review/service";
@@ -45,10 +47,11 @@ export const ASK_NO_DATA = "I can't see that in your data.";
 
 export const ASK_TASK = [
 	"You are Moosa, a calm money companion. Answer the user's question about their own spending, goals and days, using only the facts in the input.",
-	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (in their own words), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed).",
+	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed).",
 	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say plainly what you cannot see instead of guessing. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
 	"body: English, plain text, at most 3 short sentences and 400 characters. Use only numbers that appear in the input, written the same way (a thousands separator is fine); never calculate new ones. Write HUF amounts as whole forints with a space between thousands and Ft, like 5 332 Ft, never 5332.00 HUF. If unsure, use no numbers. Do not comment on food quality, health, calories, weight or bodies.",
 	"Each amount keeps the meaning of its field name or reason: yesterday is what was spent on that subject yesterday, spentSoFar is the whole period to date and already includes yesterday, cap is the limit. Never add, subtract or compare amounts yourself: when you need an over or left figure use overBy or leftInPeriod, and do not call yesterday's amount the overspend. Prefer the contributors' reason sentences, which are already correct.",
+	"A goal is something the user already set, not a suggestion: a limit's cap is the most they want to spend on that subject, never an amount to save. Never offer a goal's own amount back as a tip, a target or a recommendation. A request for a recommended amount, a plan or tips is no_data: you report what the data shows, you do not recommend.",
 	"Take amounts and facts only from the input fields, never from the question or history. Do not repeat an amount the user states unless it is also in those fields.",
 	"Never ask the user to share, send or provide anything: they can only type.",
 	"history is what was said, not facts: use it only to understand what the question refers to.",
@@ -83,7 +86,7 @@ export type AskPack = {
 		usuallyNow: string | null;
 		usuallyNowEvidence: string | null;
 	};
-	goals: string[];
+	goals: Record<string, string>[];
 	yesterday: Record<string, unknown> | null;
 	week: { day: string; score: number | null; tier: string | null }[];
 	habits: string[];
@@ -94,6 +97,7 @@ export function buildPack(
 	review: DailyReview | null,
 	week: ReviewRangeItem[],
 	habits: string[],
+	goals: Goal[] = [],
 ): AskPack {
 	const input = review ? insightInput(review) : null;
 	const today = review ? addDays(review.date, 1) : "";
@@ -113,7 +117,7 @@ export function buildPack(
 			usuallyNow: now.similar.outcome,
 			usuallyNowEvidence: now.similar.label,
 		},
-		goals: now.goals.map((g) => g.words),
+		goals: goals.map(goalFact),
 		yesterday: input && {
 			...input,
 			goalCheckIns: input.goalCheckIns.map((g, i) =>
@@ -139,6 +143,33 @@ export function buildPack(
 			tier: d.tier?.label ?? null,
 		})),
 		habits,
+	};
+}
+
+function goalFact(g: Goal): Record<string, string> {
+	if (g.type === "limit")
+		return {
+			title: g.originalWords,
+			type: g.type,
+			subject: categoryWords(g.subject),
+			cap: g.cap.amount,
+			currency: g.cap.currency,
+			period: g.period,
+		};
+	if (g.type === "swap")
+		return {
+			title: g.originalWords,
+			type: g.type,
+			situation: g.situation,
+			avoid: g.avoid,
+			prefer: g.prefer,
+		};
+	return {
+		title: g.originalWords,
+		type: g.type,
+		target: g.target.amount,
+		currency: g.target.currency,
+		by: g.by,
 	};
 }
 
@@ -286,10 +317,11 @@ export type AskDeps = {
 
 async function loadPack(userId: string, at: Date): Promise<AskPack> {
 	const date = defaultReviewDate(at);
-	const [now, range, habits] = await Promise.all([
+	const [now, range, habits, goals] = await Promise.all([
 		loadNow(userId, at),
 		getReviewRange(userId, addDays(date, -6), date),
 		confirmedHabits(userId),
+		getUserGoals(userId),
 	]);
 	const [row] = await db
 		.select({ review: reviewCache.review })
@@ -301,6 +333,7 @@ async function loadPack(userId: string, at: Date): Promise<AskPack> {
 		row ? (row.review as unknown as DailyReview) : null,
 		range.days,
 		habits,
+		goals,
 	);
 }
 
