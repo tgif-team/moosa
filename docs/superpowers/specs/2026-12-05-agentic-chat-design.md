@@ -36,7 +36,7 @@ Sat 5 Dec 2026. Branch `feat/146-agentic-chat`, from `main` at 4c947af (PR #148 
 
 **Would make it a failure.** An action that runs without a tap. A card for a purchase the user does not have. The model choosing points or writing the confirmation text. Purchase details reaching an AI service with the switch off.
 
-**Time.** The feature freeze is Sun 6 Dec 08:00 (`docs/MVP.md`, Timeline); the issue's "Sun 12:00" is the end of the hackathon.
+**Time.** The feature freeze is Sun 6 Dec 12:00 (Márk, 5 Dec). The timeline in `docs/MVP.md` still says 08:00.
 
 ## Approaches
 
@@ -352,7 +352,7 @@ Each step works on its own and can ship alone.
 
 | Point | Answer in this design |
 | --- | --- |
-| 1. The freeze is Sun 08:00, not 12:00 | Taken over ("Time", above) |
+| 1. The freeze is Sun 08:00, not 12:00 | Márk says noon stands; the timeline in `docs/MVP.md` is the line to correct |
 | 2. "That delivery on Thursday" cannot work with the 2-day window | Chat reaches 7 days back; `docs/SCORE.md` changes; Péter agreed in person |
 | 3. Lookups change what goes to the AI | Decided (Márk approved this design): with the switch on, Mistral sees the last 7 days of purchases with shop names, lookup rows, and Pause reasons on a lookup. berget.ai sees the user's messages only. `docs/CONSENT.md` is in "Docs that change" |
 | 4. Acceptance 3 is already true today | The chat stays off entirely with the switch off (the gate is first). A tap on a card made earlier still works, because it calls no AI |

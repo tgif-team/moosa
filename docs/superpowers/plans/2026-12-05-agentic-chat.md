@@ -14,7 +14,7 @@
 
 - Branch `feat/146-agentic-chat`. Never commit to `main`. **Do not push and do not open a pull request**: the user does that.
 - The team merges into `main` all the time. Before Task 1 and again before Task 10, `git fetch` and `git merge origin/main` into the branch (the branch is local only). Open pull requests touch the same files: #158 `packages/shared/src/moosa.ts`; #160 and #153 `docs/CONSENT.md`. On a conflict keep both sides' intent; stop and ask when that is unclear.
-- The feature freeze is Sun 6 Dec 08:00. Tasks 1 to 6 are the part that must land; 7 to 9 each add one thing and can be left out.
+- The feature freeze is Sun 6 Dec 12:00. Tasks 1 to 6 are the part that must land; 7 to 9 each add one thing and can be left out.
 - Commit after every task: one line, imperative, lower case, no body, no trailers, no co-author line (`git add <paths>` only, never `-A`).
 - The pre-commit hook runs `pnpm typecheck` and Biome over the whole workspace, so one implementer at a time in this checkout, and a commit must leave every package type-checking.
 - **Add no comments to code**, in new or edited lines. Leave existing comments as they are.
