@@ -87,6 +87,7 @@ export async function buildPauseQuestion(
 			continued: rules.similar.filter((h) => h.decision === "continued").length,
 		},
 		...(input.knownHabits?.length ? { knownHabits: input.knownHabits } : {}),
+		...(input.day ? { day: input.day } : {}),
 	};
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -116,6 +117,25 @@ export async function buildPauseQuestion(
 		};
 	} catch {
 		return fallback;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+export async function withTimeout<T>(
+	p: Promise<T>,
+	ms: number,
+): Promise<T | null> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			p,
+			new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), ms);
+			}),
+		]);
+	} catch {
+		return null;
 	} finally {
 		clearTimeout(timer);
 	}

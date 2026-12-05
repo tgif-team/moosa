@@ -9,9 +9,10 @@ import {
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
 import { confirmedHabits } from "../lib/habits/store";
+import { loadNow } from "../lib/moosa/now";
 import { speakLater } from "../lib/moosa/speak";
 import { getUserGoals } from "../lib/pause/goals";
-import { buildPauseQuestion } from "../lib/pause/question";
+import { buildPauseQuestion, withTimeout } from "../lib/pause/question";
 import { loadRoom } from "../lib/pause/room";
 import {
 	inferCategory,
@@ -86,10 +87,11 @@ export const purchaseCheck = new Hono<Env>()
 		const site = normalizeSite(body.site);
 		const itemNames = body.items.map((i) => i.name);
 		const { category, tags } = inferCategory(site, itemNames, body.pageTitle);
-		const [goals, history, ai] = await Promise.all([
+		const [goals, history, ai, now] = await Promise.all([
 			getUserGoals(userId),
 			loadSimilarHistory(userId, category, site),
 			aiUsesPurchaseDetails(userId),
+			withTimeout(loadNow(userId, new Date()), 1500),
 		]);
 		const room = await loadRoom(userId, matchGoals(tags, goals), body.total);
 		// Off: the rules' question, and nothing goes to the AI.
@@ -104,6 +106,12 @@ export const purchaseCheck = new Hono<Env>()
 				goals,
 				history,
 				knownHabits,
+				day: now
+					? {
+							longDay: now.similar.longDay,
+							deadlineWithin48h: now.context.deadlineWithin48h,
+						}
+					: undefined,
 			},
 			{ ai },
 		);

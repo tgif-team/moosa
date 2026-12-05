@@ -488,6 +488,17 @@ export type PastReflection = {
 	reason?: string;
 };
 
+export type PauseDay = { longDay: boolean; deadlineWithin48h: boolean };
+
+export function dayClause(day: PauseDay | null | undefined): string | null {
+	if (!day) return null;
+	if (day.longDay && day.deadlineWithin48h)
+		return "Long day, and a deadline coming up.";
+	if (day.longDay) return "It's been a long day.";
+	if (day.deadlineWithin48h) return "You have a deadline coming up.";
+	return null;
+}
+
 export type PauseInput = {
 	site: string;
 	itemNames: string[];
@@ -495,6 +506,7 @@ export type PauseInput = {
 	goals: Goal[];
 	/** Earlier reflections on similar purchases (same category or site), newest first. */
 	history: PastReflection[];
+	day?: PauseDay;
 };
 
 export type GoalMatch = {
@@ -649,7 +661,7 @@ export function rulesQuestion(input: PauseInput): RulesResult {
 		category,
 		tags,
 		alignment: match.alignment,
-		question: line ? `${line} ${base}` : base,
+		question: [line, dayClause(input.day), base].filter(Boolean).join(" "),
 		goalWords: match.goal?.originalWords ?? null,
 		match,
 		similar,

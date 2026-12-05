@@ -9,9 +9,10 @@ import {
 	PAUSE_TASK,
 	pauseQuestionSchema,
 } from "../src/lib/pause/llm";
-import { buildPauseQuestion } from "../src/lib/pause/question";
+import { buildPauseQuestion, withTimeout } from "../src/lib/pause/question";
 import { keptLine, type Room, roomFrom, roomLine } from "../src/lib/pause/room";
 import {
+	dayClause,
 	inferCategory,
 	matchGoals,
 	normalizeSite,
@@ -526,4 +527,104 @@ test("room line survives with the LLM off; reasons never reach the LLM", async (
 	assert.match(q.roomLine ?? "", /2 300 Ft left/);
 	assert.ok(seen.length > 0);
 	assert.ok(!seen.includes("SECRET-REASON-TEXT"));
+});
+
+test("dayClause copy", () => {
+	assert.equal(
+		dayClause({ longDay: true, deadlineWithin48h: false }),
+		"It's been a long day.",
+	);
+	assert.equal(
+		dayClause({ longDay: false, deadlineWithin48h: true }),
+		"You have a deadline coming up.",
+	);
+	assert.equal(
+		dayClause({ longDay: true, deadlineWithin48h: true }),
+		"Long day, and a deadline coming up.",
+	);
+	assert.equal(dayClause({ longDay: false, deadlineWithin48h: false }), null);
+	assert.equal(dayClause(undefined), null);
+	assert.equal(dayClause(null), null);
+});
+
+test("rulesQuestion carries the day clause before the base question", () => {
+	const input = {
+		site: "wolt.com",
+		itemNames: ["Pizza"],
+		goals: [delivery],
+		history: [],
+	};
+	const plain = rulesQuestion(input).question;
+	const withDay = rulesQuestion({
+		...input,
+		day: { longDay: true, deadlineWithin48h: false },
+	}).question;
+	assert.equal(withDay, `It's been a long day. ${plain}`);
+});
+
+test("day clause and room line survive with the LLM off", async () => {
+	const room = roomFrom(
+		reviewWith("1150", 2),
+		delivery,
+		{ amount: "4890", currency: "HUF" },
+		"2026-12-05",
+	);
+	let called = false;
+	const q = await buildPauseQuestion(
+		{
+			site: "wolt.com",
+			itemNames: ["Pizza"],
+			goals: [delivery],
+			history: [],
+			total: { amount: "4890", currency: "HUF" },
+			room,
+			day: { longDay: false, deadlineWithin48h: true },
+		},
+		{
+			ai: false,
+			llm: async () => {
+				called = true;
+				return null;
+			},
+		},
+	);
+	assert.ok(!called);
+	assert.ok(q.question.includes("You have a deadline coming up."));
+	assert.match(q.roomLine ?? "", /2 300 Ft left/);
+});
+
+test("only the day booleans are added to the LLM input", async () => {
+	const base = {
+		site: "wolt.com",
+		itemNames: ["Pizza"],
+		goals: [delivery],
+		history: [],
+		total: { amount: "4890", currency: "HUF" },
+	};
+	let withDay: Record<string, unknown> = {};
+	let without: Record<string, unknown> = {};
+	await buildPauseQuestion(
+		{ ...base, day: { longDay: true, deadlineWithin48h: false } },
+		{
+			llm: async (i) => {
+				withDay = i as Record<string, unknown>;
+				return null;
+			},
+		},
+	);
+	await buildPauseQuestion(base, {
+		llm: async (i) => {
+			without = i as Record<string, unknown>;
+			return null;
+		},
+	});
+	assert.deepEqual(withDay.day, { longDay: true, deadlineWithin48h: false });
+	const { day: _day, ...rest } = withDay;
+	assert.deepEqual(rest, without);
+});
+
+test("withTimeout resolves null on hang or rejection", async () => {
+	assert.equal(await withTimeout(new Promise(() => {}), 10), null);
+	assert.equal(await withTimeout(Promise.reject(new Error("x")), 10), null);
+	assert.equal(await withTimeout(Promise.resolve(5), 10), 5);
 });
