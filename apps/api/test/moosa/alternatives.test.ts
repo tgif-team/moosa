@@ -6,11 +6,14 @@ import {
 } from "../../../../packages/db/src/seed/persona";
 import {
 	isSameMerchant,
+	MAX_WALK_MINUTES,
 	minutesUntilClose,
 	type PickInput,
 	PLACES,
 	type Place,
 	pickAlternatives,
+	placeSchema,
+	walkFrom,
 } from "../../src/lib/moosa/alternatives";
 
 // Tuesday 1 December 2026, 17:15 in Budapest (UTC+1).
@@ -34,18 +37,60 @@ function place(id: string): Place {
 	return found;
 }
 
+/** A copy of a place with a made-up price, for tests not about prices. */
+function priced(id: string, amount = "2000"): Place {
+	return {
+		...place(id),
+		price: huf(amount),
+		priceItem: "a test item",
+		priceSource: { url: "https://example.com/menu", type: "official" },
+	};
+}
+
 /** Budapest wall time in December. */
 const dec = (day: number, time: string) =>
 	new Date(`2026-12-${String(day).padStart(2, "0")}T${time}:00+01:00`);
 
 describe("places list", () => {
 	it("has unique ids and a source and check date per row", () => {
-		assert.ok(PLACES.length >= 9);
+		assert.ok(PLACES.length >= 16);
 		assert.equal(new Set(PLACES.map((p) => p.id)).size, PLACES.length);
 		for (const p of PLACES) {
 			assert.equal(p.checkedOn, "2026-12-05");
-			assert.match(p.priceSource.url, /^https:/);
+			if (p.priceSource) assert.match(p.priceSource.url, /^https:/);
+			if (p.priceRange) {
+				assert.match(p.priceRange.source.url, /^https:/);
+				assert.equal(p.priceRange.source.checkedOn, "2026-12-05");
+				assert.ok(p.priceRange.min <= p.priceRange.max, p.id);
+			}
 			assert.match(p.hoursSource.url, /^https:/);
+			assert.ok(p.lat !== undefined && p.lng !== undefined, p.id);
+			// Within about 1.5 km of Fővám tér.
+			assert.ok(Math.abs(p.lat - 47.4863) < 0.014, p.id);
+			assert.ok(Math.abs(p.lng - 19.0581) < 0.02, p.id);
+		}
+	});
+});
+
+describe("price sources", () => {
+	it("never takes a price from a delivery app or a map listing", () => {
+		for (const p of PLACES) {
+			for (const url of [p.priceSource?.url, p.priceRange?.source.url]) {
+				if (url) assert.doesNotMatch(url, /wolt|foodora|google|semeny/i, p.id);
+			}
+		}
+	});
+
+	it("keeps places whose price is unknown, without one", () => {
+		for (const id of [
+			"manna-abc-vamhaz-korut",
+			"bageri-raday",
+			"bistro-38-raday",
+			"ren-ze-raday",
+		]) {
+			const p = place(id);
+			assert.equal(p.price, undefined, id);
+			assert.equal(p.priceRange, undefined, id);
 		}
 	});
 });
@@ -60,7 +105,7 @@ describe("demo moment", () => {
 		}
 		assert.deepEqual(
 			picks.map((p) => p.placeId),
-			["tesco-expressz-kalvin-ter", "manna-abc-vamhaz-korut"],
+			["tesco-expressz-kalvin-ter", "leves-vamhaz-korut"],
 		);
 	});
 
@@ -80,20 +125,27 @@ describe("demo moment", () => {
 		const [first] = pickAlternatives(demo);
 		assert.equal(
 			first.line,
-			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1 389 Ft, around 5 minutes' walk from campus.",
+			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1 199 Ft, around 5 minutes' walk from campus.",
 		);
-		for (const p of PLACES) {
+		for (const p of PLACES.filter((p) => p.kind !== "clothes")) {
 			const [pick] = pickAlternatives({
 				...demo,
 				at: dec(1, "13:00"),
 				usualCost: huf("100000"),
 				places: [p],
 			});
+			if (!p.price && !p.priceRange) {
+				assert.equal(pick, undefined, p.id);
+				continue;
+			}
 			assert.match(
 				pick.line,
-				/near campus.*about [\d ]+ Ft.*walk from campus\.$/,
+				/near campus has .*(for about [\d ]+ Ft|at [\d ]+–[\d ]+ Ft on its menu), around \d+ minutes' walk from campus\.$/,
 			);
-			assert.doesNotMatch(pick.line, /from you|health|calori|diet|\bfit\b/i);
+			assert.doesNotMatch(
+				pick.line,
+				/from you|health|calori|diet|\bfit\b|save|cheaper/i,
+			);
 		}
 	});
 
@@ -114,7 +166,7 @@ describe("returns nothing rather than a wrong option", () => {
 		["a category no place replaces", { usualCategory: "transport" }],
 		["at home", { placeType: "home" }],
 		["at the gym", { placeType: "gym" }],
-		["nothing cheaper", { usualCost: huf("1389") }],
+		["nothing cheaper", { usualCost: huf("1199") }],
 	];
 	for (const [name, change] of none) {
 		it(name, () => {
@@ -125,7 +177,7 @@ describe("returns nothing rather than a wrong option", () => {
 
 describe("public holidays", () => {
 	const noon = (date: string) => new Date(`${date}T12:00:00Z`);
-	const input = { ...demo, places: [place("manna-abc-vamhaz-korut")] };
+	const input = { ...demo, places: [place("tesco-expressz-kalvin-ter")] };
 
 	it("offers nothing on any of them", () => {
 		for (const date of [
@@ -212,7 +264,7 @@ describe("opening hours", () => {
 	});
 
 	it("leaves time to walk there and buy before closing", () => {
-		const only = { ...demo, places: [place("bageri-raday")] };
+		const only = { ...demo, places: [priced("bageri-raday")] };
 		// Closes 18:30, six minutes away, five to buy.
 		assert.equal(pickAlternatives({ ...only, at: dec(1, "18:19") }).length, 1);
 		assert.deepEqual(pickAlternatives({ ...only, at: dec(1, "18:20") }), []);
@@ -247,7 +299,7 @@ describe("merchant history", () => {
 				...demo,
 				at: dec(1, "13:00"),
 				usualCost: huf("100000"),
-				places: [place(id)],
+				places: [priced(id)],
 			};
 			assert.equal(pickAlternatives(only).length, 1, id);
 			assert.deepEqual(
@@ -284,11 +336,11 @@ describe("merchant history", () => {
 	it("never offers a place bought from in the last week", () => {
 		const picks = pickAlternatives({
 			...demo,
-			recentMerchants: ["TESCO EXPRESSZ BUDAPEST", "Manna ABC"],
+			recentMerchants: ["TESCO EXPRESSZ BUDAPEST"],
 		});
 		assert.deepEqual(
 			picks.map((p) => p.placeId),
-			["bageri-raday"],
+			["leves-vamhaz-korut"],
 		);
 	});
 
@@ -304,7 +356,7 @@ describe("merchant history", () => {
 		const picks = pickAlternatives({ ...demo, knownMerchants: ["Tesco"] });
 		assert.deepEqual(
 			picks.map((p) => p.placeId),
-			["manna-abc-vamhaz-korut", "bageri-raday"],
+			["leves-vamhaz-korut", "tesco-expressz-kalvin-ter"],
 		);
 	});
 });
@@ -321,7 +373,7 @@ describe("swap goals", () => {
 	const input = {
 		...demo,
 		usualCost: huf("2000"),
-		places: [place("bageri-raday")],
+		places: [priced("bageri-raday", "2500")],
 	};
 
 	it("may name a dearer place the goal asks for", () => {
@@ -344,7 +396,7 @@ describe("swap goals", () => {
 		assert.equal(dearer("a bakery, not a restaurant").length, 1);
 		const restaurant = {
 			...input,
-			places: [place("ren-ze-raday")],
+			places: [priced("ren-ze-raday", "2500")],
 			at: dec(1, "13:00"),
 			goals: [{ ...swap, prefer: "cooking at home, not a restaurant" }],
 		};
@@ -354,5 +406,241 @@ describe("swap goals", () => {
 	it("stays strictly cheaper when there is a money goal", () => {
 		assert.deepEqual(pickAlternatives({ ...input, goals: [swap, goal] }), []);
 		assert.deepEqual(pickAlternatives({ ...input, goals: [] }), []);
+	});
+});
+
+describe("by position (#147)", () => {
+	// On Kálvin tér, at Zing Burger's door.
+	const kalvin = { lat: 47.488936, lng: 19.06059 };
+	// Astoria, a ten-minute walk north of campus.
+	const astoria = { lat: 47.4945, lng: 19.0593 };
+
+	it("names the nearest open, cheaper places within the walking limit", () => {
+		const picks = pickAlternatives({ ...demo, position: kalvin });
+		// Manna ABC has no known price and Zing's burgers reach above the usual
+		// spend (#156), so neither is offered.
+		assert.deepEqual(
+			picks.map((p) => p.placeId),
+			["tesco-expressz-kalvin-ter", "leves-vamhaz-korut"],
+		);
+		for (const pick of picks) {
+			assert.ok(pick.walkMinutes <= MAX_WALK_MINUTES);
+			assert.ok(Number(pick.price.amount) < 2680);
+			assert.equal(pick.walkMinutes, walkFrom(kalvin, place(pick.placeId)));
+			assert.match(pick.line, /minutes' walk away\.$/);
+			assert.doesNotMatch(pick.line, /campus/);
+		}
+	});
+
+	it("offers nothing when the user is far from every place", () => {
+		// Óbuda, about six kilometres away.
+		const obuda = { lat: 47.54, lng: 19.04 };
+		assert.deepEqual(pickAlternatives({ ...demo, position: obuda }), []);
+		assert.deepEqual(
+			pickAlternatives({
+				...demo,
+				usualCategory: "shopping",
+				usualCost: huf("20000"),
+				position: obuda,
+			}),
+			[],
+		);
+	});
+
+	it("leaves out a place beyond the limit even when it is cheaper", () => {
+		const humana = place("humana-ferenc-korut");
+		const walk = walkFrom(astoria, humana);
+		assert.ok(walk !== null && walk > MAX_WALK_MINUTES);
+		const picks = pickAlternatives({
+			...demo,
+			at: dec(1, "13:00"),
+			usualCategory: "shopping",
+			usualCost: huf("5000"),
+			position: astoria,
+		});
+		assert.ok(!picks.some((p) => p.placeId === humana.id));
+	});
+
+	it("is not limited to campus purchases when the position is known", () => {
+		assert.ok(
+			pickAlternatives({ ...demo, placeType: "home", position: kalvin })
+				.length >= 1,
+		);
+	});
+
+	it("puts a place a swap goal asks for first, then distance", () => {
+		const swap = {
+			id: goal.id,
+			type: "swap" as const,
+			originalWords: "bakery instead of fast food",
+			situation: "after class",
+			avoid: "fast food",
+			prefer: "a bakery",
+		};
+		const [first] = pickAlternatives({
+			...demo,
+			at: dec(1, "13:00"),
+			goals: [swap],
+			position: kalvin,
+		});
+		assert.equal(place(first.placeId).kind, "bakery");
+	});
+});
+
+describe("without a position", () => {
+	it("behaves as the campus list did", () => {
+		assert.deepEqual(
+			pickAlternatives({ ...demo, position: null }),
+			pickAlternatives(demo),
+		);
+		const [first] = pickAlternatives(demo);
+		assert.equal(first.walkMinutes, place(first.placeId).walkMinutes);
+		assert.match(first.line, /walk from campus\.$/);
+	});
+
+	it("never names a clothes shop", () => {
+		assert.deepEqual(
+			pickAlternatives({
+				...demo,
+				at: dec(1, "13:00"),
+				usualCategory: "shopping",
+				usualCost: huf("20000"),
+			}),
+			[],
+		);
+	});
+});
+
+describe("clothes", () => {
+	const astoria = { lat: 47.4945, lng: 19.0593 };
+	const shopping = {
+		...demo,
+		at: dec(1, "13:00"),
+		usualCategory: "shopping",
+		usualCost: huf("5000"),
+		position: astoria,
+	};
+
+	it("names a cheaper clothes shop near the user for a shopping purchase", () => {
+		const picks = pickAlternatives(shopping);
+		assert.deepEqual(
+			picks.map((p) => p.placeId),
+			["pepco-karoly-korut"],
+		);
+		assert.match(
+			picks[0].line,
+			/^Pepco Károly körút has a basic cotton T-shirt for about 1 800 Ft/,
+		);
+	});
+
+	it("is cheaper only below the usual shopping purchase", () => {
+		assert.deepEqual(
+			pickAlternatives({ ...shopping, usualCost: huf("1800") }),
+			[],
+		);
+	});
+
+	it("never answers a food purchase", () => {
+		for (const position of [astoria, { lat: 47.48317, lng: 19.06946 }]) {
+			const picks = pickAlternatives({
+				...demo,
+				at: dec(1, "13:00"),
+				usualCost: huf("100000"),
+				position,
+			});
+			for (const pick of picks) {
+				assert.notEqual(place(pick.placeId).kind, "clothes");
+			}
+		}
+	});
+
+	it("skips a shop bought from this week", () => {
+		assert.deepEqual(
+			pickAlternatives({ ...shopping, recentMerchants: ["PEPCO 1051 BP"] }),
+			[],
+		);
+	});
+});
+
+describe("menu price ranges", () => {
+	const zing = { ...demo, places: [place("zing-burger-kalvin")] };
+
+	it("offers a place whose whole range is at or below the usual, in range words", () => {
+		const [pick] = pickAlternatives({ ...zing, usualCost: huf("4000") });
+		assert.equal(
+			pick.line,
+			"Zing Burger Kálvin near campus has burgers at 1 990–3 990 Ft on its menu, around 6 minutes' walk from campus.",
+		);
+		assert.deepEqual(pick.price, huf("3990"));
+		assert.equal(
+			pickAlternatives({ ...zing, usualCost: huf("3990") }).length,
+			1,
+		);
+	});
+
+	it("does not offer a range that straddles the usual as cheaper", () => {
+		for (const usual of ["1990", "2680", "3989"]) {
+			assert.deepEqual(
+				pickAlternatives({ ...zing, usualCost: huf(usual) }),
+				[],
+				usual,
+			);
+		}
+	});
+
+	it("never offers a place with no known price", () => {
+		const manna = place("manna-abc-vamhaz-korut");
+		assert.deepEqual(
+			pickAlternatives({ ...demo, usualCost: huf("100000"), places: [manna] }),
+			[],
+		);
+		// Not even for a swap goal that asks for this kind of place.
+		const swap = {
+			id: goal.id,
+			type: "swap" as const,
+			originalWords: "supermarket instead of fast food",
+			situation: "after class",
+			avoid: "fast food",
+			prefer: "the supermarket",
+		};
+		assert.deepEqual(
+			pickAlternatives({ ...demo, goals: [swap], places: [manna] }),
+			[],
+		);
+		assert.equal(
+			pickAlternatives({
+				...demo,
+				goals: [swap],
+				places: [priced(manna.id, "3000")],
+			}).length,
+			1,
+		);
+	});
+
+	it("keeps the exact-price path as it was", () => {
+		const tesco = { ...demo, places: [place("tesco-expressz-kalvin-ter")] };
+		const [pick] = pickAlternatives({ ...tesco, usualCost: huf("1200") });
+		assert.equal(
+			pick.line,
+			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1 199 Ft, around 5 minutes' walk from campus.",
+		);
+		assert.deepEqual(pick.price, huf("1199"));
+		// Strictly below: the same price is not cheaper.
+		assert.deepEqual(
+			pickAlternatives({ ...tesco, usualCost: huf("1199") }),
+			[],
+		);
+	});
+
+	it("rejects a range whose min is above its max, and a lone price", () => {
+		const zing = place("zing-burger-kalvin");
+		assert.ok(zing.priceRange);
+		const bad = { ...zing, priceRange: { ...zing.priceRange, min: 5000 } };
+		assert.equal(placeSchema.safeParse(bad).success, false);
+		const lone = {
+			...place("tesco-expressz-kalvin-ter"),
+			priceSource: undefined,
+		};
+		assert.equal(placeSchema.safeParse(lone).success, false);
 	});
 });

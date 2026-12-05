@@ -1,10 +1,7 @@
 import { memo, useRef } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, {
-	Easing,
-	Keyframe,
-	useReducedMotion,
-} from "react-native-reanimated";
+import Animated, { Easing, Keyframe } from "react-native-reanimated";
+import { useReduceMotion } from "@/lib/motion";
 import { Text, type TextTone } from "./Text";
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
@@ -41,7 +38,7 @@ export const RevealText = memo(function RevealText({
 	reveal: boolean;
 	tone?: TextTone;
 }) {
-	const reduced = useReducedMotion();
+	const reduced = useReduceMotion();
 	if (!reveal || reduced)
 		return (
 			<Text variant="body" tone={tone}>

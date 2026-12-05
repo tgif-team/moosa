@@ -351,3 +351,31 @@ test("a nudge carries the place option, and goes out without it on failure", asy
 	assert.ok(without.sent);
 	assert.equal(without.message.option, undefined);
 });
+
+test("a position reaches the place pick and is not stored (#147)", async () => {
+	const plan = {
+		send: true,
+		body: "Hi",
+		goal: null,
+		evidence: null,
+		decision: { outcome: "fast_food" },
+	} as unknown as NudgePlan;
+	const seen: unknown[] = [];
+	const { deps, calls } = fakes({
+		loadNow: async () => ({}) as NowContext,
+		composeNudge: async () => plan,
+		loadOption: async (_u, _at, _c, position) => {
+			seen.push(position);
+			return null;
+		},
+	});
+	const position = { lat: 47.488936, lng: 19.06059 };
+	await speak(
+		"u1",
+		{ type: "demo", at: new Date().toISOString(), forced: true },
+		{ force: true, position },
+		deps,
+	);
+	assert.deepEqual(seen, [position]);
+	assert.doesNotMatch(JSON.stringify(calls.inserted), /47\.48|19\.06|lat|lng/);
+});

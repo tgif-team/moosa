@@ -41,6 +41,8 @@ const online = await db.execute(sql`select 1`).then(
 const skip = online ? false : "local database not running (pnpm db:up)";
 
 const ME = `test-bank-${randomUUID()}`;
+/** Not on the allow-list. */
+const OTHER = `test-bank-other-${randomUUID()}`;
 const { privateKey } = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
 	privateKeyEncoding: { type: "pkcs8", format: "pem" },
@@ -62,9 +64,18 @@ const production: BankConfig = {
 const daysAgo = (n: number) =>
 	new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
+const HU_BANKS = [
+	{ name: "OTP Bank", country: "HU", logo: "https://logo.test/otp.png" },
+	{ name: "K&H Bank", country: "HU", logo: "" },
+];
+
 /** A small Enable Banking: two Hungarian banks, the mock bank in Finland. */
-function fakeBank() {
+function fakeBank(
+	hu: { name: string; country: string; logo: string }[] = HU_BANKS,
+) {
 	const fake = {
+		/** Sessions ended at the bank. */
+		deleted: [] as string[],
 		slowMs: 0,
 		started: [] as {
 			state: string;
@@ -104,10 +115,6 @@ function fakeBank() {
 		const body = init?.body ? JSON.parse(String(init.body)) : {};
 		if (url.pathname === "/aspsps") {
 			fake.lists++;
-			const hu = [
-				{ name: "OTP Bank", country: "HU", logo: "https://logo.test/otp.png" },
-				{ name: "K&H Bank", country: "HU", logo: "" },
-			];
 			const all = [...hu, { name: "Mock ASPSP", country: "FI", logo: null }];
 			return Response.json({
 				aspsps: url.searchParams.get("country") === "HU" ? hu : all,
@@ -138,8 +145,10 @@ function fakeBank() {
 				accounts,
 			});
 		}
-		if (url.pathname.startsWith("/sessions/") && method === "DELETE")
+		if (url.pathname.startsWith("/sessions/") && method === "DELETE") {
+			fake.deleted.push(url.pathname.slice("/sessions/".length));
 			return Response.json({});
+		}
 		if (url.pathname.endsWith("/transactions")) {
 			fake.asked.push(url.searchParams.get("date_from") ?? "");
 			if (fake.slowMs) await new Promise((r) => setTimeout(r, fake.slowMs));
@@ -201,13 +210,17 @@ const removeConnections = async (app: App) => {
 
 before(async () => {
 	if (!online) return;
-	await db
-		.insert(user)
-		.values({ id: ME, name: "Bank test", email: `${ME}@example.test` });
+	await db.insert(user).values([
+		{ id: ME, name: "Bank test", email: `${ME}@example.test` },
+		{ id: OTHER, name: "Bank test 2", email: `${OTHER}@example.test` },
+	]);
 });
 
 after(async () => {
-	if (online) await db.delete(user).where(eq(user.id, ME));
+	if (online) {
+		await db.delete(user).where(eq(user.id, ME));
+		await db.delete(user).where(eq(user.id, OTHER));
+	}
 	await (db.$client as { end: () => Promise<void> }).end();
 });
 
@@ -288,7 +301,7 @@ test("banks: the lists are kept a few minutes, not fetched every time", {
 	assert.equal(fake.lists, 4);
 });
 
-test("connect: the test bank under its own country; exp:// only in sandbox", {
+test("connect: the test bank under its own country; exp:// for test banks or listed users", {
 	skip,
 }, async () => {
 	const { fake, fetcher } = fakeBank();
@@ -314,9 +327,19 @@ test("connect: the test bank under its own country; exp:// only in sandbox", {
 	);
 
 	const prod = router(production, fetcher);
+	// A listed user on real banks may come back to Expo Go (#74).
+	assert.equal(
+		(
+			await prod.request(
+				"/connect",
+				json({ bank: "OTP Bank", returnUrl: "exp://10.0.0.2:8081/--/bank" }),
+			)
+		).status,
+		200,
+	);
 	const refused = await prod.request(
 		"/connect",
-		json({ bank: "OTP Bank", returnUrl: "exp://10.0.0.2:8081/--/bank" }),
+		json({ bank: "OTP Bank", returnUrl: "moosa-evil://bank" }),
 	);
 	assert.equal(refused.status, 400);
 	assert.equal(
@@ -331,6 +354,204 @@ test("connect: the test bank under its own country; exp:// only in sandbox", {
 	assert.equal(
 		(await prod.request("/connect", json({ bank: "OTP Bank" }))).status,
 		200,
+	);
+});
+
+/**
+ * Two Enable Banking applications at once (#74): the sandbox for everyone,
+ * production (real banks) only for listed users. One faked Enable Banking
+ * each, told apart by the application id the token is signed for.
+ */
+function twoBanks() {
+	const test = fakeBank();
+	const real = fakeBank([
+		{ name: "Revolut", country: "HU", logo: "" },
+		{ name: "OTP Bank", country: "HU", logo: "" },
+	]);
+	const appOf = (init?: RequestInit) => {
+		const token = String(
+			(init?.headers as Record<string, string>)?.Authorization ?? "",
+		).slice("Bearer ".length);
+		const head = token.split(".")[0] ?? "";
+		return JSON.parse(String(Buffer.from(head, "base64url"))).kid as string;
+	};
+	const fetcher = ((input: string | URL | Request, init?: RequestInit) =>
+		(appOf(init) === "app-prod" ? real : test).fetcher(
+			input,
+			init,
+		)) as typeof fetch;
+	return { test: test.fake, real: real.fake, fetcher };
+}
+
+const realApp: BankConfig = {
+	...production,
+	appId: "app-prod",
+	allowedUserIds: [ME],
+};
+
+const bothRouter = (
+	fetcher: typeof fetch,
+	who: string,
+	prod: BankConfig | null = realApp,
+) =>
+	bankRouter({
+		config: () => sandbox,
+		prodConfig: () => prod,
+		fetcher,
+		userId: async () => who,
+		completeBudgetMs: 5_000,
+	});
+
+test("two setups: listed users get real banks plus the test bank, others the sandbox", {
+	skip,
+}, async () => {
+	const { test: sandboxBank, real, fetcher } = twoBanks();
+	const listed = (await (
+		await bothRouter(fetcher, ME).request("/banks?country=HU")
+	).json()) as BankListResponse;
+	assert.deepEqual(
+		listed.banks.map((b) => [b.name, b.sandbox]),
+		[
+			["Mock ASPSP", true],
+			["OTP Bank", false],
+			["Revolut", false],
+		],
+	);
+	const others = (await (
+		await bothRouter(fetcher, OTHER).request("/banks?country=HU")
+	).json()) as BankListResponse;
+	assert.deepEqual(
+		others.banks.map((b) => [b.name, b.sandbox]),
+		[
+			["Mock ASPSP", true],
+			["K&H Bank", true],
+			["OTP Bank", true],
+		],
+	);
+	const available = (await (
+		await bothRouter(fetcher, OTHER).request("/connections")
+	).json()) as BankConnectionsResponse;
+	assert.equal(available.available, true);
+
+	// Not listed: no real bank, and no Expo Go return through one.
+	const app = bothRouter(fetcher, OTHER);
+	const revolut = await app.request(
+		"/connect",
+		json({ bank: "Revolut", country: "HU" }),
+	);
+	assert.equal(revolut.status, 400);
+	assert.equal(
+		((await revolut.json()) as { code: string }).code,
+		"unknown_bank",
+	);
+	assert.equal(
+		(
+			await app.request(
+				"/connect",
+				json({ bank: "Revolut", returnUrl: "exp://10.0.0.2:8081/--/bank" }),
+			)
+		).status,
+		400,
+	);
+	// "OTP Bank" for them is the sandbox one.
+	assert.equal(
+		(
+			await app.request(
+				"/connect",
+				json({ bank: "OTP Bank", returnUrl: "exp://10.0.0.2:8081/--/bank" }),
+			)
+		).status,
+		200,
+	);
+	assert.equal(real.started.length, 0, "production never asked to log in");
+	assert.equal(sandboxBank.started.length, 1);
+	await db.delete(bankAuthStates).where(eq(bankAuthStates.userId, OTHER));
+});
+
+test("two setups: each connection syncs and disconnects with its own application", {
+	skip,
+}, async () => {
+	const { test: sandboxBank, real, fetcher } = twoBanks();
+	const app = bothRouter(fetcher, ME);
+
+	// A real bank, returning to Expo Go.
+	const res = await app.request(
+		"/connect",
+		json({ bank: "Revolut", returnUrl: "exp://10.0.0.2:8081/--/bank" }),
+	);
+	assert.equal(res.status, 200);
+	const realState = real.started.at(-1)?.state as string;
+	const realDone = (await (
+		await complete(app, realState)
+	).json()) as BankCompleteResponse;
+	assert.equal(realDone.imported, 2);
+	// And the test bank, next to it.
+	assert.equal(
+		(await app.request("/connect", json({ bank: "Mock ASPSP" }))).status,
+		200,
+	);
+	const testState = sandboxBank.started.at(-1)?.state as string;
+	const testDone = (await (
+		await complete(app, testState)
+	).json()) as BankCompleteResponse;
+	assert.equal(real.sessions, 1);
+	assert.equal(sandboxBank.sessions, 1);
+
+	const realId = realDone.connection?.id as string;
+	const testId = testDone.connection?.id as string;
+	const rows = await db.query.bankConnections.findMany({
+		where: (c, { eq }) => eq(c.userId, ME),
+	});
+	assert.deepEqual(Object.fromEntries(rows.map((r) => [r.bank, r.setup])), {
+		Revolut: "production",
+		"Mock ASPSP": "default",
+	});
+
+	const realAsked = real.asked.length;
+	const testAsked = sandboxBank.asked.length;
+	assert.equal(
+		(await app.request(`/connections/${realId}/sync`, { method: "POST" }))
+			.status,
+		200,
+	);
+	assert.equal(real.asked.length, realAsked + 1);
+	assert.equal(sandboxBank.asked.length, testAsked);
+	assert.equal(
+		(await app.request(`/connections/${testId}/sync`, { method: "POST" }))
+			.status,
+		200,
+	);
+	assert.equal(sandboxBank.asked.length, testAsked + 1);
+
+	// Taken off the list: the real connection no longer syncs, but removing
+	// it still works and ends the session at the production application.
+	const dropped = bothRouter(fetcher, ME, { ...realApp, allowedUserIds: [] });
+	const refused = await dropped.request(`/connections/${realId}/sync`, {
+		method: "POST",
+	});
+	assert.equal(refused.status, 403);
+	assert.equal(
+		((await refused.json()) as { code: string }).code,
+		"not_allowed",
+	);
+	assert.equal(
+		(await dropped.request(`/connections/${realId}`, { method: "DELETE" }))
+			.status,
+		200,
+	);
+	assert.deepEqual(real.deleted, ["sess-1"]);
+	assert.equal(
+		(await app.request(`/connections/${testId}`, { method: "DELETE" })).status,
+		200,
+	);
+	assert.deepEqual(sandboxBank.deleted, ["sess-1"]);
+	assert.equal(
+		(
+			await db.query.transactions.findMany({
+				where: (t, { eq }) => eq(t.userId, ME),
+			})
+		).length,
+		0,
 	);
 });
 
