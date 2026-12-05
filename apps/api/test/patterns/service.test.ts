@@ -546,3 +546,73 @@ test("fine hides only the answered pattern, not the rest of its category", async
 	);
 	assert.ok(left.some((p) => p.category === "coffee"));
 });
+
+/** The default fixture's four long Tuesdays, with a miss on 17 November. */
+const skippedOnce = () => {
+	const evidence = found().evidence.filter((e) => e.date !== "2026-11-17");
+	return found({
+		matched: 3,
+		of: 4,
+		evidence,
+		occasions: [
+			{ date: "2026-11-10", happened: true },
+			{ date: "2026-11-17", happened: false },
+			{ date: "2026-11-24", happened: true },
+			{ date: "2026-12-01", happened: true },
+		],
+	});
+};
+
+test("occasions (#204): every case day reaches the app, oldest first", async () => {
+	const { service, change } = setup();
+	const pattern = skippedOnce();
+	change([pattern]);
+	const [listed] = (await service.list("a")).patterns;
+	assert.deepEqual(listed?.occasions, pattern.occasions);
+	assert.ok(
+		patternsResponseSchema.safeParse({ patterns: [listed], learning: false })
+			.success,
+	);
+});
+
+test("occasions (#204): a row stored before them still lists, without them", async () => {
+	const { service, change } = setup();
+	const { occasions: _, ...old } = found();
+	change([old as Detection["patterns"][number]]);
+	const [listed] = (await service.list("a")).patterns;
+	assert.ok(listed);
+	assert.equal(listed.occasions, undefined);
+	assert.equal(listed.matched, 4);
+});
+
+test("occasions (#204): a deleted purchase's day no longer counts as happened", async () => {
+	const { state, service, change } = setup();
+	const pattern = found({ of: 5 });
+	change([pattern]);
+	await service.list("a");
+	const gone = pattern.evidence[0];
+	assert.ok(gone);
+	for (const t of gone.transactions) state.deleted.add(t.id);
+	const [after] = (await service.list("a")).patterns;
+	assert.equal(after?.matched, 3);
+	assert.deepEqual(
+		after?.occasions?.filter((o) => o.happened).map((o) => o.date),
+		after?.evidence.map((e) => e.date).reverse(),
+	);
+	assert.equal(
+		after?.occasions?.find((o) => o.date === gone.date)?.happened,
+		false,
+	);
+	assert.equal(after?.occasions?.length, 5);
+});
+
+test("occasions (#204): a pattern that is gone keeps neither purchases nor days", async () => {
+	const { service, change } = setup();
+	const [first] = (await service.list("a")).patterns;
+	assert.ok(first?.occasions?.length);
+	change([]);
+	await service.list("a");
+	const fine = await service.verdict("a", first.id, "fine");
+	assert.equal(fine?.pattern.evidence.length, 0);
+	assert.equal(fine?.pattern.occasions, undefined);
+});

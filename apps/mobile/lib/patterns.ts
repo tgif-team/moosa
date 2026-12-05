@@ -66,14 +66,23 @@ export const OCCASIONS_MAX = 12;
 
 /**
  * The count as occasions (#96): one entry per day of the situation, true
- * where the spending happened. The server sends no dates for the days it did
- * not, so the ones it happened come first. Null when there are too many (or
- * none) to draw as segments: the plain bar shows them instead.
+ * where the spending happened, in date order, oldest first (#204). Without
+ * the dates (an older server, or ones that do not add up to the count) the
+ * ones it happened come first. Null when there are too many (or none) to
+ * draw as segments: the plain bar shows them instead.
  */
 export function occasions(
-	p: Pick<Pattern, "matched" | "of">,
+	p: Pick<Pattern, "matched" | "of" | "occasions">,
 ): boolean[] | null {
 	if (p.of < 1 || p.of > OCCASIONS_MAX) return null;
+	const dated = p.occasions;
+	if (
+		dated?.length === p.of &&
+		dated.filter((o) => o.happened).length === p.matched
+	)
+		return [...dated]
+			.sort((a, b) => a.date.localeCompare(b.date))
+			.map((o) => o.happened);
 	const filled = Math.min(p.matched, p.of);
 	return Array.from({ length: p.of }, (_, i) => i < filled);
 }

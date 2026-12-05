@@ -307,7 +307,7 @@ test("patterns: the kind of situation, as a short line above the name", () => {
 	assert.equal(patternKind(plain("long_since_food")), "Long gaps without food");
 });
 
-test("patterns: the count as occasions, the ones it happened first", () => {
+test("patterns: without dates, the occasions it happened come first", () => {
 	assert.deepEqual(occasions({ matched: 5, of: 6 }), [
 		true,
 		true,
@@ -323,6 +323,71 @@ test("patterns: the count as occasions, the ones it happened first", () => {
 	// Never more filled than there were occasions.
 	assert.deepEqual(occasions({ matched: 4, of: 3 }), [true, true, true]);
 	assert.equal(occasions({ matched: 0, of: 0 }), null);
+});
+
+test("patterns: with the dates, the occasions in date order (#204)", () => {
+	const occasion = (date: string, happened: boolean) => ({ date, happened });
+	// 5 of the last 6, skipped on the second oldest.
+	assert.deepEqual(
+		occasions({
+			matched: 5,
+			of: 6,
+			occasions: [
+				occasion("2026-10-27", true),
+				occasion("2026-11-03", false),
+				occasion("2026-11-10", true),
+				occasion("2026-11-17", true),
+				occasion("2026-11-24", true),
+				occasion("2026-12-01", true),
+			],
+		}),
+		[true, false, true, true, true, true],
+	);
+	// Oldest first whatever order they come in.
+	assert.deepEqual(
+		occasions({
+			matched: 2,
+			of: 3,
+			occasions: [
+				occasion("2026-12-01", false),
+				occasion("2026-11-17", true),
+				occasion("2026-11-24", true),
+			],
+		}),
+		[true, true, false],
+	);
+	// Dates that do not add up to the count: filled first, as without them.
+	assert.deepEqual(
+		occasions({
+			matched: 2,
+			of: 3,
+			occasions: [occasion("2026-11-24", false), occasion("2026-12-01", true)],
+		}),
+		[true, true, false],
+	);
+	assert.deepEqual(
+		occasions({
+			matched: 2,
+			of: 3,
+			occasions: [
+				occasion("2026-11-17", false),
+				occasion("2026-11-24", false),
+				occasion("2026-12-01", true),
+			],
+		}),
+		[true, true, false],
+	);
+	// Too many to tell apart stays the plain bar, dates or not.
+	assert.equal(
+		occasions({
+			matched: 13,
+			of: OCCASIONS_MAX + 1,
+			occasions: Array.from({ length: OCCASIONS_MAX + 1 }, (_, i) =>
+				occasion(`2026-11-${String(i + 1).padStart(2, "0")}`, true),
+			),
+		}),
+		null,
+	);
 });
 
 test("patterns: segments share the width, with a gap between each", () => {

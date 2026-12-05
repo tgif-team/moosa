@@ -321,6 +321,17 @@ function measure(
 			transactions: inCase.map((p) => toTransaction(p.row)),
 		};
 	});
+	// Every case, oldest first (#204): a hit dated as its evidence day, so the
+	// two agree, a miss by the case's own day.
+	const evidenceDate = new Map(
+		matchedCases.map((c, i) => [c.id, evidence[i]?.date ?? c.id]),
+	);
+	const occasions = group.cases
+		.map((c) => ({
+			date: evidenceDate.get(c.id) ?? c.id,
+			happened: evidenceDate.has(c.id),
+		}))
+		.sort((a, b) => a.date.localeCompare(b.date));
 	const perDay = evidence.map((e) =>
 		e.transactions.reduce((sum, t) => sum + Number(t.money.amount), 0),
 	);
@@ -337,6 +348,7 @@ function measure(
 			of,
 			typicalTime: typicalTime(hits),
 			evidence,
+			occasions,
 			usualCost,
 			weeklyCost: toMoney(total / (history.days.length / 7), currency),
 			coveredDays: history.days.length,

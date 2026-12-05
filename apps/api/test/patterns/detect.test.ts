@@ -420,3 +420,60 @@ test("4 of the last 5 long Tuesdays survives buying it now and then", () => {
 	assert.equal(found?.key, "long_weekday:tue:fast_food");
 	assert.deepEqual([found?.matched, found?.of], [4, 5]);
 });
+
+test("occasions (#204): every case day, oldest first, with whether it happened", () => {
+	const longTuesdays = tuesdays.slice(0, 5);
+	const events = longTuesdays.map((d) => lesson(d, "08:00", "17:00"));
+	// Skipped on the second newest long Tuesday.
+	const skipped = longTuesdays[1] as string;
+	const [found] = detect(
+		window(
+			[
+				...longTuesdays
+					.filter((d) => d !== skipped)
+					.map((d) => buy(d, "fast_food")),
+				...backs.map((b) => buy(ago(b), "canteen", "12:30")),
+			],
+			events,
+		),
+	).patterns;
+	assert.equal(found?.key, "long_weekday:tue:fast_food");
+	assert.deepEqual(
+		found?.occasions,
+		[...longTuesdays]
+			.reverse()
+			.map((date) => ({ date, happened: date !== skipped })),
+	);
+	assert.equal(found?.occasions.length, found?.of);
+	assert.equal(
+		found?.occasions.filter((o) => o.happened).length,
+		found?.matched,
+	);
+	// The days it happened are the evidence days.
+	assert.deepEqual(
+		found?.occasions
+			.filter((o) => o.happened)
+			.map((o) => o.date)
+			.reverse(),
+		found?.evidence.map((e) => e.date),
+	);
+});
+
+test("occasions (#204): on the demo persona every pattern has one per case", () => {
+	for (const date of ["2026-12-05", "2026-12-06"]) {
+		const now = new Date(`${date}T10:00:00Z`);
+		const { patterns } = detectPatterns(personaWindow(now), now);
+		assert.ok(patterns.length);
+		for (const p of patterns) {
+			const dates = p.occasions.map((o) => o.date);
+			assert.equal(p.occasions.length, p.of, p.key);
+			assert.deepEqual(dates, [...dates].sort(), `${p.key} oldest first`);
+			assert.equal(new Set(dates).size, dates.length, `${p.key} no repeats`);
+			assert.deepEqual(
+				p.occasions.filter((o) => o.happened).map((o) => o.date),
+				p.evidence.map((e) => e.date).sort(),
+				`${p.key} happened on its evidence days`,
+			);
+		}
+	}
+});

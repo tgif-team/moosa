@@ -27,26 +27,49 @@ export const evidenceOf = (
 		};
 	});
 
-export const found = (
-	over: Partial<DetectedPattern> = {},
-): DetectedPattern => ({
-	key: "long_weekday:tue:fast_food",
-	situation: {
-		kind: "long_weekday",
-		weekday: "tue",
-		timeOfDay: null,
-		label: "long Tuesdays",
-	},
-	category: "fast_food",
-	matched: 4,
-	of: 5,
-	typicalTime: "17:20",
-	evidence: evidenceOf(over.category ?? "fast_food", over.matched ?? 4),
-	usualCost: { amount: "3900", currency: "HUF" },
-	weeklyCost: { amount: "3874.5", currency: "HUF" },
-	coveredDays: 42,
-	...over,
-});
+/**
+ * Every case day, oldest first (#204): the evidence days as happened, and the
+ * rest of `of` as weekly misses before the oldest of them.
+ */
+export const occasionsOf = (
+	evidence: DetectedPattern["evidence"],
+	of: number,
+): DetectedPattern["occasions"] => {
+	const hits = evidence.map((e) => e.date).sort();
+	const oldest = hits[0] ?? "2026-12-01";
+	const misses = Array.from({ length: Math.max(0, of - hits.length) }, (_, i) =>
+		shiftDay(oldest, -7 * (i + 1)),
+	);
+	return [
+		...misses.map((date) => ({ date, happened: false })),
+		...hits.map((date) => ({ date, happened: true })),
+	].sort((a, b) => a.date.localeCompare(b.date));
+};
+
+export const found = (over: Partial<DetectedPattern> = {}): DetectedPattern => {
+	const evidence =
+		over.evidence ??
+		evidenceOf(over.category ?? "fast_food", over.matched ?? 4);
+	return {
+		key: "long_weekday:tue:fast_food",
+		situation: {
+			kind: "long_weekday",
+			weekday: "tue",
+			timeOfDay: null,
+			label: "long Tuesdays",
+		},
+		category: "fast_food",
+		matched: 4,
+		of: 5,
+		typicalTime: "17:20",
+		evidence,
+		occasions: occasionsOf(evidence, over.of ?? 5),
+		usualCost: { amount: "3900", currency: "HUF" },
+		weeklyCost: { amount: "3874.5", currency: "HUF" },
+		coveredDays: 42,
+		...over,
+	};
+};
 
 /** The purchases behind some patterns, as the database would return them. */
 export const purchasesOf = (patterns: DetectedPattern[]): Transaction[] =>
