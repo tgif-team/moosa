@@ -1,0 +1,30 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { parseResponse } from "hono/client";
+import { api } from "./api";
+import { reviewKey } from "./review";
+
+// Both wait for the refetch they start, so "pending" ends when the screens
+// underneath already show the new state.
+
+/** Sends a fake bank notification. The API turns it into a purchase made now. */
+export function useInjectNotification() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (text: string) =>
+			parseResponse(api.api.transactions.inject.$post({ json: { text } })),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: reviewKey }),
+	});
+}
+
+/**
+ * Puts the account back to the seeded persona. Purchases, scores, calendar
+ * events and workouts are replaced; goals stay.
+ */
+export function useResetToSeed() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: () => parseResponse(api.api.demo.reset.$post()),
+		// Nearly everything on screen came from what was just replaced.
+		onSuccess: () => queryClient.invalidateQueries(),
+	});
+}

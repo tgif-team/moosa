@@ -59,6 +59,7 @@ export default function AppLayout() {
 				<Stack.Protected guard={hasGoals}>
 					<Stack.Screen name="(tabs)" />
 					<Stack.Screen name="transaction/[id]" />
+					<Stack.Screen name="demo" />
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />

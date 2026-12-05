@@ -1,0 +1,136 @@
+import { useRef, useState } from "react";
+import { ActivityIndicator, Alert, StyleSheet } from "react-native";
+import {
+	BackButton,
+	Button,
+	Card,
+	Hero,
+	ListRow,
+	Screen,
+	Section,
+	Tag,
+	Text,
+} from "@/components/ui";
+import { useInjectNotification, useResetToSeed } from "@/lib/demo";
+import { injectedLine, resetLine, SAMPLE_NOTIFICATIONS } from "@/lib/display";
+import { colors, HERO_HEIGHT, space } from "@/lib/theme";
+
+// Hidden controls for running the demo without a laptop: long-press the logo
+// on Today to get here. Not part of the product, and labelled that way.
+export default function DemoControls() {
+	const inject = useInjectNotification();
+	const reset = useResetToSeed();
+	const [sent, setSent] = useState(0);
+	// One request at a time. A ref, because two quick taps can both run before
+	// the pending state has re-rendered.
+	const locked = useRef(false);
+	const release = () => {
+		locked.current = false;
+	};
+
+	const send = (text: string) => {
+		if (locked.current) return;
+		locked.current = true;
+		inject.mutate(text, {
+			onSuccess: () => setSent((n) => n + 1),
+			onSettled: release,
+		});
+	};
+
+	const resetNow = () => {
+		if (locked.current) return;
+		locked.current = true;
+		reset.mutate(undefined, { onSettled: release });
+	};
+
+	const confirmReset = () =>
+		Alert.alert(
+			"Reset to the seed?",
+			"This replaces this account's purchases, calendar events and workouts with the demo persona's. Goals and saved pauses stay.",
+			[
+				{ text: "Cancel", style: "cancel" },
+				{ text: "Reset", style: "destructive", onPress: resetNow },
+			],
+		);
+
+	return (
+		<Screen
+			tabBar={false}
+			hero={
+				<Hero height={HERO_HEIGHT * 0.45}>
+					<BackButton onDark />
+					<Text
+						variant="title"
+						tone="onDark"
+						accessibilityRole="header"
+						style={styles.title}
+					>
+						Demo controls
+					</Text>
+					<Text variant="body" tone="onDarkMuted">
+						For running the demo. Nothing here is part of Moosa itself.
+					</Text>
+				</Hero>
+			}
+		>
+			<Section title="Send a bank notification">
+				<Text variant="body" tone="muted">
+					Tap one to send it. It arrives as a purchase made right now.
+				</Text>
+				{SAMPLE_NOTIFICATIONS.map((sample) => (
+					<ListRow
+						key={sample.merchant}
+						title={sample.merchant}
+						subtitle={sample.note}
+						money={sample.money}
+						onPress={() => send(sample.text)}
+						trailing={
+							inject.isPending && inject.variables === sample.text ? (
+								<ActivityIndicator color={colors.text} />
+							) : (
+								<Tag label="Send" />
+							)
+						}
+					/>
+				))}
+				{inject.isSuccess ? (
+					<Text variant="body" accessibilityLiveRegion="polite">
+						{injectedLine(inject.data, sent)}
+					</Text>
+				) : inject.isError ? (
+					<Text variant="body" accessibilityLiveRegion="polite">
+						That one didn't go through. Check your connection and try again.
+					</Text>
+				) : null}
+			</Section>
+			<Section title="Reset to seed">
+				<Card style={styles.reset}>
+					<Text variant="body">
+						Puts this account back to the demo persona's purchases, calendar
+						events and workouts. Goals and saved pauses stay.
+					</Text>
+					<Button
+						label="Reset to seed"
+						onPress={confirmReset}
+						loading={reset.isPending}
+						disabled={inject.isPending}
+					/>
+				</Card>
+				{reset.isSuccess ? (
+					<Text variant="body" accessibilityLiveRegion="polite">
+						{resetLine(reset.data)}
+					</Text>
+				) : reset.isError ? (
+					<Text variant="body" accessibilityLiveRegion="polite">
+						The reset didn't go through. Check your connection and try again.
+					</Text>
+				) : null}
+			</Section>
+		</Screen>
+	);
+}
+
+const styles = StyleSheet.create({
+	title: { marginTop: space.xxl, marginBottom: space.sm },
+	reset: { gap: space.lg },
+});
