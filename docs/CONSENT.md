@@ -51,7 +51,8 @@ Consequences for #46:
 | Calendar titles to the AI | **Changed 5 Dec, decided by Péter for the hackathon (#65):** replaces the earlier rule that no calendar title goes to the AI (PRD §9.2, #57). A separate switch, on by default; the user picks it when connecting a calendar ("Connect and let Moosa understand my days" or "Connect without AI") and can change it in Settings |
 | Second AI service (berget.ai) | Merchant name from an injected notification, only if `DECISION_API_KEY` is set. The production compose file does not pass it |
 | Ask Moosa (chat) | Your questions and Moosa's answers are stored by the chat service (dotwire). Only while "Let the AI read your purchase details" is on: the question text and the day's breakdown (score, goal amounts, week scores, confirmed habits; no merchant strings, calendar titles or Pause reasons) go to Mistral, and the question text to the second AI service (berget.ai, the Clef decision model) **Clear** on the Ask Moosa screen removes the stored messages from the chat service, Moosa's lines included, and blanks the text of Moosa's lines in our database (#119). A message the chat service is not allowed to remove stays, and the app says how many. |
-| Retention | Nothing is deleted automatically. The Ask Moosa conversation can be cleared by hand (see the row above) |
+| Goal chat | What you write in "Change your goals" and the goals Moosa drafts are stored by the chat service (dotwire), with a note of which drafted goal you added. The new message and the few sent just before it go to Mistral, as goal text already does. **Clear** in the goal chat removes the stored messages from the chat service (#119) |
+| Retention | Nothing is deleted automatically. The Ask Moosa conversation and the goal chat can be cleared by hand (see the rows above) |
 | Delete the account | **Not possible** |
 
 ## The wording
