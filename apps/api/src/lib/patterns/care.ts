@@ -49,6 +49,7 @@ import {
 	daysOnRecord,
 	enoughEvidence,
 	localDay,
+	shiftDay,
 	weekdayOf,
 	weekdayPlural,
 } from "./similar";
@@ -114,11 +115,45 @@ const HARD_SPECIFICITY: PatternSituation["kind"][] = [
 	"long_day",
 ];
 
+/**
+ * One case: the days that count as one occasion. Usually a single day; a
+ * deadline and its eve are one case (D1), so a deadline is counted once and
+ * a purchase on either day makes it a hit. `id` is the case's own day (the
+ * deadline day), used for ordering.
+ */
+type Case = { id: string; days: string[] };
+
 type Group = {
 	situation: PatternSituation;
 	/** Newest first. */
-	cases: string[];
+	cases: Case[];
 };
+
+const single = (days: string[]): Case[] =>
+	days.map((d) => ({ id: d, days: [d] }));
+
+/**
+ * Deadline days as cases (D1): a deadline and its eve are one case. A day
+ * that is itself due belongs to its own deadline; an eve joins the next
+ * day's deadline; a deadline day the calendar does not show (a caller's own
+ * classifier) is a case of its own. Newest first.
+ */
+export function deadlineCases(days: string[], raw: RawWindow): Case[] {
+	const due = new Set(
+		raw.events
+			.filter((e) => e.kind === "deadline")
+			.map((e) => localDay(e.startsAt)),
+	);
+	const byId = new Map<string, string[]>();
+	for (const d of [...days].sort()) {
+		const next = shiftDay(d, 1);
+		const id = !due.has(d) && due.has(next) ? next : d;
+		byId.set(id, [...(byId.get(id) ?? []), d]);
+	}
+	return [...byId]
+		.sort((a, b) => b[0].localeCompare(a[0]))
+		.map(([id, ds]) => ({ id, days: ds }));
+}
 
 const situation = (
 	kind: PatternSituation["kind"],
@@ -251,31 +286,41 @@ function measure(
 	if (!currency) return null;
 	const own = all.filter((p) => p.row.currency === currency);
 
-	const cases = new Set(group.cases);
-	const hits = own.filter((p) => cases.has(p.date));
-	const matchedDays = new Set(hits.map((p) => p.date));
-	const matched = matchedDays.size;
-	const of = cases.size;
+	const caseDays = new Set(group.cases.flatMap((c) => c.days));
+	const hits = own.filter((p) => caseDays.has(p.date));
+	const hitDays = new Set(hits.map((p) => p.date));
+	const matchedCases = group.cases.filter((c) =>
+		c.days.some((d) => hitDays.has(d)),
+	);
+	const matched = matchedCases.length;
+	const of = group.cases.length;
 	if (!enoughEvidence(matched, of)) return null;
 	const share = matched / of;
 
-	// More common on these days than on the other days on record.
+	// More common on these days than on the other days on record. A case of
+	// two days (a deadline and its eve) has two chances, so the bar is the
+	// chance of a purchase on any of its days.
 	const boughtOn = new Set(own.map((p) => p.date));
-	const rest = history.days.filter((d) => !cases.has(d) && onRecord.has(d));
+	const rest = history.days.filter((d) => !caseDays.has(d) && onRecord.has(d));
 	if (rest.length) {
-		const base = rest.filter((d) => boughtOn.has(d)).length / rest.length;
+		const perDay = rest.filter((d) => boughtOn.has(d)).length / rest.length;
+		const base =
+			group.cases.reduce(
+				(sum, c) => sum + 1 - (1 - perDay) ** c.days.length,
+				0,
+			) / of;
 		if (share < CARE_MIN_LIFT * base) return null;
 		if (chanceOfAtLeast(matched, of, base) > CARE_MAX_CHANCE) return null;
 	}
 
-	const evidence = group.cases
-		.filter((d) => matchedDays.has(d))
-		.map((date) => ({
-			date,
-			transactions: hits
-				.filter((p) => p.date === date)
-				.map((p) => toTransaction(p.row)),
-		}));
+	// One evidence entry per case, dated by its first purchase (the row opens it).
+	const evidence = matchedCases.map((c) => {
+		const inCase = hits.filter((p) => c.days.includes(p.date));
+		return {
+			date: inCase[0]?.date ?? c.id,
+			transactions: inCase.map((p) => toTransaction(p.row)),
+		};
+	});
 	const perDay = evidence.map((e) =>
 		e.transactions.reduce((sum, t) => sum + Number(t.money.amount), 0),
 	);
@@ -334,7 +379,10 @@ export function detectTrainingDayPattern(
 		...daysOnRecord(raw.transactions, raw.events),
 		...trained,
 	]);
-	const group = { situation: situation("gym_day", "training days"), cases };
+	const group = {
+		situation: situation("gym_day", "training days"),
+		cases: single(cases),
+	};
 	const found = CONVENIENCE.flatMap(
 		(category) =>
 			measure(
@@ -356,6 +404,7 @@ function hardDayGroups(
 	classes: Map<string, Set<HardDayKind>>,
 	days: string[],
 	onRecord: Set<string>,
+	raw: RawWindow,
 ): Group[] {
 	const has = (d: string, kind: HardDayKind) =>
 		onRecord.has(d) && !!classes.get(d)?.has(kind);
@@ -367,16 +416,19 @@ function hardDayGroups(
 				`long ${weekdayPlural(wd)}`,
 				WEEKDAYS[wd],
 			),
-			cases: days.filter((d) => weekdayOf(d) === wd && has(d, "long")),
+			cases: single(days.filter((d) => weekdayOf(d) === wd && has(d, "long"))),
 		});
 	}
 	groups.push({
 		situation: situation("deadline", "deadline days"),
-		cases: days.filter((d) => has(d, "deadline")),
+		cases: deadlineCases(
+			days.filter((d) => has(d, "deadline")),
+			raw,
+		),
 	});
 	groups.push({
 		situation: situation("long_day", "long days"),
-		cases: days.filter((d) => has(d, "long")),
+		cases: single(days.filter((d) => has(d, "long"))),
 	});
 	return groups;
 }
@@ -396,7 +448,7 @@ export function detectHardDayPatterns(
 		days: history.days,
 	});
 	const onRecord = daysOnRecord(raw.transactions, raw.events);
-	const groups = hardDayGroups(classes, history.days, onRecord);
+	const groups = hardDayGroups(classes, history.days, onRecord, raw);
 	const best: Found[] = [];
 	for (const category of CONVENIENCE) {
 		const found = groups
@@ -492,10 +544,13 @@ export function careSentence(
 			p.matched === p.of ? `all ${p.matched}` : `${p.matched} of them`;
 		return `You trained on ${p.of} days in the last ${weeks} weeks and ${verb} on ${howMany}. Going counts. ${nextTime(p.care.option)}`;
 	}
+	// A deadline and its eve are one case (D1), so the count is of deadlines.
+	const what =
+		p.situation.kind === "deadline" ? "deadlines" : p.situation.label;
 	const count =
 		p.matched === p.of
-			? `Your last ${p.of} ${p.situation.label} all ended in ${food}.`
-			: `Most of your ${p.situation.label} end in ${food}: ${p.matched} of the last ${p.of}.`;
+			? `Your last ${p.of} ${what} all ended in ${food}.`
+			: `Most of your ${what} end in ${food}: ${p.matched} of the last ${p.of}.`;
 	return `${count} ${nextTime(p.care.option)}`;
 }
 

@@ -5,6 +5,7 @@ import { PLACES, type Place } from "../../src/lib/moosa/alternatives";
 import {
 	CARE_MIN_LIFT,
 	careSentence,
+	deadlineCases,
 	defaultHardDays,
 	detectCare,
 	detectHardDayPatterns,
@@ -311,7 +312,91 @@ test("hard days: deadline days", () => {
 	const food = dates.slice(0, 4).map((d) => buy(d, "delivery", "22:10"));
 	const [p] = detectHardDayPatterns(window(food, [], events), NOW, FIXED);
 	assert.equal(p?.key, "deadline:delivery");
-	assert.match(careSentence(p as DetectedPattern) ?? "", /deadline days/);
+	assert.equal(p?.matched, 4);
+	assert.equal(p?.of, 5);
+	assert.equal(
+		careSentence(p as DetectedPattern),
+		"Most of your deadlines end in food delivery: 4 of the last 5. For next time, you could pack something for those days, or keep an easy meal ready at home.",
+	);
+});
+
+test("D1: a deadline and its eve are one case", () => {
+	const raw = window(
+		[],
+		[],
+		["2026-12-03", "2026-12-02", "2026-11-20"].map((d) => ({
+			kind: "deadline" as const,
+			title: "Due",
+			startsAt: at(d, "23:59"),
+			endsAt: at(d, "23:59"),
+		})),
+	);
+	// Back-to-back deadlines: the 2nd is its own deadline day, not the 3rd's eve.
+	assert.deepEqual(
+		deadlineCases(
+			[
+				"2026-12-03",
+				"2026-12-02",
+				"2026-12-01",
+				"2026-11-20",
+				"2026-11-19",
+				"2026-11-10",
+			],
+			raw,
+		),
+		[
+			{ id: "2026-12-03", days: ["2026-12-03"] },
+			{ id: "2026-12-02", days: ["2026-12-01", "2026-12-02"] },
+			{ id: "2026-11-20", days: ["2026-11-19", "2026-11-20"] },
+			// A day the classifier calls a deadline day without a deadline on record.
+			{ id: "2026-11-10", days: ["2026-11-10"] },
+		],
+	);
+});
+
+test("D1: the default reading counts each deadline once, a purchase on either day is a hit", () => {
+	// Five deadlines on different weekdays; this user's usual days have none.
+	const due = [
+		"2026-12-03",
+		"2026-11-24",
+		"2026-11-16",
+		"2026-11-11",
+		"2026-11-06",
+	];
+	const deadlines: RawEvent[] = due.map((d) => ({
+		kind: "deadline",
+		title: "Due",
+		startsAt: at(d, "23:59"),
+		endsAt: at(d, "23:59"),
+	}));
+	const events = [...usualWeek(), ...deadlines];
+	const classes = defaultHardDays({
+		raw: window([], [], events),
+		days: backs.map(ago),
+	});
+	for (const d of due) {
+		assert.ok(classes.get(d)?.has("deadline"), d);
+		assert.ok(classes.get(shiftDay(d, -1))?.has("deadline"), `eve of ${d}`);
+	}
+	const food = [
+		// Eve only, day only, both days (still one hit), eve only.
+		buy(shiftDay("2026-12-03", -1), "delivery", "21:40"),
+		buy("2026-11-24", "delivery", "20:15"),
+		buy(shiftDay("2026-11-16", -1), "delivery", "22:05"),
+		buy("2026-11-16", "delivery", "13:10"),
+		buy(shiftDay("2026-11-06", -1), "delivery", "21:00"),
+	];
+	const [p] = detectHardDayPatterns(window(food, [], events), NOW);
+	assert.equal(p?.key, "deadline:delivery");
+	assert.equal(p?.of, 5, "five deadlines, not ten days");
+	assert.equal(p?.matched, 4);
+	assert.equal(p?.evidence.length, 4);
+	const both = p?.evidence.find((e) => e.transactions.length === 2);
+	assert.equal(both?.date, "2026-11-15", "dated by the case's first purchase");
+	assert.equal(
+		careSentence(p as DetectedPattern),
+		"Most of your deadlines end in food delivery: 4 of the last 5. For next time, you could pack something for those days, or keep an easy meal ready at home.",
+	);
 });
 
 /** Lessons 09:00–12:00 every weekday, and `heavy` days booked 09:00–20:00 instead. */
