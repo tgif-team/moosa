@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { tierForScore } from "@moosa/shared";
 import {
+	biggestPull,
 	categoryLabel,
 	checkInCard,
 	contextChips,
@@ -227,6 +228,59 @@ test("contextChips only mentions what is in the snapshot", () => {
 		contextChips({ ...calmContext, hoursSinceLastFoodPurchase: null }),
 		[],
 	);
+});
+
+test("biggestPull: the one furthest below 60, weighted, gets the pull", () => {
+	// Goals is 30 below at 40%: -12. Rhythm is 40 below but only at 20%: -8.
+	assert.deepEqual(
+		biggestPull([
+			{ key: "goals", value: 30, weight: 0.4 },
+			{ key: "spending_rhythm", value: 20, weight: 0.2 },
+			{ key: "conscious_choices", value: 90, weight: 0.2 },
+			{ key: "day_fit", value: 55, weight: 0.2 },
+		]),
+		{ key: "goals", direction: "down" },
+	);
+	// The weight decides, not the raw distance.
+	assert.deepEqual(
+		biggestPull([
+			{ key: "goals", value: 50, weight: 0.4 },
+			{ key: "spending_rhythm", value: 20, weight: 0.2 },
+		]),
+		{ key: "spending_rhythm", direction: "down" },
+	);
+});
+
+test("biggestPull: with nothing below 60, the one furthest above carried it", () => {
+	assert.deepEqual(
+		biggestPull([
+			{ key: "goals", value: 80, weight: 0.4 },
+			{ key: "spending_rhythm", value: 95, weight: 0.2 },
+			{ key: "conscious_choices", value: 60, weight: 0.2 },
+			{ key: "day_fit", value: 70, weight: 0.2 },
+		]),
+		{ key: "goals", direction: "up" },
+	);
+});
+
+test("biggestPull: one left out never wins, a tie keeps the fixed order", () => {
+	assert.deepEqual(
+		biggestPull([
+			{ key: "goals", value: null, weight: 0 },
+			{ key: "spending_rhythm", value: 10, weight: 0 },
+			{ key: "conscious_choices", value: 50, weight: 0.5 },
+			{ key: "day_fit", value: 50, weight: 0.5 },
+		]),
+		{ key: "conscious_choices", direction: "down" },
+	);
+	assert.equal(
+		biggestPull([
+			{ key: "goals", value: 60, weight: 0.5 },
+			{ key: "day_fit", value: null, weight: 0 },
+		]),
+		null,
+	);
+	assert.equal(biggestPull([]), null);
 });
 
 test("contributorLabel names the four contributors", () => {

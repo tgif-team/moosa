@@ -216,6 +216,41 @@ export function contributorLabel(key: ContributorKey): string {
 	return CONTRIBUTOR_LABELS[key];
 }
 
+/** A typical day's contributor value: the line a pull is measured from. */
+export const TYPICAL_CONTRIBUTOR = 60;
+
+/** The contributor that moved the day most, and which way ("down" or "up"). */
+export type BiggestPull = { key: ContributorKey; direction: "down" | "up" };
+
+/**
+ * Which contributor moved the day most (#106, #107): the one furthest below a
+ * typical day (60), weighted by the share of the score it really counted for.
+ * When none is below 60, the one furthest above carried it. One left out
+ * (no value, or no weight) never wins. A tie goes to the first in the list,
+ * so the answer stays put with the rows' fixed order. Null when every counted
+ * one sits exactly on 60, or none was counted.
+ */
+export function biggestPull(
+	contributors: readonly {
+		key: ContributorKey;
+		value: number | null;
+		weight: number;
+	}[],
+): BiggestPull | null {
+	let down: { key: ContributorKey; pull: number } | null = null;
+	let up: { key: ContributorKey; pull: number } | null = null;
+	for (const c of contributors) {
+		if (c.value === null || !(c.weight > 0)) continue;
+		const pull = (c.value - TYPICAL_CONTRIBUTOR) * c.weight;
+		if (pull < 0 && (down === null || pull < down.pull))
+			down = { key: c.key, pull };
+		if (pull > 0 && (up === null || pull > up.pull)) up = { key: c.key, pull };
+	}
+	if (down) return { key: down.key, direction: "down" };
+	if (up) return { key: up.key, direction: "up" };
+	return null;
+}
+
 /** Adds up the amounts in the first currency; null for an empty list. */
 export function sumMoney(items: Money[]): Money | null {
 	const currency = items[0]?.currency;

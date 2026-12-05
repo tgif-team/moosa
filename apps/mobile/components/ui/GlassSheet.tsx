@@ -92,7 +92,12 @@ export function GlassSheet({
 	footer?: ReactNode;
 	/** Full only: keep the newest content in view as it grows (a chat). */
 	followEnd?: boolean;
-	children?: ReactNode | ((close: () => void) => ReactNode);
+	/**
+	 * As a function it gets `close`, which plays the closing animation. Pass it
+	 * a function to run once the layer is gone, such as opening a screen that
+	 * should sit on the one behind, not under the glass.
+	 */
+	children?: ReactNode | ((close: (then?: () => void) => void) => ReactNode);
 }) {
 	const full = variant === "full";
 	const router = useRouter();
@@ -123,10 +128,13 @@ export function GlassSheet({
 	}, [full, bottom, lift]);
 
 	const left = useRef(false);
+	// What to do once the layer has left (see `close`).
+	const then = useRef<(() => void) | null>(null);
 	const leave = useCallback(() => {
 		if (left.current) return;
 		left.current = true;
 		router.back();
+		then.current?.();
 	}, [router]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once, on open
@@ -139,22 +147,26 @@ export function GlassSheet({
 	// sets its own style again when it is back in front.
 	useStatusBarStyle("light");
 
-	const close = useCallback(() => {
-		// The keyboard leaves together with the layer, not after it.
-		Keyboard.dismiss();
-		shown.set(
-			withTiming(0, timing.fade, (done) => {
-				if (done) scheduleOnRN(leave);
-			}),
-		);
-		if (!reduced)
-			y.set(
-				withTiming(size.get() + lift.get(), {
-					duration: 220,
-					easing: EASE_OUT,
+	const close = useCallback(
+		(after?: () => void) => {
+			then.current = after ?? null;
+			// The keyboard leaves together with the layer, not after it.
+			Keyboard.dismiss();
+			shown.set(
+				withTiming(0, timing.fade, (done) => {
+					if (done) scheduleOnRN(leave);
 				}),
 			);
-	}, [leave, lift, reduced, shown, size, y]);
+			if (!reduced)
+				y.set(
+					withTiming(size.get() + lift.get(), {
+						duration: 220,
+						easing: EASE_OUT,
+					}),
+				);
+		},
+		[leave, lift, reduced, shown, size, y],
+	);
 
 	const pan = usePanGesture({
 		activeOffsetY: [-10, 10],
@@ -227,14 +239,14 @@ export function GlassSheet({
 
 				<Animated.View
 					accessibilityViewIsModal
-					onAccessibilityEscape={close}
+					onAccessibilityEscape={() => close()}
 					onLayout={(e) => size.set(e.nativeEvent.layout.height)}
 					style={[styles.root, { paddingTop: insets.top }, panel]}
 				>
 					<GestureDetector gesture={pan}>
 						<View style={styles.bar}>
 							<Pressable
-								onPress={close}
+								onPress={() => close()}
 								accessibilityRole="button"
 								accessibilityLabel="Close"
 								style={({ pressed }) => [
@@ -318,7 +330,7 @@ export function GlassSheet({
 					/>
 					<Pressable
 						style={StyleSheet.absoluteFill}
-						onPress={close}
+						onPress={() => close()}
 						accessibilityRole="button"
 						accessibilityLabel="Close"
 					/>
@@ -326,7 +338,7 @@ export function GlassSheet({
 
 				<Animated.View
 					accessibilityViewIsModal
-					onAccessibilityEscape={close}
+					onAccessibilityEscape={() => close()}
 					onLayout={(e) => size.set(e.nativeEvent.layout.height)}
 					style={[
 						styles.panel,
