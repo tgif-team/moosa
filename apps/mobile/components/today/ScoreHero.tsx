@@ -7,6 +7,7 @@ import {
 	Logo,
 	PillTabs,
 	ScoreBar,
+	Stat,
 	Tag,
 	Text,
 } from "@/components/ui";
@@ -114,6 +115,7 @@ function Learning({ review }: { review: TodayResponse }) {
 					label="Purchases so far"
 					value={String(Math.min(purchasesCounted, purchasesNeeded))}
 					unit={`of ${purchasesNeeded}`}
+					onDark
 				/>
 			</View>
 		</>
@@ -163,6 +165,7 @@ function Scored({
 						label="Days left"
 						value={String(room.daysLeft)}
 						unit={room.daysLeft === 1 ? "day" : "days"}
+						onDark
 					/>
 				) : null}
 			</View>
@@ -178,26 +181,7 @@ function MoneyStat({
 	money: Parameters<typeof formatMoney>[0];
 }) {
 	const { value, unit } = splitMoney(money);
-	return <Stat label={label} value={value} unit={unit} />;
-}
-
-function Stat({
-	label,
-	value,
-	unit,
-}: {
-	label: string;
-	value: string;
-	unit: string;
-}) {
-	return (
-		<View style={styles.stat}>
-			<Text variant="label" tone="onDarkMuted">
-				{label}
-			</Text>
-			<BigNumber size="stat" value={value} unit={unit} onDark />
-		</View>
-	);
+	return <Stat label={label} value={value} unit={unit} onDark />;
 }
 
 const styles = StyleSheet.create({
@@ -217,6 +201,4 @@ const styles = StyleSheet.create({
 	},
 	number: { flexShrink: 1 },
 	stats: { flexDirection: "row", gap: space.xl, marginTop: space.lg },
-	// Equal shares, so a long amount shrinks itself and not its neighbours.
-	stat: { flex: 1 },
 });

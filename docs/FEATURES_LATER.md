@@ -29,6 +29,8 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Predictive model: foresee the next purchase from history, calendar and location, and push a better or cheaper nearby option before it happens | Tier 1 L4 (predictive nudges) and Tier 2 L13 (better options nearby), both rewritten with the examples; builds on L3 patterns. No issue yet: becomes one when someone picks it up after the MVP gate |
 | 5 Dec | Real purchases from your own bank account through Enable Banking | New issue #44, `tools/bank-sync` |
 | 4 Dec | Real transactions through an iOS Shortcuts notification trigger (untested) | Issues #6 and #4, `docs/DATA_SOURCES.md` |
+| 5 Dec | A screen to look back on saved Pause reasons, including the times you left it (demo step 2:35) | New issue #51 |
+| 5 Dec | Today design pass: hero gradient that reacts to the phone's tilt, goal cards with more distinction, readable hero text, all text checked with the design skills | New issue #52 |
 
 ## Tier 1: makes the demo much stronger
 

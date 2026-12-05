@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	categoryLabel,
-	checkInSummary,
+	checkInCard,
 	contextChips,
 	contributorLabel,
 	describeGoal,
@@ -28,6 +28,7 @@ import {
 	sumMoney,
 	tierLabel,
 	tierTone,
+	tiltStep,
 } from "../lib/display.ts";
 
 test("scoreTier boundaries", () => {
@@ -256,77 +257,130 @@ const limitCheckIn = {
 	transactionIds: ["t1"],
 } as const;
 
-test("checkInSummary words a limit goal without guilt", () => {
-	assert.deepEqual(checkInSummary(limitCheckIn), {
+test("checkInCard turns a limit goal into figures, not sentences", () => {
+	assert.deepEqual(checkInCard(limitCheckIn, "Yesterday"), {
+		kind: "limit",
 		title: "Spend less on delivery",
-		status: "Past this week's limit",
-		progress: 1,
-		lines: [
-			"13\u00A0500\u00A0Ft of 10\u00A0000\u00A0Ft this week",
-			"This day used 22% of the limit",
-			"Room today: 0\u00A0Ft, with 1 day left",
+		status: { label: "Over the limit", tone: "low" },
+		headline: {
+			value: "13\u00A0500",
+			unit: "Ft",
+			note: "of 10\u00A0000\u00A0Ft this week",
+		},
+		// Past the limit the bar is full, and the day keeps its share of it.
+		bar: { lead: 0.837, value: 1, rest: false },
+		figures: [
+			{ label: "Room today", value: "0", unit: "Ft" },
+			{ label: "Days left", value: "1", unit: "" },
+			{ label: "Spent yesterday", value: "2\u00A0200", unit: "Ft" },
 		],
 	});
-	const under = checkInSummary({
-		...limitCheckIn,
-		status: "under_pace",
-		spentSoFar: { amount: "2500", currency: "HUF" },
-		yesterday: { amount: "0", currency: "HUF" },
-		yesterdayShareOfCap: 0,
-		todayRoom: { amount: "2500", currency: "HUF" },
-		daysLeft: 3,
-		period: "month",
-	});
-	assert.equal(under.status, "Under an even pace");
-	assert.equal(under.progress, 0.25);
-	assert.deepEqual(under.lines, [
-		"2\u00A0500\u00A0Ft of 10\u00A0000\u00A0Ft this month",
-		"Room today: 2\u00A0500\u00A0Ft, with 3 days left",
-	]);
-});
-
-test("checkInSummary covers swap and saving goals", () => {
-	assert.deepEqual(
-		checkInSummary({
-			type: "swap",
-			goalId: "g2",
-			label: "cook more",
-			avoid: "delivery",
-			prefer: "a home-cooked meal",
-			periodStart: "2026-11-30",
-			periodEnd: "2026-12-06",
-			avoidCount: 1,
-			preferCount: 3,
-			yesterdayAvoid: 0,
-			yesterdayPrefer: 1,
-			status: "on_track",
-			transactionIds: [],
-		}),
+	const under = checkInCard(
 		{
-			title: "Cook more",
-			status: "On track",
-			progress: 0.75,
-			lines: ["A home-cooked meal 3 times, delivery once"],
+			...limitCheckIn,
+			status: "under_pace",
+			spentSoFar: { amount: "2500", currency: "HUF" },
+			yesterday: { amount: "500", currency: "HUF" },
+			yesterdayShareOfCap: 0.05,
+			todayRoom: { amount: "2500", currency: "HUF" },
+			daysLeft: 3,
+			period: "month",
 		},
+		"Today",
+	);
+	assert.deepEqual(under.status, { label: "Room to spare", tone: "good" });
+	assert.equal(under.headline?.note, "of 10\u00A0000\u00A0Ft this month");
+	assert.deepEqual(under.bar, { lead: 0.2, value: 0.25, rest: false });
+	assert.equal(under.figures[2]?.label, "Spent today");
+	// Each pace has its own calm word and tone.
+	assert.deepEqual(
+		checkInCard({ ...limitCheckIn, status: "on_pace" }, "Today").status,
+		{ label: "Steady", tone: "good" },
 	);
 	assert.deepEqual(
-		checkInSummary({
-			type: "save_toward",
-			goalId: "g3",
-			label: "save for a trip",
-			target: { amount: "150000", currency: "HUF" },
-			by: "2027-03-01",
-			daysLeft: 86,
-			perDayNeeded: { amount: "1744", currency: "HUF" },
-			status: "untracked",
-		}),
+		checkInCard({ ...limitCheckIn, status: "over_pace" }, "Today").status,
+		{ label: "Going fast", tone: "okay" },
+	);
+});
+
+const swapCheckIn = {
+	type: "swap",
+	goalId: "g2",
+	label: "cook more",
+	avoid: "delivery",
+	prefer: "a home-cooked meal",
+	periodStart: "2026-11-30",
+	periodEnd: "2026-12-06",
+	avoidCount: 1,
+	preferCount: 3,
+	yesterdayAvoid: 0,
+	yesterdayPrefer: 1,
+	status: "on_track",
+	transactionIds: [],
+} as const;
+
+test("checkInCard gives swap and saving goals their own shape", () => {
+	assert.deepEqual(checkInCard(swapCheckIn, "Yesterday"), {
+		kind: "swap",
+		title: "Cook more",
+		status: { label: "On track", tone: "good" },
+		// A swap leads with how often the better choice won.
+		headline: {
+			value: "3",
+			unit: "of 4",
+			note: "A home-cooked meal over delivery",
+		},
+		// Both sides of the bar are drawn: the choice, then the rest in ink.
+		bar: { lead: 0, value: 0.75, rest: true },
+		figures: [
+			{ label: "A home-cooked meal", value: "3", unit: "" },
+			{ label: "Delivery", value: "1", unit: "" },
+		],
+	});
+	assert.deepEqual(
+		checkInCard(
+			{ ...swapCheckIn, status: "slipping", preferCount: 1, avoidCount: 3 },
+			"Yesterday",
+		).status,
+		{ label: "Mixed", tone: "okay" },
+	);
+	// Nothing bought either way: no bar and no zeroes dressed up as progress.
+	const quiet = checkInCard(
+		{ ...swapCheckIn, status: "no_data", preferCount: 0, avoidCount: 0 },
+		"Yesterday",
+	);
+	assert.deepEqual(quiet.status, { label: "No data yet", tone: null });
+	assert.equal(quiet.headline, null);
+	assert.equal(quiet.bar, null);
+	assert.deepEqual(quiet.figures, []);
+
+	assert.deepEqual(
+		checkInCard(
+			{
+				type: "save_toward",
+				goalId: "g3",
+				label: "save for a trip",
+				target: { amount: "150000", currency: "HUF" },
+				by: "2027-03-01",
+				daysLeft: 86,
+				perDayNeeded: { amount: "1744", currency: "HUF" },
+				status: "untracked",
+			},
+			"Yesterday",
+		),
 		{
+			kind: "save_toward",
 			title: "Save for a trip",
-			status: "Not tracked yet",
-			progress: null,
-			lines: [
-				"150\u00A0000\u00A0Ft by 1 March 2027",
-				"About 1\u00A0744\u00A0Ft a day for the 86 days left",
+			status: { label: "Saving", tone: null },
+			headline: {
+				value: "150\u00A0000",
+				unit: "Ft",
+				note: "by 1 March 2027",
+			},
+			bar: null,
+			figures: [
+				{ label: "A day to get there", value: "1\u00A0744", unit: "Ft" },
+				{ label: "Days left", value: "86", unit: "" },
 			],
 		},
 	);
@@ -563,4 +617,55 @@ test("resetLine counts what the seed put back", () => {
 		resetLine({ transactions: 1, calendarEvents: 1, workouts: 1 }),
 		"Back to the seeded state: 1 purchase, 1 calendar event and 1 workout.",
 	);
+});
+
+// ---- Tilt ----
+
+const upright = { x: 0, y: -1, z: 0 };
+
+test("tiltStep treats the way the phone is first held as neutral", () => {
+	const first = tiltStep(null, { x: 0.2, y: -0.7, z: -0.6 });
+	assert.equal(first.x, 0);
+	assert.equal(first.y, 0);
+});
+
+test("tiltStep follows a tilt smoothly and never past the edge", () => {
+	let state = tiltStep(null, upright);
+	// One reading moves it only part of the way: no jump on a jolt.
+	state = tiltStep(state, { x: 0.35, y: -1, z: 0 });
+	assert.ok(state.x > 0 && state.x < 0.3);
+	for (let i = 0; i < 30; i++)
+		state = tiltStep(state, { x: 0.35, y: -1, z: 0 });
+	assert.ok(state.x > 0.8);
+	for (let i = 0; i < 30; i++) state = tiltStep(state, { x: 3, y: 3, z: 0 });
+	assert.ok(state.x <= 1 && state.y <= 1);
+	for (let i = 0; i < 30; i++) state = tiltStep(state, { x: -3, y: -3, z: 0 });
+	assert.ok(state.x >= -1 && state.y >= -1);
+});
+
+test("tiltStep stays still for the small tremor of a hand", () => {
+	let state = tiltStep(null, upright);
+	for (let i = 0; i < 60; i++)
+		state = tiltStep(state, { x: i % 2 ? 0.015 : -0.015, y: -1, z: 0 });
+	assert.equal(state.x, 0);
+	assert.equal(state.y, 0);
+});
+
+test("tiltStep settles back when the phone is held at a new angle", () => {
+	let state = tiltStep(null, upright);
+	for (let i = 0; i < 3000; i++)
+		state = tiltStep(state, { x: 0.3, y: -0.8, z: 0 });
+	assert.ok(Math.abs(state.x) < 0.05);
+	assert.ok(Math.abs(state.y) < 0.05);
+});
+
+test("tiltStep ignores a reading that is not a number", () => {
+	const state = tiltStep(tiltStep(null, upright), { x: 0.2, y: -1, z: 0 });
+	assert.deepEqual(tiltStep(state, { x: Number.NaN, y: 0, z: 0 }), state);
+	assert.deepEqual(tiltStep(null, { x: Number.NaN, y: 0, z: 0 }), {
+		x: 0,
+		y: 0,
+		restX: 0,
+		restY: 0,
+	});
 });

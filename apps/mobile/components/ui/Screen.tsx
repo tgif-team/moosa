@@ -1,14 +1,16 @@
 import { useFocusEffect } from "expo-router";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import {
+	Animated,
 	RefreshControl,
-	ScrollView,
 	StatusBar,
 	StyleSheet,
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { base, colors, space, TAB_BAR_HEIGHT } from "@/lib/theme";
+import { useReduceMotion } from "@/lib/tilt";
+import { HeroScroll } from "./Hero";
 
 export type ScreenProps = {
 	hero?: ReactNode;
@@ -35,6 +37,24 @@ export function Screen({
 			StatusBar.setBarStyle(hasHero ? "light-content" : "dark-content", true);
 		}, [hasHero]),
 	);
+	// The hero's glows slide as the page scrolls. The offset goes from the
+	// scroll view to the glows on the native side: React never hears about it.
+	const scrollY = useRef(
+		new Animated.Value(0, { useNativeDriver: true }),
+	).current;
+	const reduced = useReduceMotion();
+	const follow = hasHero && scroll && !reduced;
+	const onScroll = useMemo(
+		() =>
+			Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+				useNativeDriver: true,
+			}),
+		[scrollY],
+	);
+	useEffect(() => {
+		// With Reduce Motion on, the glows go back to rest and stay there.
+		if (!follow) scrollY.setValue(0);
+	}, [follow, scrollY]);
 	const paddingBottom = tabBar
 		? TAB_BAR_HEIGHT + insets.bottom + space.lg
 		: insets.bottom + space.lg;
@@ -50,8 +70,10 @@ export function Screen({
 		);
 	}
 	return (
-		<ScrollView
+		<Animated.ScrollView
 			style={base.screen}
+			onScroll={follow ? onScroll : undefined}
+			scrollEventThrottle={16}
 			contentContainerStyle={{ paddingTop, paddingBottom }}
 			refreshControl={
 				refresh ? (
@@ -65,9 +87,11 @@ export function Screen({
 			}
 		>
 			{hasHero ? <View style={styles.overscroll} /> : null}
-			{hero}
+			{hasHero ? (
+				<HeroScroll.Provider value={scrollY}>{hero}</HeroScroll.Provider>
+			) : null}
 			{body}
-		</ScrollView>
+		</Animated.ScrollView>
 	);
 }
 
