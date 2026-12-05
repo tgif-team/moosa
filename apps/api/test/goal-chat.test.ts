@@ -3,13 +3,13 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { type CreateGoal, parseGoalChat } from "@moosa/shared";
 import {
 	GOAL_BUSY,
+	GOAL_LIMIT,
 	GOAL_TOO_LONG,
 	type GoalChatDeps,
 	goalTurn,
 	replyInGoalChat,
 } from "../src/lib/goal-chat";
 import { FOLLOW_UP } from "../src/lib/goal-draft";
-import { ASK_LIMIT } from "../src/lib/moosa/ask";
 
 const at = new Date("2026-12-05T10:10:00.000Z");
 const ago = (ms: number) => new Date(at.getTime() - ms).toISOString();
@@ -118,7 +118,7 @@ test("JSON that is not a marker is drafted as text", async () => {
 });
 
 test("the rate limit counts messages, not markers", async () => {
-	const texts = Array.from({ length: ASK_LIMIT + 1 }, (_, i) =>
+	const texts = Array.from({ length: GOAL_LIMIT + 1 }, (_, i) =>
 		mine(i + 1, 1000, `m${i}`),
 	);
 	const a = fakes({ thread: async () => texts });
@@ -128,7 +128,7 @@ test("the rate limit counts messages, not markers", async () => {
 	});
 	assert.equal(a.drafted.length, 0);
 	const mixed = [
-		...texts.slice(0, ASK_LIMIT),
+		...texts.slice(0, GOAL_LIMIT),
 		...Array.from({ length: 5 }, (_, i) => mine(50 + i, 1000, marker)),
 	];
 	const b = fakes({ thread: async () => mixed });

@@ -8,7 +8,6 @@ import {
 } from "@moosa/shared";
 import { draftGoals, FOLLOW_UP } from "./goal-draft";
 import {
-	ASK_LIMIT,
 	fetchThread,
 	type HistoryTurn,
 	recentHistory,
@@ -16,6 +15,7 @@ import {
 	type ThreadMessage,
 } from "./moosa/ask";
 
+export const GOAL_LIMIT = 30;
 export const GOAL_BUSY = "That's a lot at once. Give me a few minutes.";
 export const GOAL_TOO_LONG = "That's a long one. Can you say it in a sentence?";
 
@@ -86,7 +86,7 @@ export async function replyInGoalChat(
 					parseGoalChat(m.content)?.type === "goal_used"
 				),
 		);
-		if (recentQuestions(counted, userId, at) > ASK_LIMIT) {
+		if (recentQuestions(counted, userId, at) > GOAL_LIMIT) {
 			reply = followUp(GOAL_BUSY);
 			outcome = "busy";
 		} else if (text.length > GOAL_CHAT_MAX) {
