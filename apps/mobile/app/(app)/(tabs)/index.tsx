@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { Contributors } from "@/components/today/Contributors";
 import { GoalCheckIns } from "@/components/today/GoalCheckIns";
 import { ScoreHero } from "@/components/today/ScoreHero";
+import { SettleCard } from "@/components/today/SettleCard";
 import { Timeline } from "@/components/today/Timeline";
 import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
 import { splitInsight } from "@/lib/display";
@@ -77,6 +78,7 @@ export default function Today() {
 							) : null}
 						</Card>
 					) : null}
+					<SettleCard review={review} day={day} />
 					{review.contributors.length > 0 ? (
 						<Section title="What shaped the score">
 							<Contributors contributors={review.contributors} />
