@@ -67,11 +67,19 @@ function CheckInCard({ date, saved }: { date: string; saved: Checkin | null }) {
 				<Text variant="body" style={styles.flex}>
 					{checkinSummary(feel, tags)}
 				</Text>
-				<Button
-					label={checkinCopy.edit}
-					variant="ghost"
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel={`${checkinCopy.edit} how yesterday felt`}
 					onPress={() => setOpen(true)}
-				/>
+					hitSlop={8}
+					style={({ pressed }) => [
+						base.pill,
+						styles.edit,
+						pressed && styles.pressed,
+					]}
+				>
+					<Text variant="amount">{checkinCopy.edit}</Text>
+				</Pressable>
 			</Card>
 		);
 
@@ -188,6 +196,13 @@ const styles = StyleSheet.create({
 	head: { gap: space.xs },
 	folded: { flexDirection: "row", alignItems: "center", gap: space.md },
 	flex: { flex: 1 },
+	edit: {
+		minHeight: 40,
+		paddingHorizontal: space.lg,
+		justifyContent: "center",
+		borderWidth: 1,
+		borderColor: colors.line,
+	},
 	scale: { flexDirection: "row", gap: space.xs },
 	step: {
 		flex: 1,

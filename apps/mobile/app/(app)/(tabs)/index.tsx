@@ -107,7 +107,7 @@ export default function Today() {
 			    date, so a new day brings a fresh card. */}
 			{day === "Yesterday" ? (
 				<CheckIn
-					key={dateOf("Yesterday", today)}
+					key={`checkin-${dateOf("Yesterday", today)}`}
 					date={dateOf("Yesterday", today)}
 				/>
 			) : null}
