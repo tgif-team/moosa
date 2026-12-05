@@ -441,6 +441,10 @@ export function syncConnection(
 						backoffUntil: new Date(now.getTime() + (psu ? 15 : 360) * 60_000),
 					})
 					.where(eq(bankConnections.id, row.id));
+			if (total.imported > 0) {
+				void announceRecentPurchases(row.userId, now);
+				refreshLater(row.userId);
+			}
 			throw e;
 		}
 		await db
