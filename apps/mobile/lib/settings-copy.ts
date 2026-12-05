@@ -7,7 +7,6 @@
  * its callers). Voice: docs/DESIGN.md.
  */
 export const settingsCopy = {
-	title: "Settings",
 	privacySection: "Privacy",
 	aiSwitch: "Let the AI read your purchase details",
 	aiWhat:
@@ -18,7 +17,6 @@ export const settingsCopy = {
 	loadFailed:
 		"Moosa couldn't load your settings. Check your connection and try again.",
 	saveFailed: "That didn't save. Check your connection and try again.",
-	open: "Settings",
 } as const;
 
 /** What the switch means right now, in plain words. */
