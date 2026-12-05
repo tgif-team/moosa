@@ -42,8 +42,15 @@ export type ContextDeps = {
 };
 
 export type ContextResult =
-	| { ok: true; context: PurchaseContext | null }
+	| {
+			ok: true;
+			context: PurchaseContext | null;
+			/** #102: the purchase's local day (Europe/Budapest), whose score it moves. */
+			date: string;
+	  }
 	| { ok: false; status: 400 | 404; error: string };
+
+const dayOf = (at: Date) => localParts(at.toISOString(), REVIEW_TIME_ZONE).date;
 
 async function ownTransaction(userId: string, transactionId: string) {
 	return db.query.transactions.findFirst({
@@ -68,7 +75,7 @@ async function classifyNote(
 	note: string,
 	classify: NoteClassifier,
 ): Promise<PurchaseContextKind | null> {
-	const day = localParts(tx.occurredAt.toISOString(), REVIEW_TIME_ZONE).date;
+	const day = dayOf(tx.occurredAt);
 	const lo = new Date(tx.occurredAt.getTime() - 26 * 3_600_000);
 	const hi = new Date(tx.occurredAt.getTime() + 26 * 3_600_000);
 	const [events, goals] = await Promise.all([
@@ -150,7 +157,7 @@ export async function savePurchaseContext(
 		await db
 			.delete(purchaseContext)
 			.where(eq(purchaseContext.transactionId, transactionId));
-		return { ok: true, context: null };
+		return { ok: true, context: null, date: dayOf(tx.occurredAt) };
 	}
 	const values = { kind, note, source, decidedBy, updatedAt: now };
 	const [row] = await db
@@ -158,7 +165,7 @@ export async function savePurchaseContext(
 		.values({ ...values, transactionId, userId, createdAt: now })
 		.onConflictDoUpdate({ target: purchaseContext.transactionId, set: values })
 		.returning();
-	return { ok: true, context: toWire(row as Row) };
+	return { ok: true, context: toWire(row as Row), date: dayOf(tx.occurredAt) };
 }
 
 export async function deletePurchaseContext(
@@ -179,5 +186,5 @@ export async function deletePurchaseContext(
 				eq(purchaseContext.userId, userId),
 			),
 		);
-	return { ok: true, context: null };
+	return { ok: true, context: null, date: dayOf(tx.occurredAt) };
 }

@@ -7,6 +7,7 @@ import {
 	deletePurchaseContext,
 	savePurchaseContext,
 } from "../lib/purchase-context/service";
+import { dayAfterAnswer } from "../lib/review/after-answer";
 
 /**
  * Purchase context (#65), mounted under /api/transactions:
@@ -15,6 +16,11 @@ import {
  * GET /api/transactions/:id includes it. "Ask Moosa" (#70) writes through
  * the same `savePurchaseContext` with source "chat"; the check-in mood
  * (#66) is a future input to rough_day. Points: docs/SCORE.md.
+ *
+ * #102: both answer with `{ context }` plus the purchase's day (date,
+ * score, tier, provisional, askAbout, askLeft, askTotal), worked out at
+ * once from stored data (`dayAfterAnswer`), so the phone can show the new
+ * score without waiting for a review refetch and a new insight.
  */
 
 type Env = { Variables: { userId: string } };
@@ -28,6 +34,7 @@ const sessionUser = async (headers: Headers) =>
 	(await auth.api.getSession({ headers }))?.user.id ?? null;
 
 export function purchaseContextRouter(deps: PurchaseContextRouteDeps = {}) {
+	const now = deps.now ?? (() => new Date());
 	// Auth before validation, so a signed-out client always gets 401.
 	const requireUser: MiddlewareHandler<Env> = async (c, next) => {
 		const me = await (deps.userId ?? sessionUser)(c.req.raw.headers);
@@ -65,7 +72,8 @@ export function purchaseContextRouter(deps: PurchaseContextRouteDeps = {}) {
 					deps,
 				);
 				if (!result.ok) return c.json({ error: result.error }, result.status);
-				return c.json({ context: result.context }, 200);
+				const day = await dayAfterAnswer(c.get("userId"), result.date, now());
+				return c.json({ context: result.context, ...day }, 200);
 			},
 		)
 		.delete("/:id/context", async (c) => {
@@ -75,7 +83,8 @@ export function purchaseContextRouter(deps: PurchaseContextRouteDeps = {}) {
 				deps,
 			);
 			if (!result.ok) return c.json({ error: result.error }, result.status);
-			return c.json({ context: null }, 200);
+			const day = await dayAfterAnswer(c.get("userId"), result.date, now());
+			return c.json({ context: null, ...day }, 200);
 		});
 }
 
