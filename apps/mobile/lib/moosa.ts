@@ -45,7 +45,7 @@ export function useGoalRoomId() {
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
 	return useQuery({
-		queryKey: ["chat-rooms", userId],
+		queryKey: ["goal-room", userId],
 		queryFn: () => parseResponse(api.api.chat.rooms.$get()),
 		enabled: userId !== undefined,
 		select: (rooms) => rooms.goals,

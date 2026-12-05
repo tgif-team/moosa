@@ -23,6 +23,7 @@ export const chat = new Hono()
 		const session = await auth.api.getSession({ headers: c.req.raw.headers });
 		if (!session) return c.json({ error: "Unauthorized" }, 401);
 		const me = session.user.id;
+		await dotwire.addRoomMembers(goalRoomId(me), [me]);
 		const rows = await db.query.dms.findMany({
 			where: (d, { eq, or }) => or(eq(d.userA, me), eq(d.userB, me)),
 			orderBy: (d, { desc }) => desc(d.createdAt),
