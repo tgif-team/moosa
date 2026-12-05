@@ -113,7 +113,7 @@ export default function UiPreview() {
 					title="Wolt"
 					subtitle="23:40, deadline night"
 					money={{ amount: "4200", currency: "HUF" }}
-					trailing={<Tag tone="okay" label="mindful" />}
+					trailing={<Tag tone="okay" label="late night" />}
 				/>
 
 				<Text variant="caption" tone="muted" style={styles.section}>
