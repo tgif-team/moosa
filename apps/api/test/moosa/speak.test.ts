@@ -9,6 +9,7 @@ import {
 	purchaseBody,
 	type SpeakDeps,
 	speak,
+	speakLater,
 } from "../../src/lib/moosa/speak";
 
 const ROW = {
@@ -379,6 +380,35 @@ test("a position reaches the place pick and is not stored (#147)", async () => {
 	);
 	assert.deepEqual(seen, [position]);
 	assert.doesNotMatch(JSON.stringify(calls.inserted), /47\.48|19\.06|lat|lng/);
+});
+
+test("the open nudge passes the position on to the place pick (#147)", async () => {
+	const plan = {
+		send: true,
+		body: "Hi",
+		goal: null,
+		evidence: null,
+		decision: { outcome: "fast_food" },
+	} as unknown as NudgePlan;
+	const position = { lat: 47.488936, lng: 19.06059 };
+	const seen = await new Promise((resolve) => {
+		const { deps } = fakes({
+			loadNow: async () => ({}) as NowContext,
+			composeNudge: async () => plan,
+			loadOption: async (_u, _at, _c, p) => {
+				resolve(p);
+				return null;
+			},
+		});
+		speakLater(
+			"u1",
+			{ type: "open" },
+			async () => false,
+			(u, t, o) => speak(u, t, o, deps),
+			{ position },
+		);
+	});
+	assert.deepEqual(seen, position);
 });
 
 // #141: the purchase after a nudge reaches the AI services only while "Let

@@ -38,6 +38,10 @@ Consequences for #46:
 | Disconnect in the app | **Not there yet.** The API has it; the screen is #53 |
 | Enable Banking | A Finnish account information provider supervised by the FIN-FSA. Its [end-user terms](https://tilisy.enablebanking.com/terms) say account data passes through and is not stored there. Access can be withdrawn at [Data Sharing Consents](https://enablebanking.com/data-sharing-consents/) |
 
+### Location (#147)
+
+"Use your location when Moosa speaks up" in Settings, Privacy, is off by default and kept on the phone only. The phone asks for location permission (while using the app, never in the background) only when you turn it on. With it on, the phone reads its position when you open the app or bring it back to the front, and sends it to our server (in the request body, not the address) so Moosa can name a cheaper place a short walk away if it speaks up. The position itself is never stored, logged or sent to anyone else (not to Mistral or the Clef model). The suggestion Moosa writes, naming a place and the walk in minutes near you, stays in your Moosa messages like any other message. With it off, or if nothing fitting is open near you, Moosa names places near campus.
+
 ### Other data
 
 | Data | What the code does |

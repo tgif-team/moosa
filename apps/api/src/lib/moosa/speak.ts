@@ -379,11 +379,13 @@ export async function speak(
 	};
 }
 
+/** Never logs `opts.position` (#147). */
 export function speakLater(
 	userId: string,
 	trigger: MoosaTrigger,
 	pending: (userId: string) => Promise<boolean> = isPendingDeletion,
 	run: typeof speak = speak,
+	opts: { position?: Position | null } = {},
 ): void {
 	// Nothing new for an account waiting to be deleted (#120).
 	void pending(userId)
@@ -391,7 +393,7 @@ export function speakLater(
 			(skip): Promise<SpeakResult> =>
 				skip
 					? Promise.resolve({ sent: false, reason: "deletion pending" })
-					: run(userId, trigger),
+					: run(userId, trigger, { position: opts.position ?? null }),
 		)
 		.then((r) => {
 			if (trigger.type === "open")

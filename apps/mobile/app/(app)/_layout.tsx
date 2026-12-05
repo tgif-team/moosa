@@ -11,6 +11,7 @@ import { DOTWIRE_URL } from "@/lib/config";
 import { useGoals } from "@/lib/goals";
 import { useGymPushOpen } from "@/lib/gym";
 import { usePushRegistration } from "@/lib/moosa";
+import { useMoosaOpen } from "@/lib/moosa-open";
 import { clearPendingGoal } from "@/lib/onboarding/pending-store";
 import { base, colors, space } from "@/lib/theme";
 
@@ -56,6 +57,7 @@ export default function AppLayout() {
 	const deletion = useAccountDeletion();
 	const pending = deletion.data?.deletion ?? null;
 	usePushRegistration(anyGoals && !pending && !deletion.isPending);
+	useMoosaOpen(anyGoals && !pending && !deletion.isPending);
 	useGymPushOpen(anyGoals && !pending && !deletion.isPending);
 
 	if (pending) return <DeletionPending deletion={pending} />;
