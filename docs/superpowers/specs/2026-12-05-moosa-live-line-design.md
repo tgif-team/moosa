@@ -24,6 +24,18 @@
   - `expo-notifications` remote push works in Expo Go on a physical iPhone on SDK 58 with an EAS project ID. If not, the demo needs a development build.
   - The Clef threshold of 0.5 holds on the seeded persona's demo moment (the probe below gave 0.63 for a hand-written equivalent).
 
+## Push sequence: the weekly gym question (#145, added 5 Dec)
+
+The second kind of push, decided by Péter on 5 Dec (#145, point 7). It changes the anti-goal below ("pushes for anything but nudges"): this one push a week is allowed too.
+
+- **Who:** users whose purchases show a gym membership (`findGymMembership` in `apps/api/src/lib/gym/membership.ts`: payments naming a gym, from one merchant, roughly monthly, at least twice, the last within 45 days). A membership only means the user *might* train; it never makes a day a training day.
+- **When:** Sunday from 19:00 to 22:59, Budapest. `startGymSchedule` (`lib/gym/schedule.ts`) is an in-process timer like the bank refresh: every 15 minutes it checks the clock and does nothing outside that window.
+- **What:** one push, "Did you get to the gym this week?", with `data: { type: "gym-week", week }` (the Monday the week starts on). A tap opens the answer sheet (`app/(app)/gym-week.tsx`): "A few times", "Once", "Not this week". The answer goes to `PUT /api/gym/week` and is stored in `gym_checkins`.
+- **Limits, in order:** a membership; push turned on (a registered push token); fewer than `MAX_NUDGES_PER_DAY` (2) nudges already sent that day; and once a week per user (the push is claimed as a `gym_checkins` row first, so two ticks or two servers ask once; a week the user already answered in the app is never asked). The gym push does not count toward the nudge limit itself.
+- **The cost line:** after three "Not this week" answers in a row, the sheet shows one calm line, once per user ever: "Your membership is X Ft a month and you haven't been lately. Keep it, pause it, or keep going?" No push for it, no guilt words, and no answer counts against the score.
+- **Demo:** `POST /api/demo/gym { inSeconds?, primeStreak? }` (Demo controls, "Weekly gym question") asks it now, skipping the clock and the nudge limit. `primeStreak` stores two earlier "Not this week" answers so the next one shows the cost line.
+- **Later, when the push logic grows:** any new push (a clock-driven nudge, a weekly summary) should share one daily budget with this one, and the gym push could then count toward it.
+
 ## Intent and constraints
 
 **Why:** the PRD's promise is "steps in before the decision", and the MVP has no code for it. The jury should see the whole system act as one brain across devices:
