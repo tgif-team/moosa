@@ -43,6 +43,7 @@ export default function TransactionDetail() {
 
 	return (
 		<Screen
+			keyboard
 			tabBar={false}
 			hero={
 				<Hero height={HERO_HEIGHT * (failed ? 0.3 : 0.6)}>

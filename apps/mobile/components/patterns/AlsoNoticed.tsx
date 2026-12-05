@@ -1,9 +1,10 @@
 import type { Goal, Pattern } from "@moosa/shared";
-import { Pressable, StyleSheet } from "react-native";
-import { Section, Text } from "@/components/ui";
+import { Pressable, StyleSheet, View } from "react-native";
+import { ScoreBar, Section, Text } from "@/components/ui";
 import {
 	type PatternState,
 	patternCount,
+	patternFraction,
 	patternState,
 	patternTitle,
 } from "@/lib/patterns";
@@ -33,7 +34,8 @@ export function AlsoNoticed({
 		<Section title="Also noticed">
 			{patterns.map((p) => {
 				const title = patternTitle(p);
-				const state = standing(p, patternState(p, goals));
+				const covered = patternState(p, goals) === "covered";
+				const state = standing(p, covered ? "covered" : "open");
 				return (
 					<Pressable
 						key={p.id}
@@ -56,7 +58,13 @@ export function AlsoNoticed({
 						>
 							{title}
 						</Text>
-						<Text variant="label">{state}</Text>
+						{/* Its own count as a small bar under the words (#96), so the
+						    rows differ by more than their names. A pattern with a
+						    goal has nothing to count. The row speaks for both. */}
+						<View style={styles.count}>
+							<Text variant="label">{state}</Text>
+							{covered ? null : <ScoreBar value={patternFraction(p)} />}
+						</View>
 						<Chevron />
 					</Pressable>
 				);
@@ -68,5 +76,7 @@ export function AlsoNoticed({
 const styles = StyleSheet.create({
 	row: { gap: space.md },
 	name: { flex: 1 },
+	// One width for every row, so the bars compare.
+	count: { width: 96, gap: space.xs },
 	pressed: { opacity: 0.8 },
 });
