@@ -137,11 +137,24 @@ export function tierTone(key: ScoreTier["key"]): Tier {
  * <tip>", sometimes ending in "Today's room for <goal>: <amount>." The room
  * has its own place on the screen, so it is dropped here.
  */
+/**
+ * Server text writes amounts with plain spaces ("8 480 Ft"); on screen the
+ * line never breaks inside one, so those spaces become non-breaking.
+ */
+export function keepAmountsTogether(text: string): string {
+	return text
+		.replace(/(\d) (?=\d{3}(?!\d))/g, `$1${NBSP}`)
+		.replace(/(\d) (?=Ft\b)/g, `$1${NBSP}`);
+}
+
 export function splitInsight(text: string): {
 	summary: string;
 	tip: string | null;
 } {
-	const body = text.replace(/\s*Today's room for .*$/is, "");
+	const body = keepAmountsTogether(text).replace(
+		/\s*Today's room for .*$/is,
+		"",
+	);
 	const match = /\btry tomorrow:\s*/i.exec(body);
 	if (!match) return { summary: body.trim(), tip: null };
 	return {

@@ -1,7 +1,12 @@
 import type { TodayResponse } from "@moosa/shared";
 import { StyleSheet, View } from "react-native";
 import { Card, ScoreBar, Text } from "@/components/ui";
-import { contributorLabel, scoreFraction, scoreTier } from "@/lib/display";
+import {
+	contributorLabel,
+	keepAmountsTogether,
+	scoreFraction,
+	scoreTier,
+} from "@/lib/display";
 import { base, space } from "@/lib/theme";
 
 // The four contributors as bars with their reason, so the score explains
@@ -34,7 +39,7 @@ export function Contributors({
 							/>
 						)}
 						<Text variant="body" tone="muted">
-							{c.reason}
+							{keepAmountsTogether(c.reason)}
 						</Text>
 					</View>
 				);

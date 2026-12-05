@@ -11,6 +11,7 @@ import {
 	formatMoney,
 	formatTime,
 	injectedLine,
+	keepAmountsTogether,
 	learningFraction,
 	localDate,
 	matchPause,
@@ -698,4 +699,17 @@ test("category keys read as words on goal cards and titles (#65)", () => {
 	);
 	assert.equal(subjectWords("fast_food"), "fast food");
 	assert.equal(categoryLabel("fast_food"), "Fast food");
+});
+
+test("server amounts never break across lines (#65)", () => {
+	assert.equal(
+		keepAmountsTogether(
+			"limit (8 480 Ft of 8 000 Ft), 12 345 678 Ft, 4 of 5 days",
+		),
+		"limit (8 480 Ft of 8 000 Ft), 12 345 678 Ft, 4 of 5 days",
+	);
+	assert.equal(
+		splitInsight("Spent 9 680 Ft. Try tomorrow: rest.").summary,
+		"Spent 9 680 Ft.",
+	);
 });
