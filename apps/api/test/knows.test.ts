@@ -100,7 +100,7 @@ test("patterns: fine and yes read differently; a faded one keeps its line withou
 		],
 	});
 	assert.equal(fine?.text, "Fast food on long Tuesdays is fine for you.");
-	assert.equal(fine?.evidence, "4 of your last 5");
+	assert.equal(fine?.evidence, "4 of your last 5 long Tuesdays");
 	assert.equal(
 		fine?.effect,
 		"Counts as a treat on purpose in your score, up to any limit you've set for it. Moosa doesn't nudge about it.",

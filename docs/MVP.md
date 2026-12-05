@@ -85,9 +85,9 @@ Lane 0 goes first and everyone reviews it. After that, lanes build against the s
 | Fri 23:00 – Sat 12:00 | Lanes build | Each issue's acceptance criteria met on its branch |
 | Sat 12:00 – 14:00 | Integration on `main` | **MVP gate:** full loop runs in simulator + Chrome |
 | Sat 14:00 – 24:00 | Features from the later list, in priority order | Each feature demo-able on its own |
-| Sun 00:00 – 08:00 | Design pass, copy, onboarding polish | Screenshots reviewed by the team |
-| Sun 08:00 | Feature freeze | Only fixes after this |
-| Sun 08:00 – 12:00 | Demo rehearsal (with fallback path), pitch | Two clean run-throughs |
+| Sun 00:00 – 12:00 | Design pass, copy, onboarding polish | Screenshots reviewed by the team |
+| Sun 12:00 | Feature freeze (moved from 08:00 on Sat 5 Dec) | Only fixes after this |
+| Sun 12:00 until the demo | Demo rehearsal (with fallback path), pitch | Two clean run-throughs |
 
 ## How we work
 

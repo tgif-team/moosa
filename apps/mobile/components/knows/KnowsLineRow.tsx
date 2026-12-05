@@ -12,7 +12,7 @@ export function KnowsLineRow({
 }) {
 	const { remove } = line;
 	return (
-		<View style={styles.row}>
+		<View style={[styles.row, remove && styles.rowWithAction]}>
 			<Text variant="amount" tone="onDark">
 				{line.text}
 			</Text>
@@ -31,7 +31,11 @@ export function KnowsLineRow({
 			) : null}
 			{remove ? (
 				<View style={styles.action}>
-					<RowAction label="That's not me" onPress={() => onTakeBack(remove)} />
+					<RowAction
+						label="That's not me"
+						accessibilityLabel={`That's not me: ${line.text}`}
+						onPress={() => onTakeBack(remove)}
+					/>
 				</View>
 			) : null}
 		</View>
@@ -44,5 +48,8 @@ const styles = StyleSheet.create({
 		paddingHorizontal: space.lg,
 		paddingVertical: space.md,
 	},
+	// The action is 44pt tall for the finger, so it already leaves room
+	// under its label; the row's own padding there would double it.
+	rowWithAction: { paddingBottom: 0 },
 	action: { alignItems: "flex-start" },
 });
