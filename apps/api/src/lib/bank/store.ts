@@ -165,11 +165,13 @@ async function store(
 ): Promise<SyncResult> {
 	return db.transaction(async (tx) => {
 		// Two syncs of one connection must not both add the same entry.
-		await tx
+		const [exists] = await tx
 			.select({ id: bankConnections.id })
 			.from(bankConnections)
 			.where(eq(bankConnections.id, connectionId))
 			.for("update");
+		// Removed while the bank was answering ("Not my account"): keep nothing.
+		if (!exists) return { imported: 0, linked: 0 };
 		const known = await tx
 			.select({
 				refHash: bankEntries.refHash,
@@ -462,6 +464,13 @@ export async function deleteConnection(client: BankClient, row: ConnectionRow) {
 	// Revoke at the bank; an already dead session must not block the removal.
 	await client.deleteSession(row.sessionId).catch(() => {});
 	await db.transaction(async (tx) => {
+		// Waits for a sync that is saving, so the purchases it adds are seen
+		// below and removed too (they have no cascade from their bank entry).
+		await tx
+			.select({ id: bankConnections.id })
+			.from(bankConnections)
+			.where(eq(bankConnections.id, row.id))
+			.for("update");
 		await tx
 			.delete(transactions)
 			.where(

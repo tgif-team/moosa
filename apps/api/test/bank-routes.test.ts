@@ -14,10 +14,22 @@ import type {
 
 process.env.DATABASE_URL ??=
 	"postgres://postgres:postgres@localhost:5433/moosa";
-const { bankAuthStates, db, eq, sql, transactions, user } = await import(
-	"@moosa/db"
-);
+const {
+	bankAccounts,
+	bankAuthStates,
+	bankConnections,
+	bankEntries,
+	db,
+	eq,
+	sql,
+	transactions,
+	user,
+} = await import("@moosa/db");
 const { bankRouter } = await import("../src/routes/bank");
+const { bankClient } = await import("../src/lib/bank/client");
+const { deleteConnection, getConnection, syncConnection } = await import(
+	"../src/lib/bank/store"
+);
 const { habitsRouter } = await import("../src/routes/habits");
 const { confirmedHabits } = await import("../src/lib/habits/store");
 type BankConfig = import("../src/lib/bank/client").BankConfig;
@@ -491,6 +503,137 @@ test("complete: no accounts, and a bank that is down", { skip }, async () => {
 	const retry = await complete(app, second);
 	assert.equal(retry.status, 201);
 	await removeConnections(app);
+	await db.delete(transactions).where(eq(transactions.userId, ME));
+});
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** A transaction held open until `release`; `ready` once `work` is done. */
+function heldTransaction(
+	work: (
+		tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+	) => Promise<void>,
+	after?: (
+		tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+	) => Promise<void>,
+) {
+	let release!: () => void;
+	let ready!: () => void;
+	const held = new Promise<void>((r) => {
+		release = r;
+	});
+	const isReady = new Promise<void>((r) => {
+		ready = r;
+	});
+	const done = db.transaction(async (tx) => {
+		await work(tx);
+		ready();
+		await held;
+		await after?.(tx);
+	});
+	return { ready: isReady, release, done };
+}
+
+/** A connected test bank with its two purchases imported. */
+async function connected(app: App, fake: ReturnType<typeof fakeBank>["fake"]) {
+	const body = (await (
+		await complete(app, await connect(app, fake))
+	).json()) as BankCompleteResponse;
+	const id = body.connection?.id as string;
+	const row = await getConnection(ME, id);
+	assert.ok(row);
+	return row;
+}
+
+test("not my account while a sync is saving removes what it saved", {
+	skip,
+}, async () => {
+	const { fake, fetcher } = fakeBank();
+	const app = router(sandbox, fetcher);
+	const row = await connected(app, fake);
+	const account = await db.query.bankAccounts.findFirst({
+		where: (a, { eq }) => eq(a.connectionId, row.id),
+	});
+	assert.ok(account);
+	// A sync in the middle of saving: the connection locked, a purchase not
+	// yet committed.
+	const saving = heldTransaction(async (tx) => {
+		await tx
+			.select({ id: bankConnections.id })
+			.from(bankConnections)
+			.where(eq(bankConnections.id, row.id))
+			.for("update");
+		const [late] = await tx
+			.insert(transactions)
+			.values({
+				userId: ME,
+				amount: "990",
+				currency: "HUF",
+				merchantRaw: "SPAR",
+				merchantName: "Spar",
+				category: "groceries",
+				occurredAt: new Date(),
+				source: "bank",
+			})
+			.returning({ id: transactions.id });
+		await tx.insert(bankEntries).values({
+			accountId: account.id,
+			refHash: "late",
+			transactionId: late?.id as string,
+			owned: true,
+			pending: false,
+		});
+	});
+	await saving.ready;
+	const removing = deleteConnection(bankClient(sandbox, fetcher), row);
+	await sleep(300);
+	saving.release();
+	await saving.done;
+	await removing;
+	const left = await db.query.transactions.findMany({
+		where: (t, { eq }) => eq(t.userId, ME),
+	});
+	assert.deepEqual(
+		left.map((t) => t.merchantName),
+		[],
+	);
+});
+
+test("a sync that waited for a removed connection saves nothing", {
+	skip,
+}, async () => {
+	const { fake, fetcher } = fakeBank();
+	const app = router(sandbox, fetcher);
+	const row = await connected(app, fake);
+	fake.slowMs = 400;
+	const syncing = syncConnection(bankClient(sandbox, fetcher), row);
+	await sleep(100); // now fetching from the bank
+	const removing = heldTransaction(
+		async (tx) => {
+			await tx
+				.select({ id: bankConnections.id })
+				.from(bankConnections)
+				.where(eq(bankConnections.id, row.id))
+				.for("update");
+		},
+		async (tx) => {
+			await tx.delete(bankConnections).where(eq(bankConnections.id, row.id));
+		},
+	);
+	await removing.ready;
+	await sleep(600); // the sync now waits for the lock
+	removing.release();
+	await removing.done;
+	assert.deepEqual(await syncing, { imported: 0, linked: 0 });
+	assert.equal(
+		(
+			await db
+				.select({ id: bankAccounts.id })
+				.from(bankAccounts)
+				.where(eq(bankAccounts.connectionId, row.id))
+		).length,
+		0,
+	);
 	await db.delete(transactions).where(eq(transactions.userId, ME));
 });
 
