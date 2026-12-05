@@ -1,17 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	categoryLabel,
 	checkInSummary,
 	contextChips,
 	contributorLabel,
 	describeGoal,
 	formatDate,
+	formatDateTime,
 	formatMoney,
 	formatTime,
 	learningFraction,
 	localDate,
+	matchPause,
+	momentChips,
+	momentLine,
+	previousDate,
 	scoreFraction,
 	scoreTier,
+	sourceLabel,
 	splitInsight,
 	splitMoney,
 	sumMoney,
@@ -193,7 +200,13 @@ test("contextChips only mentions what is in the snapshot", () => {
 			timeOfDay: "night",
 			hoursSinceLastFoodPurchase: 7.6,
 		}),
-		["gym day", "6h booked", "deadline soon", "late night", "8h since food"],
+		[
+			"gym day",
+			"6h of classes",
+			"deadline soon",
+			"late night",
+			"8h since food",
+		],
 	);
 	assert.deepEqual(
 		contextChips({ ...calmContext, hoursSinceLastFoodPurchase: null }),
@@ -312,5 +325,164 @@ test("checkInSummary covers swap and saving goals", () => {
 				"About 1\u00A0744\u00A0Ft a day for the 86 days left",
 			],
 		},
+	);
+});
+
+// ---- Transaction detail ----
+
+test("formatDateTime gives the Budapest day and time of a purchase", () => {
+	assert.equal(
+		formatDateTime("2026-12-05T22:40:00Z"),
+		"5 December 2026, 23:40",
+	);
+	// 23:30 UTC is already the next day in Budapest.
+	assert.equal(
+		formatDateTime("2026-12-05T23:30:00Z"),
+		"6 December 2026, 00:30",
+	);
+});
+
+test("categoryLabel and sourceLabel read as plain words", () => {
+	assert.equal(categoryLabel("fast_food"), "Fast food");
+	assert.equal(categoryLabel("delivery"), "Delivery");
+	assert.equal(categoryLabel(null), "No category yet");
+	assert.equal(sourceLabel("notification"), "Bank notification");
+	// Demo scaffolding is not something to show on screen.
+	assert.equal(sourceLabel("injected"), null);
+	assert.equal(sourceLabel("seed"), null);
+	assert.equal(sourceLabel("import"), "Imported statement");
+	assert.equal(sourceLabel("manual"), "Added by hand");
+});
+
+test("momentLine always has something to say, and skips an unknown place", () => {
+	assert.equal(momentLine(calmContext), "Saturday afternoon, at home");
+	assert.equal(
+		momentLine({
+			...calmContext,
+			weekday: "mon",
+			timeOfDay: "night",
+			locationType: "other",
+		}),
+		"Monday night",
+	);
+	assert.equal(
+		momentLine({ ...calmContext, weekday: "wed", locationType: "campus" }),
+		"Wednesday afternoon, on campus",
+	);
+});
+
+test("momentChips says whether classes were over, in Budapest time", () => {
+	const at = "2026-12-05T19:00:00Z";
+	assert.deepEqual(momentChips(calmContext, at), []);
+	const busy = {
+		...calmContext,
+		workoutToday: true,
+		hoursBooked: 6,
+		lastEventEnd: "2026-12-05T17:30:00Z",
+	};
+	assert.deepEqual(momentChips(busy, at), [
+		"gym day",
+		"6h of classes",
+		"classes ended 18:30",
+	]);
+	// The snapshot holds the day's last class, which can still be ahead.
+	assert.deepEqual(momentChips(busy, "2026-12-05T09:00:00Z"), [
+		"gym day",
+		"6h of classes",
+		"classes until 18:30",
+	]);
+	// The moment line already says "night".
+	assert.deepEqual(momentChips({ ...calmContext, timeOfDay: "night" }, at), []);
+});
+
+test("previousDate steps back one calendar day", () => {
+	assert.equal(previousDate("2026-12-05"), "2026-12-04");
+	assert.equal(previousDate("2026-03-01"), "2026-02-28");
+	assert.equal(previousDate("2027-01-01"), "2026-12-31");
+});
+
+const purchase = {
+	id: "t1",
+	money: { amount: "4200", currency: "HUF" },
+	merchantRaw: "WOLT*BUDAPEST",
+	merchantName: "Wolt",
+	category: "delivery",
+	occurredAt: "2026-12-05T22:40:00Z",
+	source: "notification",
+} as const;
+
+const pause = {
+	checkId: "c1",
+	site: "wolt.com",
+	pageTitle: "Checkout",
+	items: [{ name: "Burger menu", price: null }],
+	total: { amount: "4000", currency: "HUF" },
+	category: "delivery",
+	alignment: "off_goal",
+	question: "Is this the dinner you planned?",
+	goalWords: "spend less on delivery",
+	createdAt: "2026-12-05T22:30:00Z",
+	reflection: {
+		reason: "Deadline night, no time to cook",
+		decision: "continued",
+		createdAt: "2026-12-05T22:31:00Z",
+	},
+} as const;
+
+test("matchPause pairs a purchase with the pause that led to it", () => {
+	assert.equal(matchPause(purchase, [pause])?.checkId, "c1");
+	// Same rule as the score engine: same day, same category, total within 15%.
+	assert.equal(
+		matchPause(purchase, [
+			{ ...pause, total: { amount: "3000", currency: "HUF" } },
+		]),
+		null,
+	);
+	assert.equal(matchPause(purchase, [{ ...pause, category: "coffee" }]), null);
+	assert.equal(
+		matchPause(purchase, [
+			{
+				...pause,
+				reflection: { ...pause.reflection, createdAt: "2026-12-04T22:31:00Z" },
+			},
+		]),
+		null,
+	);
+	// A pause the user walked away from did not lead to a purchase.
+	assert.equal(
+		matchPause(purchase, [
+			{ ...pause, reflection: { ...pause.reflection, decision: "left" } },
+		]),
+		null,
+	);
+	assert.equal(matchPause(purchase, [{ ...pause, reflection: null }]), null);
+	assert.equal(matchPause(purchase, [{ ...pause, total: null }]), null);
+	assert.equal(matchPause({ ...purchase, category: null }, [pause]), null);
+	assert.equal(matchPause(purchase, []), null);
+	// Category spelling differs between the two APIs ("Fast food" vs "fast_food").
+	assert.equal(
+		matchPause({ ...purchase, category: "fast_food" }, [
+			{ ...pause, category: "Fast Food" },
+		])?.checkId,
+		"c1",
+	);
+	assert.equal(
+		matchPause({ ...purchase, category: "fast_food" }, [
+			{ ...pause, category: "Fast-food" },
+		])?.checkId,
+		"c1",
+	);
+	// Two pauses fit: the one answered first wins, as in the score engine.
+	assert.equal(
+		matchPause(purchase, [
+			{
+				...pause,
+				checkId: "opened-first",
+				createdAt: "2026-12-05T22:00:00Z",
+				reflection: { ...pause.reflection, createdAt: "2026-12-05T22:35:00Z" },
+			},
+			pause,
+		])?.checkId,
+		"c1",
 	);
 });
