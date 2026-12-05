@@ -35,6 +35,8 @@ Sat 5 Dec 2026. Branch `feat/144-profile`, from `main` at 4c947af (PR #148 is in
 
 **Would make it a failure.** A line with no source. A removed line that still shapes an insight or a Pause question. A score that flickers. A habit used before it was confirmed.
 
+**Time.** The feature freeze is Sun 6 Dec 08:00 (`docs/MVP.md`, Timeline); the issue's "Sun 12:00" is the end of the hackathon.
+
 ## Approaches
 
 | Question | Options | Picked |
@@ -166,6 +168,14 @@ To go into `docs/SCORE.md` before the code, as a section "What Moosa learned (#1
 
 > **Fine for me.** When you mark a pattern "Fine for me", you have answered "A treat, on purpose" in advance for that pattern's purchases: the same category in the same situation. The off-goal and late-night costs go, the purchase earns the planned +6, a goal's cost is softened by its share, and Moosa does not ask about it. Your own answer on a purchase always wins. A purchase made after a Pause is scored as a Pause. The rule reaches as far as the goal a "Yes" would create: a long-weekday pattern covers that weekday, a deadline pattern the two days before a deadline, a time-of-day pattern that time on any day, and a long-gap pattern every day. It applies to your history too, so earlier days and your baseline are scored the same way. Taking the answer back in "What Moosa knows about you" undoes it. The weights do not move. A confirmed habit changes no points: your usual for a weekday already rises with a habit, because it is the median of your own days.
 
+**Next to #145.** Péter's decisions on #145 (5 Dec, about 18:00) add a second answer given in advance: when Clef is fairly sure a purchase was about getting through a hard day, it counts as "Rough day" without a tap, and "the user's own answer always wins". Both rules feed the same place. The order proposed here, to be agreed with Péter:
+
+1. the user's answer on the purchase (a tap, a note, a chat card);
+2. a pattern the user marked "Fine for me" (this rule): it is the user's own standing answer;
+3. Moosa's hard-day guess (#145).
+
+So #145 should not ask Clef about, or override, a purchase this rule covers; `fineKinds` below is exported for that. This rule is built last in the plan, and its task starts by checking what #145 has put on `main`. The two branches edit the same files (`review/load.ts`, `score/choices.ts`, `score/days.ts`, `score/types.ts`, `docs/SCORE.md`), so the edits here are kept to a few lines each.
+
 How it is built:
 
 1. `apps/api/src/lib/patterns/swap-draft.ts`, new: `swapDraft` moves here from `patterns/service.ts`, which re-exports it. (The review loader needs it, and `service.ts` imports the review loader.)
@@ -200,7 +210,7 @@ Because the default travels in `ScoreInput.purchaseContext`:
 ### Docs that change with the code
 
 - `docs/SCORE.md`: the section above, before the engine edits; "Where AI does the work" gets no new row (this rule uses no AI).
-- `docs/CONSENT.md`: habits are looked for again after onboarding, with the same data and the same switch.
+- `docs/CONSENT.md`: habits are looked for again after onboarding, with the same data and the same switch. The profile page itself sends nothing to an AI service: it is put together on the server from rows already stored there (`docs/PRD.md` §6 said the profile is kept on the device; it is not). What reaches the AI is what reached it before: confirmed habits, under "Let the AI read your purchase details".
 - `docs/FEATURES_LATER.md`: a routing log row.
 
 ### Build order
@@ -222,6 +232,17 @@ With #146 on `main` as well, "that Tuesday burger is fine for me" in chat sets t
 - The default is computed by the engine's own matching, never from stored evidence ids.
 - No weights or constants changed.
 - Unanswered habits unused.
+
+## Answers to the doc check on #144 (Máté, 5 Dec)
+
+| Point | Answer in this design |
+| --- | --- |
+| 1. The freeze is Sun 08:00, not 12:00 | Taken over ("Time", above) |
+| 2. "No schema change" and "that's not me" disagree | No new table. Taking a line back uses the fact's own off state: a confirmed habit is set to "no", a pattern answer goes back to unanswered. Lines without such a state cannot be taken back; they say where they are edited |
+| 3. What reaches the AI is not stated | The profile sends nothing new. Confirmed habits already go to Mistral for the insight, Ask Moosa and the Pause question, under the purchase-details switch; the habit re-check is the onboarding call again, under the same switch. `docs/CONSENT.md` is in "Docs that change", including that the profile lives on the server |
+| 4. Which cost goes for "Fine for me" | The off-goal and late-night costs under Conscious choices go, the purchase earns the planned +6, and a goal's cost is softened by its share: exactly what "A treat, on purpose" does today |
+| 5. "A habit confirmed many times raises what is expected" | Dropped as a rule: the weekday usual already rises with a habit. A confirmed habit changes no points |
+| Not in the routing log | The plan's last task adds the row |
 
 ## Design validation
 
@@ -256,6 +277,8 @@ With #146 on `main` as well, "that Tuesday burger is fine for me" in chat sets t
 - `patterns/service.ts` imports `review/load.ts`; the loader importing `swapDraft` from it would be a cycle: the reason for `swap-draft.ts`.
 - The patterns `fingerprint` hashes every entry of `RawWindow`. With `finePatterns` added, a verdict change triggers one extra detection run. Harmless.
 - `Today`'s card renders any `moosaMessageSchema` message and `moosaPostSend` pushes only `nudge`, so a `noticed` line shows on Today with no push and no other change.
+
+- **From Márton's integration check on `main` 4c947af (5 Dec, keyless, comment on #18):** on a persona reset the same morning with the goal "limit, delivery, 10 000 Ft a week", Sun 6 Dec shows yesterday at 33 and asks about a late Wolt purchase; answering planned, needed or treat moves it to 47. The persona's patterns include "delivery on deadline days, 4 of 4". Expected, not yet run: marking that pattern fine gives the same 47 without a tap on the purchase.
 
 **Not verified:** the re-check end to end (trigger, stored rows, the dotwire line, Today's card); the screen on a phone; the persona's score on the demo day with a pattern marked fine (the 33 on Sun 6 Dec can move if the persona's pattern is answered: tell Márton).
 
