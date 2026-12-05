@@ -11,6 +11,8 @@ import { auth } from "../auth";
 import { buildContext } from "../lib/context";
 import { dateOnlyIds } from "../lib/date-only";
 import { categorize, parseNotification } from "../lib/notification";
+import { contextOpen } from "../lib/purchase-context/rules";
+import { getPurchaseContext } from "../lib/purchase-context/service";
 
 type Row = typeof table.$inferSelect;
 
@@ -50,13 +52,14 @@ export const transactions = new Hono()
 		const id = idSchema.safeParse(c.req.param("id")).data;
 		const row = rows.find((r) => r.id === id);
 		if (!row) return c.json({ error: "Transaction not found" }, 404);
-		const [events, workouts] = await Promise.all([
+		const [events, workouts, purchaseContext] = await Promise.all([
 			db.query.calendarEvents.findMany({
 				where: (e, { eq }) => eq(e.userId, me),
 			}),
 			db.query.workouts.findMany({
 				where: (w, { eq }) => eq(w.userId, me),
 			}),
+			getPurchaseContext(row.id),
 		]);
 		const dateOnly = await dateOnlyIds(rows.map((r) => r.id));
 		const timed = rows.map((r) => ({ ...r, dateOnly: dateOnly.has(r.id) }));
@@ -68,6 +71,9 @@ export const transactions = new Hono()
 				workouts,
 				transactions: timed,
 			}),
+			// #65: the user's answer, and whether it can still be given or changed.
+			purchaseContext,
+			contextOpen: contextOpen(row.occurredAt, new Date()),
 		});
 	})
 	.post("/inject", zValidator("json", injectNotificationSchema), async (c) => {

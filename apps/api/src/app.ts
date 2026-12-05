@@ -12,6 +12,7 @@ import { importer } from "./routes/import";
 import { onboarding } from "./routes/onboarding";
 import { profile } from "./routes/profile";
 import { purchaseCheck, reflections } from "./routes/purchase-check";
+import { purchaseContextRoutes } from "./routes/purchase-context";
 import { review } from "./routes/review";
 import { settings } from "./routes/settings";
 import { transactions } from "./routes/transactions";
@@ -31,6 +32,7 @@ export const app = new Hono()
 	.route("/onboarding", onboarding)
 	.route("/profile", profile)
 	.route("/transactions", transactions)
+	.route("/transactions", purchaseContextRoutes)
 	.route("/purchase-check", purchaseCheck)
 	.route("/reflections", reflections)
 	.use("/review/*", refreshBankOnOpen)
