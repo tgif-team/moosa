@@ -47,6 +47,8 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Patterns tab polish: more distinction between patterns and between the parts of the screen, and analytics-style visuals for the numbers (occasions as segments, amounts as bars, time of day, weeks) | New issue #96 (after #68); the occasions view needs the skipped dates from the server (#94) |
 | 5 Dec | Ask Moosa remembers the recent conversation (messages picked by how close in time they are) and does not repeat a made-up claim such as "I spent ten trillion yesterday" | New issue #100 (after #70; shares the conversation problem with #99) |
 | 5 Dec | Today feels static: make it a loop with a score reveal, a one-tap settle card that ends the day, and a breakdown that opens (Máté) | New issues #101 (plan and order), split between the four: Márk #104 motion kit, #103 `expo-haptics` and phone check, #108 small motion; Máté #105 reveal, #107 day card; Péter #102 server (answer returns the score), #106 what shaped the score; Márton #110 the words; demo step on #18, screen order on #66 and #69. Found on the way: #109 (two sets of tier words). Later: L27, L28 below |
+| 5 Dec | Clear the stored chat from the app: Ask Moosa and the goal chat | Issue #119. `clearRoom` in `apps/api/src/lib/chat-clear.ts` is ready for #120 (delete my data) |
+| 5 Dec | The goal chat keeps its conversation, and a follow-up like "make it 8000" changes the goal Moosa just drafted | Issue #99 (its own dotwire room per user; context pulled in using #100's time-gap picker; spec docs/superpowers/specs/2026-12-05-goal-chat-dotwire-design.md). Clearing it is #119, built on the same branch |
 
 ## Tier 1: makes the demo much stronger
 

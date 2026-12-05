@@ -1,9 +1,10 @@
 import { zValidator } from "@hono/zod-validator";
-import { db, dms } from "@moosa/db";
+import { db, dms, moosaMessages, sql } from "@moosa/db";
 import { createDmSchema, LOBBY_ROOM_ID } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
-import { dotwire, inboxRoomId, memberToken } from "../dotwire";
+import { dotwire, goalRoomId, inboxRoomId, memberToken } from "../dotwire";
+import { clearRoom } from "../lib/chat-clear";
 import { nudgeOnOpen } from "../lib/moosa/open";
 
 export const chat = new Hono()
@@ -14,6 +15,7 @@ export const chat = new Hono()
 		await dotwire.setUserRole(userId, "member");
 		await dotwire.addRoomMembers(LOBBY_ROOM_ID, [userId]);
 		await dotwire.addRoomMembers(inboxRoomId(userId), [userId]);
+		await dotwire.addRoomMembers(goalRoomId(userId), [userId]);
 		nudgeOnOpen(userId);
 		return c.json({ token: await memberToken(userId) });
 	})
@@ -21,6 +23,7 @@ export const chat = new Hono()
 		const session = await auth.api.getSession({ headers: c.req.raw.headers });
 		if (!session) return c.json({ error: "Unauthorized" }, 401);
 		const me = session.user.id;
+		await dotwire.addRoomMembers(goalRoomId(me), [me]);
 		const rows = await db.query.dms.findMany({
 			where: (d, { eq, or }) => or(eq(d.userA, me), eq(d.userB, me)),
 			orderBy: (d, { desc }) => desc(d.createdAt),
@@ -35,6 +38,7 @@ export const chat = new Hono()
 		return c.json({
 			lobby: LOBBY_ROOM_ID,
 			inbox: inboxRoomId(me),
+			goals: goalRoomId(me),
 			dms: rows.map((r, i) => ({
 				id: r.id,
 				peer: peers.find((p) => p.id === peerIds[i]) ?? null,
@@ -60,4 +64,43 @@ export const chat = new Hono()
 			.returning();
 		await dotwire.addRoomMembers(dm.id, [userA, userB]);
 		return c.json({ id: dm.id }, 201);
+	})
+	.delete("/inbox", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const me = session.user.id;
+		const startedAt = new Date();
+		let result: Awaited<ReturnType<typeof clearRoom>>;
+		try {
+			result = await clearRoom(dotwire, inboxRoomId(me), me);
+		} catch (e) {
+			console.warn(
+				"[chat] clear failed",
+				e instanceof Error ? e.name : "error",
+			);
+			return c.json({ error: "Chat service unavailable" }, 502);
+		}
+		await db
+			.update(moosaMessages)
+			.set({ body: "" })
+			.where(
+				sql`${moosaMessages.userId} = ${me} and ${moosaMessages.createdAt} <= ${startedAt.toISOString()}`,
+			);
+		return c.json({ cleared: result.cleared, failed: result.failed });
+	})
+	.delete("/goals", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const me = session.user.id;
+		let result: Awaited<ReturnType<typeof clearRoom>>;
+		try {
+			result = await clearRoom(dotwire, goalRoomId(me), me);
+		} catch (e) {
+			console.warn(
+				"[chat] clear failed",
+				e instanceof Error ? e.name : "error",
+			);
+			return c.json({ error: "Chat service unavailable" }, 502);
+		}
+		return c.json({ cleared: result.cleared, failed: result.failed });
 	});

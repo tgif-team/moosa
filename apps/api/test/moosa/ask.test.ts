@@ -600,3 +600,15 @@ test("a refusal with no chips leaves the suggestions key out", async () => {
 	await askMoosa("u1", "Tell me a joke", off.deps, at);
 	assert.ok(!("suggestions" in JSON.parse(off.calls.sent[0])));
 });
+
+test("history can be built with another room's turn mapper", () => {
+	const turns = recentHistory(
+		[mine(1, 2000, "skip me"), mine(2, 1000, "keep me")],
+		"u1",
+		at,
+		undefined,
+		(m) =>
+			m.content === "skip me" ? null : { from: "moosa", text: m.content },
+	);
+	assert.deepEqual(turns, [{ from: "moosa", text: "keep me" }]);
+});

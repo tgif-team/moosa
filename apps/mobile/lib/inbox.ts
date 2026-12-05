@@ -106,7 +106,9 @@ export function threadItems(
 	return items;
 }
 
-export function separatorKeys(items: ThreadItem[]): Set<string> {
+export function separatorKeys(
+	items: { key: string; time?: string }[],
+): Set<string> {
 	const keys = new Set<string>();
 	let prev: number | null = null;
 	for (const i of items) {
@@ -176,4 +178,12 @@ export function latestRefreshSeq(messages: InboxMessage[]): number | null {
 			best = m.seq;
 	}
 	return best;
+}
+
+export function clearedLine(result: {
+	cleared: number;
+	failed: number;
+}): string | null {
+	if (result.failed === 0) return null;
+	return `Cleared ${result.cleared}. ${result.failed} could not be removed.`;
 }

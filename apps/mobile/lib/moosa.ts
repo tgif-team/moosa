@@ -4,7 +4,12 @@ import {
 	type MoosaMessage,
 	moosaMessageSchema,
 } from "@moosa/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	type UseMutationResult,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { parseResponse } from "hono/client";
@@ -33,6 +38,38 @@ export function useInboxId() {
 		enabled: userId !== undefined,
 		select: (rooms) => rooms.inbox,
 		staleTime: Number.POSITIVE_INFINITY,
+	});
+}
+
+export function useGoalRoomId() {
+	const { data: session } = authClient.useSession();
+	const userId = session?.user.id;
+	return useQuery({
+		queryKey: ["goal-room", userId],
+		queryFn: () => parseResponse(api.api.chat.rooms.$get()),
+		enabled: userId !== undefined,
+		select: (rooms) => rooms.goals,
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+}
+
+export function useClearInbox(): UseMutationResult<
+	{ cleared: number; failed: number },
+	Error,
+	void
+> {
+	return useMutation({
+		mutationFn: () => parseResponse(api.api.chat.inbox.$delete()),
+	});
+}
+
+export function useClearGoalChat(): UseMutationResult<
+	{ cleared: number; failed: number },
+	Error,
+	void
+> {
+	return useMutation({
+		mutationFn: () => parseResponse(api.api.chat.goals.$delete()),
 	});
 }
 
