@@ -80,9 +80,21 @@ test("errors from the bank and our callback", () => {
 	});
 	assert.deepEqual(parseAuthReturn("moosa://bank?state=s&error=server_error"), {
 		kind: "problem",
-		problem: "failed",
+		problem: "unreachable",
 		state: "s",
 	});
+	assert.deepEqual(
+		parseAuthReturn("moosa://bank?state=s&error=temporarily_unavailable"),
+		{ kind: "problem", problem: "unreachable", state: "s" },
+	);
+	assert.deepEqual(
+		parseAuthReturn("moosa://bank?state=s&error=invalid_request"),
+		{
+			kind: "problem",
+			problem: "failed",
+			state: "s",
+		},
+	);
 });
 
 test("half a return is a failure, nothing is no return", () => {
