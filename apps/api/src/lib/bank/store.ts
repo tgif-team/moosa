@@ -6,6 +6,8 @@ import {
 	bankEntries,
 	db,
 	eq,
+	purchaseChecks,
+	purchaseReflections,
 	sql,
 	transactionFlags,
 	transactions,
@@ -21,6 +23,7 @@ import {
 	type Psu,
 } from "./client";
 import { type BankPurchase, hash, toPurchases } from "./map";
+import { pauseTime } from "./time";
 
 const HISTORY_DAYS = 89;
 /** A refresh while the app is open only needs the last few days. */
@@ -271,6 +274,48 @@ async function store(
 				const justNow = p.day === localDay(now);
 				fresh.push(justNow ? { ...p, occurredAt: now, dateOnly: false } : p);
 			} else fresh.push(p);
+		}
+
+		// A Pause the user continued from gives the exact moment.
+		const pauses = fresh.length
+			? await tx
+					.select({
+						total: purchaseChecks.total,
+						at: purchaseReflections.createdAt,
+					})
+					.from(purchaseReflections)
+					.innerJoin(
+						purchaseChecks,
+						eq(purchaseChecks.id, purchaseReflections.checkId),
+					)
+					.where(
+						and(
+							eq(purchaseReflections.userId, userId),
+							eq(purchaseReflections.decision, "continued"),
+						),
+					)
+			: [];
+		if (pauses.length) {
+			const stored = await tx
+				.select({
+					amount: transactions.amount,
+					currency: transactions.currency,
+					occurredAt: transactions.occurredAt,
+				})
+				.from(transactions)
+				.where(eq(transactions.userId, userId));
+			const all = [
+				...fresh,
+				...stored.map((t) => ({
+					cents: Math.round(Math.abs(Number(t.amount)) * 100),
+					currency: t.currency,
+					day: localDay(t.occurredAt),
+				})),
+			];
+			for (const [i, p] of fresh.entries()) {
+				const at = pauseTime(p, pauses, all);
+				if (at) fresh[i] = { ...p, occurredAt: at, dateOnly: false };
+			}
 		}
 
 		for (let i = 0; i < fresh.length; i += CHUNK) {

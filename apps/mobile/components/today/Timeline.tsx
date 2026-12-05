@@ -20,10 +20,11 @@ function goalTags(checkIns: TodayResponse["goalCheckIns"]) {
 function subtitle(item: Item, chips: number): string {
 	// The row is one line that ends in an ellipsis, so the merchant survives
 	// and the chips go first; they are capped to what usually fits.
-	return [
-		formatTime(item.occurredAt),
-		...contextChips(item.context).slice(0, chips),
-	].join(", ");
+	const facts = contextChips(item.context).slice(0, chips);
+	// No time of day means the source only had a date: show none.
+	if (item.context.timeOfDay !== null)
+		facts.unshift(formatTime(item.occurredAt));
+	return facts.join(", ");
 }
 
 // The day's purchases, newest first, so one that just arrived is on top.

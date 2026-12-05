@@ -11,7 +11,13 @@ const FOOD = new Set([
 ]);
 const HOUR = 3_600_000;
 
-type Purchase = { id: string; category: string | null; occurredAt: Date };
+type Purchase = {
+	id: string;
+	category: string | null;
+	occurredAt: Date;
+	/** The source gave only a date; `occurredAt` is a noon placeholder. */
+	dateOnly?: boolean;
+};
 
 export type ContextInput = {
 	transaction: Purchase & {
@@ -54,14 +60,19 @@ export function buildContext({
 	const classes = events.filter(
 		(e) => e.kind === "class" && day(e.startsAt) === today,
 	);
-	const lastFood = transactions
-		.filter(
-			(t) =>
-				t.id !== transaction.id &&
-				t.occurredAt < at &&
-				FOOD.has(t.category ?? ""),
-		)
-		.reduce((max, t) => Math.max(max, t.occurredAt.getTime()), 0);
+	const food = transactions.filter(
+		(t) => t.id !== transaction.id && FOOD.has(t.category ?? ""),
+	);
+	const last = food
+		.filter((t) => t.occurredAt < at)
+		.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())[0];
+	// A placeholder time on this purchase, on the last food one, or on food
+	// bought the same day makes "hours since" a made-up number.
+	const unsure =
+		transaction.dateOnly ||
+		last?.dateOnly ||
+		food.some((t) => t.dateOnly && day(t.occurredAt) === today);
+	const lastFood = unsure ? 0 : (last?.occurredAt.getTime() ?? 0);
 	const round = (hours: number) => Math.round(hours * 10) / 10;
 
 	return {
@@ -87,7 +98,7 @@ export function buildContext({
 				e.startsAt >= at &&
 				e.startsAt.getTime() - at.getTime() <= 48 * HOUR,
 		),
-		timeOfDay: timeOfDay(at),
+		timeOfDay: transaction.dateOnly ? null : timeOfDay(at),
 		weekday: new Intl.DateTimeFormat("en-US", {
 			timeZone: TIME_ZONE,
 			weekday: "short",

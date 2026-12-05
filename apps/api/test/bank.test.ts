@@ -10,6 +10,7 @@ import {
 	signToken,
 } from "../src/lib/bank/client";
 import { refHashes, toPurchases } from "../src/lib/bank/map";
+import { pauseTime } from "../src/lib/bank/time";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 	modulusLength: 2048,
@@ -138,4 +139,22 @@ test("only a request with the user's address counts as present", async () => {
 		userAgent: "test",
 	});
 	assert.deepEqual(seen, [null, "203.0.113.7"]);
+});
+
+test("a continued Pause gives the time only when it can't be another one", () => {
+	const purchase = { cents: 129_000, currency: "HUF", day: "2026-12-03" };
+	const pause = {
+		total: { amount: "1290", currency: "HUF" },
+		at: new Date("2026-12-03T22:40:00Z"),
+	};
+	// 23:40 in Budapest, still 3 December.
+	assert.equal(pauseTime(purchase, [pause], [purchase]), pause.at);
+	assert.equal(pauseTime(purchase, [pause, pause], [purchase]), null);
+	assert.equal(pauseTime(purchase, [pause], [purchase, purchase]), null);
+	const next = { ...purchase, day: "2026-12-04" };
+	assert.equal(pauseTime(next, [pause], [next]), null);
+	assert.equal(
+		pauseTime(purchase, [{ ...pause, total: null }], [purchase]),
+		null,
+	);
 });

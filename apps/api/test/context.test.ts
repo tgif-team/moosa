@@ -108,3 +108,29 @@ test("parses notification formats", () => {
 	assert.equal(parseNotification("🎉 +120 000 Ft, PÁSZTOR CSABA"), null);
 	assert.equal(parseNotification("Your code is 123456"), null);
 });
+
+test("a date-only purchase gets no time of day and no hours since food", () => {
+	const c = buildContext({
+		transaction: { ...burger, dateOnly: true },
+		events: [lecture],
+		workouts: [],
+		transactions: [tx("2", "groceries", "2026-12-01T06:30:00Z"), burger],
+	});
+	contextSnapshotSchema.parse(c);
+	assert.equal(c.timeOfDay, null);
+	assert.equal(c.hoursSinceLastFoodPurchase, null);
+	assert.equal(c.hoursBooked, 9, "day-level facts stay");
+});
+
+test("food with only a date makes the hours since food unknown", () => {
+	const c = buildContext({
+		transaction: burger,
+		...empty,
+		transactions: [
+			{ ...tx("2", "groceries", "2026-12-01T11:00:00Z"), dateOnly: true },
+			burger,
+		],
+	});
+	assert.equal(c.timeOfDay, "evening");
+	assert.equal(c.hoursSinceLastFoodPurchase, null);
+});
