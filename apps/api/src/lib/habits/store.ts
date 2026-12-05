@@ -22,39 +22,61 @@ const toWire = (r: Row): NoticedHabit => ({
 	answer: r.answer === "yes" || r.answer === "no" ? r.answer : null,
 });
 
-const rowsOf = (userId: string) =>
-	db.query.noticedHabits.findMany({
+type Reader = Pick<typeof db, "query">;
+
+const rowsOf = (userId: string, from: Reader = db) =>
+	from.query.noticedHabits.findMany({
 		where: (h, { eq }) => eq(h.userId, userId),
 		orderBy: (h, { asc }) => [asc(h.position), asc(h.createdAt)],
 	});
 
+const shown = (rows: Row[]) =>
+	rows.slice(0, NOTICED_HABIT_LIMITS.maxItems).map(toWire);
+
+/** A rebuild asks the AI again, so at most one per user this often. */
+const REFRESH_EVERY_MS = 10 * 60_000;
+const lastRefresh = new Map<string, number>();
+const cooling = (userId: string, now: number) =>
+	now - (lastRefresh.get(userId) ?? Number.NEGATIVE_INFINITY) <
+	REFRESH_EVERY_MS;
+
 /**
- * The user's noticed habits. Builds them the first time (or with `refresh`);
- * answered ones are kept on a rebuild and their facts are not asked again.
+ * The user's noticed habits. Builds them the first time (or with `refresh`,
+ * at most once in ten minutes); answered ones are kept on a rebuild and
+ * their facts are not asked again. One build per user at a time: a second
+ * call waits for it and returns what it stored.
  */
 export async function noticedHabitsFor(
 	userId: string,
 	{ refresh = false, ask }: { refresh?: boolean; ask?: HabitAsker } = {},
 ): Promise<NoticedHabit[]> {
-	const existing = await rowsOf(userId);
-	if (existing.length && !refresh)
-		return existing.slice(0, NOTICED_HABIT_LIMITS.maxItems).map(toWire);
+	const rebuild = (rows: Row[]) =>
+		!rows.length || (refresh && !cooling(userId, Date.now()));
+	const before = await rowsOf(userId);
+	if (!rebuild(before)) return shown(before);
 
-	const answered = existing.filter((r) => r.answer !== null);
-	const room = NOTICED_HABIT_LIMITS.maxItems - answered.length;
-	const [rows, periods, goals, ai] = await Promise.all([
-		history(userId),
-		coveredPeriods(userId),
-		getUserGoals(userId),
-		aiUsesPurchaseDetails(userId),
-	]);
-	const taken = new Set(answered.map((r) => r.factKey));
-	const { items } =
-		room > 0
-			? await noticeHabits(rows, periods, goals, { ai, ask, exclude: taken })
-			: { items: [] };
+	return db.transaction(async (tx) => {
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext('noticed_habits'), hashtext(${userId}))`,
+		);
+		const existing = await rowsOf(userId, tx);
+		if (!rebuild(existing)) return shown(existing);
+		if (refresh) lastRefresh.set(userId, Date.now());
 
-	await db.transaction(async (tx) => {
+		const answered = existing.filter((r) => r.answer !== null);
+		const room = NOTICED_HABIT_LIMITS.maxItems - answered.length;
+		const [rows, periods, goals, ai] = await Promise.all([
+			history(userId),
+			coveredPeriods(userId),
+			getUserGoals(userId),
+			aiUsesPurchaseDetails(userId),
+		]);
+		const taken = new Set(answered.map((r) => r.factKey));
+		const { items } =
+			room > 0
+				? await noticeHabits(rows, periods, goals, { ai, ask, exclude: taken })
+				: { items: [] };
+
 		await tx
 			.delete(noticedHabits)
 			.where(
@@ -78,10 +100,8 @@ export async function noticedHabitsFor(
 					})),
 				)
 				.onConflictDoNothing();
+		return shown(await rowsOf(userId, tx));
 	});
-	return (await rowsOf(userId))
-		.slice(0, NOTICED_HABIT_LIMITS.maxItems)
-		.map(toWire);
 }
 
 export async function answerHabit(

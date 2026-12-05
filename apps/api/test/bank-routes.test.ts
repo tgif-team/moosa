@@ -21,6 +21,7 @@ const {
 	bankEntries,
 	db,
 	eq,
+	noticedHabits,
 	sql,
 	transactions,
 	user,
@@ -817,5 +818,46 @@ test("habits: built once, answered, confirmed into the context", {
 	const texts = rebuilt.items.map((h) => h.text);
 	assert.equal(new Set(texts).size, texts.length);
 	assert.ok(rebuilt.items.length <= 4);
+
+	// Another rebuild right away: the stored list, and the AI isn't asked.
+	const soon = (await (
+		await post("?refresh=true")
+	).json()) as NoticedHabitsResponse;
+	assert.equal(asked, 2);
+	assert.deepEqual(soon.items, rebuilt.items);
+	await db.delete(transactions).where(eq(transactions.userId, ME));
+});
+
+test("habits: two first calls at once build once", { skip }, async () => {
+	await db.delete(noticedHabits).where(eq(noticedHabits.userId, ME));
+	await seedSixWeeks();
+	let asked = 0;
+	const app = habitsRouter({
+		userId: signedIn,
+		ask: async (input) => {
+			asked++;
+			await sleep(200);
+			const facts = input.facts as {
+				key: string;
+				text: string;
+				evidence: string;
+			}[];
+			return {
+				items: facts
+					.slice(0, 3)
+					.map((f) => ({ key: f.key, text: f.text, evidence: f.evidence })),
+			};
+		},
+	});
+	const post = async () =>
+		(
+			(await (
+				await app.request("/noticed", { method: "POST" })
+			).json()) as NoticedHabitsResponse
+		).items;
+	const [a, b] = await Promise.all([post(), post()]);
+	assert.equal(asked, 1);
+	assert.equal(a.length, 3);
+	assert.deepEqual(a, b);
 	await db.delete(transactions).where(eq(transactions.userId, ME));
 });
