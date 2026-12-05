@@ -1,8 +1,8 @@
 // Picks up to two real places near campus to name in a nudge (#72).
 // The list in places.json is hand-made, not live data: every row carries its
 // sources and the day they were checked. "Near" means near campus, never near
-// the user's phone. Public holidays are only guarded around Christmas and New
-// Year, where nothing is offered.
+// the user's phone. Opening hours are ordinary ones, so nothing is offered on a
+// Hungarian public holiday or on 24 and 31 December.
 import {
 	CATEGORY_PRESETS,
 	dateSchema,
@@ -84,12 +84,26 @@ export type PickInput = {
 
 /** Minutes needed at the counter on top of the walk, before closing. */
 const BUY_MINUTES = 5;
-/** Month-day pairs when ordinary opening hours cannot be trusted. */
-const HOLIDAYS = ["12-24", "12-25", "12-26", "12-31", "01-01"];
+/** Fixed public holidays, plus 24 and 31 December (short opening). */
+const HOLIDAYS = [
+	"01-01",
+	"03-15",
+	"05-01",
+	"08-20",
+	"10-23",
+	"11-01",
+	"12-24",
+	"12-25",
+	"12-26",
+	"12-31",
+];
+/** Good Friday, Easter and Whit Sunday and Monday, in days from Easter. */
+const EASTER_OFFSETS = [-2, 0, 1, 49, 50];
 
 const budapest = new Intl.DateTimeFormat("en-US", {
 	timeZone: "Europe/Budapest",
 	weekday: "short",
+	year: "numeric",
 	month: "2-digit",
 	day: "2-digit",
 	hour: "2-digit",
@@ -103,9 +117,32 @@ function localTime(at: Date) {
 	);
 	return {
 		day: DAYS.indexOf(parts.weekday.toLowerCase() as (typeof DAYS)[number]),
+		year: Number(parts.year),
 		monthDay: `${parts.month}-${parts.day}`,
 		minute: Number(parts.hour) * 60 + Number(parts.minute),
 	};
+}
+
+/** Easter Sunday as a UTC timestamp (Gregorian computus). */
+function easter(year: number): number {
+	const a = year % 19;
+	const b = Math.floor(year / 100);
+	const c = year % 100;
+	const h =
+		(19 * a + b - Math.floor(b / 4) - Math.floor((8 * b + 13) / 25) + 15) % 30;
+	const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+	const m = Math.floor((a + 11 * h + 22 * l) / 451);
+	const n = h + l - 7 * m + 114;
+	return Date.UTC(year, Math.floor(n / 31) - 1, (n % 31) + 1);
+}
+
+function isHoliday(at: Date): boolean {
+	const { year, monthDay } = localTime(at);
+	const [month, day] = monthDay.split("-").map(Number);
+	const fromEaster = Math.round(
+		(Date.UTC(year, month - 1, day) - easter(year)) / 86_400_000,
+	);
+	return HOLIDAYS.includes(monthDay) || EASTER_OFFSETS.includes(fromEaster);
 }
 
 function minutes(time: string): number {
@@ -139,28 +176,48 @@ export function minutesUntilClose(place: Place, at: Date): number {
 	return 0;
 }
 
+/** Words banks glue onto a brand: "TESCOEXPRESSZBUDAPEST". */
+const GLUED =
+	/^(.{3,}?)(expressz|express|budapest|etterem|restaurant|abc|kft)$/;
+
+function unglue(token: string): string[] {
+	const match = GLUED.exec(token);
+	return match ? [...unglue(match[1]), match[2]] : [token];
+}
+
 function words(name: string): string[] {
-	return name
-		.normalize("NFD")
-		.replace(/[̀-ͯ'’`]/g, "")
-		.toLowerCase()
-		.split(/[^a-z0-9]+/)
-		.filter(Boolean);
+	return (
+		name
+			.normalize("NFD")
+			.replace(/[\u0300-\u036f'’`]/g, "")
+			.toLowerCase()
+			// Letters and digits apart: "TESCO41234".
+			.match(/[a-z]+|[0-9]+/g)
+			?.flatMap(unglue) ?? []
+	);
 }
 
 /**
  * True when a merchant name on a bank line is this place. Compares whole words,
  * so "MCDONALDS 118 KALVIN" is McDonald's and not another place on Kálvin tér.
+ * A longer name may also be cut off ("THE BURGER PROJ"), as long as two thirds
+ * of it and part of its second word are there.
  */
 export function isSameMerchant(merchant: string, alias: string): boolean {
-	const target = words(alias).join("");
+	const aliasWords = words(alias);
+	const target = aliasWords.join("");
 	if (!target) return false;
+	const shortest = Math.max(
+		Math.ceil((target.length * 2) / 3),
+		aliasWords[0].length + 3,
+	);
 	const tokens = words(merchant);
 	return tokens.some((_, start) => {
 		let joined = "";
 		for (let end = start; end < tokens.length; end++) {
 			joined += tokens[end];
 			if (joined === target) return true;
+			if (joined.length >= shortest && target.startsWith(joined)) return true;
 		}
 		return false;
 	});
@@ -182,6 +239,24 @@ const KIND_WORDS: Record<Place["kind"], RegExp | null> = {
 	fast_food: null,
 };
 
+const NEGATION =
+	/\b(not|no|never|without|instead of|rather than|other than|except|anything but|avoid|less|fewer|skip|stop|nem)\b|n[’']t\b/i;
+
+/**
+ * True when the text asks for the thing. A mention after a negation in the same
+ * clause does not count: "cooking at home, not a restaurant".
+ */
+function wants(text: string, word: RegExp): boolean {
+	return text.split(/[,;.:!?()]/).some((clause) => {
+		const match = word.exec(clause);
+		if (!match) return false;
+		// Hungarian puts "helyett" (instead of) after the word.
+		return (
+			!NEGATION.test(clause.slice(0, match.index)) && !/helyett/i.test(clause)
+		);
+	});
+}
+
 /** A swap goal that asks for this kind of place instead of the usual one. */
 function fitsSwap(place: Place, category: string, goals: Goal[]): boolean {
 	const usual = new RegExp(category.replace("_", "[ _-]?"), "i");
@@ -193,7 +268,7 @@ function fitsSwap(place: Place, category: string, goals: Goal[]): boolean {
 			(goal) =>
 				goal.type === "swap" &&
 				usual.test(goal.avoid) &&
-				wanted.test(goal.prefer),
+				wants(goal.prefer, wanted),
 		)
 	);
 }
@@ -205,7 +280,7 @@ function toAlternative(place: Place): Alternative {
 		name: place.name,
 		price: { ...place.price },
 		walkMinutes: place.walkMinutes,
-		line: `${place.name} near campus has ${place.priceItem} for about ${amount} Ft, around ${place.walkMinutes} minutes' walk.`,
+		line: `${place.name} near campus has ${place.priceItem} for about ${amount} Ft, around ${place.walkMinutes} minutes' walk from campus.`,
 	};
 }
 
@@ -224,7 +299,7 @@ export function pickAlternatives(input: PickInput): Alternative[] {
 	if (!usualCategory || !usualCost) return [];
 	const usual = Number(usualCost.amount);
 	if (!(usual > 0)) return [];
-	if (HOLIDAYS.includes(localTime(at).monthDay)) return [];
+	if (isHoliday(at)) return [];
 
 	const moneyGoal = goals.some((goal) => goal.type !== "swap");
 	const known = input.knownMerchants ?? [];

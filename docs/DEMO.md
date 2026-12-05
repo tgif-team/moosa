@@ -69,7 +69,7 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 | Bank notifications | **Mocked**: injector. We do not read notifications | On `main`; message formats are guesses (#4) |
 | Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is on `main` (#42), not in the script |
 | Persona | **Mocked**: invented student | On `main` |
-| Places to eat near campus | **Hand-made list**, not live data: prices and hours checked 5 Dec, mostly on delivery listings; walking times are estimates; no partnerships | On branch `feat/72-nearby-options`; not yet in the nudge (#57) |
+| Places to eat near campus | **Hand-made list**, not live data: prices and hours checked 5 Dec; where no shop or restaurant price was found it is a delivery-listing price, likely higher than in the shop; many hours are delivery hours; walking times are estimates; no partnerships | On branch `feat/72-nearby-options`; not yet in the nudge (#57) |
 
 ## Open points
 

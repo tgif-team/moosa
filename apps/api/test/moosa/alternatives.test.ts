@@ -40,7 +40,7 @@ const dec = (day: number, time: string) =>
 
 describe("places list", () => {
 	it("has unique ids and a source and check date per row", () => {
-		assert.ok(PLACES.length >= 10);
+		assert.ok(PLACES.length >= 9);
 		assert.equal(new Set(PLACES.map((p) => p.id)).size, PLACES.length);
 		for (const p of PLACES) {
 			assert.equal(p.checkedOn, "2026-12-05");
@@ -80,7 +80,7 @@ describe("demo moment", () => {
 		const [first] = pickAlternatives(demo);
 		assert.equal(
 			first.line,
-			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1,389 Ft, around 5 minutes' walk.",
+			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1,389 Ft, around 5 minutes' walk from campus.",
 		);
 		for (const p of PLACES) {
 			const [pick] = pickAlternatives({
@@ -89,7 +89,10 @@ describe("demo moment", () => {
 				usualCost: huf("100000"),
 				places: [p],
 			});
-			assert.match(pick.line, /near campus.*about [\d,]+ Ft/);
+			assert.match(
+				pick.line,
+				/near campus.*about [\d,]+ Ft.*walk from campus\.$/,
+			);
 			assert.doesNotMatch(pick.line, /from you|health|calori|diet|\bfit\b/i);
 		}
 	});
@@ -112,7 +115,6 @@ describe("returns nothing rather than a wrong option", () => {
 		["at home", { placeType: "home" }],
 		["at the gym", { placeType: "gym" }],
 		["nothing cheaper", { usualCost: huf("1389") }],
-		["Christmas", { at: dec(25, "17:15") }],
 	];
 	for (const [name, change] of none) {
 		it(name, () => {
@@ -121,12 +123,70 @@ describe("returns nothing rather than a wrong option", () => {
 	}
 });
 
+describe("public holidays", () => {
+	const noon = (date: string) => new Date(`${date}T12:00:00Z`);
+	const input = { ...demo, places: [place("manna-abc-vamhaz-korut")] };
+
+	it("offers nothing on any of them", () => {
+		for (const date of [
+			"2027-01-01",
+			"2027-03-15",
+			"2027-03-26", // Good Friday
+			"2027-03-28", // Easter Sunday
+			"2027-03-29",
+			"2027-05-01",
+			"2027-05-16", // Whit Sunday
+			"2027-05-17",
+			"2027-08-20",
+			"2027-10-23",
+			"2027-11-01",
+			"2026-12-24",
+			"2026-12-25",
+			"2026-12-26",
+			"2026-12-31",
+			"2026-04-03", // Good Friday in another year
+			"2026-05-25",
+		]) {
+			assert.deepEqual(
+				pickAlternatives({ ...input, at: noon(date) }),
+				[],
+				date,
+			);
+		}
+	});
+
+	it("goes by the Budapest date, and offers on ordinary days", () => {
+		// Already 15 March in Budapest.
+		const late = new Date("2027-03-14T23:30:00Z");
+		assert.deepEqual(pickAlternatives({ ...input, at: late }), []);
+		for (const date of ["2027-03-16", "2027-03-25", "2027-05-18"]) {
+			assert.equal(
+				pickAlternatives({ ...input, at: noon(date) }).length,
+				1,
+				date,
+			);
+		}
+	});
+});
+
 describe("opening hours", () => {
 	it("handles closing after midnight", () => {
-		const kebab = place("kalvin-kebab");
-		assert.equal(minutesUntilClose(kebab, dec(2, "01:00")), 60);
-		assert.equal(minutesUntilClose(kebab, dec(2, "02:00")), 0);
-		assert.equal(minutesUntilClose(kebab, dec(1, "23:00")), 180);
+		const open = { open: "10:00", close: "02:00" };
+		const night: Place = {
+			...place("bageri-raday"),
+			hours: {
+				mon: open,
+				tue: open,
+				wed: open,
+				thu: open,
+				fri: open,
+				sat: open,
+				sun: open,
+			},
+		};
+		assert.equal(minutesUntilClose(night, dec(2, "01:00")), 60);
+		assert.equal(minutesUntilClose(night, dec(2, "02:00")), 0);
+		assert.equal(minutesUntilClose(night, dec(1, "23:00")), 180);
 	});
 
 	it("handles a closed day", () => {
@@ -157,16 +217,6 @@ describe("opening hours", () => {
 		assert.equal(pickAlternatives({ ...only, at: dec(1, "18:19") }).length, 1);
 		assert.deepEqual(pickAlternatives({ ...only, at: dec(1, "18:20") }), []);
 	});
-
-	it("skips a place that has closed for the day", () => {
-		const bagel = { ...demo, places: [place("budapest-bagel-baross")] };
-		const usualCost = huf("4000");
-		assert.deepEqual(pickAlternatives({ ...bagel, usualCost }), []);
-		assert.equal(
-			pickAlternatives({ ...bagel, usualCost, at: dec(1, "12:00") }).length,
-			1,
-		);
-	});
 });
 
 describe("merchant history", () => {
@@ -174,9 +224,61 @@ describe("merchant history", () => {
 		assert.ok(isSameMerchant("MCDONALDS 118 KALVIN", "McDonald's"));
 		assert.ok(isSameMerchant("MC DONALD'S", "McDonald's"));
 		assert.ok(isSameMerchant("TESCO EXPRESSZ 41234 BUDAPEST", "Tesco"));
-		assert.ok(isSameMerchant("KALVIN KEBAB BP", "Kálvin Kebab"));
-		assert.ok(!isSameMerchant("MCDONALDS 118 KALVIN", "Kálvin Kebab"));
+		assert.ok(isSameMerchant("ANNAPURNAETTEREM BP", "Annapurna"));
+		assert.ok(!isSameMerchant("MCDONALDS 118 KALVIN", "Kálvin Pékség"));
 		assert.ok(!isSameMerchant("BURGER KING", "Burger Project"));
+	});
+
+	it("catches run-together, truncated and aliased bank strings", () => {
+		const cases: [string, string][] = [
+			["TESCOEXPRESSZ", "tesco-expressz-kalvin-ter"],
+			["TESCOEXPRESSZBUDAPEST", "tesco-expressz-kalvin-ter"],
+			["TESCO41234 BUDAPEST", "tesco-expressz-kalvin-ter"],
+			["MANNAABC 0-24", "manna-abc-vamhaz-korut"],
+			["THE BURGER PROJ", "burger-project-kalvin"],
+			["THEBURGERPROJ BP", "burger-project-kalvin"],
+			["INDONESIA CULINARY", "indonesian-culinary-raday"],
+			["HALIBURGER BAR", "hali-burger-raday"],
+			["BISTRO38", "bistro-38-raday"],
+			["RENZE ETTEREM", "ren-ze-raday"],
+		];
+		for (const [merchant, id] of cases) {
+			const only = {
+				...demo,
+				at: dec(1, "13:00"),
+				usualCost: huf("100000"),
+				places: [place(id)],
+			};
+			assert.equal(pickAlternatives(only).length, 1, id);
+			assert.deepEqual(
+				pickAlternatives({ ...only, recentMerchants: [merchant] }),
+				[],
+				merchant,
+			);
+		}
+	});
+
+	it("does not match unrelated shops", () => {
+		const unrelated = [
+			"TESCOMA ARKAD",
+			"THE BURGER",
+			"BURGER KING",
+			"BISTRO",
+			"BISTRO 21",
+			"INDONESIAN MASSAGE",
+			"MANNAFLORA",
+			"HALIPIAC",
+			"REN",
+			"MCDONALDS 118 KALVIN",
+			"SPAR BUDAPEST",
+		];
+		for (const p of PLACES) {
+			for (const merchant of unrelated) {
+				for (const alias of [p.name, ...p.merchantNames]) {
+					assert.ok(!isSameMerchant(merchant, alias), `${merchant} / ${alias}`);
+				}
+			}
+		}
 	});
 
 	it("never offers a place bought from in the last week", () => {
@@ -224,6 +326,29 @@ describe("swap goals", () => {
 
 	it("may name a dearer place the goal asks for", () => {
 		assert.equal(pickAlternatives({ ...input, goals: [swap] }).length, 1);
+	});
+
+	it("ignores a place the goal speaks against", () => {
+		const dearer = (prefer: string) =>
+			pickAlternatives({ ...input, goals: [{ ...swap, prefer }] });
+		for (const prefer of [
+			"cooking at home, not a bakery",
+			"cooking at home instead of a bakery",
+			"anything but a bakery",
+			"I don't want a bakery",
+			"no bakery",
+		]) {
+			assert.deepEqual(dearer(prefer), [], prefer);
+		}
+		assert.equal(dearer("not fast food, a bakery").length, 1);
+		assert.equal(dearer("a bakery, not a restaurant").length, 1);
+		const restaurant = {
+			...input,
+			places: [place("ren-ze-raday")],
+			at: dec(1, "13:00"),
+			goals: [{ ...swap, prefer: "cooking at home, not a restaurant" }],
+		};
+		assert.deepEqual(pickAlternatives(restaurant), []);
 	});
 
 	it("stays strictly cheaper when there is a money goal", () => {
