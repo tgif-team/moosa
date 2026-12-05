@@ -17,10 +17,10 @@ const Digits = Animated.createAnimatedComponent(TextInput);
 // line beside a tag.
 const MAX_SCALE = 1.25;
 // How strongly an unfinished number is drawn. On the hero this is exactly
-// `onDarkFaint` (white at 60%): 3.1:1 at the brightest point of the glow,
-// enough for a number this size. Raise it to 0.85 (`onDarkMuted`) if it does
-// not carry on a projector.
-const UNFINISHED = 0.6;
+// `onDarkMuted` (white at 85%), so it still carries on a projector (#175).
+// The step up to white is small on purpose: the "for now" tag leaving beside
+// it is what says the day has settled.
+const UNFINISHED = 0.85;
 
 export type RollingNumberProps = {
 	/** A whole number, such as a score. */
@@ -33,7 +33,7 @@ export type RollingNumberProps = {
 	 */
 	countFrom?: number;
 	/**
-	 * Drawn faint: a score that can still change ("for now"). When it turns
+	 * Drawn a little dimmer: a score that can still change ("for now"). When it turns
 	 * off, the digits come up to full strength over `timing.finish`.
 	 */
 	unfinished?: boolean;
