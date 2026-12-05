@@ -1,4 +1,5 @@
 import {
+	type Goal,
 	MOOSA_PROPOSAL_TTL_MS,
 	MOOSA_SENDER_ID,
 	type MoosaCard,
@@ -6,10 +7,13 @@ import {
 	type MoosaResult,
 	parseMoosaCard,
 } from "@moosa/shared";
+import { addGoal, MAX_GOALS, removeGoal, updateGoal } from "../goals";
+import { getUserGoals } from "../pause/goals";
 import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../purchase-context/rules";
 import { savePurchaseContext } from "../purchase-context/service";
 import { dayAfterAnswer } from "../review/after-answer";
 import { todayIn } from "../review/dates";
+import { ASK_ONLY_GOAL, goalLine } from "./act";
 import type { ThreadMessage } from "./ask";
 import { dayLabel } from "./purchases";
 import { refreshLater } from "./refresh";
@@ -20,6 +24,8 @@ export const CARD_SUPERSEDED =
 export const CARD_EXPIRED = "That card has expired. Ask me again.";
 export const ACT_FAILED = "That didn't go through. Try again.";
 export const PURCHASE_GONE = "I can't find that purchase any more.";
+export const GOAL_GONE = "I can't find that goal any more.";
+export const GOALS_FULL = "You already have three goals. Remove one first.";
 
 export type Ran = { ok: boolean; body: string; then?: MoosaCard[] };
 
@@ -27,6 +33,10 @@ export type RunDeps = {
 	saveContext: typeof savePurchaseContext;
 	dayAfter: typeof dayAfterAnswer;
 	now: () => Date;
+	goals: (userId: string) => Promise<Goal[]>;
+	addGoal: typeof addGoal;
+	updateGoal: typeof updateGoal;
+	removeGoal: typeof removeGoal;
 };
 
 export async function runAction(
@@ -38,6 +48,10 @@ export async function runAction(
 		saveContext: savePurchaseContext,
 		dayAfter: dayAfterAnswer,
 		now: () => new Date(),
+		goals: getUserGoals,
+		addGoal,
+		updateGoal,
+		removeGoal,
 		...deps,
 	};
 	const action = card.action;
@@ -67,6 +81,31 @@ export async function runAction(
 			} catch {}
 		}
 		return { ok: true, body };
+	}
+	if (action.type === "goal_add") {
+		if ((await d.goals(userId)).length >= MAX_GOALS)
+			return { ok: false, body: GOALS_FULL };
+		await d.addGoal(userId, action.goal);
+		return {
+			ok: true,
+			body: `Done. \u201c${goalLine(action.goal)}\u201d is one of your goals now.`,
+		};
+	}
+	if (action.type === "goal_update") {
+		const updated = await d.updateGoal(userId, action.goalId, action.goal);
+		if (!updated) return { ok: false, body: GOAL_GONE };
+		return {
+			ok: true,
+			body: `Done. Your goal now reads: ${goalLine(action.goal)}.`,
+		};
+	}
+	if (action.type === "goal_remove") {
+		const all = await d.goals(userId);
+		if (all.length <= 1) return { ok: false, body: ASK_ONLY_GOAL };
+		const goal = all.find((g) => g.id === action.goalId);
+		if (!goal || !(await d.removeGoal(userId, action.goalId)))
+			return { ok: false, body: GOAL_GONE };
+		return { ok: true, body: `Removed \u201c${goalLine(goal)}\u201d.` };
 	}
 	return { ok: false, body: ACT_FAILED };
 }

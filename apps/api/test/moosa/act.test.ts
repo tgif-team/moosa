@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { CreateGoal, Goal } from "@moosa/shared";
 import {
+	ASK_GOALS_FULL,
+	ASK_ONLY_GOAL,
+	ASK_WHICH_GOAL,
 	ASK_WHICH_KIND,
+	goalCards,
+	goalLine,
 	proposalsFor,
 	whichPurchase,
 } from "../../src/lib/moosa/act";
@@ -45,11 +51,58 @@ const recent = [
 	},
 ];
 
+const money = (amount: string) => ({ amount, currency: "HUF" });
+const limit = (
+	subject: string,
+	cap: string,
+	period: "day" | "week" | "month",
+): CreateGoal => ({
+	type: "limit",
+	originalWords: "x",
+	subject,
+	cap: money(cap),
+	period,
+});
+const swap = (
+	situation: string,
+	avoid: string,
+	prefer: string,
+): CreateGoal => ({
+	type: "swap",
+	originalWords: "x",
+	situation,
+	avoid,
+	prefer,
+});
+const save = (target: string, by: string): CreateGoal => ({
+	type: "save_toward",
+	originalWords: "x",
+	target: money(target),
+	by,
+});
+const delivery = {
+	...limit("delivery", "10000", "week"),
+	id: "33333333-3333-4333-8333-333333333333",
+} as Goal;
+const gym = {
+	...swap("gym days", "fast_food", "groceries"),
+	id: "44444444-4444-4444-8444-444444444444",
+} as Goal;
+const saveGoal = {
+	...save("50000", "2027-01-01"),
+	id: "55555555-5555-4555-8555-555555555555",
+} as Goal;
+
 const ctx = {
 	question: "yesterday's Wolt was planned",
 	pack: { recent } as unknown as AskPack,
+	goals: [delivery, gym],
 	refs: {
 		...NO_REFS,
+		goals: new Map([
+			["g1", delivery],
+			["g2", gym],
+		]),
 		purchases: new Map([
 			["p1", { id: LIDL_ID, title: "Lidl · 3 000 Ft · today" }],
 			["p2", { id: WOLT_ID, title: "Wolt · 4 890 Ft · yesterday" }],
@@ -110,5 +163,77 @@ test("a long message is cut to a note of 280", () => {
 			out.cards[0]?.action.type === "purchase_context" &&
 			out.cards[0].action.note?.length,
 		280,
+	);
+});
+
+const oneGoalCtx = {
+	...ctx,
+	goals: [delivery],
+	refs: { ...ctx.refs, goals: new Map([["g1", delivery]]) },
+};
+
+test("a goal reads as one line", () => {
+	assert.equal(
+		goalLine(limit("delivery", "8000", "week")),
+		"At most 8 000 Ft a week on food delivery",
+	);
+	assert.equal(
+		goalLine(swap("gym days", "fast_food", "groceries")),
+		"Gym days: groceries instead of fast food",
+	);
+	assert.equal(
+		goalLine(save("100000", "2027-06-01")),
+		"Save 100 000 Ft by 1 June 2027",
+	);
+});
+
+test("a draft about something the user already has a goal for changes it; otherwise it is added", () => {
+	const changed = goalCards(
+		[limit("delivery", "8000", "week")],
+		[delivery, gym],
+	);
+	assert.ok("cards" in changed);
+	assert.deepEqual(changed.cards[0], {
+		body: "Change this goal?",
+		title: "At most 8 000 Ft a week on food delivery",
+		detail: "replaces: At most 10 000 Ft a week on food delivery",
+		confirm: "Change it",
+		action: {
+			type: "goal_update",
+			goalId: delivery.id,
+			goal: limit("delivery", "8000", "week"),
+		},
+	});
+	const added = goalCards([limit("coffee", "5000", "week")], [delivery, gym]);
+	assert.ok(
+		"cards" in added &&
+			added.cards[0]?.action.type === "goal_add" &&
+			added.cards[0].confirm === "Add it",
+	);
+	assert.deepEqual(
+		goalCards([limit("coffee", "5000", "week")], [delivery, gym, saveGoal]),
+		{ line: ASK_GOALS_FULL, reason: "answered" },
+	);
+	const two = goalCards(
+		[limit("coffee", "5000", "week"), limit("bars", "9000", "week")],
+		[delivery, gym],
+	);
+	assert.ok("cards" in two && two.cards.length === 1);
+});
+
+test("removing asks which, refuses the last, or offers a card", () => {
+	assert.deepEqual(act({ type: "goal_remove", ref: null }), {
+		line: ASK_WHICH_GOAL,
+		reason: "clarify",
+	});
+	assert.deepEqual(
+		proposalsFor({ ...NO_ACTION, type: "goal_remove", ref: "g1" }, oneGoalCtx),
+		{ line: ASK_ONLY_GOAL, reason: "answered" },
+	);
+	const out = act({ type: "goal_remove", ref: "g1" });
+	assert.ok(
+		"cards" in out &&
+			out.cards[0]?.confirm === "Remove it" &&
+			out.cards[0].action.type === "goal_remove",
 	);
 });

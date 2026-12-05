@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MOOSA_PROPOSAL_TTL_MS, type MoosaProposal } from "@moosa/shared";
+import {
+	type Goal,
+	MOOSA_PROPOSAL_TTL_MS,
+	type MoosaProposal,
+} from "@moosa/shared";
+import { ASK_ONLY_GOAL } from "../../src/lib/moosa/act";
 import {
 	ACT_FAILED,
 	CARD_EXPIRED,
@@ -242,4 +247,88 @@ test("only a confirm is routed to the executor", () => {
 		"{",
 	])
 		assert.deepEqual(inboxRoute(text), { to: "ask" });
+});
+
+const G1 = "66666666-6666-4666-8666-666666666666";
+const delivery = {
+	id: G1,
+	type: "limit",
+	originalWords: "x",
+	subject: "delivery",
+	cap: { amount: "10000", currency: "HUF" },
+	period: "week",
+} as Goal;
+const other = {
+	...delivery,
+	id: "77777777-7777-4777-8777-777777777777",
+	subject: "coffee",
+} as Goal;
+const goalCard = (action: MoosaProposal["action"]): MoosaProposal => ({
+	...proposal(),
+	action,
+});
+const { id: _id, ...newGoal } = delivery;
+
+test("goal actions are checked against the goals the user has", async () => {
+	let added = 0;
+	let removed = 0;
+	const base = {
+		addGoal: async () => {
+			added++;
+			return delivery;
+		},
+		removeGoal: async () => {
+			removed++;
+			return true;
+		},
+	};
+	const add = goalCard({ type: "goal_add", goal: newGoal as never });
+	assert.deepEqual(
+		await runAction("u1", add, {
+			...base,
+			goals: async () => [delivery, other, delivery],
+		}),
+		{ ok: false, body: "You already have three goals. Remove one first." },
+	);
+	assert.equal(added, 0);
+	const done = await runAction("u1", add, {
+		...base,
+		goals: async () => [delivery, other],
+	});
+	assert.equal(done.ok, true);
+	assert.match(
+		done.body,
+		/^Done\. \u201cAt most 10 000 Ft a week on food delivery\u201d is one of your goals now\.$/,
+	);
+	assert.equal(added, 1);
+	const update = goalCard({
+		type: "goal_update",
+		goalId: G1,
+		goal: newGoal as never,
+	});
+	assert.deepEqual(
+		await runAction("u1", update, { updateGoal: async () => null }),
+		{ ok: false, body: "I can't find that goal any more." },
+	);
+	assert.equal(
+		(await runAction("u1", update, { updateGoal: async () => delivery })).body,
+		"Done. Your goal now reads: At most 10 000 Ft a week on food delivery.",
+	);
+	const remove = goalCard({ type: "goal_remove", goalId: G1 });
+	assert.deepEqual(
+		await runAction("u1", remove, { ...base, goals: async () => [delivery] }),
+		{ ok: false, body: ASK_ONLY_GOAL },
+	);
+	assert.equal(removed, 0);
+	assert.deepEqual(
+		await runAction("u1", remove, {
+			...base,
+			goals: async () => [delivery, other],
+		}),
+		{
+			ok: true,
+			body: "Removed \u201cAt most 10 000 Ft a week on food delivery\u201d.",
+		},
+	);
+	assert.equal(removed, 1);
 });

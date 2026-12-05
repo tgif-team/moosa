@@ -12,7 +12,6 @@ import {
 	ASK_AI_OFF,
 	ASK_BUSY,
 	ASK_FALLBACK,
-	ASK_GOAL_LINES,
 	ASK_LIMIT,
 	ASK_NO_ADVICE,
 	ASK_NO_DATA,
@@ -483,25 +482,94 @@ test("Clef's topic decides before the model is asked", async () => {
 	assert.match((await askMoosa("u1", "hm?", unsure.deps)) ?? "", /4 890/);
 });
 
-test("a goal request hands off to the goal chat from Clef or the model", async () => {
-	const clef = fakes({ decide: topic("goal") });
-	await askMoosa("u1", "do you have any saving tips?", clef.deps, at);
-	assert.equal(clef.calls.asked.length, 0);
-	const fromClef = sent(clef.calls);
-	assert.equal(fromClef.reason, "goal");
-	assert.ok(ASK_GOAL_LINES.includes(fromClef.body));
-	assert.equal(fromClef.suggestions, undefined);
-	const model = fakes({
-		ask: async () => ({
-			kind: "act",
-			body: "x",
-			lookup: NO_LOOKUP,
-			action: { ...NO_ACTION, type: "goal_draft" },
-		}),
+const coffee = {
+	type: "limit",
+	originalWords: "coffee",
+	subject: "coffee",
+	cap: { amount: "5000", currency: "HUF" },
+	period: "week",
+} as const;
+
+const goalAct = () => ({
+	kind: "act" as const,
+	body: "x",
+	lookup: NO_LOOKUP,
+	action: { ...NO_ACTION, type: "goal_draft" as const },
+});
+
+test("a goal request is drafted in the thread", async () => {
+	const f = fakes({
+		decide: topic("goal"),
+		ask: async () => goalAct(),
+		draft: async () => ({ goals: [coffee] }),
 	});
-	await askMoosa("u1", "how much should I save each week?", model.deps, at);
-	assert.equal(sent(model.calls).reason, "goal");
-	assert.ok(ASK_GOAL_LINES.includes(sent(model.calls).body));
+	await askMoosa("u1", "less coffee please", f.deps, at);
+	const card = moosaProposalSchema.parse(JSON.parse(f.calls.sent[0]));
+	assert.equal(card.action.type, "goal_add");
+	const ask = fakes({
+		ask: async () => goalAct(),
+		draft: async () => ({ followUp: "By when?" }),
+	});
+	assert.equal(
+		await askMoosa("u1", "save some money", ask.deps, at),
+		"By when?",
+	);
+	assert.equal(sent(ask.calls).body, "By when?");
+});
+
+test("a goal request still works when the model is down", async () => {
+	let drafted = 0;
+	const f = fakes({
+		decide: topic("goal"),
+		ask: async () => null,
+		draft: async () => {
+			drafted++;
+			return { goals: [coffee] };
+		},
+	});
+	await askMoosa("u1", "less coffee please", f.deps, at);
+	assert.equal(drafted, 1);
+	assert.equal(
+		moosaProposalSchema.parse(JSON.parse(f.calls.sent[0])).action.type,
+		"goal_add",
+	);
+	const own = fakes({ ask: async () => null });
+	assert.equal(
+		await askMoosa("u1", "less coffee please", own.deps, at),
+		ASK_FALLBACK,
+	);
+});
+
+test("a goal card is replayed as the goal", () => {
+	const thread = [
+		{
+			seq: 2,
+			senderId: "moosa",
+			time: ago(50_000),
+			content: JSON.stringify({
+				type: "proposal",
+				asked: 1,
+				body: "Add this goal?",
+				title: "At most 5 000 Ft a week on coffee",
+				detail: null,
+				confirm: "Add it",
+				action: { type: "goal_add", goal: coffee },
+			}),
+		},
+	];
+	assert.deepEqual(recentHistory(thread, "u1", at), [
+		{
+			from: "moosa",
+			text: JSON.stringify([
+				{
+					type: "limit",
+					subject: "coffee",
+					cap: { amount: "5000", currency: "HUF" },
+					period: "week",
+				},
+			]),
+		},
+	]);
 });
 
 test("model off, a crash and a failed delivery all stay calm", async () => {

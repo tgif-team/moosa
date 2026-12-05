@@ -1,4 +1,4 @@
-import { and, db, eq, reviewCache } from "@moosa/db";
+import { and, db, eq, localDate, reviewCache } from "@moosa/db";
 import {
 	categoryWords,
 	type DailyReview,
@@ -15,6 +15,7 @@ import {
 } from "@moosa/shared";
 import { z } from "zod";
 import { type Answer, decide } from "../decide";
+import { draftGoals } from "../goal-draft";
 import { confirmedHabits } from "../habits/store";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
@@ -26,7 +27,7 @@ import { BANNED_WORDS, insightInput, numbersIn } from "../review/insight";
 import { getReviewRange } from "../review/service";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
-import { goalHandOff, proposalsFor } from "./act";
+import { goalCards, proposalsFor } from "./act";
 import { runLookup } from "./lookup";
 import { loadNow, type NowContext } from "./now";
 import {
@@ -57,7 +58,6 @@ export const ASK_AI_OFF =
 export const ASK_NOT_IN_DATA =
 	"I don't see that in your purchases. I can only go by what's in your data.";
 export const ASK_NO_DATA = "I can't see that in your data.";
-export { ASK_GOAL_LINES } from "./act";
 
 export const ASK_TASK = [
 	"You are Moosa, a calm money companion. Answer the user's question about their own spending, goals and days, using only the facts in the input.",
@@ -355,6 +355,13 @@ function turnOf(m: ThreadMessage, userId: string): HistoryTurn | null {
 	if (m.senderId === userId)
 		return card?.type === "confirm" ? null : { from: "user", text: m.content };
 	if (m.senderId !== MOOSA_SENDER_ID) return null;
+	if (
+		card?.type === "proposal" &&
+		(card.action.type === "goal_add" || card.action.type === "goal_update")
+	) {
+		const { originalWords: _words, ...rest } = card.action.goal;
+		return { from: "moosa", text: JSON.stringify([rest]) };
+	}
 	if (card?.type === "proposal")
 		return {
 			from: "moosa",
@@ -467,6 +474,7 @@ export type AskDeps = {
 		refs: AskRefs,
 	) => Promise<Record<string, unknown>>;
 	deliver: (userId: string, content: string) => Promise<unknown>;
+	draft: typeof draftGoals;
 };
 
 async function recentOrNone(userId: string, today: string) {
@@ -570,6 +578,7 @@ const defaults: AskDeps = {
 	ask: (input) =>
 		askOrNull({ task: ASK_TASK, input, schema: askSchema, model: ASK_MODEL }),
 	lookup: runLookup,
+	draft: draftGoals,
 	deliver: async (userId, content) => {
 		const { dotwire, inboxRoomId } = await import("../../dotwire");
 		const roomId = inboxRoomId(userId);
@@ -637,8 +646,7 @@ export async function answerFor(
 		d.loadPack(userId, at),
 	]);
 	const { choice, confidence } = answers.topic;
-	if (confidence >= TOPIC_CONFIDENCE && choice === "goal")
-		return { body: goalHandOff(), reason: "goal", by: "clef", pack };
+	const clefGoal = confidence >= TOPIC_CONFIDENCE && choice === "goal";
 	if (confidence >= TOPIC_CONFIDENCE && choice === "advice")
 		return { body: ASK_NO_ADVICE, reason: "advice", by: "clef", pack };
 	if (confidence >= TOPIC_CONFIDENCE && choice === "other")
@@ -661,7 +669,20 @@ export async function answerFor(
 		reason: MoosaAnswerReason,
 		by: AskOutcome["by"],
 	) => ({ body, reason, by, pack });
-	if (!drafted) return out(ASK_FALLBACK, "unavailable", "mistral");
+	const userGoals = [...refs.goals.values()];
+	const draftIt = async () => {
+		const result = await d.draft(question, localDate(at), history);
+		if ("followUp" in result)
+			return out(result.followUp, "answered", "mistral");
+		const acted = goalCards(result.goals, userGoals);
+		if ("line" in acted) return out(acted.line, acted.reason, "mistral");
+		const [first] = acted.cards;
+		return first
+			? { ...out(first.body, "answered", "mistral"), cards: acted.cards }
+			: out(ASK_FALLBACK, "blocked", "guard");
+	};
+	if (!drafted)
+		return clefGoal ? draftIt() : out(ASK_FALLBACK, "unavailable", "mistral");
 	switch (drafted.kind) {
 		case "off_topic":
 			return out(ASK_REDIRECT, "off_topic", "mistral");
@@ -670,7 +691,13 @@ export async function answerFor(
 		case "act": {
 			if (drafted.action.type === "none")
 				return out(ASK_FALLBACK, "blocked", "guard");
-			const acted = proposalsFor(drafted.action, { question, pack, refs });
+			if (drafted.action.type === "goal_draft") return draftIt();
+			const acted = proposalsFor(drafted.action, {
+				question,
+				pack,
+				refs,
+				goals: userGoals,
+			});
 			if ("line" in acted) return out(acted.line, acted.reason, "mistral");
 			const [first] = acted.cards;
 			return first

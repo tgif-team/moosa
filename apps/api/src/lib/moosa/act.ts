@@ -1,4 +1,13 @@
-import { type MoosaCard, PURCHASE_CONTEXT_LABELS } from "@moosa/shared";
+import {
+	type CreateGoal,
+	categoryWords,
+	type Goal,
+	type MoosaCard,
+	PURCHASE_CONTEXT_LABELS,
+} from "@moosa/shared";
+import { MAX_GOALS } from "../goals";
+import { formatMoney } from "../money";
+import { categoryKey } from "../score/days";
 import type { AskPack, AskRefs, AskReply } from "./ask";
 import type { PackPurchase } from "./purchases";
 
@@ -6,28 +15,84 @@ export const ASK_WHICH_KIND =
 	"Was it planned, needed, a treat, a rough day, or did you just want it?";
 export const ASK_PATTERNS_TAB =
 	"I can't do that from here yet. You can answer it on the Patterns tab.";
-export const ASK_GOAL_LINES = [
-	"That's one for the goal chat. I can set it up with you there.",
-	"Let's do that in the goal chat, where I can draft it with you.",
-	"The goal chat is the place for that. Your message is ready there.",
-	"I can help with that in the goal chat.",
-	"That sounds like a goal. Open the goal chat and we'll shape it together.",
-	"Goals live in the goal chat. I'll pick it up there.",
-	"Good one for the goal chat. Tap below and send it.",
-	"I plan goals in the goal chat. Your words are waiting there.",
-	"Let's take that to the goal chat and work it out.",
-	"That's goal chat work. Open it and we'll get started.",
-];
+export const ASK_WHICH_GOAL = "Which goal do you mean?";
+export const ASK_ONLY_GOAL =
+	"That's your only goal, and Moosa needs one. I can change it instead.";
+export const ASK_GOALS_FULL =
+	"You already have three goals. Tell me which one this should replace, or remove one first.";
 
-export type ActContext = { question: string; pack: AskPack; refs: AskRefs };
+export type ActContext = {
+	question: string;
+	pack: AskPack;
+	refs: AskRefs;
+	goals: Goal[];
+};
 export type Acted =
 	| { cards: MoosaCard[] }
 	| { line: string; reason: "clarify" | "answered" | "goal" };
 
-export const goalHandOff = () =>
-	ASK_GOAL_LINES[Math.floor(Math.random() * ASK_GOAL_LINES.length)] ??
-	ASK_GOAL_LINES[0] ??
-	"";
+const dateFmt = new Intl.DateTimeFormat("en-GB", {
+	timeZone: "UTC",
+	day: "numeric",
+	month: "long",
+	year: "numeric",
+});
+
+export function goalLine(goal: CreateGoal): string {
+	if (goal.type === "limit")
+		return `At most ${formatMoney(Number(goal.cap.amount), goal.cap.currency)} a ${goal.period} on ${categoryWords(goal.subject)}`;
+	if (goal.type === "swap")
+		return `${goal.situation.charAt(0).toUpperCase()}${goal.situation.slice(1)}: ${categoryWords(goal.prefer)} instead of ${categoryWords(goal.avoid)}`;
+	return `Save ${formatMoney(Number(goal.target.amount), goal.target.currency)} by ${dateFmt.format(new Date(`${goal.by}T00:00:00Z`))}`;
+}
+
+export function targetFor(draft: CreateGoal, goals: Goal[]): Goal | null {
+	if (draft.type === "limit") {
+		const key = categoryKey(draft.subject);
+		return (
+			goals.find((g) => g.type === "limit" && categoryKey(g.subject) === key) ??
+			null
+		);
+	}
+	if (draft.type === "swap") {
+		const key = categoryKey(draft.avoid);
+		return (
+			goals.find((g) => g.type === "swap" && categoryKey(g.avoid) === key) ??
+			null
+		);
+	}
+	const saves = goals.filter((g) => g.type === "save_toward");
+	return saves.length === 1 ? (saves[0] ?? null) : null;
+}
+
+export function goalCards(drafts: CreateGoal[], goals: Goal[]): Acted {
+	const cards: MoosaCard[] = [];
+	let adds = 0;
+	for (const draft of drafts) {
+		const target = targetFor(draft, goals);
+		if (target)
+			cards.push({
+				body: "Change this goal?",
+				title: goalLine(draft),
+				detail: `replaces: ${goalLine(target)}`,
+				confirm: "Change it",
+				action: { type: "goal_update", goalId: target.id, goal: draft },
+			});
+		else if (goals.length + adds < MAX_GOALS) {
+			adds++;
+			cards.push({
+				body: "Add this goal?",
+				title: goalLine(draft),
+				detail: null,
+				confirm: "Add it",
+				action: { type: "goal_add", goal: draft },
+			});
+		}
+	}
+	return cards.length > 0
+		? { cards }
+		: { line: ASK_GOALS_FULL, reason: "answered" };
+}
 
 const namesOf = (recent: PackPurchase[]) =>
 	recent
@@ -77,9 +142,23 @@ export function proposalsFor(
 				],
 			};
 		}
-		case "goal_draft":
-		case "goal_remove":
-			return { line: goalHandOff(), reason: "goal" };
+		case "goal_remove": {
+			const goal = action.ref ? ctx.refs.goals.get(action.ref) : null;
+			if (!goal) return { line: ASK_WHICH_GOAL, reason: "clarify" };
+			if (ctx.goals.length <= 1)
+				return { line: ASK_ONLY_GOAL, reason: "answered" };
+			return {
+				cards: [
+					{
+						body: "Remove this goal?",
+						title: goalLine(goal),
+						detail: null,
+						confirm: "Remove it",
+						action: { type: "goal_remove", goalId: goal.id },
+					},
+				],
+			};
+		}
 		case "pattern_answer":
 			return { line: ASK_PATTERNS_TAB, reason: "answered" };
 		default:
