@@ -23,8 +23,8 @@ Status values: `todo`, `brainstorm`, `plan`, `build`, `review`, `committed` (bui
 | 7 | #126 | Ask Moosa hands off to the goal chat | yes (3 questions, built directly) | committed | none | none | API tests (545), mobile tests (214), type-check, lint and a real-model replay pass |
 | 8 | #129 | Loading states in both chats | no | committed | none | none | Mobile tests (214), type-check and lint; feel not yet checked on the phone |
 | 9 | #130 | "Use instead of one of mine" as a drawer | no | committed | none | none | Mobile tests (214), type-check and lint; not yet opened on the phone |
-| 10 | #131 | Message entrance animation and typing indicator | yes | todo | | | |
-| 11 | #132 | Tab switch transitions | no | todo | | | |
+| 10 | #131 | Message entrance animation and typing indicator | no (decided in Decisions) | committed | none | none | Mobile tests (214), type-check and lint; not yet seen on the phone |
+| 11 | #132 | Tab switch transitions | no | committed | none | none | Mobile tests (214), type-check and lint; not yet seen on the phone |
 
 Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled `later`.
 
@@ -43,6 +43,8 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 | 5 Dec | Until step 7 adds the hand-off, Ask Moosa answers a request for a recommended amount, a plan or tips as `no_data` ("I can't see your savings or income…") instead of recommending. | 6, 7 |
 | 5 Dec | A goal code can't use asks for the missing piece ("By when would you like to have 15 000 Ft saved?") instead of filling a default. With no date given, the model asks by when instead of inventing one. | 2 |
 | 5 Dec | Ask Moosa hands off to the goal chat for: setting up a goal, saving tips, a recommended amount or plan, and changing or dropping a goal (incl. "I want to spend less on food"). Status questions stay answers. Replaces step 6's `no_data` for recommendations. | 7 |
+| 5 Dec | The typing indicator is the `ai.gif` loader (`components/ui/Typing.tsx`) in both chats; the goal chat keeps "Shaping your goals" beside it. | 10 |
+| 5 Dec | Tabs use the bottom-tabs `shift` animation (150 ms slide and fade), `none` when Reduce Motion is on. | 11 |
 | 5 Dec | The hand-off reply is one of 10 fixed lines (`ASK_GOAL_LINES`), picked at random; the "Open goal chat" button opens the goal chat with the user's message prefilled in the composer, not sent. | 7 |
 
 ## Open questions
@@ -56,7 +58,6 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 | Files | Step | Since |
 |---|---|---|
 | `docs/FEATURES_LATER.md` (one routing-log line), this ledger | none | 5 Dec |
-| `assets/images/ai.gif` as the loader in both chats; word-by-word reveal of new Moosa replies (`components/ui/RevealText.tsx`, `ChatBubble.tsx`, `GoalChat.tsx`, `app/(app)/moosa.tsx`) | 10 (part) | 5 Dec |
 
 ## Notes per step
 
@@ -131,6 +132,22 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 - Typed routes live in the ignored `.expo/types`: after pulling, `expo start` (or the type-check after it) picks up `/goal-swap`; a type-check run before that fails on the new path.
 - Verified: mobile tests (214), type-check, lint (the 2 warnings `main` already has). Not opened on a device: the panel stacking over the full goal chat sheet is the part to check on the phone.
 - Commit: `af12822`.
+
+### Step 10 (#131)
+
+- Already in `5046d75` (before this run): the `ai.gif` loader in both chats and the word-by-word reveal of new Moosa replies.
+- Built: `MESSAGE_IN` in `components/ui/RevealText.tsx`, a 260 ms fade and 10 px rise. Every message newer than the history on open gets it: your messages and Moosa's in Ask Moosa (`app/(app)/moosa.tsx`, the card wrapped in an `Animated.View`), and in the goal chat every `ChatBubble` with `reveal`, now also your own, the thinking bubble, the timed-out and the notice bubbles. Goal cards are children of the bubble, so they enter with it. History and older pages do not animate.
+- One typing indicator: `components/ui/Typing.tsx` (the gif, 36 px, fades in, labelled "Moosa is typing"), used by Ask Moosa and the goal chat's thinking bubble.
+- Reduce Motion: the Reanimated keyframes default to `ReduceMotion.System`, so they jump to the end; `RevealText` already shows plain text. The gif itself still loops: it is the loading sign.
+- Not covered: suggestion chips and the action button under a fresh Ask Moosa reply appear without an entrance.
+- Verified: mobile tests (214), type-check, lint (the 2 warnings `main` already has). Not opened on a device.
+- Commit: `5223c45`.
+
+### Step 11 (#132)
+
+- Built: `app/(app)/(tabs)/_layout.tsx` sets `animation: "shift"` on the tabs (the navigator's 150 ms slide and fade), `"none"` when `useReducedMotion()` is on. The navigator itself ignores Reduce Motion, so the layout checks it. The custom `TabBar` is untouched.
+- Verified: mobile tests (214), type-check, lint. Not opened on a device: the issue asks for a check on a real phone.
+- Commit: `53ae7cc`.
 
 ## How to verify
 
