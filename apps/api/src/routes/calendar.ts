@@ -6,7 +6,7 @@ import {
 	deviceSyncSchema,
 	idSchema,
 } from "@moosa/shared";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
@@ -46,8 +46,15 @@ const MSG = {
 	notFound: "Calendar not found",
 } as const;
 
-const userId = async (headers: Headers) =>
-	(await auth.api.getSession({ headers }))?.user.id;
+type Env = { Variables: { userId: string } };
+
+// Auth before body limits and validation, so a signed-out client always gets 401.
+const requireUser: MiddlewareHandler<Env> = async (c, next) => {
+	const session = await auth.api.getSession({ headers: c.req.raw.headers });
+	if (!session) return c.json({ error: "Unauthorized" }, 401);
+	c.set("userId", session.user.id);
+	await next();
+};
 
 export type CalendarDeps = {
 	/** SEAM: production uses the SSRF-guarded `fetchCalendar`; tests inject one that may reach a local fixture server. */
@@ -63,7 +70,8 @@ const fetchError = (e: unknown) => {
 export function calendarRouter(
 	deps: CalendarDeps = { fetchCalendar, now: () => new Date() },
 ) {
-	return new Hono()
+	return new Hono<Env>()
+		.use("*", requireUser)
 		.onError((err, c) => {
 			if (err instanceof HTTPException && err.status < 500)
 				return c.json(bad("bad_request", MSG.badRequest), 400);
@@ -96,16 +104,14 @@ export function calendarRouter(
 				);
 			}),
 			async (c) => {
-				const me = await userId(c.req.raw.headers);
-				if (!me) return c.json({ error: "Unauthorized" }, 401);
+				const me = c.get("userId");
 				const now = deps.now();
 				const events = fromDevice(c.req.valid("json").events, now);
 				return c.json({ source: await syncDevice(me, events, now) }, 200);
 			},
 		)
 		.get("/sources", async (c) => {
-			const me = await userId(c.req.raw.headers);
-			if (!me) return c.json({ error: "Unauthorized" }, 401);
+			const me = c.get("userId");
 			return c.json({ sources: await listSources(me) }, 200);
 		})
 		.post(
@@ -121,8 +127,7 @@ export function calendarRouter(
 					);
 			}),
 			async (c) => {
-				const me = await userId(c.req.raw.headers);
-				if (!me) return c.json({ error: "Unauthorized" }, 401);
+				const me = c.get("userId");
 				const { url, label } = c.req.valid("json");
 				const now = deps.now();
 				const links = await linkSources(me);
@@ -143,16 +148,14 @@ export function calendarRouter(
 			},
 		)
 		.delete("/sources/:id", async (c) => {
-			const me = await userId(c.req.raw.headers);
-			if (!me) return c.json({ error: "Unauthorized" }, 401);
+			const me = c.get("userId");
 			const id = idSchema.safeParse(c.req.param("id")).data;
 			if (!id || !(await deleteSource(me, id)))
 				return c.json({ error: MSG.notFound }, 404);
 			return c.json({ ok: true }, 200);
 		})
 		.post("/sources/:id/sync", async (c) => {
-			const me = await userId(c.req.raw.headers);
-			if (!me) return c.json({ error: "Unauthorized" }, 401);
+			const me = c.get("userId");
 			const id = idSchema.safeParse(c.req.param("id")).data;
 			const row = id ? await getSource(me, id) : undefined;
 			if (!row) return c.json({ error: MSG.notFound }, 404);
