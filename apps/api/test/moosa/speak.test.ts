@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import { moosaMessageSchema } from "@moosa/shared";
 import type { NowContext } from "../../src/lib/moosa/now";
 import type { NudgePlan } from "../../src/lib/moosa/nudge";
@@ -46,6 +46,7 @@ function fakes(over: Partial<SpeakDeps> = {}) {
 		findCheck: async () => ({ site: "wolt.com", decision: "left" }),
 		findTransaction: async () => tx,
 		openNudge: async () => null,
+		aiOn: async () => true,
 		setOutcome: async (id, o) => {
 			calls.outcomes.push([id, o]);
 		},
@@ -350,4 +351,119 @@ test("a nudge carries the place option, and goes out without it on failure", asy
 	});
 	assert.ok(without.sent);
 	assert.equal(without.message.option, undefined);
+});
+
+// #141: the purchase after a nudge reaches the AI services only while "Let
+// the AI read your purchase details" is on. The real clients run against a
+// stubbed fetch that records every request body.
+const realFetch = globalThis.fetch;
+const keys = {
+	DECISION_API_KEY: process.env.DECISION_API_KEY,
+	MISTRAL_API_KEY: process.env.MISTRAL_API_KEY,
+};
+afterEach(() => {
+	globalThis.fetch = realFetch;
+	for (const [k, v] of Object.entries(keys))
+		if (v === undefined) delete process.env[k];
+		else process.env[k] = v;
+	mock.restoreAll();
+});
+
+function outbound() {
+	process.env.DECISION_API_KEY = "test-key";
+	process.env.MISTRAL_API_KEY = "test-key";
+	mock.method(console, "warn", () => {});
+	const sent: { url: string; body: string }[] = [];
+	globalThis.fetch = (async (
+		url: string | URL | Request,
+		init?: RequestInit,
+	) => {
+		const u = String(url);
+		sent.push({ url: u, body: String(init?.body ?? "") });
+		const json = u.includes("mistral.ai")
+			? {
+					choices: [
+						{
+							message: {
+								content: JSON.stringify({
+									body: 'That fits "eat better on gym days".',
+								}),
+							},
+						},
+					],
+				}
+			: {
+					model: "clef-flash",
+					answers: {
+						loop: {
+							type: "choice",
+							choice: "followed",
+							confidence: 0.9,
+							probabilities: { followed: 0.9 },
+						},
+					},
+				};
+		return new Response(JSON.stringify(json), { status: 200 });
+	}) as typeof fetch;
+	return sent;
+}
+
+function realClients(aiOn: boolean) {
+	const { deps, calls } = fakes({
+		openNudge: async () => nudge,
+		aiOn: async () => aiOn,
+	});
+	delete deps.decide;
+	delete deps.ask;
+	return { deps, calls };
+}
+
+test("switch off: the purchase after a nudge reaches neither AI service", async () => {
+	const sent = outbound();
+	const { deps, calls } = realClients(false);
+	const r = await speak(
+		"u1",
+		{ type: "purchase", transactionId: "t1" },
+		{},
+		deps,
+	);
+	assert.deepEqual(sent, []);
+	assert.ok(r.sent);
+	assert.equal(r.message.body, purchaseBody(tx));
+	assert.equal(r.message.goalWords, null);
+	assert.deepEqual(calls.outcomes, []);
+	assert.ok(
+		!calls.inserted.some((row) =>
+			JSON.stringify(row.decision ?? {}).includes("Bistro"),
+		),
+	);
+});
+
+test("switch on: the follow-up still asks both services, merchant included", async () => {
+	const sent = outbound();
+	const { deps, calls } = realClients(true);
+	const r = await speak(
+		"u1",
+		{ type: "purchase", transactionId: "t1" },
+		{},
+		deps,
+	);
+	assert.equal(sent.length, 2);
+	assert.ok(sent.some((s) => s.url.includes("mistral.ai")));
+	assert.ok(sent.every((s) => s.body.includes("Bistro X")));
+	assert.ok(r.sent);
+	assert.equal(r.message.body, 'That fits "eat better on gym days".');
+	assert.deepEqual(calls.outcomes, [["n1", "followed"]]);
+});
+
+test("the switch is read only when a nudge is open", async () => {
+	let reads = 0;
+	const { deps } = fakes({
+		aiOn: async () => {
+			reads++;
+			return false;
+		},
+	});
+	await speak("u1", { type: "purchase", transactionId: "t1" }, {}, deps);
+	assert.equal(reads, 0);
 });
