@@ -1,0 +1,659 @@
+{
+	"note": "Hand-made list, not live data. No partnership with or endorsement by any place. Walking minutes are estimates from the address, measured from Fővám tér.",
+	"places": [
+		{
+			"id": "tesco-expressz-kalvin-ter",
+			"name": "Tesco Expressz Kálvin tér",
+			"merchantNames": ["Tesco"],
+			"address": "Kálvin tér 7, 1091 Budapest",
+			"kind": "grocery",
+			"price": {
+				"amount": "1389",
+				"currency": "HUF"
+			},
+			"priceItem": "a ready baguette",
+			"walkMinutes": 5,
+			"hours": {
+				"mon": {
+					"open": "07:00",
+					"close": "23:00"
+				},
+				"tue": {
+					"open": "07:00",
+					"close": "23:00"
+				},
+				"wed": {
+					"open": "07:00",
+					"close": "23:00"
+				},
+				"thu": {
+					"open": "07:00",
+					"close": "23:00"
+				},
+				"fri": {
+					"open": "07:00",
+					"close": "23:00"
+				},
+				"sat": {
+					"open": "07:00",
+					"close": "23:00"
+				},
+				"sun": {
+					"open": "07:00",
+					"close": "22:00"
+				}
+			},
+			"replaces": ["fast_food", "delivery"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/hu/hun/budapest/venue/tesco-expressz-bp-kalvin-ter/items/szendvics-bagett-166",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://www.tesco.hu/aruhazak/budapest/kalvin-ter-7.",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Price is the delivery listing's and may differ in the shop. The listing gives postcode 1092."
+		},
+		{
+			"id": "manna-abc-vamhaz-korut",
+			"name": "Manna ABC Vámház körút",
+			"merchantNames": ["Manna ABC", "Manna"],
+			"address": "Vámház krt. 16, 1053 Budapest",
+			"kind": "grocery",
+			"price": {
+				"amount": "1499",
+				"currency": "HUF"
+			},
+			"priceItem": "a ready sandwich",
+			"walkMinutes": 5,
+			"hours": {
+				"mon": {
+					"open": "00:00",
+					"close": "24:00"
+				},
+				"tue": {
+					"open": "00:00",
+					"close": "24:00"
+				},
+				"wed": {
+					"open": "00:00",
+					"close": "24:00"
+				},
+				"thu": {
+					"open": "00:00",
+					"close": "24:00"
+				},
+				"fri": {
+					"open": "00:00",
+					"close": "24:00"
+				},
+				"sat": {
+					"open": "00:00",
+					"close": "24:00"
+				},
+				"sun": {
+					"open": "00:00",
+					"close": "24:00"
+				}
+			},
+			"replaces": ["fast_food", "delivery"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/hu/hun/budapest/venue/manna-abc-vamhaz-korut/items/szendvicsek-30",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/hu/hun/budapest/venue/manna-abc-vamhaz-korut/items/szendvicsek-30",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Hours are the listing's delivery hours (all day). Sandwiches listed from 1199 to 1699."
+		},
+		{
+			"id": "bageri-raday",
+			"name": "Bageri",
+			"merchantNames": ["Bageri"],
+			"address": "Ráday u. 9, 1092 Budapest",
+			"kind": "bakery",
+			"price": {
+				"amount": "2500",
+				"currency": "HUF"
+			},
+			"priceItem": "a sandwich",
+			"walkMinutes": 6,
+			"hours": {
+				"mon": {
+					"open": "07:30",
+					"close": "18:30"
+				},
+				"tue": {
+					"open": "07:30",
+					"close": "18:30"
+				},
+				"wed": {
+					"open": "07:30",
+					"close": "18:30"
+				},
+				"thu": {
+					"open": "07:30",
+					"close": "18:30"
+				},
+				"fri": {
+					"open": "07:30",
+					"close": "18:30"
+				},
+				"sat": {
+					"open": "08:30",
+					"close": "18:30"
+				},
+				"sun": {
+					"open": "09:00",
+					"close": "17:30"
+				}
+			},
+			"replaces": ["fast_food", "delivery"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/bageri-budapest/items/szendvicsek-4",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/bageri-budapest/items/szendvicsek-4",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Delivery hours and prices."
+		},
+		{
+			"id": "budapest-bagel-baross",
+			"name": "Budapest Bagel",
+			"merchantNames": ["Budapest Bagel"],
+			"address": "Baross utca 4, 1085 Budapest",
+			"kind": "bakery",
+			"price": {
+				"amount": "2950",
+				"currency": "HUF"
+			},
+			"priceItem": "a BLT bagel",
+			"walkMinutes": 8,
+			"hours": {
+				"mon": {
+					"open": "09:00",
+					"close": "16:45"
+				},
+				"tue": {
+					"open": "09:00",
+					"close": "16:45"
+				},
+				"wed": {
+					"open": "09:00",
+					"close": "16:45"
+				},
+				"thu": {
+					"open": "09:00",
+					"close": "16:45"
+				},
+				"fri": {
+					"open": "09:00",
+					"close": "16:45"
+				},
+				"sat": {
+					"open": "09:00",
+					"close": "16:45"
+				},
+				"sun": {
+					"open": "09:00",
+					"close": "16:45"
+				}
+			},
+			"replaces": ["fast_food", "delivery"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/en/hun/budapest/restaurant/budapest-bgel-klvin",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/en/hun/budapest/restaurant/budapest-bgel-klvin",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Delivery hours and prices. Bagels listed from 2050 to 3750."
+		},
+		{
+			"id": "kalvin-kebab",
+			"name": "Kálvin Kebab",
+			"merchantNames": ["Kálvin Kebab", "Kálvin Kebab Török Étterem"],
+			"address": "Kálvin tér 2, 1053 Budapest",
+			"kind": "fast_food",
+			"price": {
+				"amount": "3150",
+				"currency": "HUF"
+			},
+			"priceItem": "gyros in pita",
+			"walkMinutes": 6,
+			"hours": {
+				"mon": {
+					"open": "10:00",
+					"close": "02:00"
+				},
+				"tue": {
+					"open": "10:00",
+					"close": "02:00"
+				},
+				"wed": {
+					"open": "10:00",
+					"close": "02:00"
+				},
+				"thu": {
+					"open": "10:00",
+					"close": "02:00"
+				},
+				"fri": {
+					"open": "10:00",
+					"close": "02:00"
+				},
+				"sat": {
+					"open": "10:00",
+					"close": "02:00"
+				},
+				"sun": {
+					"open": "10:00",
+					"close": "02:00"
+				}
+			},
+			"replaces": ["fast_food", "delivery", "restaurant"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/en/hun/budapest/restaurant/klvin-kebab-trk-tterem",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/en/hun/budapest/restaurant/klvin-kebab-trk-tterem",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Delivery hours and prices."
+		},
+		{
+			"id": "finiz-kalvin",
+			"name": "fini'z Kálvin",
+			"merchantNames": ["fini'z"],
+			"address": "Ráday u. 8, 1092 Budapest",
+			"kind": "fast_food",
+			"price": {
+				"amount": "3590",
+				"currency": "HUF"
+			},
+			"priceItem": "a cheeseburger menu",
+			"walkMinutes": 6,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "21:30"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "21:30"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "21:30"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "21:30"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "21:30"
+				},
+				"sat": {
+					"open": "11:00",
+					"close": "21:30"
+				},
+				"sun": {
+					"open": "11:00",
+					"close": "21:30"
+				}
+			},
+			"replaces": ["fast_food", "delivery", "restaurant"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/finiz",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/finiz",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Delivery hours and prices."
+		},
+		{
+			"id": "burger-project-kalvin",
+			"name": "The Burger Project Kálvin",
+			"merchantNames": ["The Burger Project", "Burger Project"],
+			"address": "Királyi Pál utca 20, 1053 Budapest",
+			"kind": "fast_food",
+			"price": {
+				"amount": "3790",
+				"currency": "HUF"
+			},
+			"priceItem": "a single burger",
+			"walkMinutes": 6,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"sat": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"sun": {
+					"open": "11:00",
+					"close": "21:00"
+				}
+			},
+			"replaces": ["fast_food", "delivery", "restaurant"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/en/hun/budapest/restaurant/the-burger-project-kalvin-ter/items/angus-burger-2",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://burgerproject.hu/",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "The delivery listing closes at 20:30. Price is the cheapest single burger listed."
+		},
+		{
+			"id": "hali-burger-raday",
+			"name": "Hali Burger Bár",
+			"merchantNames": ["Hali Burger"],
+			"address": "Ráday u. 31, 1092 Budapest",
+			"kind": "fast_food",
+			"price": {
+				"amount": "4580",
+				"currency": "HUF"
+			},
+			"priceItem": "a burger",
+			"walkMinutes": 8,
+			"hours": {
+				"mon": {
+					"open": "11:30",
+					"close": "17:30"
+				},
+				"tue": {
+					"open": "11:30",
+					"close": "21:00"
+				},
+				"wed": {
+					"open": "11:30",
+					"close": "21:00"
+				},
+				"thu": {
+					"open": "11:30",
+					"close": "21:00"
+				},
+				"fri": {
+					"open": "11:30",
+					"close": "21:00"
+				},
+				"sat": {
+					"open": "11:30",
+					"close": "21:00"
+				},
+				"sun": {
+					"open": "11:30",
+					"close": "17:30"
+				}
+			},
+			"replaces": ["fast_food", "delivery", "restaurant"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/hali-burger-bar-1/items/burger-3",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/hali-burger-bar-1/items/burger-3",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Delivery hours and prices. List price, discounts ignored."
+		},
+		{
+			"id": "annapurna-raday",
+			"name": "Annapurna Nepali Restaurant",
+			"merchantNames": ["Annapurna"],
+			"address": "Ráday u. 29, 1092 Budapest",
+			"kind": "restaurant",
+			"price": {
+				"amount": "2990",
+				"currency": "HUF"
+			},
+			"priceItem": "a vegetarian thukpa",
+			"walkMinutes": 7,
+			"hours": {
+				"mon": null,
+				"tue": {
+					"open": "12:00",
+					"close": "21:00"
+				},
+				"wed": {
+					"open": "12:00",
+					"close": "21:00"
+				},
+				"thu": {
+					"open": "12:00",
+					"close": "21:00"
+				},
+				"fri": {
+					"open": "12:00",
+					"close": "21:00"
+				},
+				"sat": {
+					"open": "12:00",
+					"close": "21:00"
+				},
+				"sun": {
+					"open": "12:00",
+					"close": "21:00"
+				}
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://annapurna-budapest.neery.net/en",
+				"type": "third_party"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/annapurna-nepali-restaurant",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Price page is in the restaurant's name on a hosting service, with no update date; the delivery listing's prices are higher."
+		},
+		{
+			"id": "bistro-38-raday",
+			"name": "Bistro 38",
+			"merchantNames": ["Bistro 38"],
+			"address": "Ráday u. 14, 1092 Budapest",
+			"kind": "restaurant",
+			"price": {
+				"amount": "4590",
+				"currency": "HUF"
+			},
+			"priceItem": "a wok or pad thai menu with a drink",
+			"walkMinutes": 7,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"sat": {
+					"open": "11:00",
+					"close": "21:00"
+				},
+				"sun": {
+					"open": "11:00",
+					"close": "21:00"
+				}
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/bistro-38",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/bistro-38",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Delivery hours and prices, plus a 50 HUF deposit."
+		},
+		{
+			"id": "ren-ze-raday",
+			"name": "Ren Ze Chinese Restaurant",
+			"merchantNames": ["Ren Ze"],
+			"address": "Ráday u. 5, Budapest",
+			"kind": "restaurant",
+			"price": {
+				"amount": "5380",
+				"currency": "HUF"
+			},
+			"priceItem": "a rice bowl",
+			"walkMinutes": 6,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "21:45"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "21:45"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "21:45"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "21:45"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "21:45"
+				},
+				"sat": {
+					"open": "11:00",
+					"close": "21:45"
+				},
+				"sun": {
+					"open": "11:00",
+					"close": "21:45"
+				}
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/ren-ze-kinai-etterem/items/rizstal-3",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/ren-ze-kinai-etterem/items/rizstal-3",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Delivery hours and prices."
+		},
+		{
+			"id": "indonesian-culinary-raday",
+			"name": "Indonesian Culinary Restaurant",
+			"merchantNames": ["Indonesian Culinary"],
+			"address": "Ráday u. 9, 1092 Budapest",
+			"kind": "restaurant",
+			"price": {
+				"amount": "5670",
+				"currency": "HUF"
+			},
+			"priceItem": "a nasi goreng",
+			"walkMinutes": 6,
+			"hours": {
+				"mon": {
+					"open": "12:00",
+					"close": "21:30"
+				},
+				"tue": {
+					"open": "12:00",
+					"close": "21:30"
+				},
+				"wed": {
+					"open": "12:00",
+					"close": "21:30"
+				},
+				"thu": {
+					"open": "12:00",
+					"close": "21:30"
+				},
+				"fri": {
+					"open": "12:00",
+					"close": "21:30"
+				},
+				"sat": null,
+				"sun": {
+					"open": "12:00",
+					"close": "21:30"
+				}
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/indonesian-culinary-restaurant",
+				"type": "delivery_listing"
+			},
+			"hoursSource": {
+				"url": "https://wolt.com/hu/hun/budapest/restaurant/indonesian-culinary-restaurant",
+				"type": "delivery_listing"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Delivery hours and prices."
+		}
+	]
+}

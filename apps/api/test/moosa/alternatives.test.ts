@@ -1,0 +1,233 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	buildPersona,
+	SEED_GOAL,
+} from "../../../../packages/db/src/seed/persona";
+import {
+	isSameMerchant,
+	minutesUntilClose,
+	type PickInput,
+	PLACES,
+	type Place,
+	pickAlternatives,
+} from "../../src/lib/moosa/alternatives";
+
+// Tuesday 1 December 2026, 17:15 in Budapest (UTC+1).
+const TUESDAY = new Date("2026-12-01T16:15:00Z");
+const huf = (amount: string) => ({ amount, currency: "HUF" });
+const goal = { ...SEED_GOAL, id: "00000000-0000-4000-8000-000000000001" };
+
+const demo: PickInput = {
+	at: TUESDAY,
+	usualCategory: "fast_food",
+	// Median of the persona's long-Tuesday fast food purchases.
+	usualCost: huf("2680"),
+	placeType: "other",
+	goals: [goal],
+	recentMerchants: ["University canteen", "Spar", "Aldi", "Lidl"],
+};
+
+function place(id: string): Place {
+	const found = PLACES.find((p) => p.id === id);
+	assert.ok(found, id);
+	return found;
+}
+
+/** Budapest wall time in December. */
+const dec = (day: number, time: string) =>
+	new Date(`2026-12-${String(day).padStart(2, "0")}T${time}:00+01:00`);
+
+describe("places list", () => {
+	it("has unique ids and a source and check date per row", () => {
+		assert.ok(PLACES.length >= 10);
+		assert.equal(new Set(PLACES.map((p) => p.id)).size, PLACES.length);
+		for (const p of PLACES) {
+			assert.equal(p.checkedOn, "2026-12-05");
+			assert.match(p.priceSource.url, /^https:/);
+			assert.match(p.hoursSource.url, /^https:/);
+		}
+	});
+});
+
+describe("demo moment", () => {
+	it("names an open, cheaper place on the long Tuesday", () => {
+		const picks = pickAlternatives(demo);
+		assert.ok(picks.length >= 1 && picks.length <= 2);
+		for (const pick of picks) {
+			assert.ok(Number(pick.price.amount) < 2680);
+			assert.ok(minutesUntilClose(place(pick.placeId), TUESDAY) > 0);
+		}
+		assert.deepEqual(
+			picks.map((p) => p.placeId),
+			["tesco-expressz-kalvin-ter", "manna-abc-vamhaz-korut"],
+		);
+	});
+
+	it("works with the persona's own merchants of the week", () => {
+		const since = TUESDAY.getTime() - 7 * 24 * 60 * 60 * 1000;
+		const recentMerchants = buildPersona(TUESDAY)
+			.transactions.filter((t) => {
+				const when = new Date(t.occurredAt).getTime();
+				return when >= since && when <= TUESDAY.getTime();
+			})
+			.flatMap((t) => [t.merchantRaw, t.merchantName]);
+		assert.ok(recentMerchants.length > 0);
+		assert.ok(pickAlternatives({ ...demo, recentMerchants }).length >= 1);
+	});
+
+	it("words the line about the price and campus, without health talk", () => {
+		const [first] = pickAlternatives(demo);
+		assert.equal(
+			first.line,
+			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1,389 Ft, around 5 minutes' walk.",
+		);
+		for (const p of PLACES) {
+			const [pick] = pickAlternatives({
+				...demo,
+				at: dec(1, "13:00"),
+				usualCost: huf("100000"),
+				places: [p],
+			});
+			assert.match(pick.line, /near campus.*about [\d,]+ Ft/);
+			assert.doesNotMatch(pick.line, /from you|health|calori|diet|\bfit\b/i);
+		}
+	});
+
+	it("is deterministic whatever the list order", () => {
+		assert.deepEqual(
+			pickAlternatives({ ...demo, places: [...PLACES].reverse() }),
+			pickAlternatives(demo),
+		);
+	});
+});
+
+describe("returns nothing rather than a wrong option", () => {
+	const none: [string, Partial<PickInput>][] = [
+		["unknown usual cost", { usualCost: null }],
+		["zero usual cost", { usualCost: huf("0") }],
+		["another currency", { usualCost: { amount: "2680", currency: "EUR" } }],
+		["unknown category", { usualCategory: null }],
+		["a category no place replaces", { usualCategory: "transport" }],
+		["at home", { placeType: "home" }],
+		["at the gym", { placeType: "gym" }],
+		["nothing cheaper", { usualCost: huf("1389") }],
+		["Christmas", { at: dec(25, "17:15") }],
+	];
+	for (const [name, change] of none) {
+		it(name, () => {
+			assert.deepEqual(pickAlternatives({ ...demo, ...change }), []);
+		});
+	}
+});
+
+describe("opening hours", () => {
+	it("handles closing after midnight", () => {
+		const kebab = place("kalvin-kebab");
+		assert.equal(minutesUntilClose(kebab, dec(2, "01:00")), 60);
+		assert.equal(minutesUntilClose(kebab, dec(2, "02:00")), 0);
+		assert.equal(minutesUntilClose(kebab, dec(1, "23:00")), 180);
+	});
+
+	it("handles a closed day", () => {
+		// 7 December is a Monday.
+		assert.equal(
+			minutesUntilClose(place("annapurna-raday"), dec(7, "13:00")),
+			0,
+		);
+		assert.ok(minutesUntilClose(place("annapurna-raday"), dec(8, "13:00")) > 0);
+	});
+
+	it("does not see an all-day shop as closing at midnight", () => {
+		const manna = place("manna-abc-vamhaz-korut");
+		assert.ok(minutesUntilClose(manna, dec(1, "23:59")) > 1440);
+	});
+
+	it("uses Budapest time in summer too", () => {
+		// 17:15 UTC is 19:15 in Budapest in June: Bageri has closed.
+		assert.equal(
+			minutesUntilClose(place("bageri-raday"), new Date("2026-06-02T17:15Z")),
+			0,
+		);
+	});
+
+	it("leaves time to walk there and buy before closing", () => {
+		const only = { ...demo, places: [place("bageri-raday")] };
+		// Closes 18:30, six minutes away, five to buy.
+		assert.equal(pickAlternatives({ ...only, at: dec(1, "18:19") }).length, 1);
+		assert.deepEqual(pickAlternatives({ ...only, at: dec(1, "18:20") }), []);
+	});
+
+	it("skips a place that has closed for the day", () => {
+		const bagel = { ...demo, places: [place("budapest-bagel-baross")] };
+		const usualCost = huf("4000");
+		assert.deepEqual(pickAlternatives({ ...bagel, usualCost }), []);
+		assert.equal(
+			pickAlternatives({ ...bagel, usualCost, at: dec(1, "12:00") }).length,
+			1,
+		);
+	});
+});
+
+describe("merchant history", () => {
+	it("matches bank spellings by whole words", () => {
+		assert.ok(isSameMerchant("MCDONALDS 118 KALVIN", "McDonald's"));
+		assert.ok(isSameMerchant("MC DONALD'S", "McDonald's"));
+		assert.ok(isSameMerchant("TESCO EXPRESSZ 41234 BUDAPEST", "Tesco"));
+		assert.ok(isSameMerchant("KALVIN KEBAB BP", "Kálvin Kebab"));
+		assert.ok(!isSameMerchant("MCDONALDS 118 KALVIN", "Kálvin Kebab"));
+		assert.ok(!isSameMerchant("BURGER KING", "Burger Project"));
+	});
+
+	it("never offers a place bought from in the last week", () => {
+		const picks = pickAlternatives({
+			...demo,
+			recentMerchants: ["TESCO EXPRESSZ BUDAPEST", "Manna ABC"],
+		});
+		assert.deepEqual(
+			picks.map((p) => p.placeId),
+			["bageri-raday"],
+		);
+	});
+
+	it("does not exclude a neighbour for sharing a square", () => {
+		const picks = pickAlternatives({
+			...demo,
+			recentMerchants: ["MCDONALDS 118 KALVIN"],
+		});
+		assert.equal(picks[0]?.placeId, "tesco-expressz-kalvin-ter");
+	});
+
+	it("puts places never bought from first", () => {
+		const picks = pickAlternatives({ ...demo, knownMerchants: ["Tesco"] });
+		assert.deepEqual(
+			picks.map((p) => p.placeId),
+			["manna-abc-vamhaz-korut", "bageri-raday"],
+		);
+	});
+});
+
+describe("swap goals", () => {
+	const swap = {
+		id: goal.id,
+		type: "swap" as const,
+		originalWords: "bakery instead of fast food",
+		situation: "after class",
+		avoid: "fast food",
+		prefer: "a bakery",
+	};
+	const input = {
+		...demo,
+		usualCost: huf("2000"),
+		places: [place("bageri-raday")],
+	};
+
+	it("may name a dearer place the goal asks for", () => {
+		assert.equal(pickAlternatives({ ...input, goals: [swap] }).length, 1);
+	});
+
+	it("stays strictly cheaper when there is a money goal", () => {
+		assert.deepEqual(pickAlternatives({ ...input, goals: [swap, goal] }), []);
+		assert.deepEqual(pickAlternatives({ ...input, goals: [] }), []);
+	});
+});
