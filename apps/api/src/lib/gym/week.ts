@@ -57,6 +57,6 @@ export function noneStreak(answers: GymAnswer[]): boolean {
 	);
 }
 
-/** Péter's wording, no guilt words. */
+/** Péter's wording, no guilt words. The amount keeps together on one line. */
 export const costLine = (cost: Money) =>
-	`Your membership is ${formatMoney(Number(cost.amount), cost.currency)} a month and you haven't been lately. Keep it, pause it, or keep going?`;
+	`Your membership is ${formatMoney(Number(cost.amount), cost.currency).replaceAll(" ", "\u00A0")} a month and you haven't been lately. Keep it, pause it, or keep going?`;

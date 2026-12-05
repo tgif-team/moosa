@@ -46,7 +46,7 @@ test("the cost line is Péter's wording with the amount, and no guilt words", ()
 	const line = costLine({ amount: "12990", currency: "HUF" });
 	assert.equal(
 		line,
-		"Your membership is 12 990 Ft a month and you haven't been lately. Keep it, pause it, or keep going?",
+		"Your membership is 12\u00A0990\u00A0Ft a month and you haven't been lately. Keep it, pause it, or keep going?",
 	);
 	for (const w of ["fail", "bad", "overspent", "warning", "waste", "should"])
 		assert.ok(!line.toLowerCase().includes(w), w);

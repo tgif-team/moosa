@@ -162,7 +162,7 @@ test("answers are stored; the third Not this week in a row brings the cost line,
 	);
 	assert.equal(
 		third.body.line,
-		"Your membership is 12 990 Ft a month and you haven't been lately. Keep it, pause it, or keep going?",
+		"Your membership is 12\u00A0990\u00A0Ft a month and you haven't been lately. Keep it, pause it, or keep going?",
 	);
 	assert.equal(third.body.answer, "none");
 	// Sent again, or a fourth week the same: never twice.
