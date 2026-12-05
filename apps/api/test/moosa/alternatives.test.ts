@@ -40,12 +40,16 @@ const dec = (day: number, time: string) =>
 
 describe("places list", () => {
 	it("has unique ids and a source and check date per row", () => {
-		assert.ok(PLACES.length >= 9);
+		assert.ok(PLACES.length >= 16);
 		assert.equal(new Set(PLACES.map((p) => p.id)).size, PLACES.length);
 		for (const p of PLACES) {
 			assert.equal(p.checkedOn, "2026-12-05");
 			assert.match(p.priceSource.url, /^https:/);
 			assert.match(p.hoursSource.url, /^https:/);
+			assert.ok(p.lat !== undefined && p.lng !== undefined, p.id);
+			// Within about 1.5 km of Fővám tér.
+			assert.ok(Math.abs(p.lat - 47.4863) < 0.014, p.id);
+			assert.ok(Math.abs(p.lng - 19.0581) < 0.02, p.id);
 		}
 	});
 });
@@ -80,7 +84,7 @@ describe("demo moment", () => {
 		const [first] = pickAlternatives(demo);
 		assert.equal(
 			first.line,
-			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1 389 Ft, around 5 minutes' walk from campus.",
+			"Tesco Expressz Kálvin tér near campus has a ready baguette for about 1 199 Ft, around 5 minutes' walk from campus.",
 		);
 		for (const p of PLACES) {
 			const [pick] = pickAlternatives({
@@ -114,7 +118,7 @@ describe("returns nothing rather than a wrong option", () => {
 		["a category no place replaces", { usualCategory: "transport" }],
 		["at home", { placeType: "home" }],
 		["at the gym", { placeType: "gym" }],
-		["nothing cheaper", { usualCost: huf("1389") }],
+		["nothing cheaper", { usualCost: huf("1199") }],
 	];
 	for (const [name, change] of none) {
 		it(name, () => {
@@ -288,7 +292,7 @@ describe("merchant history", () => {
 		});
 		assert.deepEqual(
 			picks.map((p) => p.placeId),
-			["bageri-raday"],
+			["leves-vamhaz-korut", "zing-burger-kalvin"],
 		);
 	});
 
@@ -304,7 +308,7 @@ describe("merchant history", () => {
 		const picks = pickAlternatives({ ...demo, knownMerchants: ["Tesco"] });
 		assert.deepEqual(
 			picks.map((p) => p.placeId),
-			["manna-abc-vamhaz-korut", "bageri-raday"],
+			["manna-abc-vamhaz-korut", "leves-vamhaz-korut"],
 		);
 	});
 });

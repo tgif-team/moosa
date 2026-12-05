@@ -41,6 +41,9 @@ export const placeSchema = z.object({
 	priceItem: z.string().min(1),
 	/** Estimated from the address, from Fővám tér. */
 	walkMinutes: z.number().int().min(1).max(12),
+	/** WGS84, geocoded from the address; not surveyed. */
+	lat: z.number().min(-90).max(90).optional(),
+	lng: z.number().min(-180).max(180).optional(),
 	hours: z.object({
 		mon: daySchema,
 		tue: daySchema,
