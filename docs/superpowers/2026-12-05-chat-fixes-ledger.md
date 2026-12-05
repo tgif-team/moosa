@@ -20,7 +20,7 @@ Status values: `todo`, `brainstorm`, `plan`, `build`, `review`, `committed` (bui
 | 4 | #124 | Gist line on the card, no canned sentence | yes (design in Decisions, built directly) | committed | none | none | API tests (543), mobile tests (214), type-check, lint and a real-model replay pass |
 | 5 | #128 | Goal chat gets its own rate limit | no | committed | none | none | API tests (543), type-check and lint |
 | 6 | #125 | Ask Moosa gets structured goals | no | committed | none | none | API tests (544), type-check, lint and a real-model replay pass |
-| 7 | #126 | Ask Moosa hands off to the goal chat | yes | todo | | | |
+| 7 | #126 | Ask Moosa hands off to the goal chat | yes (3 questions, built directly) | committed | none | none | API tests (545), mobile tests (214), type-check, lint and a real-model replay pass |
 | 8 | #129 | Loading states in both chats | no | todo | | | |
 | 9 | #130 | "Use instead of one of mine" as a drawer | no | todo | | | |
 | 10 | #131 | Message entrance animation and typing indicator | yes | todo | | | |
@@ -42,12 +42,14 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 | 5 Dec | The goal chat allows 30 messages per 10 minutes (`GOAL_LIMIT`); Ask Moosa keeps 8. | 5 |
 | 5 Dec | Until step 7 adds the hand-off, Ask Moosa answers a request for a recommended amount, a plan or tips as `no_data` ("I can't see your savings or income…") instead of recommending. | 6, 7 |
 | 5 Dec | A goal code can't use asks for the missing piece ("By when would you like to have 15 000 Ft saved?") instead of filling a default. With no date given, the model asks by when instead of inventing one. | 2 |
+| 5 Dec | Ask Moosa hands off to the goal chat for: setting up a goal, saving tips, a recommended amount or plan, and changing or dropping a goal (incl. "I want to spend less on food"). Status questions stay answers. Replaces step 6's `no_data` for recommendations. | 7 |
+| 5 Dec | The hand-off reply is one of 10 fixed lines (`ASK_GOAL_LINES`), picked at random; the "Open goal chat" button opens the goal chat with the user's message prefilled in the composer, not sent. | 7 |
 
 ## Open questions
 
 | Question | Step | Answer |
 |---|---|---|
-| Which other requests should Ask Moosa hand off to the goal chat, besides saving tips and "set this up"? | 7 | |
+| Which other requests should Ask Moosa hand off to the goal chat, besides saving tips and "set this up"? | 7 | All four candidates: also a recommended amount or plan, and changing or dropping a goal. Márk: "i think all 4 but idrk", so watch it on the phone. |
 
 ## Uncommitted work in the tree
 
@@ -105,6 +107,14 @@ Not in this run: #133 (saving goals have no purpose or weekly rhythm), labelled 
 - Real-model replay, each three times: with a car maintenance limit of 15 000/week (the issue's account), "give me a good amount to save each week" → "I can't see your savings or income, only your car maintenance limit of 15 000 Ft per week." (was "Try saving 15 000 Ft each week for car maintenance"); with an earlier advice-style answer in history → "I can't see your savings or a target to suggest an amount." With a phone saving goal added, before the no_data rule the model said "Try saving 200 000 Ft by 21 June 2027 for your phone" or invented 20 000 (blocked by the guard); after it, all six runs were no_data. "what are my goals?" → "Car maintenance: max 15 000 Ft per week. Save 200 000 Ft for a new phone by 21 Jun 2027."; "how much can I spend on car maintenance a week?" → "Your weekly cap for car maintenance is 15 000 Ft."
 - Left for step 7 (#126): "do you have any saving tips?" is still caught by the Clef advice gate ("I don't give advice on investing, loans or health…"). A saving goal's date is answered as 2027-06-21, not in words. Goals saved before step 4 still have the raw words as their title.
 - Commit: `477f011`.
+
+### Step 7 (#126)
+
+- Built: a new answer reason `goal` in `packages/shared/src/moosa.ts`. In `apps/api/src/lib/moosa/ask.ts`, Clef's topic question gains a `goal` choice (set up, change or remove a goal or limit, wanting to spend less or save toward something, saving tips, a saving plan or how much to save), and the model's `kind` gains `goal` for the same, so either layer hands off. The step 6 line now sends recommendations to `goal` instead of `no_data`. The reply is a random line from `ASK_GOAL_LINES`; no suggestion chips.
+- Mobile: `actionFor("goal")` gives "Open goal chat" (`apps/mobile/lib/inbox.ts`); the button pushes `/goals-chat` with the question as `text`, and `goals-chat.tsx` puts it in the composer. Older clients ignore the new reason (`.catch(undefined)`).
+- Real-model replay, twice each, with a car maintenance limit of 15 000/week: "do you have any saving tips?", "i want to save 200k by summer, can you set that up", "give me a good amount to save each week", "how much should I save each week?", "make my car maintenance limit 12000", "remove my car maintenance goal", "I want to spend less on food" → all `goal` from Clef. With Clef forced to "own", the model returned `goal` for all seven too. Controls unchanged: "how much can I spend on car maintenance a week?" and "what are my goals?" → answered; "how am I doing on car maintenance?" and "Why was yesterday red?" → no_data (no review in the pack); "Should I buy bitcoin?" → advice.
+- Not checked: the button and prefill on a phone (type-check and tests only). With three goals the goal chat hides "Add this goal", so a set-up hand-off then lands on a card that cannot be added.
+- Commit: `99fe0aa`.
 
 ## How to verify
 
