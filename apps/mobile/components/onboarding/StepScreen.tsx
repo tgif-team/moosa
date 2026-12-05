@@ -26,7 +26,8 @@ export type StepScreenProps = {
 	onSkip?: () => void;
 	/** Replaces "Skip" in the corner, e.g. "Sign out" on the first step. */
 	corner?: { label: string; onPress: () => void };
-	primary: {
+	/** Left out on a screen where tapping a row is the answer (a list to pick from). */
+	primary?: {
 		label: string;
 		onPress: () => void;
 		disabled?: boolean;
@@ -139,12 +140,14 @@ export function StepScreen({
 							{error}
 						</Text>
 					) : null}
-					<Button
-						label={primary.label}
-						onPress={primary.onPress}
-						disabled={primary.disabled}
-						loading={primary.loading}
-					/>
+					{primary ? (
+						<Button
+							label={primary.label}
+							onPress={primary.onPress}
+							disabled={primary.disabled}
+							loading={primary.loading}
+						/>
+					) : null}
 					{secondary && !typing ? (
 						<Button
 							variant="ghost"
