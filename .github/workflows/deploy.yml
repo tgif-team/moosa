@@ -23,4 +23,6 @@ jobs:
             cd ${{ vars.DEPLOY_PATH || '~/moosa' }}
             git pull --ff-only origin main
             docker compose -f compose.prod.yaml up -d --build --remove-orphans
+            docker compose -f compose.prod.yaml exec -T -w /repo/packages/db api pnpm exec drizzle-kit push 2>&1 | tee /tmp/moosa-db-push.log
+            if grep -q "Error" /tmp/moosa-db-push.log; then echo "schema push refused: run drizzle-kit push by hand on the server"; exit 1; fi
             docker image prune -f
