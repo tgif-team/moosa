@@ -1,4 +1,8 @@
-import type { ReviewTodayResponse } from "@moosa/shared";
+import {
+	type ReviewTodayResponse,
+	TODAY_FULL_DAYS,
+	TODAY_RANGE_DAYS,
+} from "@moosa/shared";
 
 export type TextFile = {
 	exists: boolean;
@@ -16,6 +20,13 @@ export function createTodayCache(file: TextFile) {
 				if (!file.exists) return undefined;
 				const stored = JSON.parse(file.textSync()) as Stored;
 				if (stored.userId !== userId || stored.data.date !== date)
+					return undefined;
+				if (
+					!Array.isArray(stored.data.range) ||
+					stored.data.range.length !== TODAY_RANGE_DAYS ||
+					!Array.isArray(stored.data.days) ||
+					stored.data.days.length !== TODAY_FULL_DAYS
+				)
 					return undefined;
 				return stored.data;
 			} catch {

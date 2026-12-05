@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ReviewTodayResponse } from "@moosa/shared";
+import {
+	type ReviewTodayResponse,
+	TODAY_FULL_DAYS,
+	TODAY_RANGE_DAYS,
+} from "@moosa/shared";
 import { createTodayCache, type TextFile } from "../lib/today-cache.ts";
 
 function fakeFile(
@@ -26,7 +30,11 @@ function fakeFile(
 }
 
 function answer(date: string) {
-	return { date, range: [], days: [] } as unknown as ReviewTodayResponse;
+	return {
+		date,
+		range: Array.from({ length: TODAY_RANGE_DAYS }, () => ({})),
+		days: Array.from({ length: TODAY_FULL_DAYS }, () => ({})),
+	} as unknown as ReviewTodayResponse;
 }
 
 test("reads back what it wrote for the same user and day", () => {
@@ -49,6 +57,15 @@ test("ignores an answer from an earlier day", () => {
 
 test("treats a corrupt file as missing", () => {
 	const cache = createTodayCache(fakeFile("{not json"));
+	assert.equal(cache.read("u1", "2026-12-05"), undefined);
+});
+
+test("ignores a cached file with the wrong shape", () => {
+	const wrong = {
+		userId: "u1",
+		data: { date: "2026-12-05", range: [], days: [] },
+	};
+	const cache = createTodayCache(fakeFile(JSON.stringify(wrong)));
 	assert.equal(cache.read("u1", "2026-12-05"), undefined);
 });
 
