@@ -64,13 +64,16 @@ const TOPICS: [string, RegExp, number][] = [
 	["transport", /\btaxi|\buber\b/, 8000],
 ];
 
-/** The first money-sized number: "200000", "200 000", "200k", "200 ezer". */
-function amountIn(text: string): number | null {
-	const match = /(\d{1,3}(?:[ .,]\d{3})+|\d+)\s*(k\b|ezer\b)?/.exec(text);
-	if (!match) return null;
-	const value = Number(match[1]?.replace(/\D/g, "")) * (match[2] ? 1000 : 1);
-	return value >= 500 ? value : null;
+/** Every money-sized number in order: "200000", "200 000", "200k", "200 ezer". */
+function amountsIn(text: string): number[] {
+	return [...text.matchAll(/(\d{1,3}(?:[ .,]\d{3})+|\d+)\s*(k\b|ezer\b)?/g)]
+		.map(
+			(match) => Number(match[1]?.replace(/\D/g, "")) * (match[2] ? 1000 : 1),
+		)
+		.filter((value) => value >= 500);
 }
+
+const amountIn = (text: string): number | null => amountsIn(text)[0] ?? null;
 
 const monthsAfter = (today: string, months: number) => {
 	const date = new Date(`${today}T12:00:00Z`);
@@ -133,9 +136,11 @@ const periodIn = (words: string) =>
 
 export function tweaked(goal: Draft, text: string, last: Draft[]): Draft {
 	const words = plain(text);
-	const amount = amountIn(words);
-	if (amount === null) return goal;
-	const value = String(amount);
+	const amounts = amountsIn(words).filter(
+		(value) => !(goal.type === "save_toward" && value >= 2000 && value <= 2100),
+	);
+	if (amounts.length !== 1) return goal;
+	const value = String(amounts[0]);
 	if (
 		goal.type === "save_toward" &&
 		last.some((old) => old.type === "save_toward")

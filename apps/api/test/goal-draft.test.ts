@@ -281,6 +281,19 @@ const drafted = [
 	),
 ];
 
+const saved = [
+	user("save 100k by summer"),
+	moosa(
+		JSON.stringify([
+			{
+				type: "save_toward",
+				target: { amount: "100000", currency: "HUF" },
+				by: "2027-06-21",
+			},
+		]),
+	),
+];
+
 test("a goal already on a card is not sent again", async () => {
 	modelReplies({ goals: [delivery("15000")], followUp: null });
 	assert.deepEqual(await draftGoals("thanks", TODAY, drafted), {
@@ -428,18 +441,6 @@ test("a tweak leaves other goals and a changed period alone", async () => {
 });
 
 test("a saving tweak changes the target and keeps the model's date", async () => {
-	const saved = [
-		user("save 100k by summer"),
-		moosa(
-			JSON.stringify([
-				{
-					type: "save_toward",
-					target: { amount: "100000", currency: "HUF" },
-					by: "2027-06-21",
-				},
-			]),
-		),
-	];
 	modelReplies({
 		goals: [
 			{
@@ -458,4 +459,69 @@ test("a saving tweak changes the target and keeps the model's date", async () =>
 		goal?.type === "save_toward" && [goal.target.amount, goal.by],
 		["150000", "2027-06-21"],
 	);
+});
+
+test("a tweak takes the amount only when the message has exactly one", async () => {
+	const shopping = {
+		...delivery("20000"),
+		subject: "shopping",
+		period: "month",
+	};
+	const cases: [string, unknown[], [string, string][]][] = [
+		["lower it from 15000 to 12000", [delivery("12000")], [["12000", "week"]]],
+		["in 2 weeks make it 12000", [delivery("15000")], [["12000", "week"]]],
+		["make it 12k", [delivery("15000")], [["12000", "week"]]],
+		["make it 12 000", [delivery("15000")], [["12000", "week"]]],
+		["cut it by 20%", [delivery("12000")], [["12000", "week"]]],
+		[
+			"add 20000 a month for shopping and make delivery 8000",
+			[shopping, delivery("8000")],
+			[
+				["4600", "week"],
+				["8000", "week"],
+			],
+		],
+	];
+	for (const [text, goals, expected] of cases) {
+		modelReplies({ goals, followUp: null });
+		const result = await draftGoals(text, TODAY, drafted);
+		assert.ok("goals" in result, text);
+		assert.deepEqual(
+			result.goals.map((g) => g.type === "limit" && [g.cap.amount, g.period]),
+			expected,
+			text,
+		);
+	}
+});
+
+test("a year in a saving tweak is not an amount", async () => {
+	const save = (amount: string, by: string) => ({
+		type: "save_toward",
+		originalWords: "x",
+		target: { amount, currency: "HUF" },
+		by,
+	});
+	const cases: [string, unknown, [string, string]][] = [
+		[
+			"make it by 2028 instead",
+			save("100000", "2028-06-21"),
+			["100000", "2028-06-21"],
+		],
+		[
+			"make it 150k by 2028",
+			save("100000", "2028-06-21"),
+			["150000", "2028-06-21"],
+		],
+	];
+	for (const [text, goal, expected] of cases) {
+		modelReplies({ goals: [goal], followUp: null });
+		const result = await draftGoals(text, TODAY, saved);
+		assert.ok("goals" in result, text);
+		const [first] = result.goals;
+		assert.deepEqual(
+			first?.type === "save_toward" && [first.target.amount, first.by],
+			expected,
+			text,
+		);
+	}
 });
