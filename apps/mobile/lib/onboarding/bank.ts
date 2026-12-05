@@ -68,6 +68,9 @@ function problemFromError(error: string): BankProblem {
 		e === "user_cancelled"
 	)
 		return "cancelled";
+	// OAuth's "the bank's side broke": say it was the bank, not a vague failure.
+	if (e === "server_error" || e === "temporarily_unavailable")
+		return "unreachable";
 	return "failed";
 }
 

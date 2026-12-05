@@ -1,0 +1,365 @@
+import {
+	db,
+	desc,
+	eq,
+	type MoosaTrigger,
+	moosaMessages,
+	purchaseChecks,
+	purchaseReflections,
+	sql,
+	transactionFlags,
+	transactions,
+} from "@moosa/db";
+import { MOOSA_SENDER_ID, type MoosaMessage } from "@moosa/shared";
+import { z } from "zod";
+import { type Answer, decide } from "../decide";
+import { askOrNull } from "../llm-seam";
+import { loadNow } from "./now";
+import { composeNudge, guardNudge } from "./nudge";
+import { loadOption } from "./option";
+
+const LOOP_WINDOW_MS = 3 * 3_600_000;
+const JUST_NOW_MS = 30 * 60_000;
+const MAX_PURCHASE_MESSAGES_PER_SYNC = 3;
+const LOOP_CONFIDENCE = 0.5;
+
+export const PURCHASE_FOLLOW_TASK =
+	"Write one short, warm line (max 120 characters) noticing that the user's new purchase fits their goal. Quote goalWords exactly in double quotes if given. No numbers. Never mention food quality, health or bodies.";
+
+type Kind = "pause" | "purchase" | "nudge";
+
+export type SpeakResult =
+	| { sent: false; reason: string; decision?: unknown }
+	| {
+			sent: true;
+			delivered: boolean;
+			message: MoosaMessage;
+			decision?: unknown;
+	  };
+
+export type SpeakDeps = {
+	loadNow: typeof loadNow;
+	composeNudge: typeof composeNudge;
+	loadOption: typeof loadOption;
+	findCheck(
+		userId: string,
+		checkId: string,
+	): Promise<{ site: string; decision: "continued" | "left" } | null>;
+	findTransaction(
+		userId: string,
+		id: string,
+	): Promise<{
+		id: string;
+		amount: string;
+		currency: string;
+		merchantName: string | null;
+		category: string | null;
+	} | null>;
+	openNudge(
+		userId: string,
+		since: Date,
+	): Promise<{
+		id: string;
+		goalWords: string | null;
+		usualCategory: string | null;
+		goalId: string | null;
+	} | null>;
+	setOutcome(messageId: string, outcome: "followed" | "ignored"): Promise<void>;
+	insertMessage(
+		row: typeof moosaMessages.$inferInsert,
+	): Promise<{ id: string; createdAt: Date } | null>;
+	setSeq(messageId: string, seq: number): Promise<void>;
+	deliver(userId: string, content: string): Promise<number>;
+	decide: typeof decide;
+	ask(
+		task: string,
+		input: Record<string, unknown>,
+	): Promise<{ body: string } | null>;
+};
+
+export const pauseBody = (site: string, decision: "continued" | "left") =>
+	decision === "left"
+		? `You left the ${site} order. Nice pause.`
+		: "Saved your reason. Enjoy it.";
+
+export const purchaseBody = (t: {
+	amount: string;
+	currency: string;
+	merchantName: string | null;
+}) =>
+	`${t.merchantName ?? "A purchase"} · ${Math.abs(Number(t.amount)).toLocaleString("en-US")} ${t.currency}`;
+
+const defaults: SpeakDeps = {
+	loadNow,
+	composeNudge,
+	loadOption,
+	findCheck: async (userId, checkId) => {
+		const [row] = await db
+			.select({
+				site: purchaseChecks.site,
+				decision: purchaseReflections.decision,
+			})
+			.from(purchaseChecks)
+			.innerJoin(
+				purchaseReflections,
+				eq(purchaseReflections.checkId, purchaseChecks.id),
+			)
+			.where(
+				sql`${purchaseChecks.id} = ${checkId} and ${purchaseChecks.userId} = ${userId}`,
+			)
+			.limit(1);
+		return row ?? null;
+	},
+	findTransaction: async (userId, id) => {
+		const [row] = await db
+			.select({
+				id: transactions.id,
+				amount: transactions.amount,
+				currency: transactions.currency,
+				merchantName: transactions.merchantName,
+				category: transactions.category,
+			})
+			.from(transactions)
+			.where(
+				sql`${transactions.id} = ${id} and ${transactions.userId} = ${userId}`,
+			)
+			.limit(1);
+		return row ?? null;
+	},
+	openNudge: async (userId, since) => {
+		const [row] = await db
+			.select({
+				id: moosaMessages.id,
+				decision: moosaMessages.decision,
+				goalId: moosaMessages.goalId,
+			})
+			.from(moosaMessages)
+			.where(
+				sql`${moosaMessages.userId} = ${userId} and ${moosaMessages.kind} = 'nudge' and ${moosaMessages.outcome} is null and ${moosaMessages.createdAt} >= ${since.toISOString()}`,
+			)
+			.orderBy(desc(moosaMessages.createdAt))
+			.limit(1);
+		if (!row) return null;
+		const d = row.decision ?? {};
+		return {
+			id: row.id,
+			goalWords: typeof d.goalWords === "string" ? d.goalWords : null,
+			usualCategory: typeof d.outcome === "string" ? d.outcome : null,
+			goalId: row.goalId,
+		};
+	},
+	setOutcome: async (messageId, outcome) => {
+		await db
+			.update(moosaMessages)
+			.set({ outcome })
+			.where(eq(moosaMessages.id, messageId));
+	},
+	insertMessage: async (row) => {
+		const [inserted] = await db
+			.insert(moosaMessages)
+			.values(row)
+			.onConflictDoNothing()
+			.returning({ id: moosaMessages.id, createdAt: moosaMessages.createdAt });
+		return inserted ?? null;
+	},
+	setSeq: async (messageId, seq) => {
+		await db
+			.update(moosaMessages)
+			.set({ dotwireSeq: seq })
+			.where(eq(moosaMessages.id, messageId));
+	},
+	deliver: async (userId, content) => {
+		const { dotwire, inboxRoomId } = await import("../../dotwire");
+		const roomId = inboxRoomId(userId);
+		await dotwire.addRoomMembers(roomId, [userId, MOOSA_SENDER_ID]);
+		return (await dotwire.sendAsUser(roomId, MOOSA_SENDER_ID, content)).seq;
+	},
+	decide,
+	ask: (task, input) =>
+		askOrNull({ task, input, schema: z.object({ body: z.string() }) }),
+};
+
+const loopFallback = {
+	loop: {
+		type: "choice",
+		choice: "unrelated",
+		confidence: 0,
+		probabilities: {},
+	},
+} satisfies Record<string, Answer>;
+
+export async function speak(
+	userId: string,
+	trigger: MoosaTrigger,
+	opts: { at?: Date; force?: boolean } = {},
+	deps: Partial<SpeakDeps> = {},
+): Promise<SpeakResult> {
+	const d: SpeakDeps = { ...defaults, ...deps };
+	let kind: Kind;
+	let body: string;
+	let goalWords: string | null = null;
+	let goalId: string | null = null;
+	let evidence: string | null = null;
+	let decision: Record<string, unknown> | null = null;
+	let option: MoosaMessage["option"] = null;
+
+	if (trigger.type === "reflection") {
+		const check = await d.findCheck(userId, trigger.checkId);
+		if (!check) return { sent: false, reason: "not_found" };
+		kind = "pause";
+		body = pauseBody(check.site, check.decision);
+	} else if (trigger.type === "purchase") {
+		const t = await d.findTransaction(userId, trigger.transactionId);
+		if (!t) return { sent: false, reason: "not_found" };
+		kind = "purchase";
+		body = purchaseBody(t);
+		const now = opts.at ?? new Date();
+		const nudge = await d.openNudge(
+			userId,
+			new Date(now.getTime() - LOOP_WINDOW_MS),
+		);
+		if (nudge) {
+			const answers = await d.decide({
+				state: {
+					goal: nudge.goalWords,
+					usualCategory: nudge.usualCategory,
+					purchase: { category: t.category, merchant: t.merchantName },
+				},
+				questions: {
+					loop: {
+						type: "choice",
+						instructions:
+							"The user got a nudge earlier toward their goal. Does this new purchase follow that nudge, repeat the usual pattern, or is it unrelated?",
+						criteria: {
+							followed: "fits the nudge's goal",
+							repeated: "the usual pattern happened",
+							unrelated: null,
+						},
+					},
+				},
+				fallback: loopFallback,
+			});
+			const { choice, confidence } = answers.loop;
+			if (confidence >= LOOP_CONFIDENCE && choice === "followed") {
+				await d.setOutcome(nudge.id, "followed");
+				const input = {
+					goalWords: nudge.goalWords,
+					category: t.category,
+					merchant: t.merchantName,
+				};
+				const drafted = await d.ask(PURCHASE_FOLLOW_TASK, input);
+				body =
+					drafted && guardNudge(drafted.body, input)
+						? drafted.body
+						: nudge.goalWords
+							? `That fits "${nudge.goalWords.slice(0, 100)}".`
+							: "Nice choice.";
+				goalWords = nudge.goalWords;
+				goalId = nudge.goalId;
+			} else if (confidence >= LOOP_CONFIDENCE && choice === "repeated") {
+				await d.setOutcome(nudge.id, "ignored");
+			}
+		}
+	} else {
+		const isOpen = trigger.type === "open";
+		const at = isOpen ? new Date() : (opts.at ?? new Date());
+		const plan = await d.composeNudge(await d.loadNow(userId, at), {
+			force: isOpen ? false : !!opts.force,
+		});
+		if (!plan.send)
+			return { sent: false, reason: plan.reason, decision: plan.decision };
+		kind = "nudge";
+		body = plan.body;
+		goalWords = plan.goal?.words ?? null;
+		goalId = plan.goal?.id ?? null;
+		evidence = plan.evidence;
+		decision = plan.decision;
+		try {
+			option = await d.loadOption(userId, at, plan.decision.outcome);
+		} catch {
+			// A nudge without a place is better than no nudge.
+			console.warn("[moosa] no option");
+		}
+		if (option) decision = { ...decision, option };
+	}
+
+	const row = await d.insertMessage({
+		userId,
+		kind,
+		trigger,
+		decision,
+		body,
+		goalId,
+		evidence,
+	});
+	if (!row) return { sent: false, reason: "duplicate" };
+	const message: MoosaMessage = {
+		v: 1,
+		id: row.id,
+		kind,
+		body,
+		goalWords,
+		evidence,
+		...(option && { option }),
+		createdAt: row.createdAt.toISOString(),
+	};
+	let seq: number;
+	try {
+		seq = await d.deliver(userId, JSON.stringify(message));
+	} catch {
+		console.warn(`[moosa] undelivered ${kind}`);
+		return {
+			sent: true,
+			delivered: false,
+			message,
+			...(decision && { decision }),
+		};
+	}
+	try {
+		await d.setSeq(row.id, seq);
+	} catch {
+		console.warn("[moosa] seq not saved");
+	}
+	return {
+		sent: true,
+		delivered: true,
+		message,
+		...(decision && { decision }),
+	};
+}
+
+export function speakLater(userId: string, trigger: MoosaTrigger): void {
+	void speak(userId, trigger)
+		.then((r) => {
+			if (trigger.type === "open")
+				console.info(`[moosa] open ${r.sent ? "sent" : r.reason}`);
+		})
+		.catch((e) =>
+			console.warn("[moosa] failed", e instanceof Error ? e.name : "error"),
+		);
+}
+
+export async function announceRecentPurchases(
+	userId: string,
+	now: Date = new Date(),
+): Promise<void> {
+	try {
+		const since = new Date(now.getTime() - JUST_NOW_MS).toISOString();
+		const rows = await db
+			.select({ id: transactions.id })
+			.from(transactions)
+			.innerJoin(
+				transactionFlags,
+				sql`${transactionFlags.transactionId} = ${transactions.id}`,
+			)
+			.where(
+				sql`${transactions.userId} = ${userId} and ${transactions.source} = 'bank' and ${transactionFlags.dateOnly} = false and ${transactions.occurredAt} >= ${since} and ${transactions.occurredAt} <= ${now.toISOString()} and not exists (select 1 from ${moosaMessages} where ${moosaMessages.kind} = 'purchase' and ${moosaMessages.trigger}->>'transactionId' = ${transactions.id}::text)`,
+			)
+			.orderBy(desc(transactions.occurredAt))
+			.limit(MAX_PURCHASE_MESSAGES_PER_SYNC);
+		for (const r of rows)
+			await speak(userId, { type: "purchase", transactionId: r.id });
+	} catch (e) {
+		console.warn("[moosa] failed", e instanceof Error ? e.name : "error");
+	}
+}

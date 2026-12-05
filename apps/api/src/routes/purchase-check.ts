@@ -9,6 +9,7 @@ import {
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
 import { confirmedHabits } from "../lib/habits/store";
+import { speakLater } from "../lib/moosa/speak";
 import { getUserGoals } from "../lib/pause/goals";
 import { buildPauseQuestion } from "../lib/pause/question";
 import { inferCategory, normalizeSite } from "../lib/pause/rules";
@@ -127,6 +128,7 @@ export const purchaseCheck = new Hono<Env>()
 			);
 			if (!saved)
 				return c.json({ error: "This pause already has a reflection" }, 409);
+			speakLater(userId, { type: "reflection", checkId: id });
 			return c.json(saved, 201);
 		},
 	);

@@ -15,6 +15,7 @@ import {
 import type { BankConnection } from "@moosa/shared";
 import { merchantKey, tidyMerchant } from "../import/normalise";
 import { localDay } from "../import/values";
+import { announceRecentPurchases } from "../moosa/speak";
 import { cleanMerchant } from "../notification";
 import {
 	type BankClient,
@@ -450,6 +451,7 @@ export function syncConnection(
 					: from,
 			})
 			.where(eq(bankConnections.id, row.id));
+		if (total.imported > 0) void announceRecentPurchases(row.userId, now);
 		return total;
 	})().finally(() => {
 		inFlight.delete(row.id);

@@ -1,6 +1,6 @@
 import { CATEGORY_PRESETS, type Goal, type Transaction } from "@moosa/shared";
 import type { GoalMatch } from "./types";
-import { hasWords, normalise } from "./util";
+import { hasWords, normalise, WEEKDAY_NAMES } from "./util";
 
 /**
  * Deterministic goal matching: a goal phrase ("junk food", "Wolt") is turned
@@ -132,7 +132,12 @@ const STOPWORDS = new Set(
 	),
 );
 
-export type GoalPhrase = { categories: Set<string>; keywords: string[] };
+export type GoalPhrase = {
+	categories: Set<string>;
+	keywords: string[];
+	/** The phrase as a category name, for those outside the presets ("canteen"). */
+	exact?: string;
+};
 
 export function parsePhrase(phrase: string): GoalPhrase {
 	const text = normalise(phrase);
@@ -144,7 +149,7 @@ export function parsePhrase(phrase: string): GoalPhrase {
 	const keywords = text
 		.split(" ")
 		.filter((w) => w.length >= 4 && !STOPWORDS.has(w));
-	return { categories, keywords };
+	return { categories, keywords, exact: text.replace(/ /g, "_") };
 }
 
 const categoryOf = (t: Transaction) =>
@@ -165,7 +170,7 @@ export function phraseStrength(
 	t: Transaction,
 ): MatchStrength | null {
 	const cat = categoryOf(t);
-	if (cat && p.categories.has(cat)) return "strong";
+	if (cat && (p.categories.has(cat) || cat === p.exact)) return "strong";
 	const merchant = merchantOf(t);
 	for (const c of p.categories) {
 		if ((BRANDS[c] ?? []).some((b) => hasWords(merchant, b))) return "strong";
@@ -253,17 +258,43 @@ export type SwapSituation = {
 	deadline: boolean;
 	night: boolean;
 	weekend: boolean;
+	/** Named weekdays, 0 = Monday. */
+	weekdays: number[];
+	/** Times of day, as `lib/context.ts` names them. */
+	bands: ("morning" | "afternoon" | "evening")[];
 };
 
-/** Which day features a swap's situation names. None named means "any day". */
+/**
+ * Which day features a swap's situation names. None named means "any day".
+ * Weekdays and times of day are read only when none of the older features is
+ * named, so a situation such as "gym on Fridays" keeps meaning gym days.
+ */
 export function parseSituation(situation: string): SwapSituation {
 	const s = normalise(situation);
 	const any = (...ws: string[]) => ws.some((w) => hasWords(s, w));
-	return {
+	const features = {
 		workout: any("gym", "workout", "workouts", "training", "train", "sport"),
 		longDay: any("long day", "long days", "busy day", "busy days", "classes"),
 		deadline: any("deadline", "deadlines", "exam", "exams", "studying"),
-		night: any("night", "late", "nights", "evening", "evenings"),
+		night: any("night", "late", "nights", "evening"),
 		weekend: any("weekend", "weekends", "saturday", "sunday"),
+	};
+	// "evenings" is a time of day; next to an older feature it means night.
+	if (Object.values(features).some(Boolean))
+		return {
+			...features,
+			night: features.night || any("evenings"),
+			weekdays: [],
+			bands: [],
+		};
+	return {
+		...features,
+		weekdays: WEEKDAY_NAMES.flatMap((name, i) => {
+			const day = name.toLowerCase();
+			return any(day, `${day}s`) ? [i] : [];
+		}),
+		bands: (["morning", "afternoon", "evening"] as const).filter((band) =>
+			any(`${band}s`),
+		),
 	};
 }

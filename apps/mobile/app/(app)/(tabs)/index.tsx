@@ -1,8 +1,10 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { PausesLink } from "@/components/pauses/PausesLink";
 import { Contributors } from "@/components/today/Contributors";
 import { GoalCheckIns } from "@/components/today/GoalCheckIns";
+import { MoosaCard } from "@/components/today/MoosaCard";
 import { ScoreHero } from "@/components/today/ScoreHero";
 import { SettleCard } from "@/components/today/SettleCard";
 import { Timeline } from "@/components/today/Timeline";
@@ -59,6 +61,7 @@ export default function Today() {
 					retrying={query.isFetching}
 				/>
 			) : null}
+			<MoosaCard />
 			{review ? (
 				<>
 					{/* The insight sits under the hero, not in it: the number stays
@@ -103,6 +106,7 @@ export default function Today() {
 					<Card variant="alt" style={styles.placeholderShort} />
 				</>
 			) : null}
+			<PausesLink />
 		</Screen>
 	);
 }
