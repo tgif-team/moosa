@@ -4,6 +4,7 @@ import {
 	type MoosaMessage,
 	moosaMessageSchema,
 } from "@moosa/shared";
+import { inboxMessages, redactInbox } from "../moosa/inbox";
 import { habitRows, noticedHabitsFor } from "./store";
 
 export const RENOTICE_EVERY_MS = 24 * 3_600_000;
@@ -118,20 +119,7 @@ export function noticeOnOpen(
 
 type Inbox = { seq: number; senderId: string; content: string }[];
 
-const inboxDefaults = {
-	messages: async (userId: string): Promise<Inbox> => {
-		const { dotwire, inboxRoomId } = await import("../../dotwire");
-		const { messages } = await dotwire.getMessages(inboxRoomId(userId), {
-			asUserId: userId,
-			limit: 50,
-		});
-		return messages;
-	},
-	redact: async (userId: string, seq: number) => {
-		const { dotwire, inboxRoomId } = await import("../../dotwire");
-		return dotwire.redactMessage(inboxRoomId(userId), seq);
-	},
-};
+const inboxDefaults = { messages: inboxMessages, redact: redactInbox };
 
 const isNoticedFor = (content: string, habitId: string) => {
 	try {
