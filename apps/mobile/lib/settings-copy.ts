@@ -9,7 +9,7 @@ export const settingsCopy = {
 	privacySection: "Privacy",
 	aiSwitch: "Let the AI read your purchase details",
 	aiWhat:
-		"An AI (Mistral) reads your purchases to spot your habits and word your insights and Pause questions.",
+		"When this is on, an AI (Mistral) reads your purchases to spot your habits and word your insights and Pause questions.",
 	loadFailed:
 		"Moosa couldn't load your settings. Check your connection and try again.",
 	saveFailed: "That didn't save. Check your connection and try again.",
