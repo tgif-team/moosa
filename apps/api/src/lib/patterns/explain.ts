@@ -13,7 +13,7 @@ import type { DetectedPattern } from "./types";
 
 type Worded = Pick<
 	DetectedPattern,
-	"situation" | "category" | "matched" | "of" | "weeklyCost"
+	"situation" | "category" | "matched" | "of" | "weeklyCost" | "care"
 >;
 
 /** Everything the model may see: no purchases, merchants or calendar titles. */
@@ -41,6 +41,8 @@ const rounded = ({ amount, currency }: Money): Money => ({
 
 /** Null when the pattern must not be sent to the model. */
 export function explainInput(p: Worded): ExplainInput | null {
+	// Care patterns (#145) have their own words (`careSentence`).
+	if (p.care) return null;
 	if (!KNOWN_CATEGORIES.has(p.category)) return null;
 	return {
 		situation: p.situation.label,
@@ -63,7 +65,8 @@ export const EXPLAIN_TASK = [
 	"Input: situation (plural), category, matched, of (the category appeared in `matched` of the last `of` such situations) and weeklyCost (about what it comes to per week).",
 	'sentence: English, plain text, one or two sentences, at most 220 characters. Start with "<matched> of your last <of> <situation>", writing the situation and the category exactly as given.',
 	"Say what happened, never why. No causes, feelings, advice or judgement. No talk of food quality, diet, health or bodies.",
-	"Use only the numbers in the input, as digits. A thousands separator is a comma.",
+	// As `formatMoney` writes it, so the model's sentence and the rule's agree.
+	'Use only the numbers in the input, as digits. Write money as the app does: a space between thousands and "Ft" for HUF, as in "8 000 Ft"; another currency with its code after the amount.',
 ].join("\n");
 
 export const explainSchema = z.object({ sentence: z.string() });

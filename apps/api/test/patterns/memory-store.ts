@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { type Goal, goalSchema } from "@moosa/shared";
 import {
 	type PatternStore,
 	type StoredPattern,
@@ -9,6 +10,9 @@ import {
 export function memoryStore() {
 	const users = new Map<string, Map<string, StoredPattern>>();
 	const runs = new Map<string, { fingerprint: string; learning: boolean }>();
+	const goals = new Map<string, Goal[]>();
+	/** The goals saved through `saveGoal`, oldest first. */
+	const goalsOf = (userId: string) => goals.get(userId) ?? [];
 	const rowsOf = (userId: string) => {
 		let rows = users.get(userId);
 		if (!rows) {
@@ -51,10 +55,18 @@ export function memoryStore() {
 			row.verdict = verdict;
 			return structuredClone(row);
 		},
+		async saveGoal(userId, id, verdict, input) {
+			const row = byId(userId, id);
+			if (!row) return null;
+			row.verdict = verdict;
+			const goal = goalSchema.parse({ ...input, id: randomUUID() });
+			goals.set(userId, [...goalsOf(userId), goal]);
+			return { row: structuredClone(row), goal };
+		},
 		async saveWording(userId, id, wording) {
 			const row = byId(userId, id);
 			if (row) row.wording = wording;
 		},
 	};
-	return store;
+	return Object.assign(store, { goalsOf });
 }

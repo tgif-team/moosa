@@ -3,7 +3,11 @@ import { useRouter } from "expo-router";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { Button, Card, Text } from "@/components/ui";
 import { describeGoal } from "@/lib/display";
-import { fineMessage, type PatternState } from "@/lib/patterns";
+import {
+	fineMessage,
+	type PatternState,
+	patternQuestion,
+} from "@/lib/patterns";
 import { space } from "@/lib/theme";
 import { TextLink } from "./TextLink";
 
@@ -67,53 +71,35 @@ export function PatternAnswers({
 		});
 	};
 
-	// It can't be undone and it covers the whole category, so it says so first.
+	// It covers the whole category, so it says so first. Undo comes after.
 	const askFine = () =>
 		Alert.alert("Fine for you?", fineMessage(pattern.category), [
 			{ text: "Not now", style: "cancel" },
 			{ text: "Fine for me", onPress: onFine },
 		]);
 
-	const unfinished = state === "unfinished";
 	return (
 		<View style={styles.block}>
-			<View style={styles.words}>
-				<Text variant="title" accessibilityRole="header">
-					{unfinished
-						? "You wanted to change this"
-						: "Would you like to change this?"}
-				</Text>
-				{unfinished ? (
-					<Text variant="body" tone="muted">
-						The goal isn't saved yet.
-					</Text>
-				) : null}
-			</View>
+			<Text variant="title" accessibilityRole="header">
+				{patternQuestion(pattern)}
+			</Text>
 			<View style={styles.pills}>
 				<View style={styles.pill}>
 					<Button
-						label={unfinished ? "Finish your goal" : "Yes, help me"}
+						label="Yes, help me"
 						onPress={() => draft("yes")}
 						disabled={saving}
 					/>
 				</View>
 				<View style={styles.pill}>
-					<Button
-						// Open: an equal ink pill. Unfinished: finishing leads.
-						variant={unfinished ? "secondary" : "primary"}
-						label="Fine for me"
-						onPress={askFine}
-						loading={saving}
-					/>
+					<Button label="Fine for me" onPress={askFine} loading={saving} />
 				</View>
 			</View>
-			{unfinished ? null : (
-				<TextLink
-					label="Tweak it first"
-					onPress={() => draft("tweak")}
-					align="center"
-				/>
-			)}
+			<TextLink
+				label="Tweak it first"
+				onPress={() => draft("tweak")}
+				align="center"
+			/>
 		</View>
 	);
 }
@@ -121,7 +107,6 @@ export function PatternAnswers({
 const styles = StyleSheet.create({
 	// The same room above as a Section, so the question reads as its own group.
 	block: { marginTop: space.xl, gap: space.md },
-	words: { gap: space.xs },
 	pills: { flexDirection: "row", gap: space.sm },
 	pill: { flex: 1 },
 	goal: { gap: space.xs },

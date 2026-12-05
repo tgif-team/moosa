@@ -24,7 +24,8 @@ export function swapDraft(
 	const prefer = FOOD_OUT.has(p.category)
 		? "groceries"
 		: "something I planned ahead";
-	const choose = `I'd like to choose ${prefer} over ${p.category.replace(/_/g, " ")}`;
+	const avoid = p.category.replace(/_/g, " ");
+	const choose = `I'd like to choose ${prefer} over ${avoid}`;
 	let situation = label;
 	let originalWords = `On ${label}, ${choose}.`;
 	if (kind === "long_weekday" && weekday) {
@@ -48,7 +49,7 @@ export function swapDraft(
 		type: "swap",
 		originalWords,
 		situation,
-		avoid: p.category,
+		avoid,
 		prefer,
 	});
 }

@@ -135,7 +135,10 @@ test("the week's window", () => {
 		complete: false,
 	});
 	assert.equal(weekOf("2026-11-30", "2026-12-02").through, "2026-12-02");
-	assert.equal(weekOf("2026-11-30", "2026-12-07").complete, false);
+	// Sunday, the last day, is still running; the Monday after is finished,
+	// and that Monday is the day the check-in shows the week.
+	assert.equal(weekOf("2026-11-30", "2026-12-06").complete, false);
+	assert.equal(weekOf("2026-11-30", "2026-12-07").complete, true);
 	assert.equal(weekOf("2026-11-30", "2026-12-08").complete, true);
 });
 

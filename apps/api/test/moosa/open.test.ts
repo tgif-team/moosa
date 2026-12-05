@@ -40,3 +40,16 @@ test("the time is set before run, so a nested open sees the cooldown", () => {
 	assert.equal(nudgeOnOpen("open-nested", t, run), true);
 	assert.deepEqual(seen, [false]);
 });
+
+test("the position is passed on to the check, and the cooldown ignores it", () => {
+	const seen: unknown[] = [];
+	const run = (_id: string, position: unknown) => seen.push(position);
+	const here = { lat: 47.488936, lng: 19.06059 };
+	assert.equal(nudgeOnOpen("open-position", t, run, here), true);
+	assert.equal(
+		nudgeOnOpen("open-position", t + MIN, run, { lat: 0, lng: 0 }),
+		false,
+	);
+	assert.equal(nudgeOnOpen("open-position-none", t, run), true);
+	assert.deepEqual(seen, [here, null]);
+});

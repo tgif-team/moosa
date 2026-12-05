@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { decide } from "../src/lib/decide";
-import { categorize } from "../src/lib/notification";
+import { categorize, notificationCategory } from "../src/lib/notification";
 
 const realFetch = globalThis.fetch;
 
@@ -213,6 +213,51 @@ describe("categorize", () => {
 	it("no key falls back to other", async () => {
 		delete process.env.DECISION_API_KEY;
 		assert.equal(await categorize("XY KFT"), "other");
+		assert.equal(calls.length, 0);
+	});
+});
+
+// #141: an injected notification's merchant text goes to the decision model
+// only while "Let the AI read your purchase details" is on.
+describe("notificationCategory", () => {
+	const unknown = { merchantRaw: "XY KFT", category: null };
+
+	it("switch off: an unknown merchant stays without a category, nothing sent", async () => {
+		assert.equal(await notificationCategory(unknown, async () => false), null);
+		assert.equal(calls.length, 0);
+	});
+
+	it("switch on: the merchant goes to the decision model as before", async () => {
+		queue.push(
+			ok({
+				category: {
+					type: "choice",
+					choice: "groceries",
+					confidence: 0.9,
+					probabilities: { groceries: 0.9 },
+				},
+			}),
+		);
+		assert.equal(
+			await notificationCategory(unknown, async () => true),
+			"groceries",
+		);
+		assert.deepEqual(JSON.parse(String(calls[0]?.init.body)).state, {
+			merchant: "XY KFT",
+		});
+	});
+
+	it("a merchant the rules know needs neither the switch nor the model", async () => {
+		let asked = false;
+		const known = { merchantRaw: "BURGER KING 123", category: "fast_food" };
+		assert.equal(
+			await notificationCategory(known, async () => {
+				asked = true;
+				return true;
+			}),
+			"fast_food",
+		);
+		assert.equal(asked, false);
 		assert.equal(calls.length, 0);
 	});
 });

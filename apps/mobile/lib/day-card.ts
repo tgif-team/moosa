@@ -15,6 +15,9 @@ import { answerLine, type DayWord, dayScoreLine } from "./today-copy";
 /** How long the answer side stays before the next purchase comes in, in ms. */
 export const ANSWER_HOLD_MS = 1600;
 
+/** How long the end of the run stays before the card leaves, in ms. */
+export const END_HOLD_MS = 4000;
+
 /** The next purchase to ask about: the server's first that was not answered in this visit. */
 export function nextAsk(
 	askAbout: readonly AskAbout[],
@@ -112,16 +115,24 @@ export type Run = {
 	turn: Turn | null;
 	/** The last save failed: the question is back, with the line saying so. */
 	failed: boolean;
+	/** The end was shown and the card has left: it does not stay for good. */
+	closed: boolean;
 };
 
-export const NEW_RUN: Run = { answered: [], turn: null, failed: false };
+export const NEW_RUN: Run = {
+	answered: [],
+	turn: null,
+	failed: false,
+	closed: false,
+};
 
 export type RunEvent =
 	| { type: "pick"; ask: AskAbout; kind: PurchaseContextKind; last: boolean }
 	| { type: "show" }
 	| { type: "saved"; id: string; score?: number | null }
 	| { type: "failed"; id: string }
-	| { type: "held"; id: string };
+	| { type: "held"; id: string }
+	| { type: "close" };
 
 // The turn ends when it is both saved and held, whichever comes second.
 function settle(run: Run, turn: Turn): Run {
@@ -130,6 +141,7 @@ function settle(run: Run, turn: Turn): Run {
 		answered: [...run.answered, turn.ask.transactionId],
 		turn: null,
 		failed: false,
+		closed: false,
 	};
 }
 
@@ -140,11 +152,14 @@ function settle(run: Run, turn: Turn): Run {
  */
 export function runStep(run: Run, event: RunEvent): Run {
 	const { turn } = run;
+	// The card has left after the end. A turn on its way is never cut short.
+	if (event.type === "close") return turn ? run : { ...run, closed: true };
 	if (event.type === "pick") {
 		if (turn) return run;
 		return {
 			...run,
 			failed: false,
+			closed: false,
 			turn: {
 				ask: event.ask,
 				kind: event.kind,
@@ -170,12 +185,13 @@ export type DaySide =
 	| { side: "ask"; ask: AskAbout; picked: PurchaseContextKind | null }
 	| { side: "answer"; turn: Turn }
 	| { side: "end" }
-	| { side: "idle" };
+	| { side: "none" };
 
 /**
- * The question while there is one, the answer side during a turn, the end
- * once this visit answered the day's last, and otherwise idle: the way into
- * the breakdown. A purchase that arrives after the end is asked about again.
+ * The question while there is one, the answer side during a turn, and the
+ * end once this visit answered the day's last. The end stays a few seconds
+ * and then the card leaves; with nothing to ask there is no card at all. A
+ * purchase that arrives after the end is asked about again.
  */
 export function daySide(run: Run, askAbout: readonly AskAbout[]): DaySide {
 	const { turn } = run;
@@ -183,7 +199,9 @@ export function daySide(run: Run, askAbout: readonly AskAbout[]): DaySide {
 	if (turn) return { side: "ask", ask: turn.ask, picked: turn.kind };
 	const ask = nextAsk(askAbout, run.answered);
 	if (ask) return { side: "ask", ask, picked: null };
-	return run.answered.length > 0 ? { side: "end" } : { side: "idle" };
+	return run.answered.length > 0 && !run.closed
+		? { side: "end" }
+		: { side: "none" };
 }
 
 /** Whether the purchase now asked about is the day's last one left. */

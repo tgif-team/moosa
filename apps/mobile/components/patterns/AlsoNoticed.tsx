@@ -12,7 +12,6 @@ import { Chevron } from "./Chevron";
 
 function standing(p: Pattern, state: PatternState): string {
 	if (state === "covered") return "Has a goal";
-	if (state === "unfinished") return "Goal not saved yet";
 	const { value, unit } = patternCount(p);
 	return `${value} ${unit}`;
 }

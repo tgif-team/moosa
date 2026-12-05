@@ -62,7 +62,12 @@ export async function runAction(
 		addGoal,
 		updateGoal,
 		removeGoal,
-		verdict: (u, id, v) => patternService.verdict(u, id, v),
+		verdict: async (u, id, v) => {
+			if (v === "fine")
+				return (await patternService.verdict(u, id, v)) && { draft: null };
+			const r = await patternService.draft(u, id);
+			return r && { draft: r.draft };
+		},
 		...deps,
 	};
 	const action = card.action;

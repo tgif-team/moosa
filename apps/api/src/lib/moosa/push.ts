@@ -4,10 +4,13 @@ import {
 	type MoosaMessage,
 	moosaMessageSchema,
 } from "@moosa/shared";
+import { isPendingDeletion } from "../pending-deletion";
 
 const EXPO_URL = "https://exp.host/--/api/v2/push/send";
 
 type PushDeps = {
+	/** An account waiting to be deleted gets no pushes (#120). */
+	pending?: (userId: string) => Promise<boolean>;
 	tokens?: (userId: string) => Promise<string[]>;
 	fetch?: typeof fetch;
 	dropToken?: (token: string) => Promise<void>;
@@ -25,14 +28,21 @@ const dropFromDb = async (token: string) => {
 	await db.delete(pushTokens).where(eq(pushTokens.token, token));
 };
 
-export async function pushNudge(
+/** One push to every device the user registered. Returns how many it was sent to. */
+export async function pushToUser(
 	userId: string,
-	message: MoosaMessage,
+	push: { body: string; data: Record<string, unknown> },
 	deps: PushDeps = {},
-): Promise<void> {
+): Promise<number> {
 	try {
+		// Its push tokens were removed at the request too; a failed lookup
+		// doesn't silence everyone else.
+		const pending = await (deps.pending ?? isPendingDeletion)(userId).catch(
+			() => false,
+		);
+		if (pending) return 0;
 		const tokens = await (deps.tokens ?? tokensOf)(userId);
-		if (tokens.length === 0) return;
+		if (tokens.length === 0) return 0;
 		const res = await (deps.fetch ?? fetch)(EXPO_URL, {
 			method: "POST",
 			headers: {
@@ -43,8 +53,8 @@ export async function pushNudge(
 				tokens.map((to) => ({
 					to,
 					title: "Moosa",
-					body: message.body,
-					data: { id: message.id },
+					body: push.body,
+					data: push.data,
 					sound: "default",
 				})),
 			),
@@ -58,9 +68,23 @@ export async function pushNudge(
 			if (r.details?.error === "DeviceNotRegistered" && tokens[i])
 				await drop(tokens[i]);
 		}
+		return tokens.length;
 	} catch {
 		console.error("[moosa] push failed");
+		return 0;
 	}
+}
+
+export async function pushNudge(
+	userId: string,
+	message: MoosaMessage,
+	deps: PushDeps = {},
+): Promise<void> {
+	await pushToUser(
+		userId,
+		{ body: message.body, data: { id: message.id } },
+		deps,
+	);
 }
 
 const ownerFromDb = async (messageId: string) =>

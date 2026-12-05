@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import {
 	type ComponentRef,
 	type ReactNode,
@@ -11,7 +11,6 @@ import {
 	Keyboard,
 	Pressable,
 	ScrollView,
-	StatusBar,
 	StyleSheet,
 	useWindowDimensions,
 	View,
@@ -34,10 +33,11 @@ import {
 	useKeyboardHeight,
 } from "@/components/onboarding/keyboard";
 import { ScrollIntoViewContext } from "@/components/onboarding/ScrollContext";
-import { useReduceMotion } from "@/lib/motion";
+import { timing, useReduceMotion } from "@/lib/motion";
 import { colors, radius, space } from "@/lib/theme";
 import { DARK_GLASS, PANEL_GLASS } from "./glass";
 import { Icon } from "./Icon";
+import { useStatusBarStyle } from "./statusBar";
 import { Text } from "./Text";
 import { OnDark } from "./tone";
 
@@ -92,7 +92,12 @@ export function GlassSheet({
 	footer?: ReactNode;
 	/** Full only: keep the newest content in view as it grows (a chat). */
 	followEnd?: boolean;
-	children?: ReactNode | ((close: () => void) => ReactNode);
+	/**
+	 * As a function it gets `close`, which plays the closing animation. Pass it
+	 * a function to run once the layer is gone, such as opening a screen that
+	 * should sit on the one behind, not under the glass.
+	 */
+	children?: ReactNode | ((close: (then?: () => void) => void) => ReactNode);
 }) {
 	const full = variant === "full";
 	const router = useRouter();
@@ -123,42 +128,45 @@ export function GlassSheet({
 	}, [full, bottom, lift]);
 
 	const left = useRef(false);
+	// What to do once the layer has left (see `close`).
+	const then = useRef<(() => void) | null>(null);
 	const leave = useCallback(() => {
 		if (left.current) return;
 		left.current = true;
 		router.back();
+		then.current?.();
 	}, [router]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once, on open
 	useEffect(() => {
-		shown.set(withTiming(1, { duration: 250, easing: EASE_OUT }));
+		shown.set(withTiming(1, { ...timing.fade, duration: 250 }));
 		if (!reduced) y.set(withSpring(0, { duration: 300, dampingRatio: 0.8 }));
 	}, []);
 
 	// Light status bar text over the darkened blur. The screen underneath
 	// sets its own style again when it is back in front.
-	useFocusEffect(
-		useCallback(() => {
-			StatusBar.setBarStyle("light-content", true);
-		}, []),
-	);
+	useStatusBarStyle("light");
 
-	const close = useCallback(() => {
-		// The keyboard leaves together with the layer, not after it.
-		Keyboard.dismiss();
-		shown.set(
-			withTiming(0, { duration: 200, easing: EASE_OUT }, (done) => {
-				if (done) scheduleOnRN(leave);
-			}),
-		);
-		if (!reduced)
-			y.set(
-				withTiming(size.get() + lift.get(), {
-					duration: 220,
-					easing: EASE_OUT,
+	const close = useCallback(
+		(after?: () => void) => {
+			then.current = after ?? null;
+			// The keyboard leaves together with the layer, not after it.
+			Keyboard.dismiss();
+			shown.set(
+				withTiming(0, timing.fade, (done) => {
+					if (done) scheduleOnRN(leave);
 				}),
 			);
-	}, [leave, lift, reduced, shown, size, y]);
+			if (!reduced)
+				y.set(
+					withTiming(size.get() + lift.get(), {
+						duration: 220,
+						easing: EASE_OUT,
+					}),
+				);
+		},
+		[leave, lift, reduced, shown, size, y],
+	);
 
 	const pan = usePanGesture({
 		activeOffsetY: [-10, 10],
@@ -179,7 +187,7 @@ export function GlassSheet({
 			// Where the flick was going decides, not only how far it got.
 			if (y.get() + project(e.velocityY) > size.get() * (full ? 0.25 : 0.4)) {
 				scheduleOnRN(hideKeyboard);
-				shown.set(withTiming(0, { duration: 200, easing: EASE_OUT }));
+				shown.set(withTiming(0, timing.fade));
 				y.set(
 					withSpring(
 						size.get() + lift.get(),
@@ -231,14 +239,14 @@ export function GlassSheet({
 
 				<Animated.View
 					accessibilityViewIsModal
-					onAccessibilityEscape={close}
+					onAccessibilityEscape={() => close()}
 					onLayout={(e) => size.set(e.nativeEvent.layout.height)}
 					style={[styles.root, { paddingTop: insets.top }, panel]}
 				>
 					<GestureDetector gesture={pan}>
 						<View style={styles.bar}>
 							<Pressable
-								onPress={close}
+								onPress={() => close()}
 								accessibilityRole="button"
 								accessibilityLabel="Close"
 								style={({ pressed }) => [
@@ -322,7 +330,7 @@ export function GlassSheet({
 					/>
 					<Pressable
 						style={StyleSheet.absoluteFill}
-						onPress={close}
+						onPress={() => close()}
 						accessibilityRole="button"
 						accessibilityLabel="Close"
 					/>
@@ -330,7 +338,7 @@ export function GlassSheet({
 
 				<Animated.View
 					accessibilityViewIsModal
-					onAccessibilityEscape={close}
+					onAccessibilityEscape={() => close()}
 					onLayout={(e) => size.set(e.nativeEvent.layout.height)}
 					style={[
 						styles.panel,

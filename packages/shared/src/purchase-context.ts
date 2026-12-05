@@ -90,6 +90,12 @@ export const askAboutSchema = z.object({
 	 * always sends it; optional so older payloads still parse.
 	 */
 	reasons: z.array(askReasonSchema).min(1).max(2).optional(),
+	/**
+	 * #145: the answer to offer first. "rough_day" when Moosa thinks the
+	 * day may explain this purchase but is unsure (docs/SCORE.md
+	 * "Hard-day purchases"). Absent otherwise.
+	 */
+	suggest: purchaseContextKindSchema.optional(),
 });
 export type AskAbout = z.infer<typeof askAboutSchema>;
 

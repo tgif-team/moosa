@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import {
+	type Goal,
 	type Pattern,
+	type PatternDraftResponse,
+	type PatternGoalInput,
+	type PatternGoalResponse,
 	type PatternsResponse,
 	type PatternVerdictInput,
 	type PatternVerdictResponse,
@@ -9,9 +13,12 @@ import {
 } from "@moosa/shared";
 import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
+import { getUserGoals } from "../pause/goals";
 import { todayIn } from "../review/dates";
 import { loadRawWindow, type RawWindow } from "../review/load";
 import { median, sum, toMoney } from "../score/util";
+import { careSentence } from "./care";
+import { coveringGoalId } from "./covered";
 import {
 	type Explainer,
 	type ExplainInput,
@@ -34,7 +41,7 @@ import type { DetectedPattern, Detection } from "./types";
 export { swapDraft };
 
 /** Bump when the detector's rules change, to recompute stored results. */
-export const PATTERNS_VERSION = "patterns-v2";
+export const PATTERNS_VERSION = "patterns-v5";
 /** All model calls of one request together. */
 export const EXPLAIN_BUDGET_MS = 3000;
 /** The rest are worded on a later load. */
@@ -49,6 +56,8 @@ export type PatternDeps = {
 	purchases: (userId: string, ids: string[]) => Promise<Transaction[]>;
 	detect: (raw: RawWindow, now: Date) => Detection;
 	explainer: { write: Explainer; readonly isLive: boolean };
+	/** The user's goals, to tell which patterns one of them already covers. */
+	goals: (userId: string) => Promise<Goal[]>;
 	now: () => Date;
 	budgetMs: number;
 };
@@ -73,8 +82,13 @@ const wordingHash = (input: ExplainInput) => sha([PATTERNS_VERSION, input]);
 /** A stored row with its purchases joined back in. */
 type Row = Omit<StoredPattern, "data"> & { data: DetectedPattern };
 
-/** The cached model sentence for the current numbers, else the rule's. */
+/**
+ * The cached model sentence for the current numbers, else the rule's. Care
+ * patterns (#145) keep their own credit-first words: never the model's.
+ */
 function storedSentence(row: Row): string {
+	const care = careSentence(row.data);
+	if (care) return care;
 	const input = explainInput(row.data);
 	const cached =
 		input && row.wording?.hash === wordingHash(input)
@@ -83,13 +97,18 @@ function storedSentence(row: Row): string {
 	return cached ?? ruleSentence(row.data);
 }
 
-function toWire(row: Row, sentence: string): Pattern | null {
+function toWire(
+	row: Row,
+	sentence: string,
+	goals: readonly Goal[],
+): Pattern | null {
 	// Parsing drops the detector's `key`; a row that no longer fits is skipped.
 	const parsed = patternSchema.safeParse({
 		...row.data,
 		id: row.id,
 		sentence,
 		verdict: row.verdict,
+		coveredByGoalId: coveringGoalId(row.data, goals),
 	});
 	return parsed.success ? parsed.data : null;
 }
@@ -113,8 +132,13 @@ function joined(
 	const holds = enoughEvidence(evidence.length, data.of);
 	if (!missing || !holds) return { data, holds };
 	const { currency } = data.weeklyCost;
+	// The detector keeps one currency per pattern; never add across two.
 	const perDay = evidence.map((e) =>
-		sum(e.transactions.map((t) => Number(t.money.amount))),
+		sum(
+			e.transactions
+				.filter((t) => t.money.currency === currency)
+				.map((t) => Number(t.money.amount)),
+		),
 	);
 	return {
 		data: {
@@ -140,6 +164,7 @@ export function makePatternService(
 		},
 		purchases: dbPurchases,
 		explainer,
+		goals: getUserGoals,
 		now: () => new Date(),
 		budgetMs: EXPLAIN_BUDGET_MS,
 		...overrides,
@@ -210,6 +235,20 @@ export function makePatternService(
 		return out;
 	}
 
+	/**
+	 * One pattern as it stands now. Answered even if purchases are gone since:
+	 * the verdict is kept.
+	 */
+	async function current(userId: string, row: StoredPattern) {
+		const [byId, goals] = await Promise.all([
+			purchasesById(userId, [row]),
+			deps.goals(userId),
+		]);
+		const { data } = joined(row, byId);
+		const now = { ...row, data };
+		return toWire(now, storedSentence(now), goals);
+	}
+
 	async function purchasesById(userId: string, rows: StoredPattern[]) {
 		const ids = rows.flatMap((r) =>
 			r.data.evidence.flatMap((e) => e.transactionIds ?? []),
@@ -247,14 +286,17 @@ export function makePatternService(
 			const sentences = await word(userId, rows, now);
 			return {
 				patterns: rows.flatMap((row) => {
-					const wire = toWire(row, sentences.get(row.id) as string);
+					const wire = toWire(row, sentences.get(row.id) as string, raw.goals);
 					return wire ? [wire] : [];
 				}),
 				learning: run.learning,
 			};
 		},
 
-		/** Null when the user has no such pattern. */
+		/**
+		 * Saves "fine" or takes the answer back ("none"). Null when the user has
+		 * no such pattern.
+		 */
 		async verdict(
 			userId: string,
 			id: string,
@@ -262,15 +304,31 @@ export function makePatternService(
 		): Promise<PatternVerdictResponse | null> {
 			const row = await deps.store.setVerdict(userId, id, verdict);
 			if (!row) return null;
-			// Answered even if purchases are gone since: the verdict is kept.
-			const { data } = joined(row, await purchasesById(userId, [row]));
-			const answered = { ...row, data };
-			const pattern = toWire(answered, storedSentence(answered));
-			if (!pattern) return null;
-			return {
-				pattern,
-				draft: verdict === "fine" ? null : swapDraft(pattern),
-			};
+			const pattern = await current(userId, row);
+			return pattern ? { pattern } : null;
+		},
+
+		/** A Swap goal for Yes or Tweak. Nothing is saved. */
+		async draft(
+			userId: string,
+			id: string,
+		): Promise<PatternDraftResponse | null> {
+			const row = (await deps.store.list(userId)).find((r) => r.id === id);
+			if (!row) return null;
+			const pattern = await current(userId, row);
+			return pattern ? { pattern, draft: swapDraft(pattern) } : null;
+		},
+
+		/** Yes or Tweak: the goal and the answer, saved together. */
+		async saveGoal(
+			userId: string,
+			id: string,
+			{ verdict, goal }: PatternGoalInput,
+		): Promise<PatternGoalResponse | null> {
+			const saved = await deps.store.saveGoal(userId, id, verdict, goal);
+			if (!saved) return null;
+			const pattern = await current(userId, saved.row);
+			return pattern ? { pattern, goal: saved.goal } : null;
 		},
 
 		async clearVerdict(userId: string, id: string): Promise<boolean> {

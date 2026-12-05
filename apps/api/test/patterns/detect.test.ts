@@ -5,6 +5,7 @@ import {
 	patternEvidenceDaySchema,
 	patternSituationSchema,
 } from "@moosa/shared";
+import { careSentence } from "../../src/lib/patterns/care";
 import { detectPatterns } from "../../src/lib/patterns/detect";
 import { localDay, shiftDay, weekdayOf } from "../../src/lib/patterns/similar";
 import type {
@@ -147,11 +148,32 @@ for (const date of [
 	});
 }
 
-test("persona on the demo date: exactly the three planted patterns", () => {
+test("persona on the demo date: exactly the planted patterns", () => {
+	// Three situational ones, then the #145 care ones: delivery after Sunday
+	// training, delivery on deadlines (the day or its eve, D1), fast food on
+	// days far heavier than usual.
 	assert.deepEqual(
 		detectPatterns(personaWindow(NOW), NOW).patterns.map((p) => p.key),
-		["weekday:sat:bars", "deadline:delivery", "long_weekday:tue:fast_food"],
+		[
+			"weekday:sat:bars",
+			"long_weekday:tue:fast_food",
+			"gym_day:delivery",
+			"deadline:delivery",
+			"long_day:fast_food",
+		],
 	);
+});
+
+test("persona on Sun 6 Dec (the demo): the care patterns, credit first", () => {
+	const now = new Date("2026-12-06T10:00:00+01:00");
+	const care = detectPatterns(personaWindow(now), now).patterns.flatMap(
+		(p) => careSentence(p) ?? [],
+	);
+	assert.deepEqual(care, [
+		"You trained on 5 days in the last 6 weeks and ordered food delivery on 4 of them. Going counts. For next time, you could pack something to eat for after training.",
+		"Your last 4 deadlines all ended in food delivery. For next time, you could pack something for those days, or keep an easy meal ready at home.",
+		"Most of your long days end in fast food: 6 of the last 8. For next time, Tesco Expressz Kálvin tér near campus has a ready baguette for about 1 199 Ft, around 5 minutes' walk from campus.",
+	]);
 });
 
 test("a quiet user gets an empty list", () => {

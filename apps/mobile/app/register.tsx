@@ -75,7 +75,10 @@ export default function Register() {
 				onChangeText={setPassword}
 				secureTextEntry
 				autoComplete="new-password"
-				textContentType="newPassword"
+				// Not "newPassword": without associated domains iOS can't offer a
+				// strong password, and the field then drops its secure entry and
+				// shows the password as plain text (seen in the simulator).
+				textContentType="password"
 				returnKeyType="go"
 				onSubmitEditing={submit}
 			/>

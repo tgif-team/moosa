@@ -22,9 +22,7 @@ function Inbox({ inbox }: { inbox: string }) {
 				style={({ pressed }) => [pressed && styles.pressed]}
 			>
 				<Card variant="highlight" style={styles.card}>
-					<Text variant="label">
-						● Moosa · {relativeTime(message.createdAt)}
-					</Text>
+					<Text variant="label">Moosa, {relativeTime(message.createdAt)}</Text>
 					<Text variant="body">{message.body}</Text>
 					{message.goalWords ? (
 						<Text variant="caption">“{message.goalWords}”</Text>

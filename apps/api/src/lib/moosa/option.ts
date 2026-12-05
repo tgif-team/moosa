@@ -47,8 +47,17 @@ export function optionFrom(input: {
 	/** Where the phone is now (#147); used for this pick only, never stored. */
 	position?: Position | null;
 }): MoosaOption | null {
-	const { at, category } = input;
 	const position = input.position ?? null;
+	// Nothing fitting open near the phone: the campus pick, as with location off.
+	if (position) return pickOption(input, position) ?? pickOption(input, null);
+	return pickOption(input, null);
+}
+
+function pickOption(
+	input: Parameters<typeof optionFrom>[0],
+	position: Position | null,
+): MoosaOption | null {
+	const { at, category } = input;
 	if (!category) return null;
 	const past = input.purchases.filter(
 		(p) =>

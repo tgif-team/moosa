@@ -8,7 +8,7 @@ import {
 } from "@moosa/shared";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
-import { confirmedHabits } from "../lib/habits/store";
+import { confirmedHabitsOn } from "../lib/habits/store";
 import { loadNow } from "../lib/moosa/now";
 import { speakLater } from "../lib/moosa/speak";
 import { getUserGoals } from "../lib/pause/goals";
@@ -97,8 +97,10 @@ export const purchaseCheck = new Hono<Env>()
 			loadRoom(userId, matchGoals(tags, goals), body.total),
 			500,
 		).catch(() => null);
-		// Off: the rules' question, and nothing goes to the AI.
-		const knownHabits = ai ? await confirmedHabits(userId) : [];
+		// Off: the rules' question, and nothing goes to the AI. A habit tied
+		// to another weekday is left out, so it is never quoted on the wrong
+		// day (#188).
+		const knownHabits = ai ? await confirmedHabitsOn(userId, new Date()) : [];
 		const q = await buildPauseQuestion(
 			{
 				room,

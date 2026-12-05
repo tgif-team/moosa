@@ -1,5 +1,7 @@
 import { StyleSheet, Switch, View } from "react-native";
 import { Group, GroupRow, Text } from "@/components/ui";
+import { useLocationSwitch } from "@/lib/location";
+import { locationCopy, locationSwitchNote } from "@/lib/location-core";
 import { usePrivacySettings, useSavePrivacySettings } from "@/lib/settings";
 import {
 	aiSwitchNote,
@@ -8,10 +10,11 @@ import {
 } from "@/lib/settings-copy";
 import { colors, space } from "@/lib/theme";
 
-// The privacy switches in Settings, both on by default: whether the AI may
+// The privacy switches in Settings. Two are on by default: whether the AI may
 // read your purchases (off: habits, insights, Pause questions and goal
 // matching by rules) and your calendar titles (off: special days from a word
-// list). Each saves at once; the note under it says what its state means.
+// list). The third, location, is off by default and stays on this phone.
+// Each saves at once; the note under it says what its state means.
 export function PrivacyGroup() {
 	const query = usePrivacySettings();
 	const save = useSavePrivacySettings();
@@ -50,6 +53,7 @@ export function PrivacyGroup() {
 				what={settingsCopy.calendarWhat}
 				note={calendarSwitchNote(calendarOn)}
 			/>
+			<LocationBlock />
 			{save.isError ? (
 				<View style={styles.block}>
 					<Text variant="label" tone="danger" accessibilityRole="alert">
@@ -58,6 +62,30 @@ export function PrivacyGroup() {
 				</View>
 			) : null}
 		</Group>
+	);
+}
+
+// The location switch (#147), kept on this phone only, off by default.
+function LocationBlock() {
+	const { on, setOn, denied } = useLocationSwitch();
+	if (on === undefined) return null;
+	return (
+		<>
+			<SwitchBlock
+				label={locationCopy.label}
+				value={on}
+				onChange={(next) => void setOn(next)}
+				what={locationCopy.what}
+				note={locationSwitchNote(on)}
+			/>
+			{denied ? (
+				<View style={styles.block}>
+					<Text variant="label" accessibilityRole="alert">
+						{locationCopy.denied}
+					</Text>
+				</View>
+			) : null}
+		</>
 	);
 }
 

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { askOrNull, type SeamDeps } from "../llm-seam";
 import { formatMoney } from "../money";
 import { WEEKDAY_NAMES, weekdayIndex } from "../score/util";
-import { BANNED_WORDS, type GuardResult, numbersIn } from "./insight";
+import { BANNED_WORDS, type GuardResult, inventedNumber } from "./insight";
 import type { WeekNumbers } from "./weekly";
 
 /**
@@ -62,6 +62,7 @@ export const WEEK_SENTENCES_TASK = [
 	"sentences: English, plain text. Rewrite draft as at most two friendly sentences, from the input only, at most 300 characters in total.",
 	"Calm and never shaming; the choice is the user's. A slipped goal is information, with the option to adjust it, never a fault.",
 	"Use only numbers that appear in the input, written the same way. If unsure, use no numbers.",
+	"When the input has a trend, the first sentence keeps it (above, under or level with the last three weeks): the screen shows it nowhere else.",
 	'Do not add a "try tomorrow" step.',
 ].join("\n");
 
@@ -132,8 +133,7 @@ export function guardWeekSentences(
 	const words = new Set(text.toLowerCase().match(/[a-z]+/g) ?? []);
 	const banned = BANNED_WORDS.find((w) => words.has(w));
 	if (banned) return { ok: false, why: `banned word: ${banned}` };
-	const allowed = new Set(numbersIn(JSON.stringify(input)));
-	const invented = numbersIn(text).find((x) => !allowed.has(x));
+	const invented = inventedNumber(text, input);
 	if (invented !== undefined)
 		return { ok: false, why: `number not in the week: ${invented}` };
 	return { ok: true, text };

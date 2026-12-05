@@ -1,5 +1,6 @@
 import { and, db, eq, patterns, purchaseContext } from "@moosa/db";
 import type {
+	AutoContext,
 	ContextSnapshot,
 	Goal,
 	PurchaseContextKind,
@@ -9,9 +10,17 @@ import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
+import { type HardDayHabit, isRecurringHardDayHabit } from "../patterns/care";
 import type { StoredData } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
 import { type DayReflection, getReflectionsInRange } from "../pause/store";
+import { dayLoad } from "../score/day-load";
+import { categoryKey } from "../score/days";
+import {
+	type HardDayKind,
+	hardDayKinds,
+	hardDayMarks,
+} from "../score/hard-day";
 import {
 	BASELINE_MAX_DAYS,
 	CALIBRATION_WINDOW_DAYS,
@@ -118,6 +127,17 @@ export type ReviewWindow = {
 	 */
 	purchaseContext?: Map<string, PurchaseContextKind | null>;
 	fine?: FinePattern[];
+	/**
+	 * #145: stored hard-day decisions for the window's purchases
+	 * (`review/hard-day.ts`): probability and whether the model or the rule
+	 * estimate decided.
+	 */
+	hardDays?: Map<string, { p: number; source: "model" | "fallback" }>;
+	/**
+	 * #145: the user's hard-day habits (`hardDayHabits` in patterns/store.ts):
+	 * a purchase that belongs to one is not excused by the day again.
+	 */
+	hardDayHabits?: HardDayHabit[];
 };
 
 export type ReviewSeams = {
@@ -256,6 +276,7 @@ export function scoreInputFor(
 		},
 		// AI goal matching (#65): purchases the AI decided; the rules do the rest.
 		goalMatches: goalMatchesFor(transactions, w.goals, w.goalDecisions),
+		...hardDayFor(w, date, txs),
 	};
 	if (!w.fine?.length) return base;
 	const { kinds, labels } = fineKinds(base, w.fine);
@@ -272,6 +293,45 @@ export function scoreInputFor(
 		),
 		fineLabels: Object.fromEntries(fineIds.map((id) => [id, labels[id]])),
 	};
+}
+
+/**
+ * #145: the reviewed day's hard-day marks from stored decisions; absent when
+ * none. A purchase that belongs to one of the user's hard-day habits (the
+ * care patterns, `isRecurringHardDayHabit`) is not excused again.
+ */
+function hardDayFor(
+	w: ReviewWindow,
+	date: string,
+	txs: WindowTransaction[],
+): Pick<ScoreInput, "hardDay"> {
+	if (!w.hardDays?.size) return {};
+	const decisions = new Map([...w.hardDays].map(([id, d]) => [id, d.p]));
+	let memo: { load: ReturnType<typeof dayLoad> } | null = null;
+	const load = () => {
+		memo ??= {
+			load: dayLoad({ date, events: w.events, timeZone: REVIEW_TIME_ZONE }),
+		};
+		return memo.load;
+	};
+	const habits = w.hardDayHabits ?? [];
+	let kinds: Set<HardDayKind> | null = null;
+	const marks = hardDayMarks({
+		purchases: txs
+			.filter((x) => x.date === date)
+			.map((x) => ({
+				id: x.transaction.id,
+				category: categoryKey(x.transaction.category),
+			})),
+		decisions,
+		load,
+		isHabit: (category) => {
+			if (!habits.length) return false;
+			kinds ??= hardDayKinds(load());
+			return isRecurringHardDayHabit({ category, date, day: kinds, habits });
+		},
+	});
+	return Object.keys(marks).length ? { hardDay: marks } : {};
 }
 
 /** One query per table for every day the engine can look at when reviewing `from`…`to`. */
@@ -376,6 +436,8 @@ export type TimelineItem = Transaction & {
 	fixedCost: boolean;
 	/** #102: the saved answer's kind (null: a note only); absent when unanswered. */
 	contextKind?: PurchaseContextKind | null;
+	/** #145: Moosa's own "Rough day" for a demanding day; absent once the user picked a kind. */
+	autoContext?: AutoContext;
 };
 
 /** The reviewed day's transactions, oldest first, with their context. */
@@ -389,6 +451,16 @@ export function timelineFor(
 		.map((x) => {
 			const id = x.transaction.id;
 			const answered = w.purchaseContext?.has(id) ?? false;
+			const mark = input.hardDay?.[id];
+			const auto =
+				mark?.band === "excuse" && !w.purchaseContext?.get(id)
+					? {
+							kind: "rough_day" as const,
+							by: "ai" as const,
+							source: w.hardDays?.get(id)?.source ?? "model",
+							reason: mark.reason,
+						}
+					: null;
 			return {
 				...x.transaction,
 				context: x.context,
@@ -396,6 +468,7 @@ export function timelineFor(
 				...(answered
 					? { contextKind: w.purchaseContext?.get(id) ?? null }
 					: {}),
+				...(auto ? { autoContext: auto } : {}),
 			};
 		});
 }

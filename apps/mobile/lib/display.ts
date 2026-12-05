@@ -7,6 +7,7 @@ import {
 	type Money,
 	type PauseHistoryItem,
 	readableKeys,
+	SCORE_TIERS,
 	type ScoreTier,
 	categoryLabel as sharedCategoryLabel,
 	type Transaction,
@@ -22,13 +23,15 @@ export function scoreTier(score: number): Tier {
 	return "low";
 }
 
-const TIER_LABELS: Record<Tier, string> = {
-	good: "on track",
-	okay: "mindful",
-	low: "heavier day",
+// The API's own tier words (SCORE_TIERS, green to red), so the app never
+// names a tier differently from the review it shows.
+const TIER_LABELS: Record<Tier, ScoreTier["label"]> = {
+	good: SCORE_TIERS[0].label,
+	okay: SCORE_TIERS[1].label,
+	low: SCORE_TIERS[2].label,
 };
 
-export function tierLabel(tier: Tier): string {
+export function tierLabel(tier: Tier): ScoreTier["label"] {
 	return TIER_LABELS[tier];
 }
 
@@ -289,7 +292,7 @@ const LIMIT_STATUS: Record<
 > = {
 	over_cap: { label: "Over the limit", tone: "low" },
 	over_pace: { label: "Going fast", tone: "okay" },
-	on_pace: { label: "Steady", tone: "good" },
+	on_pace: { label: "On pace", tone: "good" },
 	under_pace: { label: "Room to spare", tone: "good" },
 };
 

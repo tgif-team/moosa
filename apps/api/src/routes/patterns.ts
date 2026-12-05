@@ -1,5 +1,9 @@
 import { zValidator } from "@hono/zod-validator";
-import { idSchema, patternVerdictInputSchema } from "@moosa/shared";
+import {
+	idSchema,
+	patternGoalInputSchema,
+	patternVerdictInputSchema,
+} from "@moosa/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
 import { refreshLater } from "../lib/moosa/refresh";
@@ -30,6 +34,12 @@ export function patternsRoute(
 	return new Hono<Env>()
 		.use("*", requireUser)
 		.get("/", async (c) => c.json(await service.list(c.get("userId"))))
+		.get("/:id/draft", async (c) => {
+			const id = idSchema.safeParse(c.req.param("id")).data;
+			if (!id) return c.json(notFound, 404);
+			const result = await service.draft(c.get("userId"), id);
+			return result ? c.json(result) : c.json(notFound, 404);
+		})
 		.post(
 			"/:id/verdict",
 			zValidator("json", patternVerdictInputSchema),
@@ -52,7 +62,21 @@ export function patternsRoute(
 				return c.json(notFound, 404);
 			refresh(c.get("userId"));
 			return c.body(null, 204);
-		});
+		})
+		.post(
+			"/:id/goal",
+			zValidator("json", patternGoalInputSchema),
+			async (c) => {
+				const id = idSchema.safeParse(c.req.param("id")).data;
+				if (!id) return c.json(notFound, 404);
+				const result = await service.saveGoal(
+					c.get("userId"),
+					id,
+					c.req.valid("json"),
+				);
+				return result ? c.json(result, 201) : c.json(notFound, 404);
+			},
+		);
 }
 
 export const patterns = patternsRoute(patternService);

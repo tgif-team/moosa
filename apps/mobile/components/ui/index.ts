@@ -18,6 +18,7 @@ export { Screen } from "./Screen";
 export { Section } from "./Section";
 export { Stat } from "./Stat";
 export { Empty, ErrorState, Loading } from "./States";
+export { useStatusBarStyle } from "./statusBar";
 export { TabBar, type TabBarProps } from "./TabBar";
 export { Tag } from "./Tag";
 export { Text } from "./Text";

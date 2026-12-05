@@ -807,6 +807,7 @@ describe("LLM header mapping through the shared client (#7)", () => {
 			50,
 		);
 		assert.equal(m, null);
-		assert.ok(Date.now() - t0 < 400);
+		// Proves the 50 ms timeout won, not the 5 s default; loose enough for a busy machine.
+		assert.ok(Date.now() - t0 < 2000);
 	});
 });

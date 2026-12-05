@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { dateSchema, idSchema, moneySchema } from "./common";
-import { createGoalSchema } from "./goal";
+import { createGoalSchema, goalSchema } from "./goal";
 import { transactionSchema } from "./transaction";
 
 /** What kept coming before the spending. */
@@ -34,6 +34,35 @@ export const patternVerdictSchema = z.enum(["none", "yes", "tweak", "fine"]);
 
 export type PatternVerdict = z.infer<typeof patternVerdictSchema>;
 
+/**
+ * A better option for next time (#145): a place from the hand-made list of
+ * places near campus, or a general idea when no listed place fits. Never a
+ * place that is not on the list.
+ */
+export const patternOptionSchema = z.object({
+	/** One sentence, starting "You could". */
+	line: z.string().min(1),
+	source: z.enum(["places_list", "idea"]),
+	/** Where the option comes from, said plainly. */
+	sourceNote: z.string().min(1),
+});
+
+export type PatternOption = z.infer<typeof patternOptionSchema>;
+
+/**
+ * Convenience spending that the day explains (#145): food on training days, or
+ * on hard days of the same kind again and again. Never a fault: the words give
+ * credit first and offer a plan. Absent on the other patterns.
+ */
+export const patternCareSchema = z.object({
+	kind: z.enum(["training_day", "hard_day"]),
+	/** The one question under the pattern, e.g. "Want a plan for those days?" */
+	question: z.string().min(1),
+	option: patternOptionSchema,
+});
+
+export type PatternCare = z.infer<typeof patternCareSchema>;
+
 export const patternSchema = z.object({
 	id: idSchema,
 	situation: patternSituationSchema,
@@ -52,6 +81,14 @@ export const patternSchema = z.object({
 	/** One or two sentences, from the numbers only. */
 	sentence: z.string().min(1),
 	verdict: patternVerdictSchema,
+	/**
+	 * The goal that already looks after this spending (a Limit on it, or a Swap
+	 * away from it), matched the way the score matches goal words; null when
+	 * none does. The app shows that goal instead of asking.
+	 */
+	coveredByGoalId: idSchema.nullable(),
+	/** Set on training-day and hard-day convenience patterns (#145). */
+	care: patternCareSchema.nullish(),
 });
 
 export type Pattern = z.infer<typeof patternSchema>;
@@ -65,22 +102,45 @@ export const patternsResponseSchema = z.object({
 
 export type PatternsResponse = z.infer<typeof patternsResponseSchema>;
 
-/** `POST /api/patterns/:id/verdict`. */
+/**
+ * `POST /api/patterns/:id/verdict`: "fine" sets the category aside, "none"
+ * takes the answer back. Yes and Tweak are saved with their goal
+ * (`POST /api/patterns/:id/goal`), so no answer waits for a goal that never
+ * came.
+ */
 export const patternVerdictInputSchema = z.object({
-	verdict: z.enum(["yes", "tweak", "fine"]),
+	verdict: z.enum(["none", "fine"]),
 });
 
 export type PatternVerdictInput = z.infer<typeof patternVerdictInputSchema>;
 
 export const patternVerdictResponseSchema = z.object({
 	pattern: patternSchema,
-	/**
-	 * A Swap goal to show in the goal editor for "yes" and "tweak"; nothing is
-	 * saved until the app posts it to `/api/goals`. Null for "fine".
-	 */
-	draft: createGoalSchema.nullable(),
 });
 
 export type PatternVerdictResponse = z.infer<
 	typeof patternVerdictResponseSchema
 >;
+
+/** `GET /api/patterns/:id/draft`: a Swap goal for the editor. Nothing is saved. */
+export const patternDraftResponseSchema = z.object({
+	pattern: patternSchema,
+	draft: createGoalSchema,
+});
+
+export type PatternDraftResponse = z.infer<typeof patternDraftResponseSchema>;
+
+/** `POST /api/patterns/:id/goal`: the goal and the answer, saved together. */
+export const patternGoalInputSchema = z.object({
+	verdict: z.enum(["yes", "tweak"]),
+	goal: createGoalSchema,
+});
+
+export type PatternGoalInput = z.infer<typeof patternGoalInputSchema>;
+
+export const patternGoalResponseSchema = z.object({
+	pattern: patternSchema,
+	goal: goalSchema,
+});
+
+export type PatternGoalResponse = z.infer<typeof patternGoalResponseSchema>;

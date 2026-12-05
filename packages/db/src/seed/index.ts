@@ -2,12 +2,19 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "../client";
 import { calendarEvents, workouts } from "../tables/activity";
+import { goals } from "../tables/goals";
+import { gymCheckins } from "../tables/gym";
+import { noticedHabits } from "../tables/habits";
+import { moosaMessages } from "../tables/moosa";
 import { patternRuns, patterns } from "../tables/patterns";
+import { importRuns } from "../tables/profile";
+import { purchaseChecks, purchaseReflections } from "../tables/purchase-check";
+import { reviewCache } from "../tables/review-cache";
 import { dailyScores } from "../tables/scores";
 import { transactions } from "../tables/transactions";
-import { buildPersona } from "./persona";
+import { buildGymMembership, buildPersona } from "./persona";
 
-export { buildPersona, localDate } from "./persona";
+export { buildGymMembership, buildPersona, localDate } from "./persona";
 
 /** Seed ids are global, so scope them to the user. */
 function scoped(userId: string, id: string) {
@@ -16,24 +23,50 @@ function scoped(userId: string, id: string) {
 }
 
 /**
- * Replaces the user's transactions, calendar, workouts, scores and found
- * patterns (with their verdicts) with the demo persona. Goals are left alone: they are what the user typed.
+ * Puts the user back to the demo persona, the same state on every run (#143):
+ * transactions (with a gym membership, #145), calendar, workouts and exactly
+ * one goal (limit, delivery, 10 000 Ft a week) come from the persona.
+ * Everything a rehearsal leaves behind is cleared: scores and cached reviews,
+ * found patterns (with their verdicts), gym answers, Pause checks and
+ * reflections, Moosa messages (so the 2-a-day nudge limit starts again),
+ * noticed habits and import runs. Purchase context, stored AI goal decisions
+ * and hard-day decisions go with the transactions (cascade). The account's
+ * own goals are replaced, not kept: any other goal or cap changes the score.
+ * Settings, onboarding answers and push tokens stay.
  */
 export async function seedUser(userId: string, now = new Date()) {
 	const persona = buildPersona(now);
+	// The gym membership rides along with the purchases (#145).
+	const purchases = [...persona.transactions, ...buildGymMembership(now)];
 	await db.transaction(async (tx) => {
 		for (const table of [
+			moosaMessages,
+			purchaseReflections,
+			purchaseChecks,
+			noticedHabits,
+			reviewCache,
+			goals,
 			transactions,
+			importRuns,
 			calendarEvents,
 			workouts,
 			dailyScores,
 			patterns,
 			patternRuns,
+			gymCheckins,
 		]) {
 			await tx.delete(table).where(eq(table.userId, userId));
 		}
+		const { type, originalWords, ...details } = persona.goal;
+		await tx.insert(goals).values({
+			id: scoped(userId, "goal-delivery"),
+			userId,
+			type,
+			originalWords,
+			details,
+		});
 		await tx.insert(transactions).values(
-			persona.transactions.map(({ money, ...t }) => ({
+			purchases.map(({ money, ...t }) => ({
 				...t,
 				id: scoped(userId, t.id),
 				userId,
@@ -62,7 +95,7 @@ export async function seedUser(userId: string, now = new Date()) {
 		);
 	});
 	return {
-		transactions: persona.transactions.length,
+		transactions: purchases.length,
 		calendarEvents: persona.calendarEvents.length,
 		workouts: persona.workouts.length,
 	};

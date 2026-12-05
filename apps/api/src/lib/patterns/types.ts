@@ -11,6 +11,8 @@ export type DetectedPattern = Pick<
 	weeklyCost: Money;
 	/** Days of history `weeklyCost` is averaged over. */
 	coveredDays: number;
+	/** Training-day and hard-day convenience patterns (#145); else absent. */
+	care?: Pattern["care"];
 };
 
 export type Detection = { patterns: DetectedPattern[]; learning: boolean };

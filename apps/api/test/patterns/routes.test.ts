@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { describe, test } from "node:test";
-import { patternsResponseSchema } from "@moosa/shared";
+import {
+	patternDraftResponseSchema,
+	patternGoalResponseSchema,
+	patternsResponseSchema,
+	patternVerdictResponseSchema,
+} from "@moosa/shared";
 import { makePatternService } from "../../src/lib/patterns/service";
 import { emptyRaw, found, purchasesOf } from "./fixtures";
 import { memoryStore } from "./memory-store";
@@ -23,6 +28,7 @@ const service = makePatternService({
 	purchases: async () => purchasesOf([pattern]),
 	detect: () => ({ patterns: [pattern], learning: false }),
 	explainer: { write: async () => null, isLive: false },
+	goals: async () => [],
 });
 // The test's stand-in for the session: the header names the user.
 const app = patternsRoute(service, async (h) => h.get("x-user") ?? undefined);
@@ -39,21 +45,29 @@ test("signed out gets 401, before the body is looked at", async () => {
 	assert.equal((await post("x", "{", "")).status, 401);
 });
 
-test("list, then a verdict on it", async () => {
+test("list, then a verdict on it, then taken back", async () => {
 	const res = await app.request("/", { headers: { "x-user": "a" } });
 	assert.equal(res.status, 200);
 	const { patterns } = patternsResponseSchema.parse(await res.json());
 	const id = patterns[0]?.id as string;
+	assert.equal(patterns[0]?.coveredByGoalId, null);
 
-	const yes = await post(id, '{"verdict":"yes"}');
-	assert.equal(yes.status, 200);
+	const fine = await post(id, '{"verdict":"fine"}');
+	assert.equal(fine.status, 200);
 	assert.equal(
-		((await yes.json()) as { draft: { type: string } }).draft.type,
-		"swap",
+		patternVerdictResponseSchema.parse(await fine.json()).pattern.verdict,
+		"fine",
+	);
+	const undo = await post(id, '{"verdict":"none"}');
+	assert.equal(undo.status, 200);
+	assert.equal(
+		patternVerdictResponseSchema.parse(await undo.json()).pattern.verdict,
+		"none",
 	);
 
-	assert.equal((await post(id, '{"verdict":"yes"}', "b")).status, 404);
-	assert.equal((await post(id, '{"verdict":"none"}')).status, 400);
+	assert.equal((await post(id, '{"verdict":"fine"}', "b")).status, 404);
+	// Yes and Tweak are saved with their goal, not on their own.
+	assert.equal((await post(id, '{"verdict":"yes"}')).status, 400);
 	assert.equal((await post(id, "{}")).status, 400);
 	assert.equal((await post(id, "{")).status, 400);
 	for (const bad of [
@@ -73,6 +87,7 @@ describe("taking an answer back", () => {
 			purchases: async () => purchasesOf([pattern]),
 			detect: () => ({ patterns: [pattern], learning: false }),
 			explainer: { write: async () => null, isLive: false },
+			goals: async () => [],
 		}),
 		async (h) => h.get("x-user") ?? undefined,
 		(u) => refreshed.push(u),
@@ -137,4 +152,39 @@ describe("taking an answer back", () => {
 		);
 		assert.equal(refreshed.length, before);
 	});
+});
+
+test("a draft, then its goal saved with the answer", async () => {
+	const { patterns } = patternsResponseSchema.parse(
+		await (await app.request("/", { headers: { "x-user": "a" } })).json(),
+	);
+	const id = patterns[0]?.id as string;
+	const get = (path: string, user = "a") =>
+		app.request(path, { headers: { "x-user": user } });
+
+	const res = await get(`/${id}/draft`);
+	assert.equal(res.status, 200);
+	const { draft } = patternDraftResponseSchema.parse(await res.json());
+	assert.equal(draft.type === "swap" && draft.avoid, "fast food");
+	assert.equal((await get(`/${id}/draft`, "b")).status, 404);
+	assert.equal((await get("/x/draft")).status, 404);
+	assert.equal((await get(`/${id}/draft`, "")).status, 401);
+
+	const save = (body: unknown, user = "a") =>
+		app.request(`/${id}/goal`, {
+			method: "POST",
+			headers: { "content-type": "application/json", "x-user": user },
+			body: JSON.stringify(body),
+		});
+	assert.equal((await save({ verdict: "fine", goal: draft })).status, 400);
+	assert.equal((await save({ verdict: "yes" })).status, 400);
+	assert.equal((await save({ verdict: "yes", goal: draft }, "b")).status, 404);
+	const saved = await save({ verdict: "yes", goal: draft });
+	assert.equal(saved.status, 201);
+	const body = patternGoalResponseSchema.parse(await saved.json());
+	assert.equal(body.pattern.verdict, "yes");
+	assert.deepEqual(
+		{ ...body.goal, id: undefined },
+		{ ...draft, id: undefined },
+	);
 });
