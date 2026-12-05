@@ -227,12 +227,12 @@ test("banks: logos, and the sandbox test bank first", { skip }, async () => {
 	).json()) as BankListResponse;
 	assert.deepEqual(body.banks, [
 		{ name: "Mock ASPSP", country: "FI", logo: null, sandbox: true },
-		{ name: "K&H Bank", country: "HU", logo: null, sandbox: false },
+		{ name: "K&H Bank", country: "HU", logo: null, sandbox: true },
 		{
 			name: "OTP Bank",
 			country: "HU",
 			logo: "https://logo.test/otp.png",
-			sandbox: false,
+			sandbox: true,
 		},
 	]);
 	// Real banks: no test bank.

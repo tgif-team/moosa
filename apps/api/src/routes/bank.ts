@@ -111,7 +111,8 @@ const toListItem = (b: EbAspsp, config: BankConfig): BankListItem => ({
 	name: b.name,
 	country: b.country,
 	logo: b.logo || null,
-	sandbox: config.sandbox && isMock(b.name),
+	// In a sandbox application every bank is a test environment, not just the mock.
+	sandbox: config.sandbox,
 });
 
 const escapeHtml = (text: string) =>
