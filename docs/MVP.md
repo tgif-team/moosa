@@ -34,6 +34,9 @@ Pattern detection, proactive nudges, nearby alternatives, real bank-notification
 | 9 | Score tiers: 67–100 green, 40–66 yellow, 0–39 red. |
 | 10 | The daily review also shows progress on weekly/monthly goals and how yesterday contributed. |
 | 11 | App and AI wording are in English. |
+| 12 | Calendar event titles and times are stored on the server when a user connects a calendar (PRD §9.2 updated). |
+| 13 | Onboarding order: welcome, the goal in your own words, sign-up as "Save your goal", then the AI goal cards. |
+| 14 | Real purchases: open banking is planned as the primary way to connect a bank; statement import stays; the iOS Shortcut route is a later, secondary option (#39). |
 
 ## Judging criteria and how the MVP answers them
 
