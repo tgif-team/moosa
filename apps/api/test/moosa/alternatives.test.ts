@@ -86,7 +86,7 @@ describe("price sources", () => {
 			"manna-abc-vamhaz-korut",
 			"bageri-raday",
 			"bistro-38-raday",
-			"ren-ze-raday",
+			"corvinus-c-canteen",
 		]) {
 			const p = place(id);
 			assert.equal(p.price, undefined, id);
@@ -340,7 +340,7 @@ describe("merchant history", () => {
 		});
 		assert.deepEqual(
 			picks.map((p) => p.placeId),
-			["leves-vamhaz-korut"],
+			["leves-vamhaz-korut", "pasta-kalvin"],
 		);
 	});
 
@@ -356,7 +356,7 @@ describe("merchant history", () => {
 		const picks = pickAlternatives({ ...demo, knownMerchants: ["Tesco"] });
 		assert.deepEqual(
 			picks.map((p) => p.placeId),
-			["leves-vamhaz-korut", "tesco-expressz-kalvin-ter"],
+			["leves-vamhaz-korut", "pasta-kalvin"],
 		);
 	});
 });

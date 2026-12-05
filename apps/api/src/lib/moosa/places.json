@@ -102,7 +102,7 @@
 				"type": "official"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "No price: the only one found was a delivery listing's, which may not be reused, and the shop's own site shows none. Never offered until one is found.",
+			"note": "No price: the shop's own site names its ready sandwiches without prices, and its last flyer has expired. Never offered until one is found.",
 			"lat": 47.488604,
 			"lng": 19.060024
 		},
@@ -297,11 +297,11 @@
 				},
 				"fri": {
 					"open": "12:00",
-					"close": "21:00"
+					"close": "21:30"
 				},
 				"sat": {
 					"open": "12:00",
-					"close": "21:00"
+					"close": "21:30"
 				},
 				"sun": {
 					"open": "12:00",
@@ -311,11 +311,11 @@
 			"replaces": ["restaurant", "delivery", "fast_food"],
 			"goalTypes": ["limit", "swap", "save_toward"],
 			"hoursSource": {
-				"url": "https://wolt.com/hu/hun/budapest/restaurant/annapurna-nepali-restaurant",
-				"type": "delivery_listing"
+				"url": "https://www.annapurnaetterem.hu/en",
+				"type": "official"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Range is the Main Courses section of the restaurant's own menu (soups from 2990). Hours are the delivery listing's (12-21), inside the longer hours on the restaurant's site.",
+			"note": "Range is the Main Courses section of the restaurant's own menu (soups from 2990). Hours are the shorter of two spans in the data of the restaurant's own site.",
 			"lat": 47.4858,
 			"lng": 19.064095,
 			"priceRange": {
@@ -423,9 +423,18 @@
 				"type": "official"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "No price: the restaurant's own digital menu (renze.menumaster.hu) is a set of pictures from February 2025 and was not read in full. Hours from the restaurant's site. Never offered until a price is found.",
+			"note": "Rice bowls K01-K15 are 3980 on the restaurant's own picture menu (uploaded February 2025, no printed date) plus a 10% service charge. Hours from the restaurant's site.",
 			"lat": 47.487934,
-			"lng": 19.062503
+			"lng": 19.062503,
+			"price": {
+				"amount": "4380",
+				"currency": "HUF"
+			},
+			"priceItem": "a rice bowl with its service charge",
+			"priceSource": {
+				"url": "https://menumaster.hu/renze-5/",
+				"type": "official_menu"
+			}
 		},
 		{
 			"id": "indonesian-culinary-raday",
@@ -592,11 +601,11 @@
 				"type": "official"
 			},
 			"hoursSource": {
-				"url": "https://www.google.com/maps/place/?q=place_id:ChIJ4_QFAVvcQUcRTTQRhux7hAk",
+				"url": "https://www.openstreetmap.org/node/3385758493",
 				"type": "third_party"
 			},
 			"checkedOn": "2026-12-05",
-			"note": "Price from the shop's November menu. Hours are the map listing's; the shop's site gives none."
+			"note": "Price from the shop's November menu. Hours from OpenStreetMap (ODbL); the shop's site gives none."
 		},
 		{
 			"id": "leves-vamhaz-korut",
@@ -708,66 +717,6 @@
 					"checkedOn": "2026-12-05"
 				}
 			}
-		},
-		{
-			"id": "kaiserin-raday",
-			"name": "Kaiserin",
-			"merchantNames": ["Kaiserin"],
-			"address": "Ráday u. 5, 1092 Budapest",
-			"kind": "restaurant",
-			"walkMinutes": 7,
-			"lat": 47.488028,
-			"lng": 19.062599,
-			"hours": {
-				"mon": {
-					"open": "11:30",
-					"close": "20:00"
-				},
-				"tue": {
-					"open": "11:30",
-					"close": "20:00"
-				},
-				"wed": {
-					"open": "11:30",
-					"close": "20:00"
-				},
-				"thu": {
-					"open": "11:30",
-					"close": "20:00"
-				},
-				"fri": {
-					"open": "11:30",
-					"close": "21:00"
-				},
-				"sat": {
-					"open": "12:00",
-					"close": "21:00"
-				},
-				"sun": {
-					"open": "12:00",
-					"close": "21:00"
-				}
-			},
-			"replaces": ["restaurant", "delivery", "fast_food"],
-			"goalTypes": ["limit", "swap", "save_toward"],
-			"hoursSource": {
-				"url": "https://www.kaiserin.hu/",
-				"type": "official"
-			},
-			"checkedOn": "2026-12-05",
-			"priceRange": {
-				"min": 2990,
-				"max": 3450,
-				"currency": "HUF",
-				"per": "item",
-				"label": "Kaiserschmarrn",
-				"source": {
-					"url": "https://kaiserin.hu/menu/",
-					"type": "official_menu",
-					"checkedOn": "2026-12-05"
-				}
-			},
-			"note": "Range is the ready-made Kaiserschmarrn on the restaurant's own menu; a build-your-own base starts at 1790."
 		},
 		{
 			"id": "goodbar-kecskemeti",
@@ -885,6 +834,420 @@
 			},
 			"checkedOn": "2026-12-05",
 			"note": "Price is the cheapest dish shown on the restaurant's site."
+		},
+		{
+			"id": "bodon-vamhaz-korut",
+			"name": "Bödön Kifőzde",
+			"merchantNames": ["Bödön"],
+			"address": "Vámház krt. 8, 1053 Budapest",
+			"kind": "canteen",
+			"price": {
+				"amount": "2550",
+				"currency": "HUF"
+			},
+			"priceItem": "the daily menu",
+			"walkMinutes": 2,
+			"lat": 47.487987,
+			"lng": 19.058979,
+			"hours": {
+				"mon": {
+					"open": "10:00",
+					"close": "16:00"
+				},
+				"tue": {
+					"open": "10:00",
+					"close": "16:00"
+				},
+				"wed": {
+					"open": "10:00",
+					"close": "16:00"
+				},
+				"thu": {
+					"open": "10:00",
+					"close": "16:00"
+				},
+				"fri": {
+					"open": "10:00",
+					"close": "16:00"
+				},
+				"sat": null,
+				"sun": null
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://xn--bdn-snab.ihi.hu/napi-ajanlat.html",
+				"type": "official_menu"
+			},
+			"hoursSource": {
+				"url": "https://www.openstreetmap.org/node/3337030296",
+				"type": "third_party"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Daily menu price from the shop's own page, which shows no real date. Hours from OpenStreetMap (ODbL)."
+		},
+		{
+			"id": "claro-raday",
+			"name": "Claro Bisztró",
+			"merchantNames": ["Claro Bisztró", "Claro"],
+			"address": "Ráday u. 35, 1092 Budapest",
+			"kind": "restaurant",
+			"price": {
+				"amount": "2400",
+				"currency": "HUF"
+			},
+			"priceItem": "a two-course lunch menu",
+			"walkMinutes": 9,
+			"lat": 47.484763,
+			"lng": 19.064846,
+			"hours": {
+				"mon": {
+					"open": "11:30",
+					"close": "15:00"
+				},
+				"tue": {
+					"open": "11:30",
+					"close": "15:00"
+				},
+				"wed": {
+					"open": "11:30",
+					"close": "15:00"
+				},
+				"thu": {
+					"open": "11:30",
+					"close": "15:00"
+				},
+				"fri": {
+					"open": "11:30",
+					"close": "15:00"
+				},
+				"sat": null,
+				"sun": null
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://www.clarobisztro.hu/menu",
+				"type": "official_menu"
+			},
+			"hoursSource": {
+				"url": "https://www.clarobisztro.hu/menu",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Two-course daily menu for 30 November to 4 December from the picture on the restaurant's site; takeaway packaging extra. Hours are the lunch hours."
+		},
+		{
+			"id": "pasta-kalvin",
+			"name": "PASTA. Kálvin tér",
+			"merchantNames": ["PASTA. Kálvin", "Pastapont"],
+			"address": "Kálvin tér 2, 1053 Budapest",
+			"kind": "fast_food",
+			"price": {
+				"amount": "2500",
+				"currency": "HUF"
+			},
+			"priceItem": "any pasta",
+			"walkMinutes": 6,
+			"lat": 47.4895,
+			"lng": 19.06105,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "20:00"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "20:00"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "20:00"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "20:00"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "20:00"
+				},
+				"sat": {
+					"open": "11:00",
+					"close": "20:00"
+				},
+				"sun": {
+					"open": "11:00",
+					"close": "20:00"
+				}
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://www.facebook.com/pastapont",
+				"type": "official"
+			},
+			"hoursSource": {
+				"url": "https://www.openstreetmap.org/node/2562574962",
+				"type": "third_party"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Price from the shop's own post of 1 December (every pasta 2500). Hours from OpenStreetMap (ODbL)."
+		},
+		{
+			"id": "napfenyes-ferenciek",
+			"name": "Napfényes Étterem",
+			"merchantNames": ["Napfényes"],
+			"address": "Ferenciek tere 2, 1053 Budapest",
+			"kind": "restaurant",
+			"price": {
+				"amount": "2600",
+				"currency": "HUF"
+			},
+			"priceItem": "a vegan daily-menu main",
+			"walkMinutes": 11,
+			"lat": 47.49236,
+			"lng": 19.05508,
+			"hours": {
+				"mon": {
+					"open": "11:30",
+					"close": "16:00"
+				},
+				"tue": {
+					"open": "11:30",
+					"close": "16:00"
+				},
+				"wed": {
+					"open": "11:30",
+					"close": "16:00"
+				},
+				"thu": {
+					"open": "11:30",
+					"close": "16:00"
+				},
+				"fri": {
+					"open": "11:30",
+					"close": "16:00"
+				},
+				"sat": null,
+				"sun": null
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://napfenyesetterem.hu/vegan-vegetarianus-napi-ajanlatok/",
+				"type": "official_menu"
+			},
+			"hoursSource": {
+				"url": "https://napfenyesetterem.hu/",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Vegan daily-menu main from the restaurant's own page (7 December); service fee and packaging extra. Hours are the daily-menu hours on weekdays."
+		},
+		{
+			"id": "opus-matyas",
+			"name": "Opus Jazz Club",
+			"merchantNames": ["Opus Jazz Club", "BMC"],
+			"address": "Mátyás u. 8, 1093 Budapest",
+			"kind": "restaurant",
+			"price": {
+				"amount": "2970",
+				"currency": "HUF"
+			},
+			"priceItem": "a two-course daily menu",
+			"walkMinutes": 5,
+			"lat": 47.485614,
+			"lng": 19.061219,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "15:00"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "15:00"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "15:00"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "15:00"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "15:00"
+				},
+				"sat": null,
+				"sun": null
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://opusjazzclub.hu/etlap",
+				"type": "official_menu"
+			},
+			"hoursSource": {
+				"url": "https://opusjazzclub.hu/rolunk",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Two-course daily menu for the week of 7 December, service included. The page shows 2970 / 3850 for eating in / takeaway; check in person. Hours are lunchtime only."
+		},
+		{
+			"id": "puder-raday",
+			"name": "Púder Bárszínház",
+			"merchantNames": ["Púder"],
+			"address": "Ráday u. 8, 1092 Budapest",
+			"kind": "restaurant",
+			"price": {
+				"amount": "3490",
+				"currency": "HUF"
+			},
+			"priceItem": "a soup-and-main lunch menu",
+			"walkMinutes": 6,
+			"lat": 47.488485,
+			"lng": 19.062516,
+			"hours": {
+				"mon": {
+					"open": "12:00",
+					"close": "15:00"
+				},
+				"tue": {
+					"open": "12:00",
+					"close": "15:00"
+				},
+				"wed": {
+					"open": "12:00",
+					"close": "15:00"
+				},
+				"thu": {
+					"open": "12:00",
+					"close": "15:00"
+				},
+				"fri": {
+					"open": "12:00",
+					"close": "15:00"
+				},
+				"sat": null,
+				"sun": null
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"priceSource": {
+				"url": "https://puderbar.hu/programok/ebedmenu/",
+				"type": "official_menu"
+			},
+			"hoursSource": {
+				"url": "https://puderbar.hu/programok/ebedmenu/",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Weekday lunch menu from the bar's own page, which is undated; takeaway packaging 300 extra."
+		},
+		{
+			"id": "an-asian-raday",
+			"name": "AN Asian Restaurant",
+			"merchantNames": ["AN Asian"],
+			"address": "Ráday u. 20, 1092 Budapest",
+			"kind": "restaurant",
+			"walkMinutes": 7,
+			"lat": 47.486849,
+			"lng": 19.063686,
+			"hours": {
+				"mon": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"tue": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"wed": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"thu": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"fri": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"sat": {
+					"open": "11:00",
+					"close": "22:00"
+				},
+				"sun": {
+					"open": "11:00",
+					"close": "22:00"
+				}
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"hoursSource": {
+				"url": "https://www.anasianrestaurant.com",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "Range is the pho soups and noodle mains on the restaurant's own menu; the whole menu was not read.",
+			"priceRange": {
+				"min": 2390,
+				"max": 4390,
+				"currency": "HUF",
+				"per": "main_dish",
+				"label": "pho and noodles",
+				"source": {
+					"url": "https://www.anasianrestaurant.com/menu",
+					"type": "official_menu",
+					"checkedOn": "2026-12-05"
+				}
+			}
+		},
+		{
+			"id": "corvinus-c-canteen",
+			"name": "Corvinus canteen, Building C",
+			"merchantNames": ["Corvinus menza", "Corvinus büfé"],
+			"address": "Közraktár u. 4-6, 1093 Budapest",
+			"kind": "canteen",
+			"walkMinutes": 5,
+			"lat": 47.485009,
+			"lng": 19.061166,
+			"hours": {
+				"mon": {
+					"open": "11:45",
+					"close": "14:00"
+				},
+				"tue": {
+					"open": "11:45",
+					"close": "14:00"
+				},
+				"wed": {
+					"open": "11:45",
+					"close": "14:00"
+				},
+				"thu": {
+					"open": "11:45",
+					"close": "14:00"
+				},
+				"fri": {
+					"open": "11:45",
+					"close": "14:00"
+				},
+				"sat": null,
+				"sun": null
+			},
+			"replaces": ["restaurant", "delivery", "fast_food"],
+			"goalTypes": ["limit", "swap", "save_toward"],
+			"hoursSource": {
+				"url": "https://www.uni-corvinus.hu/post/hir/hot-meals-are-available-on-weekdays-at-noon-in-the-cafeteria-of-building-c/?lang=en",
+				"type": "official"
+			},
+			"checkedOn": "2026-12-05",
+			"note": "No price: the university publishes no current one. Hours are from its 2022 article. Never offered until a price is checked in person."
 		},
 		{
 			"id": "humana-ferenc-korut",
