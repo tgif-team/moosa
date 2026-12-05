@@ -96,7 +96,12 @@ async function cachedRows(userId: string, from: string, to: string) {
 	return new Map(rows.map((r) => [r.date, r]));
 }
 
-async function store(
+/**
+ * Stores one day's review. A rules insight never replaces a stored AI one for
+ * the same data (#135): a range request that read the cache before the daily
+ * request stored its text would otherwise undo it.
+ */
+export async function storeReview(
 	userId: string,
 	date: string,
 	fp: string,
@@ -122,6 +127,7 @@ async function store(
 				insightSource: values.insightSource,
 				computedAt: values.computedAt,
 			},
+			setWhere: sql`excluded.insight_source = 'llm' or ${reviewCache.insightSource} <> 'llm' or ${reviewCache.fingerprint} <> excluded.fingerprint`,
 		});
 }
 
@@ -181,7 +187,7 @@ async function reviewFor(
 		const insight = await write(review);
 		const upgraded = { ...review, insight: insight.text };
 		if (insight.source === "llm")
-			await store(userId, date, fp, upgraded, "llm");
+			await storeReview(userId, date, fp, upgraded, "llm");
 		return { review: upgraded, input, hit: true };
 	}
 	const computed = computeDailyReview(input);
@@ -190,7 +196,7 @@ async function reviewFor(
 		? await write(computed)
 		: { text: withFeel(computed.insight, dayFeel), source: "rules" as const };
 	const review = { ...computed, insight: insight.text };
-	await store(userId, date, fp, review, insight.source);
+	await storeReview(userId, date, fp, review, insight.source);
 	return { review, input, hit: false };
 }
 
