@@ -8,6 +8,7 @@ import {
 	fineMessage,
 	patternCount,
 	patternFraction,
+	patternQuestion,
 	patternState,
 	patternSummary,
 	patternTitle,
@@ -259,4 +260,26 @@ test("patterns: the words for Fine and for an empty tab", () => {
 	assert.equal(emptyCopy(false).title, "Nothing repeats yet");
 	for (const copy of [emptyCopy(true), emptyCopy(false)])
 		assert.ok(copy.body.endsWith("."));
+});
+
+test("a care pattern asks for a plan, the others whether to change", () => {
+	assert.equal(patternQuestion({}), "Would you like to change this?");
+	assert.equal(
+		patternQuestion({ care: null }),
+		"Would you like to change this?",
+	);
+	assert.equal(
+		patternQuestion({
+			care: {
+				kind: "hard_day",
+				question: "Want a plan for those days?",
+				option: {
+					line: "You could pack something for those days.",
+					source: "idea",
+					sourceNote: "A general idea, not a specific place.",
+				},
+			},
+		}),
+		"Want a plan for those days?",
+	);
 });

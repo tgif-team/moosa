@@ -197,7 +197,11 @@ function purchaseEvents(
 		];
 	const rough = said === "rough_day";
 	const factor = rough ? ROUGH_DAY_PENALTY_FACTOR : 1;
-	const tail = rough ? ", softened for a rough day" : "";
+	const tail = !rough
+		? ""
+		: x.auto
+			? `, softened for a demanding day: ${x.auto}`
+			: ", softened for a rough day";
 	const events: Event[] = [];
 	if (offGoalIds.has(x.t.id))
 		events.push({

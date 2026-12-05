@@ -163,6 +163,14 @@ export function visibleDays<T>(days: readonly T[], expanded: boolean): T[] {
 }
 
 /**
+ * The one question under a pattern. Convenience food on training days or on
+ * hard days (#145) is never a fault, so it asks for a plan instead.
+ */
+export function patternQuestion(p: Pick<Pattern, "care">): string {
+	return p.care?.question ?? "Would you like to change this?";
+}
+
+/**
  * What "Fine for me" means: said before it is saved, and again next to Undo
  * once it is.
  */

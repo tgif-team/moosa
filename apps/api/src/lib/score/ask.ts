@@ -29,14 +29,29 @@ export type AskState = {
 	askLeft: number;
 };
 
-/** The day's ask set, ranked; the same whatever has been answered. */
-export function askSetFor(input: ScoreInput, max = ASK_ABOUT_MAX): AskAbout[] {
-	// Rank before any answer: the user's kinds would soften costs and drop
+/** A penalised purchase of the day, with its cost before any answer. */
+export type Penalised = {
+	item: AskAbout;
+	/** Points it costs with no answer, as a positive number. */
+	cost: number;
+	amount: number;
+	at: string;
+	/** Category key (`categoryKey`), null when none. */
+	category: string | null;
+};
+
+/**
+ * The day's purchases that Conscious choices penalises (off-goal,
+ * late-night impulse), before any answer and before any hard-day decision
+ * (#145), leaving out purchases made after a Pause. Unranked.
+ */
+export function penalisedFor(input: ScoreInput): Penalised[] {
+	// Before any answer: the user's kinds would soften costs and drop
 	// answered purchases. Planned-by-Pause ids stay (they are not answers).
-	const p = prepare({ ...input, purchaseContext: {} });
+	const p = prepare({ ...input, purchaseContext: {}, hardDay: undefined });
 	const day = dayOf(p, input.date);
 	const { offGoalIds } = goalsContributor(p, day);
-	const costs = day.purchases.flatMap((x) => {
+	return day.purchases.flatMap((x) => {
 		if (x.reflection || x.said !== null) return [];
 		const offGoal = offGoalIds.has(x.t.id);
 		const impulse =
@@ -57,9 +72,29 @@ export function askSetFor(input: ScoreInput, max = ASK_ABOUT_MAX): AskAbout[] {
 			reason: reasons[0],
 			reasons,
 		};
-		return [{ item, cost, amount: x.amount, at: x.t.occurredAt }];
+		return [
+			{
+				item,
+				cost,
+				amount: x.amount,
+				at: x.t.occurredAt,
+				category: x.category,
+			},
+		];
 	});
-	return costs
+}
+
+/**
+ * The day's ask set, ranked; the same whatever has been answered. #145: a
+ * purchase Moosa excused as a hard day (`hardDay` band "excuse") is not in
+ * it (there is nothing to ask), and one it is unsure about (band "ask")
+ * carries `suggest: "rough_day"`. Both come from stored decisions, never
+ * from answers, so answering still never changes the set.
+ */
+export function askSetFor(input: ScoreInput, max = ASK_ABOUT_MAX): AskAbout[] {
+	const marks = input.hardDay ?? {};
+	return penalisedFor(input)
+		.filter((c) => marks[c.item.transactionId]?.band !== "excuse")
 		.sort(
 			(a, b) =>
 				b.cost - a.cost ||
@@ -68,7 +103,11 @@ export function askSetFor(input: ScoreInput, max = ASK_ABOUT_MAX): AskAbout[] {
 				a.item.transactionId.localeCompare(b.item.transactionId),
 		)
 		.slice(0, max)
-		.map((c) => c.item);
+		.map((c) =>
+			marks[c.item.transactionId]?.band === "ask"
+				? { ...c.item, suggest: "rough_day" as const }
+				: c.item,
+		);
 }
 
 /**

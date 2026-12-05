@@ -18,19 +18,26 @@
  * At most one pattern per category, MAX_PATTERNS in all.
  */
 
-import type { PatternSituation, Transaction } from "@moosa/shared";
+import type { PatternSituation } from "@moosa/shared";
 import { buildContext } from "../context";
 import { detectFixedCosts } from "../review/fixed-costs";
 import type { RawTransaction, RawWindow } from "../review/load";
 import { median, toMoney } from "../score/util";
+import { type CareOptions, detectCare, withCare } from "./care";
+import {
+	chanceOfAtLeast,
+	DAY_MINUTES,
+	HOUR_MINUTES,
+	historyOf,
+	toTransaction,
+	typicalTime,
+	type WindowPurchase,
+} from "./rows";
 import {
 	daysOnRecord,
 	enoughEvidence,
-	LOOKBACK_DAYS,
 	localDay,
-	localMinutes,
 	longDays,
-	shiftDay,
 	similarDates,
 	TIME_ZONE,
 	weekdayPlural,
@@ -93,13 +100,7 @@ const SPECIFICITY: Kind[] = [
 	"time_of_day",
 ];
 
-type Purchase = {
-	row: RawTransaction;
-	date: string;
-	/** Local minutes after midnight; null when only the date is real. */
-	minutes: number | null;
-	band: TimeOfDay | null;
-};
+type Purchase = WindowPurchase & { band: TimeOfDay | null };
 
 type Candidate = {
 	situation: PatternSituation;
@@ -111,24 +112,7 @@ type Candidate = {
 	counts?: (p: Purchase) => boolean;
 };
 
-/** Probability of at least `k` hits in `n` tries, each with probability `p`. */
-function chanceOfAtLeast(k: number, n: number, p: number) {
-	let term = (1 - p) ** n;
-	let below = 0;
-	if (p >= 1) return 1;
-	for (let i = 0; i < k; i++) {
-		below += term;
-		term *= ((n - i) / (i + 1)) * (p / (1 - p));
-	}
-	return Math.max(0, 1 - below);
-}
-
 type Found = { pattern: DetectedPattern; share: number; lift: number };
-
-const HOUR_MINUTES = 60;
-const DAY_MINUTES = 1440;
-/** Before 05:00 is still the same night, for the typical time. */
-const NIGHT_ENDS = 5 * HOUR_MINUTES;
 
 const shareOf = (days: string[], hit: Set<string>) =>
 	days.length ? days.filter((d) => hit.has(d)).length / days.length : 0;
@@ -144,28 +128,6 @@ const bandOf = (row: RawTransaction) =>
 
 /** Indexed like `weekdayOf`: 0 = Sunday. */
 const WEEKDAYS: Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-
-const toTransaction = (row: RawTransaction): Transaction => ({
-	id: row.id,
-	money: { amount: row.amount, currency: row.currency },
-	merchantRaw: row.merchantRaw,
-	merchantName: row.merchantName,
-	category: row.category,
-	occurredAt: row.occurredAt.toISOString(),
-	source: row.source,
-});
-
-function typicalTime(purchases: Purchase[]): string | null {
-	const minutes = purchases
-		.map((p) => p.minutes)
-		.filter((m): m is number => m !== null)
-		.map((m) => (m < NIGHT_ENDS ? m + DAY_MINUTES : m));
-	const mid = median(minutes);
-	if (mid === null) return null;
-	const m = Math.round(mid) % DAY_MINUTES;
-	const two = (n: number) => String(n).padStart(2, "0");
-	return `${two(Math.floor(m / HOUR_MINUTES))}:${two(m % HOUR_MINUTES)}`;
-}
 
 /**
  * Days where LONG_GAP_HOURS passed after a food purchase with no other food
@@ -275,35 +237,17 @@ function keyOf(s: PatternSituation, category: string) {
 	return [s.kind, s.weekday, s.timeOfDay, category].filter(Boolean).join(":");
 }
 
-export function detectPatterns(raw: RawWindow, now: Date): Detection {
-	const today = localDay(now);
-	const spending = raw.transactions
-		.filter((t) => Number(t.amount) > 0)
-		.map((row) => ({ row, date: localDay(row.occurredAt) }))
-		.filter((p) => p.date < today)
-		.sort(
-			(a, b) =>
-				a.row.occurredAt.getTime() - b.row.occurredAt.getTime() ||
-				a.row.id.localeCompare(b.row.id),
-		);
-	const first = spending[0]?.date;
-	const windowStart = shiftDay(today, -LOOKBACK_DAYS);
-	// Newest first. A day before the first purchase on record says nothing.
-	const days: string[] = [];
-	for (let back = 1; back <= LOOKBACK_DAYS; back++) {
-		const date = shiftDay(today, -back);
-		if (!first || date < first) break;
-		days.push(date);
-	}
-
-	const purchases: Purchase[] = spending
-		.filter((p) => p.date >= windowStart)
-		.map(({ row, date }) => ({
-			row,
-			date,
-			minutes: row.dateOnly ? null : localMinutes(row.occurredAt),
-			band: bandOf(row),
-		}));
+export function detectPatterns(
+	raw: RawWindow,
+	now: Date,
+	options: CareOptions = {},
+): Detection {
+	const history = historyOf(raw, now);
+	const { today, spending, days } = history;
+	const purchases: Purchase[] = history.purchases.map((p) => ({
+		...p,
+		band: bandOf(p.row),
+	}));
 	if (days.length < LEARNING_DAYS || !purchases.length)
 		return { patterns: [], learning: true };
 
@@ -429,11 +373,16 @@ export function detectPatterns(raw: RawWindow, now: Date): Detection {
 		if (best) patterns.push(best);
 	}
 
+	const situational = patterns
+		.sort(stronger)
+		.slice(0, MAX_PATTERNS)
+		.map((f) => f.pattern);
 	return {
-		patterns: patterns
-			.sort(stronger)
-			.slice(0, MAX_PATTERNS)
-			.map((f) => f.pattern),
+		patterns: withCare(
+			situational,
+			detectCare(raw, now, options),
+			MAX_PATTERNS,
+		),
 		learning: false,
 	};
 }

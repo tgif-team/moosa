@@ -13,7 +13,7 @@ import type { DetectedPattern } from "./types";
 
 type Worded = Pick<
 	DetectedPattern,
-	"situation" | "category" | "matched" | "of" | "weeklyCost"
+	"situation" | "category" | "matched" | "of" | "weeklyCost" | "care"
 >;
 
 /** Everything the model may see: no purchases, merchants or calendar titles. */
@@ -41,6 +41,8 @@ const rounded = ({ amount, currency }: Money): Money => ({
 
 /** Null when the pattern must not be sent to the model. */
 export function explainInput(p: Worded): ExplainInput | null {
+	// Care patterns (#145) have their own words (`careSentence`).
+	if (p.care) return null;
 	if (!KNOWN_CATEGORIES.has(p.category)) return null;
 	return {
 		situation: p.situation.label,

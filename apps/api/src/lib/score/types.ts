@@ -33,6 +33,14 @@ export type ExceptionDay = {
 	expectedExtra?: number;
 };
 
+/**
+ * #145: a stored hard-day decision applied to one purchase (docs/SCORE.md
+ * "Hard-day purchases"). `excuse`: counts as "Rough day" unless the user
+ * picked a kind, and leaves the ask set; `reason` names the day's load.
+ * `ask`: stays in the ask set with "Rough day" suggested.
+ */
+export type HardDayMark = { band: "excuse"; reason: string } | { band: "ask" };
+
 /** An AI-made goal match: a bare goalId counts against the goal (limit subject, swap "avoid"). */
 export type GoalMatch = string | { goalId: string; side: "avoid" | "prefer" };
 
@@ -64,6 +72,12 @@ export type ScoreInput = {
 	 * only soften a purchase's cost, never add one.
 	 */
 	purchaseContext?: Record<string, PurchaseContextKind>;
+	/**
+	 * #145: transactionId → the hard-day decision's band (only purchases in
+	 * the excuse or ask band are listed). Built by the review loader from
+	 * stored decisions; a kind in `purchaseContext` always wins.
+	 */
+	hardDay?: Record<string, HardDayMark>;
 	/** Planned exception days over the same window. */
 	exceptionDays?: ExceptionDay[];
 	/** Rent, bills and other fixed costs, left out of flexible spending. */

@@ -19,6 +19,7 @@ import { getUserGoals } from "../pause/goals";
 import { todayIn } from "../review/dates";
 import { loadRawWindow, type RawWindow } from "../review/load";
 import { median, sum, toMoney } from "../score/util";
+import { careSentence } from "./care";
 import { coveringGoalId } from "./covered";
 import {
 	type Explainer,
@@ -39,7 +40,7 @@ import {
 import type { DetectedPattern, Detection } from "./types";
 
 /** Bump when the detector's rules change, to recompute stored results. */
-export const PATTERNS_VERSION = "patterns-v2";
+export const PATTERNS_VERSION = "patterns-v5";
 /** All model calls of one request together. */
 export const EXPLAIN_BUDGET_MS = 3000;
 /** The rest are worded on a later load. */
@@ -80,8 +81,13 @@ const wordingHash = (input: ExplainInput) => sha([PATTERNS_VERSION, input]);
 /** A stored row with its purchases joined back in. */
 type Row = Omit<StoredPattern, "data"> & { data: DetectedPattern };
 
-/** The cached model sentence for the current numbers, else the rule's. */
+/**
+ * The cached model sentence for the current numbers, else the rule's. Care
+ * patterns (#145) keep their own credit-first words: never the model's.
+ */
 function storedSentence(row: Row): string {
+	const care = careSentence(row.data);
+	if (care) return care;
 	const input = explainInput(row.data);
 	const cached =
 		input && row.wording?.hash === wordingHash(input)

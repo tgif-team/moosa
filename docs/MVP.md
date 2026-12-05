@@ -59,7 +59,7 @@ Real bank-notification reading (dropped from the plan, see decision 15), Health 
 | User experience | 20% | Onboarding to first score in under a minute; one dominant number; works live. |
 | AI-native execution | 20% | AI structures goals, words the daily review, and asks the right question at checkout from the user's goals. |
 | Scope: real vs fake | 15% | Core loop is real (goals, scoring, Pause). Seeded transactions and context are disclosed as mocks. |
-| Judgement & trade-offs | 15% | Rules for scoring (predictable), AI for language. Seeded data over fragile notification reading. |
+| Judgement & trade-offs | 15% | Rules compute the score (predictable), AI for language. The AI makes a few yes/no calls the rules can't: whether an unclear purchase counts toward a goal, and whether a demanding day explains a quick get-through purchase, which then gets the same treatment as a "Rough day" answer. The user's own answer always wins. Seeded data over fragile notification reading. |
 | Originality | 10% | Context behind spending plus a conscious pause at checkout. |
 
 ## Lanes

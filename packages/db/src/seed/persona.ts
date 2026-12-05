@@ -117,7 +117,33 @@ const TIMETABLE: Record<number, [string, string, string][]> = {
 	],
 	5: [["09:00", "11:00", "Economics"]],
 };
-const GYM_DAYS = new Set([1, 3, 5]);
+/**
+ * #145: days far heavier than this persona's usual (not the weekly long
+ * Tuesday): [weekday, k-th latest one before today, extra classes]. Each ends
+ * in a quick dinner after the last class: fast food on the way home, except
+ * the latest Monday (the demo's demanding day: booked until 19:30), which
+ * ends in delivery at home. The fast-food days end late but stay under 5
+ * booked hours, so the planted long-Tuesday pattern stays the strongest
+ * fast-food pattern on the Patterns screen.
+ */
+const HEAVY_DAYS: [number, number, [string, string, string][]][] = [
+	[
+		1,
+		1,
+		[
+			["14:00", "17:10", "Group project workshop"],
+			["17:40", "19:30", "Statistics consultation"],
+		],
+	],
+	[5, 2, [["16:30", "19:15", "Business simulation"]]],
+	[3, 2, [["18:10", "19:40", "Probability: extra session"]]],
+	[1, 3, [["17:50", "19:30", "Case competition briefing"]]],
+	[3, 4, [["18:00", "19:45", "Probability: extra session"]]],
+];
+/** #145: Sunday-morning gym sessions, the k-th latest Sundays (once a week since the membership). */
+const TRAINING_SUNDAYS = [1, 2, 3, 4, 5];
+/** The one of them she bought groceries and cooked after. */
+const TRAINING_COOKED = 3;
 
 function mulberry32(seed: number) {
 	let a = seed;
@@ -180,6 +206,20 @@ export function buildPersona(now: Date = new Date()) {
 	);
 	// The latest long day is always a fast-food one; the second latest is the exception.
 	const longDayTotal = dates.filter((d) => weekday(d) === 2).length;
+	/** The k-th latest `wd` in the window (1 = the latest). */
+	const latest = (wd: number, k: number) =>
+		dates.filter((d) => weekday(d) === wd).at(-k);
+	const heavy = new Map(
+		HEAVY_DAYS.map(([wd, k, extra]) => [latest(wd, k), extra] as const),
+	);
+	const demandingDay = latest(1, 1);
+	const training = new Map(
+		TRAINING_SUNDAYS.map((k) => [latest(0, k), k] as const),
+	);
+	// D1: the second-latest Thursday deadline's delivery came on its eve.
+	const eveDelivery = dates
+		.filter((d) => weekday(d) === 4 && biweeklyDeadline(d))
+		.at(-2);
 
 	for (const date of dates) {
 		rand = mulberry32(Number(date.replaceAll("-", "")));
@@ -187,9 +227,8 @@ export function buildPersona(now: Date = new Date()) {
 		const weekend = day === 0 || day === 6;
 		const isYesterday = date === yesterday;
 		// A deadline every other Thursday, plus one yesterday for the demo.
-		const deadline =
-			isYesterday ||
-			(day === 4 && Math.floor(Date.parse(date) / (7 * 86_400_000)) % 2 === 0);
+		const deadline = isYesterday || (day === 4 && biweeklyDeadline(date));
+		const extraClasses = heavy.get(date);
 		const dayTx: SeedTransaction[] = [];
 
 		const buy = (
@@ -216,7 +255,10 @@ export function buildPersona(now: Date = new Date()) {
 		const around = (hour: number) =>
 			`${String(hour).padStart(2, "0")}:${String(int(0, 59)).padStart(2, "0")}`;
 
-		for (const [n, [start, end, title]] of (TIMETABLE[day] ?? []).entries()) {
+		for (const [n, [start, end, title]] of [
+			...(TIMETABLE[day] ?? []),
+			...(extraClasses ?? []),
+		].entries()) {
 			calendarEvents.push({
 				id: seedId(`class-${date}-${n}`),
 				kind: "class",
@@ -236,11 +278,12 @@ export function buildPersona(now: Date = new Date()) {
 				source: "seed",
 			});
 		}
-		if (GYM_DAYS.has(day)) {
+		const trainingWeek = training.get(date);
+		if (trainingWeek !== undefined) {
 			workouts.push({
 				id: seedId(`gym-${date}`),
-				startedAt: at(date, "17:30"),
-				endedAt: at(date, "18:45"),
+				startedAt: at(date, "10:30"),
+				endedAt: at(date, "11:45"),
 				source: "seed",
 			});
 		}
@@ -253,7 +296,12 @@ export function buildPersona(now: Date = new Date()) {
 			else buy("fast_food", `17:2${int(0, 9)}`, "other");
 		} else if (weekend) {
 			if (chance(0.6)) buy("groceries", around(11), "home");
-			if (chance(0.5)) buy("restaurant", around(13), "other");
+			if (trainingWeek !== undefined) {
+				// Home from the gym, hungry, nothing in the fridge: delivery.
+				if (trainingWeek === TRAINING_COOKED)
+					buy("groceries", `12:1${int(0, 9)}`, "other");
+				else buy("delivery", `12:4${int(0, 9)}`, "home");
+			} else if (chance(0.5)) buy("restaurant", around(13), "other");
 			// Pattern 3: weekend nights out (joy spending, marked fine).
 			if (day === 6 || chance(0.3)) {
 				buy("bars", around(22), "other");
@@ -264,12 +312,27 @@ export function buildPersona(now: Date = new Date()) {
 		} else {
 			if (chance(0.6)) buy("coffee", around(9), "campus");
 			buy("canteen", around(13), "campus");
-			if (chance(0.5)) buy("groceries", around(19), "home");
+			const lastClass = extraClasses?.at(-1)?.[1];
+			if (lastClass) {
+				// A day far heavier than usual: a quick dinner after the last class.
+				const after = addMinutes(lastClass, int(25, 50));
+				// One meal, not a feast: under the cap for a get-through purchase.
+				if (date === demandingDay)
+					buy("delivery", addMinutes(lastClass, 70), "home", [
+						"FOODORA HU BUDAPEST",
+						"Foodora",
+						4200,
+						5200,
+					]);
+				else buy("fast_food", after, "other");
+			} else if (chance(0.5)) buy("groceries", around(19), "home");
 			if (chance(0.35)) buy("transport", around(8), "other");
 		}
 
-		// Pattern 2: deadline night, late delivery.
-		if (deadline) buy("delivery", around(22), "home");
+		// Pattern 2: deadline night, late delivery (once on the eve instead, D1).
+		if (deadline && date !== eveDelivery) buy("delivery", around(22), "home");
+		if (eveDelivery && date === addDays(eveDelivery, -1))
+			buy("delivery", around(22), "home");
 
 		if (chance(0.12)) buy("shopping", around(16), "other");
 		if (chance(0.05)) buy("entertainment", around(20), "other");
@@ -299,6 +362,45 @@ export function buildPersona(now: Date = new Date()) {
 	return { goal: SEED_GOAL, transactions, calendarEvents, workouts };
 }
 
+/** A Moodle deadline every other Thursday. */
+function biweeklyDeadline(date: string) {
+	return Math.floor(Date.parse(date) / (7 * 86_400_000)) % 2 === 0;
+}
+
+/** "19:30" plus `minutes`, as "HH:MM" (same day). */
+function addMinutes(time: string, minutes: number) {
+	const [h, m] = time.split(":").map(Number) as [number, number];
+	const total = Math.min(h * 60 + m + minutes, 23 * 60 + 59);
+	return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
 function weekday(date: string) {
 	return new Date(`${date}T12:00:00Z`).getUTCDay();
+}
+
+/**
+ * The persona's gym membership (#145): a monthly payment on the same day of
+ * the month, the last one 5 days ago, so the 42 days always hold two. Kept
+ * out of `buildPersona`, whose days the score and pattern tests read, and
+ * added by `seedUser`. A "subscription", so the score leaves it out as a
+ * fixed cost.
+ */
+export function buildGymMembership(now: Date = new Date()): SeedTransaction[] {
+	const last = addDays(localDate(now), -5);
+	const [y, m, d] = last.split("-").map(Number) as [number, number, number];
+	const day = Math.min(d, 28);
+	const pad = (n: number) => String(n).padStart(2, "0");
+	const previous = m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
+	return [`${previous}-${pad(day)}`, `${y}-${pad(m)}-${pad(day)}`].map(
+		(date) => ({
+			id: seedId(`gym-membership-${date}`),
+			money: { amount: "12990", currency: "HUF" },
+			merchantRaw: "CORVIN FITNESS BUDAPEST",
+			merchantName: "Corvin Fitness",
+			category: "subscription",
+			occurredAt: at(date, "07:00"),
+			locationType: "gym",
+			source: "seed",
+		}),
+	);
 }

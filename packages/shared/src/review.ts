@@ -26,6 +26,16 @@ export const reviewRangeQuerySchema = z.object({
 	to: dateSchema,
 });
 
+/** #145: an automatic purchase-context kind and why. */
+export const autoContextSchema = z.object({
+	kind: z.literal("rough_day"),
+	by: z.literal("ai"),
+	source: z.enum(["model", "fallback"]),
+	reason: z.string().min(1),
+});
+
+export type AutoContext = z.infer<typeof autoContextSchema>;
+
 /** One purchase of the reviewed day, with the context it happened in. */
 export const timelineItemSchema = transactionSchema.extend({
 	context: contextSnapshotSchema,
@@ -37,6 +47,14 @@ export const timelineItemSchema = transactionSchema.extend({
 	 * purchase has no answer.
 	 */
 	contextKind: purchaseContextKindSchema.nullable().optional(),
+	/**
+	 * #145: Moosa counted this purchase as "Rough day" on its own because
+	 * the day was demanding for this user (docs/SCORE.md "Hard-day
+	 * purchases"). Present only while the user has not picked a kind (their
+	 * answer always wins). `reason` is the day-load line for the row;
+	 * `source` is "fallback" when the rule estimate decided (no model).
+	 */
+	autoContext: autoContextSchema.optional(),
 });
 
 export type TimelineItem = z.infer<typeof timelineItemSchema>;

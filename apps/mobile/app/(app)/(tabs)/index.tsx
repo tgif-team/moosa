@@ -10,6 +10,7 @@ import { MoosaCard } from "@/components/today/MoosaCard";
 import { ScoreHero } from "@/components/today/ScoreHero";
 import { SettleCard } from "@/components/today/SettleCard";
 import { Timeline } from "@/components/today/Timeline";
+import { TrainedToday } from "@/components/today/TrainedToday";
 import { WeekColumns } from "@/components/today/WeekColumns";
 import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen, Section, Text } from "@/components/ui";
@@ -94,6 +95,7 @@ export default function Today() {
 					onOpenWeek={openWeek}
 				/>
 			)}
+			{day === "Today" ? <TrainedToday /> : null}
 			{query.isError ? (
 				<ErrorState
 					message={

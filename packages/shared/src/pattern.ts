@@ -34,6 +34,35 @@ export const patternVerdictSchema = z.enum(["none", "yes", "tweak", "fine"]);
 
 export type PatternVerdict = z.infer<typeof patternVerdictSchema>;
 
+/**
+ * A better option for next time (#145): a place from the hand-made list of
+ * places near campus, or a general idea when no listed place fits. Never a
+ * place that is not on the list.
+ */
+export const patternOptionSchema = z.object({
+	/** One sentence, starting "You could". */
+	line: z.string().min(1),
+	source: z.enum(["places_list", "idea"]),
+	/** Where the option comes from, said plainly. */
+	sourceNote: z.string().min(1),
+});
+
+export type PatternOption = z.infer<typeof patternOptionSchema>;
+
+/**
+ * Convenience spending that the day explains (#145): food on training days, or
+ * on hard days of the same kind again and again. Never a fault: the words give
+ * credit first and offer a plan. Absent on the other patterns.
+ */
+export const patternCareSchema = z.object({
+	kind: z.enum(["training_day", "hard_day"]),
+	/** The one question under the pattern, e.g. "Want a plan for those days?" */
+	question: z.string().min(1),
+	option: patternOptionSchema,
+});
+
+export type PatternCare = z.infer<typeof patternCareSchema>;
+
 export const patternSchema = z.object({
 	id: idSchema,
 	situation: patternSituationSchema,
@@ -58,6 +87,8 @@ export const patternSchema = z.object({
 	 * none does. The app shows that goal instead of asking.
 	 */
 	coveredByGoalId: idSchema.nullable(),
+	/** Set on training-day and hard-day convenience patterns (#145). */
+	care: patternCareSchema.nullish(),
 });
 
 export type Pattern = z.infer<typeof patternSchema>;

@@ -9,6 +9,7 @@ import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
 import { demo } from "./routes/demo";
 import { goals } from "./routes/goals";
+import { gym } from "./routes/gym";
 import { habits } from "./routes/habits";
 import { importer } from "./routes/import";
 import { moospause } from "./routes/moospause";
@@ -21,6 +22,7 @@ import { pushToken } from "./routes/push";
 import { review } from "./routes/review";
 import { settings } from "./routes/settings";
 import { transactions } from "./routes/transactions";
+import { workoutRoutes } from "./routes/workouts";
 
 export const app = new Hono()
 	.basePath("/api")
@@ -35,6 +37,7 @@ export const app = new Hono()
 	.route("/demo", demo)
 	.route("/goals", goals)
 	.route("/moospause", moospause)
+	.route("/gym", gym)
 	.route("/habits", habits)
 	.route("/import", importer)
 	.route("/onboarding", onboarding)
@@ -47,6 +50,7 @@ export const app = new Hono()
 	.route("/reflections", reflections)
 	.use("/review/*", refreshBankOnOpen)
 	.route("/review", review)
-	.route("/settings", settings);
+	.route("/settings", settings)
+	.route("/workouts", workoutRoutes);
 
 export type AppType = typeof app;
