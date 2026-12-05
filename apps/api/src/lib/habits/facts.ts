@@ -8,6 +8,7 @@ import {
 	type SummaryTransaction,
 } from "../import/summary";
 import { localDay } from "../import/values";
+import type { ClaimFilter } from "./claims";
 
 export type HabitRow = SummaryTransaction & { merchantName: string | null };
 type Period = { from: string; to: string };
@@ -21,8 +22,16 @@ export type HabitFact = {
 	evidence: string;
 	/** The category it is about, to put facts about the user's goals first. */
 	category: string | null;
+	/** What its wording must name (and no other weekday). */
+	subject: ClaimFilter;
 	/** How telling it is; higher first. */
 	strength: number;
+};
+
+const NO_SUBJECT: ClaimFilter = {
+	merchant: null,
+	category: null,
+	weekday: null,
 };
 
 /** Below this there is too little to say anything true. */
@@ -93,6 +102,7 @@ export function findFacts(
 			text: `${DAY[bigDay][1]} are usually your biggest spending day.`,
 			evidence: `About ${money(bigValue, currency)} on an average ${DAY[bigDay][0]}`,
 			category: null,
+			subject: { merchant: null, category: null, weekday: bigDay },
 			strength: bigValue / average,
 		});
 
@@ -122,6 +132,7 @@ export function findFacts(
 			text: `${DAY[day][1]} are your biggest ${label} day.`,
 			evidence: `${n} of your ${list.length} ${label} purchases were on a ${DAY[day][0]}`,
 			category,
+			subject: { merchant: null, category, weekday: day },
 			strength: share * 2,
 		});
 	}
@@ -136,6 +147,7 @@ export function findFacts(
 			text: `Your biggest everyday spending is on ${lower(top.label)}.`,
 			evidence: `${Math.round(top.share * 100)}% of your everyday spending`,
 			category: top.category,
+			subject: { merchant: null, category: top.category, weekday: null },
 			strength: top.share * 3,
 		});
 	for (const c of named) {
@@ -147,6 +159,7 @@ export function findFacts(
 			text: `${c.label} is a regular part of your week.`,
 			evidence: `About ${Math.round(perWeek)} purchases a week`,
 			category: c.category,
+			subject: { merchant: null, category: c.category, weekday: null },
 			strength: perWeek / 3,
 		});
 	}
@@ -168,6 +181,7 @@ export function findFacts(
 			text: `You're a regular at ${name}.`,
 			evidence: `${list.length} purchases in ${Math.round(weeks)} weeks`,
 			category: list[0]?.category ?? null,
+			subject: { merchant: name, category: null, weekday: null },
 			strength: list.length / weeks,
 		});
 	}
@@ -188,6 +202,7 @@ export function findFacts(
 					: `You have ${bills} regular bills that come back every month.`,
 			evidence: `About ${money(summary.fixedCosts.monthly, currency)} a month in bills`,
 			category: null,
+			subject: NO_SUBJECT,
 			strength: 1,
 		});
 
@@ -224,6 +239,7 @@ export function findFacts(
 				text: `You spend the most in the ${busy.name} ten days of the month.`,
 				evidence: `About ${money(busy.perDay, currency)} a day then, ${money(others, currency)} on other days`,
 				category: null,
+				subject: NO_SUBJECT,
 				strength: busy.perDay / others - 0.4,
 			});
 	}
@@ -245,6 +261,7 @@ export function findFacts(
 				text: "You spend more at weekends than on weekdays.",
 				evidence,
 				category: null,
+				subject: NO_SUBJECT,
 				strength: bigOnWeekend ? ratio / 2 : ratio,
 			});
 		else if (ratio <= 0.7)
@@ -254,6 +271,7 @@ export function findFacts(
 				text: "Your weekends are calmer than your weekdays.",
 				evidence,
 				category: null,
+				subject: NO_SUBJECT,
 				strength: 1 / ratio,
 			});
 	}

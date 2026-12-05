@@ -19,6 +19,7 @@ import {
 	type PurchaseList,
 	purchaseList,
 	purchasesInput,
+	subjectProblem,
 } from "./claims";
 import {
 	enoughHistory,
@@ -124,9 +125,9 @@ export function habitProblem(
 	item: { text: string; evidence: string },
 	fact: HabitFact,
 ): string | null {
-	return wordingProblem(
-		item,
-		new Set(numbersIn(`${fact.text} ${fact.evidence}`)),
+	return (
+		wordingProblem(item, new Set(numbersIn(`${fact.text} ${fact.evidence}`))) ??
+		subjectProblem(tidy(item.text), fact.subject)
 	);
 }
 

@@ -192,7 +192,7 @@ const fact = findFacts(sixWeeks()).find(
 
 test("guards: lengths, second person, time of day, numbers, words", () => {
 	const ok = {
-		text: "Sunday is when you order food in the most.",
+		text: "Sunday is when you order food delivery the most.",
 		evidence: "6 of your 6 delivery orders were on a Sunday",
 	};
 	assert.equal(habitProblem(ok, fact), null);
@@ -222,6 +222,52 @@ test("guards: lengths, second person, time of day, numbers, words", () => {
 	);
 	assert.equal(bad("Your Sunday delivery habit is bad."), "banned word: bad");
 	assert.equal(bad("**You** love Sundays."), "not plain text");
+});
+
+test("guards: the AI's words name the fact's own subject, no other weekday", () => {
+	const { evidence } = fact;
+	const problem = (text: string, f = fact) =>
+		habitProblem({ text, evidence: f.evidence }, f);
+	assert.equal(
+		problem("Saturdays are your biggest food delivery day."),
+		"weekday not named",
+	);
+	assert.equal(
+		problem("Sundays and Mondays are your food delivery days."),
+		"names another weekday: mon",
+	);
+	assert.equal(
+		problem("Sundays are your biggest groceries day."),
+		"category not named",
+	);
+	const lidl = findFacts(sixWeeks()).find((f) => f.key === "merchant:lidl");
+	assert.ok(lidl);
+	assert.equal(
+		problem("You're a regular at Spar.", lidl),
+		"merchant not named",
+	);
+	assert.equal(problem("You're a regular at Lidl.", lidl), null);
+	const bills = findFacts(sixWeeks()).find((f) => f.key === "recurring:bills");
+	assert.ok(bills);
+	assert.equal(
+		problem("Your bills come back every Monday.", bills),
+		"names another weekday: mon",
+	);
+	assert.deepEqual(
+		guardHabits(
+			{
+				items: [
+					{
+						key: fact.key,
+						text: "Saturdays are your biggest food delivery day.",
+						evidence,
+					},
+				],
+			},
+			[fact],
+		),
+		[],
+	);
 });
 
 test("guards keep known facts once, in the AI's order, at most four", () => {

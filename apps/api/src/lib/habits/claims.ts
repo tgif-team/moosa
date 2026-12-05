@@ -331,8 +331,18 @@ export function claimWordingProblem(
 	text: string,
 	claim: CheckedClaim,
 ): string | null {
+	return subjectProblem(text, claim.match);
+}
+
+/**
+ * Why a habit's wording isn't about its subject, or null: it names the
+ * subject's weekday, shop and category, and no other weekday.
+ */
+export function subjectProblem(
+	text: string,
+	{ merchant, category, weekday }: ClaimFilter,
+): string | null {
 	const lower = text.toLowerCase();
-	const { merchant, category, weekday } = claim.match;
 	if (weekday && !lower.includes(DAY_NAME[weekday].toLowerCase()))
 		return "weekday not named";
 	const otherDay = WEEKDAYS.find(
