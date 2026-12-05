@@ -36,6 +36,8 @@ Sat 5 Dec 2026. Branch `feat/146-agentic-chat`, from `main` at 4c947af (PR #148 
 
 **Would make it a failure.** An action that runs without a tap. A card for a purchase the user does not have. The model choosing points or writing the confirmation text. Purchase details reaching an AI service with the switch off.
 
+**Time.** The feature freeze is Sun 6 Dec 08:00 (`docs/MVP.md`, Timeline); the issue's "Sun 12:00" is the end of the hackathon.
+
 ## Approaches
 
 | Question | Options | Picked |
@@ -223,7 +225,7 @@ Steps, one confirm at a time per user and card (an in-memory lock keyed by user 
 
 | Action | Runs | `ok` line | Refusals (`ok: false`) |
 | --- | --- | --- | --- |
-| `purchase_context` | `savePurchaseContext(userId, id, { kind, note }, "chat")` | "Saved for Wolt, yesterday: Planned it. Yesterday's score is now 38." The score comes from `dayAfterAnswer(userId, result.date, now)`, which `savePurchaseContext` now makes possible by returning the purchase's `date`; left out when that day has no score | older than 7 days: "That purchase has settled. I can add context to purchases from the last 7 days." Gone: "I can't find that purchase any more." |
+| `purchase_context` | `savePurchaseContext(userId, id, { kind, note }, "chat")`. The kind is passed, so the row is stored as decided by `user`, never `ai` | "Saved for Wolt, yesterday: Planned it. Yesterday's score is now 38." The score comes from `dayAfterAnswer(userId, result.date, now)`, which `savePurchaseContext` now makes possible by returning the purchase's `date`; left out when that day has no score | older than 7 days: "That purchase has settled. I can add context to purchases from the last 7 days." Gone: "I can't find that purchase any more." |
 | `goal_add` | insert, if the user has fewer than three | "Done. “…” is one of your goals now." | three goals already |
 | `goal_update` | update that goal | "Done. Your goal now reads: …" | goal gone |
 | `goal_remove` | delete, if more than one goal | "Removed “…”." | only goal; goal gone |
@@ -255,7 +257,8 @@ A chat answer on a day that already settled changes that day's score and can mov
 
 | What | Result |
 | --- | --- |
-| Mistral gives nothing, twice-invalid output or a timeout | `ASK_FALLBACK` with "Try again", as today |
+| No `MISTRAL_API_KEY`, or Mistral gives nothing, twice-invalid output or a timeout | `ASK_FALLBACK` with "Try again", as today: Moosa offers no card. One exception keeps what works today: when Clef read the message as `goal` (0.7 or more), it still goes to `draftGoals`, whose keyword rules need no key, so a goal card is still offered |
+| No AI keys at all | questions get `ASK_FALLBACK`; a tap on a card still works, because executing calls no AI |
 | The answer's numbers are not in the pack or `found` | `ASK_FALLBACK` (`blocked`), as today |
 | An action with an unknown ref or missing piece | the plain line from the table; no card |
 | The drafter fails | its own `FOLLOW_UP` line |
@@ -344,6 +347,17 @@ Each step works on its own and can ship alone.
 | `packages/shared/src/moosa.ts` | answer, message, refresh | adds action, proposal, confirm, result; `moosaAnswerReasonSchema` gains `clarify` | `apps/mobile/lib/inbox.ts` `moosaBody`, `threadItems`, `awaitingAnswer`; `useMoosaInbox` ignores the new types (they do not parse as `moosaMessageSchema`) | `apps/mobile/test/inbox.test.ts`: proposal → card item; result marks it done or failed; confirm → no item; an old `reason: "goal"` answer still gives "Open goal chat"; a `clarify` answer gives no button; a card with a newer-question card after it, or over 24 h old, is closed | read |
 | `apps/mobile/app/(app)/moosa.tsx`, `components/moosa/ActionCard.tsx` (new) | bubbles, chips, one hint button | cards with one button; query invalidation on `ok` | none | on a simulator: say "yesterday's … was planned", tap, see the result line, go back, Today shows the moved score | unverified until run |
 | `docs/SCORE.md`, `docs/CONSENT.md` | 2-day window; Ask Moosa sends no merchant names | as in "Docs that change" | Péter agreed to the settled-day change in person (5 Dec), no issue needed. Márton (consent wording, demo step) still needs an issue, per the repo rule that decisions do not live in PR text | docs read true against the code | to do with the build |
+
+## Answers to the doc check on #146 (Máté, 5 Dec)
+
+| Point | Answer in this design |
+| --- | --- |
+| 1. The freeze is Sun 08:00, not 12:00 | Taken over ("Time", above) |
+| 2. "That delivery on Thursday" cannot work with the 2-day window | Chat reaches 7 days back; `docs/SCORE.md` changes; Péter agreed in person |
+| 3. Lookups change what goes to the AI | Decided (Márk approved this design): with the switch on, Mistral sees the last 7 days of purchases with shop names, lookup rows, and Pause reasons on a lookup. berget.ai sees the user's messages only. `docs/CONSENT.md` is in "Docs that change" |
+| 4. Acceptance 3 is already true today | The chat stays off entirely with the switch off (the gate is first). A tap on a card made earlier still works, because it calls no AI |
+| 5. No fallback is named | "When something fails": no card without the model, except a goal request Clef recognised, which the rule drafter still handles; taps need no AI |
+| A chat answer is decided by `user` | Yes: the tap passes the kind, so `savePurchaseContext` stores `decidedBy: "user"`; a test asserts it |
 
 ## Appendix: prompt paragraphs used in the live probe
 
