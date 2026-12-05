@@ -88,7 +88,7 @@ export const purchaseBody = (t: {
 	currency: string;
 	merchantName: string | null;
 }) =>
-	`${t.merchantName ?? "A purchase"} · ${formatMoney(Math.abs(Number(t.amount)), t.currency)}`;
+	`${t.merchantName ?? "A purchase"}, ${formatMoney(Math.abs(Number(t.amount)), t.currency)}`;
 
 const defaults: SpeakDeps = {
 	loadNow,
