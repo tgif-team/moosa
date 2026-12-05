@@ -1,10 +1,9 @@
 import type { PurchaseContextResponse } from "@moosa/shared";
 import type { PatternStore } from "../patterns/store";
 import { computeDailyReview } from "../score/index";
-import { privacySettings } from "../settings";
-import { type AiDecisionStore, storedDecisions } from "./ai-decide";
+import type { AiDecisionStore } from "./ai-decide";
 import type { HardDayStore } from "./hard-day";
-import { buildWindow, loadRawWindow, scoreInputFor } from "./load";
+import { loadStoredWindow, scoreInputFor } from "./load";
 import { settleState } from "./settle";
 
 export type DayAfterAnswer = Omit<PurchaseContextResponse, "context">;
@@ -35,22 +34,7 @@ export async function dayAfterAnswer(
 		patternStore?: Pick<PatternStore, "list">;
 	} = {},
 ): Promise<DayAfterAnswer> {
-	const [raw, settings] = await Promise.all([
-		loadRawWindow(userId, date, date),
-		privacySettings(userId),
-	]);
-	const base = buildWindow(raw, date, date);
-	const w = {
-		...base,
-		...(await storedDecisions(
-			userId,
-			base,
-			settings,
-			deps.store,
-			deps.hardDayStore,
-			deps.patternStore,
-		)),
-	};
+	const w = await loadStoredWindow(userId, date, date, deps);
 	const input = scoreInputFor(w, date);
 	const review = computeDailyReview(input);
 	return {

@@ -11,7 +11,7 @@ import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
 import { type HardDayHabit, isRecurringHardDayHabit } from "../patterns/care";
-import type { StoredData } from "../patterns/store";
+import type { PatternStore, StoredData } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
 import { type DayReflection, getReflectionsInRange } from "../pause/store";
 import { dayLoad } from "../score/day-load";
@@ -30,7 +30,12 @@ import {
 } from "../score/index";
 import { addDays, localParts } from "../score/util";
 import { privacySettings } from "../settings";
-import { type AiDecideDeps, aiDecisions } from "./ai-decide";
+import {
+	type AiDecideDeps,
+	type AiDecisionStore,
+	aiDecisions,
+	storedDecisions,
+} from "./ai-decide";
 import {
 	type CalendarEventLike,
 	detectExceptionDays,
@@ -40,6 +45,7 @@ import {
 import { type FinePattern, fineKinds } from "./fine";
 import { detectFixedCosts } from "./fixed-costs";
 import { type GoalDecisions, goalMatchesFor } from "./goal-ai";
+import type { HardDayStore } from "./hard-day";
 
 /**
  * Builds the score engine's input (`ScoreInput`) for a user and day from
@@ -429,6 +435,34 @@ export async function loadReviewWindow(
 	]);
 	const w = buildWindow(raw, from, to);
 	return { ...w, ...(await aiDecisions(userId, w, settings, deps)) };
+}
+
+export async function loadStoredWindow(
+	userId: string,
+	from: string,
+	to: string,
+	deps: {
+		store?: AiDecisionStore;
+		hardDayStore?: HardDayStore;
+		patternStore?: Pick<PatternStore, "list">;
+	} = {},
+): Promise<ReviewWindow> {
+	const [raw, settings] = await Promise.all([
+		loadRawWindow(userId, from, to),
+		privacySettings(userId),
+	]);
+	const w = buildWindow(raw, from, to);
+	return {
+		...w,
+		...(await storedDecisions(
+			userId,
+			w,
+			settings,
+			deps.store,
+			deps.hardDayStore,
+			deps.patternStore,
+		)),
+	};
 }
 
 export type TimelineItem = Transaction & {

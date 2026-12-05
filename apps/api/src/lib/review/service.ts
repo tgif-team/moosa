@@ -1,11 +1,15 @@
 import { createHash } from "node:crypto";
 import { and, db, eq, reviewCache, sql } from "@moosa/db";
-import type {
-	DailyReview,
-	ReviewRangeItem,
-	TodayResponse,
+import {
+	type DailyReview,
+	type ReviewRangeItem,
+	type ReviewTodayResponse,
+	TODAY_FULL_DAYS,
+	TODAY_RANGE_DAYS,
+	type TodayResponse,
 } from "@moosa/shared";
 import { confirmedHabitRows } from "../habits/store";
+import { refreshLater } from "../moosa/refresh";
 import { computeDailyReview, type ScoreInput } from "../score/index";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
@@ -13,6 +17,7 @@ import { todayIn } from "./dates";
 import { composeInsight, insightLlm } from "./insight";
 import {
 	loadReviewWindow,
+	loadStoredWindow,
 	type ReviewWindow,
 	scoreInputFor,
 	timelineFor,
@@ -292,5 +297,144 @@ export async function getReviewRange(
 		})),
 		hits,
 		misses,
+	};
+}
+
+const running = new Set<string>();
+
+export async function todayBackground(
+	userId: string,
+	from: string,
+	date: string,
+	served: Map<string, string>,
+	now: Date,
+	deliver?: (userId: string) => Promise<void>,
+): Promise<void> {
+	const key = `${userId}:${date}`;
+	if (running.has(key)) return;
+	running.add(key);
+	try {
+		const w = await loadReviewWindow(userId, from, date);
+		const [cached, context] = await Promise.all([
+			cachedRows(userId, from, date),
+			insightContext(userId),
+		]);
+		const changedRows: DayRow[] = [];
+		const live = new Map<string, ReturnType<typeof computeDay>>();
+		for (let d = from; d <= date; d = addDays(d, 1)) {
+			const day = computeDay(w, d, cached.get(d), context, now);
+			live.set(d, day);
+			if (!day.hit && day.fingerprint !== served.get(d))
+				changedRows.push({
+					date: d,
+					fingerprint: day.fingerprint,
+					review: day.review,
+					insightSource: "rules",
+				});
+		}
+		await storeDays(userId, changedRows);
+		let changed = changedRows.length > 0;
+		if (context.ai && insightLlm.isLive) {
+			for (const d of [addDays(date, -1), date]) {
+				const day = live.get(d);
+				if (!day) continue;
+				const row = cached.get(d);
+				if (day.hit && row?.insightSource === "llm") continue;
+				const insight = await composeInsight(
+					day.review,
+					undefined,
+					undefined,
+					context.habits,
+					day.kinds,
+				);
+				if (insight.source !== "llm") continue;
+				await storeDays(userId, [
+					{
+						date: d,
+						fingerprint: day.fingerprint,
+						review: { ...day.review, insight: insight.text },
+						insightSource: "llm",
+					},
+				]);
+				changed = true;
+			}
+		}
+		if (changed) refreshLater(userId, deliver);
+	} finally {
+		running.delete(key);
+	}
+}
+
+/**
+ * GET /api/review/today: the 28-day range and the last 7 days in full,
+ * from stored decisions only. Calendar refresh, AI decisions and insight
+ * upgrades run afterwards in one background step.
+ */
+export async function getTodayReview(
+	userId: string,
+	date: string,
+	now: Date = new Date(),
+	deps: {
+		onBackground?: (p: Promise<void>) => void;
+		deliver?: (userId: string) => Promise<void>;
+	} = {},
+): Promise<ReviewTodayResponse & { hits: number; misses: number }> {
+	const from = addDays(date, -(TODAY_RANGE_DAYS - 1));
+	const [w, cached, context] = await Promise.all([
+		loadStoredWindow(userId, from, date),
+		cachedRows(userId, from, date),
+		insightContext(userId),
+	]);
+	const served = new Map<string, string>();
+	const misses: DayRow[] = [];
+	const range: ReviewRangeItem[] = [];
+	const days: TodayResponse[] = [];
+	for (let d = from; d <= date; d = addDays(d, 1)) {
+		const day = computeDay(w, d, cached.get(d), context, now);
+		const { review, input } = day;
+		served.set(d, day.fingerprint);
+		if (!day.hit)
+			misses.push({
+				date: d,
+				fingerprint: day.fingerprint,
+				review,
+				insightSource: "rules",
+			});
+		range.push({
+			date: review.date,
+			stage: review.stage,
+			score: review.score,
+			tier: review.tier,
+		});
+		if (
+			days.length < TODAY_FULL_DAYS &&
+			range.length > TODAY_RANGE_DAYS - TODAY_FULL_DAYS
+		)
+			days.push({
+				...review,
+				timeline: timelineFor(w, input),
+				...settleState(w, input, review, now),
+			});
+	}
+	await storeDays(userId, misses);
+	const background = todayBackground(
+		userId,
+		from,
+		date,
+		served,
+		now,
+		deps.deliver,
+	).catch((err) => {
+		console.warn(
+			`today background failed: ${err instanceof Error ? err.name : "error"}`,
+		);
+	});
+	if (deps.onBackground) deps.onBackground(background);
+	return {
+		date,
+		range,
+		days,
+		hits: range.length - misses.length,
+		misses: misses.length,
 	};
 }
