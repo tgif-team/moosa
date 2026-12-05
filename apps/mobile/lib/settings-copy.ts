@@ -11,7 +11,7 @@ export const settingsCopy = {
 	privacySection: "Privacy",
 	aiSwitch: "Let the AI read your purchase details",
 	aiWhat:
-		"When this is on, an AI (Mistral) reads your purchases to spot your habits and word your insights and Pause questions.",
+		"When this is on, an AI (Mistral) reads your purchases to spot your habits, match them to your goals, and word your insights and Pause questions.",
 	calendarSwitch: "Let the AI read your calendar",
 	calendarWhat:
 		"When this is on, an AI (Mistral) reads your calendar event titles to spot birthdays, trips and other special days, so they don't count against you.",
