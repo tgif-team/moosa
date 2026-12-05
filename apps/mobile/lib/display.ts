@@ -206,90 +206,140 @@ export function sumMoney(items: Money[]): Money | null {
 	return { amount: String(Math.round(total * 100) / 100), currency };
 }
 
-export type CheckInSummary = {
+export type CheckInFigure = { label: string; value: string; unit: string };
+
+/**
+ * A goal check-in as parts to draw, so each fact is a labelled figure or a
+ * piece of the bar and no card reads as a paragraph.
+ */
+export type CheckInCard = {
+	kind: GoalCheckIn["type"];
 	title: string;
-	status: string;
-	/** 0..1 for a bar; null when there is nothing to measure yet. */
-	progress: number | null;
-	lines: string[];
+	/** A word for a chip. `tone` is the gradient; null is the plain grey chip. */
+	status: { label: string; tone: Tier | null };
+	/** The card's one big number, with what it is measured against. */
+	headline: { value: string; unit: string; note: string } | null;
+	/**
+	 * `value` is how full the bar is (0..1). Up to `lead` it is earlier days,
+	 * in ink. With `rest` the part after `value` is the other side of a choice,
+	 * drawn in ink too, so the bar is always full.
+	 */
+	bar: { lead: number; value: number; rest: boolean } | null;
+	figures: CheckInFigure[];
 };
 
 const PERIOD_WORDS = { day: "today", week: "this week", month: "this month" };
 
-const PERIOD_LIMITS = {
-	day: "today's",
-	week: "this week's",
-	month: "this month's",
+const LIMIT_STATUS: Record<
+	Extract<GoalCheckIn, { type: "limit" }>["status"],
+	CheckInCard["status"]
+> = {
+	over_cap: { label: "Over the limit", tone: "low" },
+	over_pace: { label: "Going fast", tone: "okay" },
+	on_pace: { label: "Steady", tone: "good" },
+	under_pace: { label: "Room to spare", tone: "good" },
 };
 
-function times(n: number): string {
-	return n === 1 ? "once" : `${n} times`;
+const SWAP_STATUS: Record<
+	Extract<GoalCheckIn, { type: "swap" }>["status"],
+	CheckInCard["status"]
+> = {
+	on_track: { label: "On track", tone: "good" },
+	slipping: { label: "Mixed", tone: "okay" },
+	no_data: { label: "No data yet", tone: null },
+};
+
+const share = (n: number) => Math.round(clamp(n, 0, 1) * 1000) / 1000;
+
+function moneyFigure(label: string, money: Money): CheckInFigure {
+	return { label, ...splitMoney(money) };
 }
 
-function days(n: number): string {
-	return n === 1 ? "1 day" : `${n} days`;
-}
-
-/** A goal check-in as a title, a calm status and one fact per line. */
-export function checkInSummary(c: GoalCheckIn): CheckInSummary {
+/**
+ * A goal check-in for its card. `dayLabel` names the day being reviewed
+ * ("Today" or "Yesterday"), for the figure that shows that day's part.
+ */
+export function checkInCard(c: GoalCheckIn, dayLabel: string): CheckInCard {
 	const title = capitalise(c.label);
 	switch (c.type) {
 		case "limit": {
-			const status = {
-				over_cap: `Past ${PERIOD_LIMITS[c.period]} limit`,
-				over_pace: "Ahead of an even pace",
-				on_pace: "On an even pace",
-				under_pace: "Under an even pace",
-			}[c.status];
-			const lines = [
-				`${formatMoney(c.spentSoFar)} of ${formatMoney(c.cap)} ${PERIOD_WORDS[c.period]}`,
-			];
-			if (c.yesterdayShareOfCap > 0)
-				lines.push(
-					`This day used ${Math.round(c.yesterdayShareOfCap * 100)}% of the limit`,
-				);
-			lines.push(
-				`Room today: ${formatMoney(c.todayRoom)}, with ${days(c.daysLeft)} left`,
-			);
+			const spent = Number(c.spentSoFar.amount);
+			const day = Number(c.yesterday.amount);
+			// Past the limit the bar is full and the day keeps its share of it.
+			const scale = Math.max(Number(c.cap.amount), spent);
 			return {
+				kind: "limit",
 				title,
-				status,
-				progress: clamp(
-					Number(c.spentSoFar.amount) / Number(c.cap.amount),
-					0,
-					1,
-				),
-				lines,
+				status: LIMIT_STATUS[c.status],
+				headline: {
+					...splitMoney(c.spentSoFar),
+					note: `of ${formatMoney(c.cap)} ${PERIOD_WORDS[c.period]}`,
+				},
+				bar:
+					scale > 0
+						? {
+								lead: share((spent - day) / scale),
+								value: share(spent / scale),
+								rest: false,
+							}
+						: null,
+				figures: [
+					moneyFigure("Room today", c.todayRoom),
+					{ label: "Days left", value: String(c.daysLeft), unit: "" },
+					moneyFigure(`Spent ${dayLabel.toLowerCase()}`, c.yesterday),
+				],
 			};
 		}
 		case "swap": {
 			const total = c.preferCount + c.avoidCount;
 			return {
+				kind: "swap",
 				title,
-				status: {
-					on_track: "On track",
-					slipping: "Drifting",
-					no_data: "Nothing to go on yet",
-				}[c.status],
-				progress: total > 0 ? c.preferCount / total : null,
-				lines:
+				status: SWAP_STATUS[c.status],
+				// A swap leads with how often the better choice won.
+				headline:
+					total > 0
+						? {
+								value: String(c.preferCount),
+								unit: `of ${total}`,
+								note: capitalise(`${c.prefer} over ${c.avoid}`),
+							}
+						: null,
+				bar:
+					total > 0
+						? { lead: 0, value: share(c.preferCount / total), rest: true }
+						: null,
+				figures:
 					total > 0
 						? [
-								capitalise(
-									`${c.prefer} ${times(c.preferCount)}, ${c.avoid} ${times(c.avoidCount)}`,
-								),
+								{
+									label: capitalise(c.prefer),
+									value: String(c.preferCount),
+									unit: "",
+								},
+								{
+									label: capitalise(c.avoid),
+									value: String(c.avoidCount),
+									unit: "",
+								},
 							]
 						: [],
 			};
 		}
 		case "save_toward":
 			return {
+				kind: "save_toward",
 				title,
-				status: "Not tracked yet",
-				progress: null,
-				lines: [
-					`${formatMoney(c.target)} by ${formatDate(c.by)}`,
-					`About ${formatMoney(c.perDayNeeded)} a day for the ${days(c.daysLeft)} left`,
+				// Progress is not tracked yet, so the card states the plan only.
+				status: { label: "Saving", tone: null },
+				headline: {
+					...splitMoney(c.target),
+					note: `by ${formatDate(c.by)}`,
+				},
+				bar: null,
+				figures: [
+					moneyFigure("A day to get there", c.perDayNeeded),
+					{ label: "Days left", value: String(c.daysLeft), unit: "" },
 				],
 			};
 	}
@@ -495,4 +545,49 @@ export function resetLine(seeded: {
 	workouts: number;
 }): string {
 	return `Back to the seeded state: ${count(seeded.transactions, "purchase")}, ${count(seeded.calendarEvents, "calendar event")} and ${count(seeded.workouts, "workout")}.`;
+}
+
+// ---- Tilt ----
+
+/** One accelerometer reading, in g. */
+export type Gravity = { x: number; y: number; z: number };
+
+/** Where the glow should sit (-1..1 each way) and the posture counted as rest. */
+export type TiltState = { x: number; y: number; restX: number; restY: number };
+
+/** About 20 degrees away from rest moves the glow all the way. */
+const TILT_REACH = 0.35;
+/** Each reading closes a tenth of the gap: a jolt or a footstep barely shows. */
+const TILT_SMOOTH = 0.1;
+/** Rest follows the hand slowly: a new posture is neutral in about ten seconds. */
+const TILT_REST = 0.004;
+/** Tilt smaller than this is a hand's tremor, and moves nothing. */
+const TILT_QUIET = 0.05;
+
+/** Nothing inside the quiet zone, then a smooth ramp to the full reach. */
+function tiltTarget(delta: number): number {
+	const t = clamp(delta / TILT_REACH, -1, 1);
+	const past = Math.abs(t) - TILT_QUIET;
+	return past <= 0 ? 0 : (Math.sign(t) * past) / (1 - TILT_QUIET);
+}
+
+/**
+ * The next tilt from the last one and a new reading. The first reading is
+ * taken as rest, however the phone is held, and rest keeps drifting toward
+ * the current posture, so the glow answers movement and then settles.
+ */
+export function tiltStep(prev: TiltState | null, reading: Gravity): TiltState {
+	if (!Number.isFinite(reading.x) || !Number.isFinite(reading.y))
+		return prev ?? { x: 0, y: 0, restX: 0, restY: 0 };
+	if (!prev) return { x: 0, y: 0, restX: reading.x, restY: reading.y };
+	const restX = prev.restX + (reading.x - prev.restX) * TILT_REST;
+	const restY = prev.restY + (reading.y - prev.restY) * TILT_REST;
+	const targetX = tiltTarget(reading.x - restX);
+	const targetY = tiltTarget(reading.y - restY);
+	return {
+		x: prev.x + (targetX - prev.x) * TILT_SMOOTH,
+		y: prev.y + (targetY - prev.y) * TILT_SMOOTH,
+		restX,
+		restY,
+	};
 }

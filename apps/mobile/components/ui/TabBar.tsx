@@ -36,6 +36,9 @@ export function TabBar({ state, descriptors, navigateToTab }: TabBarProps) {
 								variant="label"
 								tone={active ? "default" : "onDark"}
 								numberOfLines={1}
+								// The bar has a fixed height: let the label grow a little, not
+								// until it is cut off.
+								maxFontSizeMultiplier={1.3}
 								style={!active && styles.inactive}
 							>
 								{title}
