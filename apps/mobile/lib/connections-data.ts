@@ -83,6 +83,31 @@ export function useBankDisconnect() {
 	});
 }
 
+/** After a bank login from Settings: the bank, history and Today reload. */
+export function useBankConnected() {
+	const queryClient = useQueryClient();
+	return () => {
+		refreshToday(queryClient);
+		void queryClient.invalidateQueries({ queryKey: historyKey });
+		return queryClient.invalidateQueries({ queryKey: bankKey });
+	};
+}
+
+// ---- MoosPause ----
+
+export const moosPauseKey = ["moospause"] as const;
+
+/** Is the extension signed in to this account, and its last pause (#142). */
+export function useMoosPause() {
+	const userId = useUserId();
+	return useQuery({
+		queryKey: [...moosPauseKey, userId],
+		queryFn: () => parseResponse(api.api.moospause.$get()),
+		enabled: userId !== undefined,
+		retry: 1,
+	});
+}
+
 // ---- Calendar ----
 
 export function useCalendarSources() {

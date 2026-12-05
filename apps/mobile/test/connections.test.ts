@@ -3,11 +3,15 @@ import { test } from "node:test";
 import type { BankConnection } from "@moosa/shared";
 import {
 	bankAccountsLine,
+	bankConnectedNote,
 	bankDetail,
 	bankStatusLine,
 	calendarDetail,
 	disconnectMessage,
 	historyLine,
+	lastPauseLine,
+	pauseDetail,
+	pauseHowTo,
 	showBank,
 	syncedLine,
 } from "../lib/connections.ts";
@@ -115,4 +119,67 @@ test("connections: the calendar row names what's connected", () => {
 	assert.equal(calendarDetail([phone]), "This phone's calendar");
 	assert.equal(calendarDetail([work]), "Work");
 	assert.equal(calendarDetail([phone, work]), "2 calendars");
+});
+
+test("connections: connecting a bank from Settings ends in one calm line", () => {
+	const connection = { ...bank, syncing: false };
+	assert.deepEqual(
+		bankConnectedNote(
+			{ kind: "later", connection, reason: "syncing" },
+			"OTP Bank",
+		),
+		{
+			text: "Your bank is connected. Your purchases will come in shortly.",
+			error: false,
+		},
+	);
+	const found = bankConnectedNote(
+		{ kind: "found", connection, summary: {} as never, linked: 0 },
+		"OTP Bank",
+	);
+	assert.equal(found.error, false);
+	assert.match(found.text, /connected/);
+	// Cancelling is the user's choice: not shown as an error.
+	assert.equal(
+		bankConnectedNote({ kind: "problem", problem: "cancelled" }, null).error,
+		false,
+	);
+	const down = bankConnectedNote(
+		{ kind: "problem", problem: "unreachable" },
+		"OTP Bank",
+	);
+	assert.equal(down.error, true);
+	assert.match(down.text, /^OTP Bank didn't answer/);
+	for (const n of [found, down])
+		assert.ok(!n.text.includes("·"), "no middle dots");
+});
+
+test("connections: MoosPause says signed in, or how to link it", () => {
+	assert.equal(pauseDetail(undefined), null);
+	assert.equal(pauseDetail({ signedIn: true, lastPauseAt: null }), "Signed in");
+	assert.equal(
+		pauseDetail({ signedIn: false, lastPauseAt: null }),
+		"Not signed in",
+	);
+	assert.equal(
+		pauseHowTo("anna@example.test"),
+		"To link it, open the MoosPause popup in Chrome and sign in with anna@example.test and your Moosa password.",
+	);
+	assert.match(pauseHowTo(null), /the same email and password you use here\.$/);
+	assert.doesNotMatch(pauseHowTo(null), /coming soon/);
+});
+
+test("connections: the last pause, today or on a day", () => {
+	assert.equal(
+		lastPauseLine(null, now),
+		"No pauses yet. It steps in at your next checkout.",
+	);
+	assert.equal(
+		lastPauseLine("2026-12-05T09:30:00Z", now),
+		"Last pause today at 10:30",
+	);
+	assert.equal(
+		lastPauseLine("2026-12-03T17:05:00Z", now),
+		"Last pause on 3 December 2026 at 18:05",
+	);
 });
