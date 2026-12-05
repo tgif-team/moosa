@@ -6,6 +6,7 @@ export * from "./context";
 export * from "./goal";
 export * from "./import";
 export * from "./onboarding";
+export * from "./pattern";
 export * from "./post";
 export * from "./purchase-check";
 export * from "./review";
