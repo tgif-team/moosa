@@ -117,3 +117,47 @@ export const DAY_LOAD_WEIGHTS = {
 	/** Times (1 − the share of comparable days that had one too). */
 	deadline: 0.5,
 } as const;
+
+// Hard-day purchases (#145, docs/SCORE.md "Hard-day purchases", score/hard-day.ts)
+/**
+ * The decision model's probability that a get-through purchase was about
+ * getting through a demanding day. At or above HARD_DAY_EXCUSE_AT Moosa is
+ * fairly sure: the purchase counts as if the user had answered "Rough day".
+ * From HARD_DAY_ASK_AT up to that it is unsure: the purchase stays in the
+ * day's ask set with "Rough day" suggested. Below: normal. Our own choices:
+ * high enough that an automatic excuse is rare and explainable, wide enough
+ * that a borderline day asks instead of guessing.
+ */
+export const HARD_DAY_EXCUSE_AT = 0.75;
+export const HARD_DAY_ASK_AT = 0.4;
+/** Below this day-load heaviness the day is usual for the user: nothing is asked or excused. */
+export const HARD_DAY_MIN_HEAVINESS = 0.2;
+/** Below this day-load confidence there is too little calendar history to call a day hard. */
+export const HARD_DAY_MIN_CONFIDENCE = 0.5;
+/** Categories that get you through a day: quick food, coffee and snacks, delivery, a taxi or ride. */
+export const GET_THROUGH_CATEGORIES: Readonly<Record<string, string>> = {
+	fast_food: "quick food",
+	canteen: "quick food",
+	coffee: "coffee or a snack",
+	delivery: "delivery",
+	transport: "a taxi or ride",
+};
+/** More than this multiple of the user's usual amount for the category is a big spend. */
+export const GET_THROUGH_BIG_FACTOR = 2;
+/** Purchases in the category (last 90 days) needed before its usual amount is used. */
+export const GET_THROUGH_MIN_SAMPLES = 3;
+/** Without a usual amount: the cap is the larger of this and half the usual day. */
+export const GET_THROUGH_FALLBACK_CAP: Readonly<Record<string, number>> = {
+	HUF: 6000,
+};
+export const GET_THROUGH_FALLBACK_CAP_OTHER = 25;
+export const GET_THROUGH_FALLBACK_DAY_SHARE = 0.5;
+/** Past answers count as "a similar situation" within this heaviness of the purchase's day. */
+export const HARD_DAY_SIMILAR_HEAVINESS = 0.25;
+/** Past answers sent to the model as examples, newest first. */
+export const HARD_DAY_MAX_EXAMPLES = 8;
+/** Weight of the day's heaviness against past answers in the rule estimate. */
+export const HARD_DAY_PRIOR_WEIGHT = 2;
+/** A habit, not a hard day: the same weekday and category excused this often in HARD_DAY_HABIT_DAYS. */
+export const HARD_DAY_HABIT_TIMES = 3;
+export const HARD_DAY_HABIT_DAYS = 28;

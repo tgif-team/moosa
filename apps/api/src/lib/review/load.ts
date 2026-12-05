@@ -1,5 +1,6 @@
 import { db, eq, purchaseContext } from "@moosa/db";
 import type {
+	AutoContext,
 	ContextSnapshot,
 	Goal,
 	PurchaseContextKind,
@@ -11,6 +12,9 @@ import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
 import { getUserGoals } from "../pause/goals";
 import { type DayReflection, getReflectionsInRange } from "../pause/store";
+import { dayLoad } from "../score/day-load";
+import { categoryKey } from "../score/days";
+import { hardDayMarks } from "../score/hard-day";
 import {
 	BASELINE_MAX_DAYS,
 	CALIBRATION_WINDOW_DAYS,
@@ -114,6 +118,12 @@ export type ReviewWindow = {
 	 * a note was kept, which answers the question but moves no points).
 	 */
 	purchaseContext?: Map<string, PurchaseContextKind | null>;
+	/**
+	 * #145: stored hard-day decisions for the window's purchases
+	 * (`review/hard-day.ts`): probability and whether the model or the rule
+	 * estimate decided.
+	 */
+	hardDays?: Map<string, { p: number; source: "model" | "fallback" }>;
 };
 
 export type ReviewSeams = {
@@ -251,7 +261,32 @@ export function scoreInputFor(
 		},
 		// AI goal matching (#65): purchases the AI decided; the rules do the rest.
 		goalMatches: goalMatchesFor(transactions, w.goals, w.goalDecisions),
+		...hardDayFor(w, date, txs),
 	};
+}
+
+/** #145: the reviewed day's hard-day marks from stored decisions; absent when none. */
+function hardDayFor(
+	w: ReviewWindow,
+	date: string,
+	txs: WindowTransaction[],
+): Pick<ScoreInput, "hardDay"> {
+	if (!w.hardDays?.size) return {};
+	const decisions = new Map([...w.hardDays].map(([id, d]) => [id, d.p]));
+	const row = (x: WindowTransaction) => ({
+		id: x.transaction.id,
+		date: x.date,
+		category: categoryKey(x.transaction.category),
+	});
+	const marks = hardDayMarks({
+		date,
+		purchases: txs.filter((x) => x.date === date).map(row),
+		history: txs.filter((x) => x.date < date).map(row),
+		decisions,
+		userKinds: w.purchaseContext ?? new Map(),
+		load: () => dayLoad({ date, events: w.events, timeZone: REVIEW_TIME_ZONE }),
+	});
+	return Object.keys(marks).length ? { hardDay: marks } : {};
 }
 
 /** One query per table for every day the engine can look at when reviewing `from`…`to`. */
@@ -345,6 +380,8 @@ export type TimelineItem = Transaction & {
 	fixedCost: boolean;
 	/** #102: the saved answer's kind (null: a note only); absent when unanswered. */
 	contextKind?: PurchaseContextKind | null;
+	/** #145: Moosa's own "Rough day" for a demanding day; absent once the user picked a kind. */
+	autoContext?: AutoContext;
 };
 
 /** The reviewed day's transactions, oldest first, with their context. */
@@ -358,6 +395,16 @@ export function timelineFor(
 		.map((x) => {
 			const id = x.transaction.id;
 			const answered = w.purchaseContext?.has(id) ?? false;
+			const mark = input.hardDay?.[id];
+			const auto =
+				mark?.band === "excuse" && !w.purchaseContext?.get(id)
+					? {
+							kind: "rough_day" as const,
+							by: "ai" as const,
+							source: w.hardDays?.get(id)?.source ?? "model",
+							reason: mark.reason,
+						}
+					: null;
 			return {
 				...x.transaction,
 				context: x.context,
@@ -365,6 +412,7 @@ export function timelineFor(
 				...(answered
 					? { contextKind: w.purchaseContext?.get(id) ?? null }
 					: {}),
+				...(auto ? { autoContext: auto } : {}),
 			};
 		});
 }

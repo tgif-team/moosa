@@ -30,6 +30,14 @@ import {
 	goalWordsHash,
 	readGoalAnswer,
 } from "./goal-ai";
+import {
+	dbHardDayStore,
+	decideHardDays,
+	type HardDayDecisions,
+	type HardDayDeps,
+	type HardDayStore,
+	hardDaysOf,
+} from "./hard-day";
 import type { ReviewWindow } from "./load";
 
 /**
@@ -81,6 +89,8 @@ export type AiDecisionStore = {
 export type AiDecideDeps = {
 	ask?: AiAsk;
 	store?: AiDecisionStore;
+	/** #145: the decision model and the store for hard-day decisions. */
+	hardDay?: HardDayDeps;
 };
 
 export const dbDecisionStore: AiDecisionStore = {
@@ -133,9 +143,24 @@ export const dbDecisionStore: AiDecisionStore = {
 
 const defaultAsk: AiAsk = (opts) => askOrNull(opts);
 
+/**
+ * #145: where hard-day decisions are kept. The one given, else the
+ * database's when the goal and event decisions use the database too; a
+ * custom decision store without one given means no hard-day decisions.
+ */
+function hardDayStoreFor(
+	store: AiDecisionStore | undefined,
+	explicit: HardDayStore | undefined,
+): HardDayStore | null {
+	if (explicit) return explicit;
+	return !store || store === dbDecisionStore ? dbHardDayStore : null;
+}
+
 export type AiDecisions = {
 	goalDecisions?: GoalDecisions;
 	eventKinds?: Map<string, string | null>;
+	/** #145: stored hard-day decisions for the window's purchases. */
+	hardDays?: HardDayDecisions;
 };
 
 /** Stored rows → decisions for the window's purchases and the goals' current words. */
@@ -161,7 +186,7 @@ function goalDecisionsOf(
 export async function decideGoalMatches(
 	userId: string,
 	w: ReviewWindow,
-	deps: Required<AiDecideDeps>,
+	deps: Required<Pick<AiDecideDeps, "ask" | "store">>,
 ): Promise<GoalDecisions> {
 	const goals = w.goals.filter((g) => g.type !== "save_toward");
 	if (goals.length === 0 || w.transactions.length === 0) return new Map();
@@ -203,7 +228,7 @@ export async function decideEventKinds(
 	userId: string,
 	events: EventForAi[],
 	around: Date,
-	deps: Required<AiDecideDeps>,
+	deps: Required<Pick<AiDecideDeps, "ask" | "store">>,
 ): Promise<Map<string, string | null>> {
 	const withId = events.filter((e) => e.id);
 	const stored = await deps.store.eventKinds(userId);
@@ -242,7 +267,11 @@ export async function decideEventKinds(
 	return out;
 }
 
-/** Both kinds of decision for a loaded window, per the user's two AI switches. */
+/**
+ * The decisions for a loaded window, per the user's two AI switches: goal
+ * matches and event kinds side by side, then the hard-day decisions
+ * (#145), which need both (they decide only purchases that cost points).
+ */
 export async function aiDecisions(
 	userId: string,
 	w: ReviewWindow,
@@ -262,7 +291,15 @@ export async function aiDecisions(
 			? decideEventKinds(userId, w.events as EventForAi[], around, full)
 			: undefined,
 	]);
-	return { goalDecisions, eventKinds };
+	const hardDayStore = hardDayStoreFor(deps.store, deps.hardDay?.store);
+	if (!hardDayStore) return { goalDecisions, eventKinds };
+	const hardDays = await decideHardDays(
+		userId,
+		{ ...w, goalDecisions, eventKinds },
+		settings,
+		{ ...deps.hardDay, store: hardDayStore },
+	);
+	return { goalDecisions, eventKinds, hardDays };
 }
 
 /**
@@ -277,10 +314,13 @@ export async function storedDecisions(
 	w: ReviewWindow,
 	settings: PrivacySettings,
 	store: AiDecisionStore = dbDecisionStore,
+	hardDayStore?: HardDayStore,
 ): Promise<AiDecisions> {
-	const [goalRows, eventRows] = await Promise.all([
+	const hd = hardDayStoreFor(store, hardDayStore);
+	const [goalRows, eventRows, hardDayRows] = await Promise.all([
 		settings.aiUsesPurchaseDetails ? store.goalDecisions(userId) : undefined,
 		settings.aiUsesCalendar ? store.eventKinds(userId) : undefined,
+		hd?.decisions(userId),
 	]);
 	let eventKinds: Map<string, string | null> | undefined;
 	if (eventRows) {
@@ -296,5 +336,6 @@ export async function storedDecisions(
 	return {
 		goalDecisions: goalRows ? goalDecisionsOf(w, goalRows) : undefined,
 		eventKinds,
+		...(hardDayRows ? { hardDays: hardDaysOf(w, hardDayRows) } : {}),
 	};
 }
