@@ -18,6 +18,7 @@ import { formatMoney } from "../money";
 import { getUserGoals } from "../pause/goals";
 import { keptLine, loadRoom } from "../pause/room";
 import { inferCategory, matchGoals } from "../pause/rules";
+import type { Position } from "./alternatives";
 import { loadNow } from "./now";
 import { composeNudge, guardNudge } from "./nudge";
 import { loadOption } from "./option";
@@ -227,7 +228,8 @@ const loopFallback = {
 export async function speak(
 	userId: string,
 	trigger: MoosaTrigger,
-	opts: { at?: Date; force?: boolean } = {},
+	/** `position` picks the place by distance (#147); it is never stored. */
+	opts: { at?: Date; force?: boolean; position?: Position | null } = {},
 	deps: Partial<SpeakDeps> = {},
 ): Promise<SpeakResult> {
 	const d: SpeakDeps = { ...defaults, ...deps };
@@ -311,7 +313,12 @@ export async function speak(
 		evidence = plan.evidence;
 		decision = plan.decision;
 		try {
-			option = await d.loadOption(userId, at, plan.decision.outcome);
+			option = await d.loadOption(
+				userId,
+				at,
+				plan.decision.outcome,
+				opts.position,
+			);
 		} catch {
 			// A nudge without a place is better than no nudge.
 			console.warn("[moosa] no option");

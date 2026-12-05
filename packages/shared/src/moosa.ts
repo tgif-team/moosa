@@ -34,6 +34,13 @@ export const demoNudgeSchema = z.object({
 	at: z.iso.datetime({ offset: true }).optional(),
 	force: z.boolean().optional(),
 	moment: z.literal("tuesday").optional(),
+	/** Where the phone is now (#147): picks a place by distance; not stored. */
+	position: z
+		.object({
+			lat: z.number().min(-90).max(90),
+			lng: z.number().min(-180).max(180),
+		})
+		.optional(),
 });
 
 export const pushTokenSchema = z.object({

@@ -49,3 +49,30 @@ test("real purchases with no sign of the campus get no place", () => {
 		optionFrom({ at, category: "fast_food", goals: [], purchases: bank }),
 	);
 });
+
+test("with a position, a place near the phone counts without campus purchases", () => {
+	const elsewhere = purchases
+		.filter((p) => !/corvinus/i.test(p.merchantRaw))
+		.map((p) => ({ ...p, locationType: null }));
+	const kalvin = { lat: 47.488936, lng: 19.06059 };
+	const got = optionFrom({
+		at,
+		category: "fast_food",
+		goals: [],
+		purchases: elsewhere,
+		position: kalvin,
+	});
+	assert.ok(got);
+	assert.match(got.line, /walk away\.$/);
+	const far = { lat: 47.54, lng: 19.04 };
+	assert.equal(
+		optionFrom({
+			at,
+			category: "fast_food",
+			goals: [],
+			purchases: elsewhere,
+			position: far,
+		}),
+		null,
+	);
+});
