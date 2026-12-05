@@ -19,6 +19,13 @@ import {
 	type PastReflection,
 	rulesQuestion,
 } from "../src/lib/pause/rules";
+import { computeDailyReview } from "../src/lib/score/index";
+import {
+	input as dayInput,
+	limitGoal,
+	makeBuilder,
+	steadyHistory,
+} from "./score/helpers";
 
 const id = "00000000-0000-0000-0000-000000000001";
 
@@ -538,6 +545,18 @@ test("room: only a check-in containing today counts, left is cap minus spent", (
 	);
 	assert.equal(over?.remaining.amount, "0.00");
 	assert.ok(over?.wouldExceed);
+});
+
+test("room: today's review counts a purchase made today", () => {
+	const { b, add } = makeBuilder();
+	const today = "2026-12-05";
+	steadyHistory(add, "2026-10-01", "2026-12-04");
+	add("2026-12-01", "19:00", 4000, "delivery", "Wolt", null);
+	const roomNow = () =>
+		roomFrom(computeDailyReview(dayInput(b, today)), limitGoal, null, today);
+	assert.equal(roomNow()?.remaining.amount, "11000.00");
+	add(today, "12:00", 3490, "delivery", "Wolt", null);
+	assert.equal(roomNow()?.remaining.amount, "7510.00");
 });
 
 test("room line survives with the LLM off; reasons never reach the LLM", async () => {

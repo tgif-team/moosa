@@ -1,7 +1,9 @@
 import { db, desc, eq, reviewCache } from "@moosa/db";
 import type { DailyReview, Goal, Money } from "@moosa/shared";
 import { todayIn } from "../review/dates";
+import { getReviewRange } from "../review/service";
 import { addDays } from "../score/util";
+import { withTimeout } from "./question";
 import type { GoalMatch } from "./rules";
 
 export type Room = {
@@ -71,6 +73,8 @@ export async function loadRoom(
 	now = new Date(),
 ): Promise<Room | null> {
 	if (match.reason !== "limit") return null;
+	const today = todayIn(now);
+	await withTimeout(getReviewRange(userId, today, today), 400);
 	const [row] = await db
 		.select({ date: reviewCache.date, review: reviewCache.review })
 		.from(reviewCache)
@@ -78,7 +82,6 @@ export async function loadRoom(
 		.orderBy(desc(reviewCache.date))
 		.limit(1);
 	if (!row) return null;
-	const today = todayIn(now);
 	if (row.date < addDays(today, -2)) return null;
 	return roomFrom(
 		row.review as unknown as DailyReview,

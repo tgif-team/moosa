@@ -93,10 +93,9 @@ export const purchaseCheck = new Hono<Env>()
 			aiUsesPurchaseDetails(userId),
 			withTimeout(loadNow(userId, new Date()), 500),
 		]);
-		const room = await loadRoom(
-			userId,
-			matchGoals(tags, goals),
-			body.total,
+		const room = await withTimeout(
+			loadRoom(userId, matchGoals(tags, goals), body.total),
+			500,
 		).catch(() => null);
 		// Off: the rules' question, and nothing goes to the AI.
 		const knownHabits = ai ? await confirmedHabits(userId) : [];
