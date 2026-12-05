@@ -20,6 +20,8 @@ import {
 import { onboardingApi } from "./api";
 import type { CalendarSource } from "./calendar";
 import { nextStep, prevStep, progress, stepOf } from "./flow";
+import { type PendingGoal, shouldClearPending } from "./pending";
+import { clearPendingGoal, readPendingGoal } from "./pending-store";
 
 // One small store for the whole flow, so Back never loses an answer. Answers
 // are saved as the user goes; the store only keeps them in memory between
@@ -60,6 +62,10 @@ type Store = {
 	serverHasOnboarding: boolean;
 	/** Saves to /api/onboarding; a missing route counts as saved. */
 	persist: (update: OnboardingUpdate) => Promise<boolean>;
+	/** Goal words given before sign-up, still waiting for their cards. */
+	pendingGoal: PendingGoal | null;
+	/** Forgets the pending words, here and on the device. */
+	clearPending: () => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -69,17 +75,20 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 	const [attempt, setAttempt] = useState(0);
 	const [answers, setAnswersState] = useState<Answers>(EMPTY);
 	const [serverHasOnboarding, setServerHas] = useState(true);
+	const [pendingGoal, setPendingGoal] = useState<PendingGoal | null>(null);
 
 	useEffect(() => {
 		let live = true;
 		void attempt;
 		(async () => {
-			const [state, activities, summary, calendars] = await Promise.all([
-				onboardingApi.state(),
-				onboardingApi.activities(),
-				onboardingApi.importSummary(),
-				onboardingApi.calendarSources(),
-			]);
+			const [state, activities, summary, calendars, pending] =
+				await Promise.all([
+					onboardingApi.state(),
+					onboardingApi.activities(),
+					onboardingApi.importSummary(),
+					onboardingApi.calendarSources(),
+					readPendingGoal(),
+				]);
 			if (!live) return;
 			// 404: the server doesn't have onboarding yet (#12 not merged there).
 			if (!state.ok && state.status !== 404) {
@@ -101,6 +110,14 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 				importStage: imported?.learning.stage ?? null,
 				calendars: calendars.ok ? calendars.data.sources : [],
 			});
+			// Cards already drafted on the server: the pending words are used up.
+			const hasServerCards = (s?.draft?.goalCards.length ?? 0) > 0;
+			if (pending && shouldClearPending({ hasGoals: false, hasServerCards })) {
+				void clearPendingGoal();
+				setPendingGoal(null);
+			} else {
+				setPendingGoal(pending);
+			}
 			setLoad({ status: "ready", resumeAt: s?.step ?? null });
 		})();
 		return () => {
@@ -127,6 +144,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 		[serverHasOnboarding],
 	);
 
+	const clearPending = useCallback(() => {
+		setPendingGoal(null);
+		void clearPendingGoal();
+	}, []);
+
 	const value = useMemo(
 		() => ({
 			load,
@@ -138,8 +160,18 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 			setAnswers,
 			serverHasOnboarding,
 			persist,
+			pendingGoal,
+			clearPending,
 		}),
-		[load, answers, setAnswers, serverHasOnboarding, persist],
+		[
+			load,
+			answers,
+			setAnswers,
+			serverHasOnboarding,
+			persist,
+			pendingGoal,
+			clearPending,
+		],
 	);
 	return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

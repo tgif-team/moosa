@@ -1,9 +1,12 @@
 import type { CreateGoal } from "@moosa/shared";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { ChipGroup, toggle } from "@/components/onboarding/ChipGroup";
-import { Field } from "@/components/onboarding/Field";
 import { GoalCardEditor } from "@/components/onboarding/GoalCardEditor";
+import {
+	GOAL_QUESTION,
+	GOAL_WHY,
+	GoalWords,
+} from "@/components/onboarding/GoalWords";
 import { StepScreen } from "@/components/onboarding/StepScreen";
 import { Button, Card, Loading, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
@@ -14,12 +17,13 @@ import {
 	canDraft,
 	cardErrors,
 	cleanCard,
-	GOAL_CHIPS,
 	goalPrompt,
 	isoToday,
 	MANUAL_TYPES,
 	MAX_GOAL_CARDS,
 } from "@/lib/onboarding/goals";
+import { goalStart } from "@/lib/onboarding/pending";
+import { clearPendingGoal } from "@/lib/onboarding/pending-store";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
 import { space } from "@/lib/theme";
 
@@ -29,14 +33,18 @@ const DRAFT_FAILED =
 	"Moosa couldn't shape that into a goal just now. You could try again, or set one up yourself.";
 
 export default function GoalStep() {
-	const { answers, setAnswers } = useOnboarding();
+	const { answers, setAnswers, pendingGoal, clearPending } = useOnboarding();
 	const step = useStep("goal");
 	const today = isoToday();
+	// Words given before sign-up pre-fill the step and start the draft at once.
+	const [start] = useState(() => goalStart(answers.draft, pendingGoal));
 
-	const [chips, setChips] = useState(answers.draft.goalChips);
-	const [text, setText] = useState(answers.draft.goalText);
+	const [chips, setChips] = useState(start.chips);
+	const [text, setText] = useState(start.text);
 	const [cards, setCards] = useState<CreateGoal[]>(answers.draft.goalCards);
-	const [phase, setPhase] = useState<Phase>(cards.length ? "cards" : "ask");
+	const [phase, setPhase] = useState<Phase>(
+		cards.length ? "cards" : start.autoDraft ? "drafting" : "ask",
+	);
 	const [followUp, setFollowUp] = useState<string | null>(null);
 	const [open, setOpen] = useState<number | null>(null);
 	const [showErrors, setShowErrors] = useState(false);
@@ -56,12 +64,22 @@ export default function GoalStep() {
 			return;
 		}
 		setCards(res.data.goals.slice(0, MAX_GOAL_CARDS));
+		clearPending();
 		setOpen(null);
 		setShowErrors(false);
 		setPhase("cards");
 	}
 
+	const autoDraft = useRef(start.autoDraft);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once, on open
+	useEffect(() => {
+		if (!autoDraft.current) return;
+		autoDraft.current = false;
+		void draft();
+	}, []);
+
 	function startByHand(type: CreateGoal["type"]) {
+		clearPending();
 		const words = goalPrompt(chips, text) || "Set up by hand";
 		setCards((list) =>
 			[...list, blankCard(type, words, today)].slice(0, MAX_GOAL_CARDS),
@@ -96,7 +114,8 @@ export default function GoalStep() {
 	const signOut = {
 		label: "Sign out",
 		onPress: () => {
-			authClient.signOut().catch(() => {});
+			// Forget words given before sign-up, so they never reach another account.
+			void clearPendingGoal().then(() => authClient.signOut().catch(() => {}));
 		},
 	};
 
@@ -154,8 +173,8 @@ export default function GoalStep() {
 
 	return (
 		<StepScreen
-			title="What would make money feel better for you right now?"
-			why="Pick any that fit, or say it in your own words. Moosa turns it into a goal."
+			title={GOAL_QUESTION}
+			why={GOAL_WHY}
 			progress={step.progress}
 			corner={signOut}
 			primary={{
@@ -184,29 +203,13 @@ export default function GoalStep() {
 				</Card>
 			) : null}
 			{phase !== "drafting" ? (
-				<>
-					<ChipGroup
-						accessibilityLabel="What would make money feel better"
-						options={GOAL_CHIPS}
-						selected={chips}
-						onToggle={(c) => setChips(toggle(chips, c))}
-					/>
-					{followUp ? (
-						<Card variant="alt">
-							<Text variant="body">{followUp}</Text>
-						</Card>
-					) : null}
-					<Field
-						label="In your own words"
-						lines={2}
-						maxLines={4}
-						placeholder="e.g. I order too much delivery after work"
-						value={text}
-						onChangeText={setText}
-						maxLength={1000}
-						autoFocus={Boolean(followUp)}
-					/>
-				</>
+				<GoalWords
+					chips={chips}
+					onChipsChange={setChips}
+					text={text}
+					onTextChange={setText}
+					followUp={followUp}
+				/>
 			) : null}
 		</StepScreen>
 	);

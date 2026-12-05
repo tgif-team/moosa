@@ -40,13 +40,18 @@ export const FLOW: readonly FlowStep[] = [
 ];
 
 /**
- * Screens a new user passes before the signed-in flow (app/welcome.tsx, then
- * register). They count toward progress, so the first question already shows
- * a part-filled indicator ("a head start makes people more likely to finish").
- * Sign-up has to stay before the questions for now: drafting goals and every
- * save need a signed-in user.
+ * Screens a new user passes before the signed-in flow. They count toward
+ * progress, so the first question already shows a part-filled indicator ("a
+ * head start makes people more likely to finish"). After the welcome comes the
+ * signed-out half of the goal step (GOAL_WORDS_PATH: the chips and own words,
+ * kept on the device), then sign-up, which is not a numbered step, then the
+ * signed-in goal step with the drafted cards. Both halves of the goal share
+ * one number.
  */
 export const BEFORE_FLOW = ["welcome"] as const;
+
+/** The signed-out goal words screen (app/start.tsx). */
+export const GOAL_WORDS_PATH = "/start";
 
 const questions = FLOW.filter((s) => s.key !== "done");
 
@@ -68,12 +73,22 @@ export function progress(
 	};
 }
 
+/** Progress on the signed-out screens: welcome is 1, the goal words share the goal's number. */
+export function signedOutProgress(screen: "welcome" | "goal_words"): {
+	current: number;
+	total: number;
+} {
+	const total = BEFORE_FLOW.length + questions.length;
+	if (screen === "welcome") return { current: 1, total };
+	return progress("goal") ?? { current: BEFORE_FLOW.length + 1, total };
+}
+
 export function nextStep(key: OnboardingStep): FlowStep | null {
 	const i = FLOW.findIndex((s) => s.key === key);
 	return i >= 0 ? (FLOW[i + 1] ?? null) : null;
 }
 
-/** Null on the first step: before it is sign-up, which is not a back step. */
+/** Null on the first step: before it are sign-up and the signed-out screens. */
 export function prevStep(key: OnboardingStep): FlowStep | null {
 	const i = FLOW.findIndex((s) => s.key === key);
 	return i > 0 ? (FLOW[i - 1] ?? null) : null;

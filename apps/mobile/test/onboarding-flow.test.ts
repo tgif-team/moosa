@@ -7,6 +7,7 @@ import {
 	prevStep,
 	progress,
 	resumeStep,
+	signedOutProgress,
 } from "../lib/onboarding/flow.ts";
 
 test("the flow uses every shared step key once and ends on done", () => {
@@ -34,6 +35,13 @@ test("progress starts part-filled: the welcome counts as step 1", () => {
 	assert.deepEqual(progress("goal"), { current: 2, total: 6 });
 	assert.deepEqual(progress("left_over"), { current: 6, total: 6 });
 	assert.equal(progress("done"), null);
+});
+
+test("signed out: welcome is 1, the goal words share the goal's number", () => {
+	assert.deepEqual(signedOutProgress("welcome"), { current: 1, total: 6 });
+	assert.deepEqual(signedOutProgress("goal_words"), { current: 2, total: 6 });
+	assert.deepEqual(signedOutProgress("goal_words"), progress("goal"));
+	assert.deepEqual(progress("purchases"), { current: 3, total: 6 });
 });
 
 test("next and back follow the array", () => {

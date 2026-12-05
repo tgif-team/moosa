@@ -17,6 +17,7 @@ export default function RootLayout() {
 			<Stack screenOptions={{ headerShown: false }}>
 				<Stack.Protected guard={!session}>
 					<Stack.Screen name="welcome" />
+					<Stack.Screen name="start" />
 					<Stack.Screen name="login" />
 					<Stack.Screen name="register" />
 				</Stack.Protected>

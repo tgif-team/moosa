@@ -1,13 +1,16 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentRef, useRef, useState } from "react";
 import type { TextInput } from "react-native";
 import { AuthFrame } from "@/components/onboarding/AuthFrame";
 import { Field } from "@/components/onboarding/Field";
 import { Button, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
+import { registerCopy } from "@/lib/onboarding/pending";
 
 export default function Register() {
 	const router = useRouter();
+	// From the goal words, sign-up is framed as saving that goal.
+	const copy = registerCopy(useLocalSearchParams<{ from?: string }>().from);
 	const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
 	const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 	const [name, setName] = useState("");
@@ -34,10 +37,7 @@ export default function Register() {
 	}
 
 	return (
-		<AuthFrame
-			title="Create your account"
-			subtitle="So your goals and answers are saved to your account."
-		>
+		<AuthFrame title={copy.title} subtitle={copy.subtitle}>
 			<Field
 				label="Name"
 				value={name}

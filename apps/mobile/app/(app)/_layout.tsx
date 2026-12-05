@@ -1,12 +1,13 @@
 import { DotwireProvider } from "@dotwire/react";
 import { Stack } from "expo-router";
 import { parseResponse } from "hono/client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ErrorState, Loading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { DOTWIRE_URL } from "@/lib/config";
 import { useGoals } from "@/lib/goals";
+import { clearPendingGoal } from "@/lib/onboarding/pending-store";
 import { base, colors, space } from "@/lib/theme";
 
 const dotwireOptions = {
@@ -29,6 +30,11 @@ export default function AppLayout() {
 	// first load failed: the message stays put and the button shows the wait.
 	const [failed, setFailed] = useState(false);
 	if (goals.isError && !failed) setFailed(true);
+	// Goal words from before sign-in are only for an account without goals.
+	const anyGoals = (goals.data?.length ?? 0) > 0;
+	useEffect(() => {
+		if (anyGoals) void clearPendingGoal();
+	}, [anyGoals]);
 
 	if (goals.data === undefined) {
 		return (
