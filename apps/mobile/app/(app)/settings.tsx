@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
+import { DeleteDataGroup } from "@/components/settings/DeleteDataGroup";
 import { PrivacyGroup } from "@/components/settings/PrivacyGroup";
 import { Avatar, GlassSheet, Group, GroupRow, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
@@ -121,6 +122,8 @@ export default function Settings() {
 					onPress={() => authClient.signOut().catch(() => {})}
 				/>
 			</Group>
+
+			<DeleteDataGroup />
 		</GlassSheet>
 	);
 }
