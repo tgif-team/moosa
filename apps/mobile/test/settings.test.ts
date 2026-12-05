@@ -10,9 +10,11 @@ import {
 test("the switch note says what off means, in both states", () => {
 	for (const on of [true, false]) {
 		const note = aiSwitchNote(on);
-		assert.match(note, /AI (won't|doesn't) see your purchases/);
 		assert.match(note, /simple rules/);
-		assert.ok(note.length <= 160, note);
+		// Nudges keep using the AI with the switch off: never claim otherwise.
+		assert.doesNotMatch(note, /AI (won't|doesn't) see your purchases/);
+		assert.match(note, /Nudges still use the AI/);
+		assert.ok(note.length <= 200, note);
 		assert.ok(!note.includes("·"), "no middle dots");
 	}
 	assert.match(aiSwitchNote(true), /^If you turn it off/);

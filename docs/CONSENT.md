@@ -97,6 +97,18 @@ With the AI choice (#65), also:
 
 For a link, add: "Moosa also stores the link."
 
+Settings → Connections (#92) asks the same choice when the first calendar is connected there, with the sentence above, and the calendar sheet says which way it is now.
+
+### "Let the AI read your purchase details" turned off (changed 5 Dec, #92)
+
+Nudges don't follow this switch (`apps/api/src/lib/moosa/nudge.ts`, `speak.ts`): the decision model (berget.ai) and Mistral still get today's spending, hours since the last food purchase and the usual category in this situation, and after a nudge the next purchase's shop name and category. The earlier lines "the AI doesn't see your purchases" and "No AI reads them" were not true, so they now say:
+
+> It's off: your habits, insights and Pause questions use simple rules, without the AI. Nudges still use the AI with your day's spending, usual categories and your next shop.
+
+> (Before the bank login, after "Connect without AI", "Where it goes":) Your purchases are stored on Moosa's server. Only nudges use the AI, with your day's spending, usual categories and your next shop. You can turn this on in Settings.
+
+**Lawyer should confirm:** whether nudges may keep using purchase-derived data while this switch is off, or whether the switch has to turn nudges off too.
+
 Check before using it: removing a calendar is on the onboarding step; a screen for later is #53.
 
 ### Statement import (replace the existing text)
