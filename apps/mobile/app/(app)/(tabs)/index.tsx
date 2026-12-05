@@ -128,7 +128,11 @@ export default function Today() {
 					{isReviewDay(day) ? <SettleCard review={review} day={day} /> : null}
 					{review.contributors.length > 0 ? (
 						<Section title="What shaped the score">
-							<Contributors contributors={review.contributors} />
+							<Contributors
+								contributors={review.contributors}
+								tier={review.tier}
+								day={day}
+							/>
 						</Section>
 					) : null}
 					{review.goalCheckIns.length > 0 ? (
