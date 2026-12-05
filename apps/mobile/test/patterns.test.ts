@@ -8,6 +8,7 @@ import {
 	fineMessage,
 	patternCount,
 	patternFraction,
+	patternQuestion,
 	patternState,
 	patternSummary,
 	patternTitle,
@@ -280,4 +281,26 @@ test("patterns: a drafted swap names the category in words", () => {
 		...draft,
 		avoid: "bars",
 	});
+});
+
+test("a care pattern asks for a plan, the others whether to change", () => {
+	assert.equal(patternQuestion({}), "Would you like to change this?");
+	assert.equal(
+		patternQuestion({ care: null }),
+		"Would you like to change this?",
+	);
+	assert.equal(
+		patternQuestion({
+			care: {
+				kind: "hard_day",
+				question: "Want a plan for those days?",
+				option: {
+					line: "You could pack something for those days.",
+					source: "idea",
+					sourceNote: "A general idea, not a specific place.",
+				},
+			},
+		}),
+		"Want a plan for those days?",
+	);
 });
