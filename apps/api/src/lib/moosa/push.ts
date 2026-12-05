@@ -1,0 +1,97 @@
+import { db, eq, moosaMessages, pushTokens } from "@moosa/db";
+import {
+	MOOSA_SENDER_ID,
+	type MoosaMessage,
+	moosaMessageSchema,
+} from "@moosa/shared";
+
+const EXPO_URL = "https://exp.host/--/api/v2/push/send";
+
+type PushDeps = {
+	tokens?: (userId: string) => Promise<string[]>;
+	fetch?: typeof fetch;
+	dropToken?: (token: string) => Promise<void>;
+};
+
+const tokensOf = async (userId: string) =>
+	(
+		await db
+			.select({ token: pushTokens.token })
+			.from(pushTokens)
+			.where(eq(pushTokens.userId, userId))
+	).map((r) => r.token);
+
+const dropFromDb = async (token: string) => {
+	await db.delete(pushTokens).where(eq(pushTokens.token, token));
+};
+
+export async function pushNudge(
+	userId: string,
+	message: MoosaMessage,
+	deps: PushDeps = {},
+): Promise<void> {
+	try {
+		const tokens = await (deps.tokens ?? tokensOf)(userId);
+		if (tokens.length === 0) return;
+		const res = await (deps.fetch ?? fetch)(EXPO_URL, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Accept: "application/json",
+			},
+			body: JSON.stringify(
+				tokens.map((to) => ({
+					to,
+					title: "Moosa",
+					body: message.body,
+					data: { id: message.id },
+					sound: "default",
+				})),
+			),
+			signal: AbortSignal.timeout(5000),
+		});
+		const json = (await res.json()) as {
+			data?: { status: string; details?: { error?: string } }[];
+		};
+		const drop = deps.dropToken ?? dropFromDb;
+		for (const [i, r] of (json.data ?? []).entries()) {
+			if (r.details?.error === "DeviceNotRegistered" && tokens[i])
+				await drop(tokens[i]);
+		}
+	} catch {
+		console.error("[moosa] push failed");
+	}
+}
+
+const ownerFromDb = async (messageId: string) =>
+	(
+		await db
+			.select({ userId: moosaMessages.userId })
+			.from(moosaMessages)
+			.where(eq(moosaMessages.id, messageId))
+			.limit(1)
+	)[0]?.userId ?? null;
+
+export async function moosaPostSend(
+	ctx: {
+		roomId: string;
+		seq: number;
+		time: string;
+		content: string;
+		senderUserId: string;
+	},
+	deps: {
+		ownerOf?: (messageId: string) => Promise<string | null>;
+		push?: typeof pushNudge;
+	} = {},
+): Promise<void> {
+	try {
+		if (ctx.senderUserId !== MOOSA_SENDER_ID) return;
+		const parsed = moosaMessageSchema.safeParse(JSON.parse(ctx.content));
+		if (!parsed.success || parsed.data.kind !== "nudge") return;
+		const userId = await (deps.ownerOf ?? ownerFromDb)(parsed.data.id);
+		if (userId) await (deps.push ?? pushNudge)(userId, parsed.data);
+	} catch {
+		console.error("[moosa] push failed");
+	}
+}
