@@ -15,6 +15,9 @@ import {
 	askMoosa,
 	buildPack,
 	guardAnswer,
+	HISTORY_GAP_MS,
+	HISTORY_MAX_TURNS,
+	recentHistory,
 	recentQuestions,
 } from "../../src/lib/moosa/ask";
 import type { NowContext } from "../../src/lib/moosa/now";
@@ -89,7 +92,7 @@ function fakes(over: Partial<AskDeps> = {}) {
 		sent: [] as string[],
 	};
 	const deps: Partial<AskDeps> = {
-		allow: async () => true,
+		thread: async () => [],
 		aiOn: async () => true,
 		decide: topic("own"),
 		loadPack: async () => pack,
@@ -110,6 +113,103 @@ function fakes(over: Partial<AskDeps> = {}) {
 
 const sentBody = (calls: { sent: string[] }) =>
 	moosaAnswerSchema.parse(JSON.parse(calls.sent[0])).body;
+
+const at = new Date("2026-12-05T17:00:00.000Z");
+const ago = (ms: number) => new Date(at.getTime() - ms).toISOString();
+const mine = (seq: number, ms: number, content: string) => ({
+	seq,
+	senderId: "u1",
+	time: ago(ms),
+	content,
+});
+const moosa = (seq: number, ms: number, body: string) => ({
+	seq,
+	senderId: "moosa",
+	time: ago(ms),
+	content: JSON.stringify({ type: "answer", body }),
+});
+
+test("history is the run of close messages before the question", () => {
+	const thread = [
+		mine(1, 60 * 60_000, "old question"),
+		moosa(2, 59 * 60_000, "old answer"),
+		mine(3, 4 * 60_000, "Why was yesterday red?"),
+		moosa(4, 3 * 60_000, "Delivery went over."),
+		{
+			seq: 5,
+			senderId: "system",
+			time: ago(2 * 60_000),
+			content: '{"type":"refresh"}',
+		},
+		{
+			seq: 6,
+			senderId: "moosa",
+			time: ago(60_000),
+			content: '{"v":1,"kind":"nudge"}',
+		},
+		mine(7, 0, "why?"),
+	];
+	assert.deepEqual(recentHistory(thread.reverse(), "u1", at, 7), [
+		{ from: "user", text: "Why was yesterday red?" },
+		{ from: "moosa", text: "Delivery went over." },
+	]);
+	assert.deepEqual(
+		recentHistory([mine(1, HISTORY_GAP_MS + 1, "x")], "u1", at),
+		[],
+	);
+});
+
+test("history is capped by turns and by characters", () => {
+	const many = Array.from({ length: 10 }, (_, i) =>
+		mine(i + 1, (10 - i) * 1000, `q${i}`),
+	);
+	const turns = recentHistory(many, "u1", at);
+	assert.equal(turns.length, HISTORY_MAX_TURNS);
+	assert.equal(turns.at(-1)?.text, "q9");
+	const long = [mine(1, 2000, "a".repeat(700)), mine(2, 1000, "b".repeat(700))];
+	assert.deepEqual(
+		recentHistory(long, "u1", at).map((t) => t.text[0]),
+		["b"],
+	);
+});
+
+test("the model and the topic check both get the history", async () => {
+	const seen: Record<string, unknown>[] = [];
+	const decide = (async (req: { state: Record<string, unknown> }) => {
+		seen.push(req.state);
+		return {
+			topic: {
+				type: "choice",
+				choice: "own",
+				confidence: 0.9,
+				probabilities: {},
+			},
+		};
+	}) as unknown as AskDeps["decide"];
+	const { calls, deps } = fakes({
+		decide,
+		thread: async () => [
+			mine(3, 60_000, "Why was yesterday red?"),
+			moosa(4, 30_000, "Delivery went over."),
+			mine(5, 0, "why?"),
+		],
+	});
+	await askMoosa("u1", "why?", deps, at, 5);
+	assert.deepEqual(calls.asked[0].history, [
+		{ from: "user", text: "Why was yesterday red?" },
+		{ from: "moosa", text: "Delivery went over." },
+	]);
+	assert.deepEqual(seen[0], {
+		message: "why?",
+		earlier: ["user: Why was yesterday red?", "moosa: Delivery went over."],
+	});
+});
+
+test("a thread that cannot be read still gets an answer", async () => {
+	const { calls, deps } = fakes({ thread: async () => [] });
+	assert.match((await askMoosa("u1", "Why?", deps, at)) ?? "", /4 890/);
+	assert.deepEqual(calls.asked[0].history, []);
+});
 
 test("the pack holds the day's amounts and no dates or private text", () => {
 	assert.ok(pack.yesterday);
@@ -288,22 +388,29 @@ test("the AI setting off, a long question and an empty one reach no model", asyn
 });
 
 test("the rate limit counts the user's own recent messages", async () => {
-	const at = new Date(1_700_000_000_000);
 	const msg = (senderId: string, ago: number) => ({
 		senderId,
 		time: new Date(at.getTime() - ago).toISOString(),
 	});
-	const mine = Array.from({ length: ASK_LIMIT }, (_, i) => msg("u", i));
+	const own = Array.from({ length: ASK_LIMIT }, (_, i) => msg("u", i));
 	const noise = [
 		msg("moosa", 1),
 		msg("system", 1),
 		msg("other", 1),
 		msg("u", ASK_WINDOW_MS + 1),
 	];
-	assert.equal(recentQuestions([...mine, ...noise], "u", at), ASK_LIMIT);
-	assert.ok(recentQuestions([...mine, ...noise], "u", at) <= ASK_LIMIT);
-	assert.ok(recentQuestions([...mine, msg("u", 9)], "u", at) > ASK_LIMIT);
-	const busy = fakes({ allow: async () => false });
-	assert.equal(await askMoosa("u1", "Why?", busy.deps), ASK_BUSY);
+	assert.equal(recentQuestions([...own, ...noise], "u", at), ASK_LIMIT);
+	assert.ok(recentQuestions([...own, ...noise], "u", at) <= ASK_LIMIT);
+	assert.ok(recentQuestions([...own, msg("u", 9)], "u", at) > ASK_LIMIT);
+	const busy = fakes({
+		thread: async () =>
+			Array.from({ length: ASK_LIMIT + 1 }, (_, i) => ({
+				seq: i + 1,
+				senderId: "u1",
+				time: ago(0),
+				content: "q",
+			})),
+	});
+	assert.equal(await askMoosa("u1", "Why?", busy.deps, at), ASK_BUSY);
 	assert.equal(busy.calls.asked.length, 0);
 });

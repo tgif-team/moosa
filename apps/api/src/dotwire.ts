@@ -23,7 +23,7 @@ export const dotwire: DotwireHostClient = new DotwireHostClient({
 		const { roomId, seq, senderUserId } = ctx;
 		if (senderUserId === MOOSA_SENDER_ID) return moosaPostSend(ctx);
 		if (roomId === inboxRoomId(senderUserId))
-			return askLater(senderUserId, ctx.content);
+			return askLater(senderUserId, ctx.content, seq);
 		const dm = await db.query.dms.findFirst({
 			where: (d, { eq }) => eq(d.id, roomId),
 		});
