@@ -23,7 +23,7 @@
 - No weight or constant in `apps/api/src/lib/score/constants.ts` changes.
 - A habit that is not answered "yes" is never used anywhere.
 - User-facing strings are exactly the ones given in this plan.
-- The feature freeze is Sun 6 Dec 08:00. Tasks 1 to 4 are the part that must land; 5 and 6 each add one thing and can be left out.
+- The feature freeze is Sun 6 Dec 12:00. Tasks 1 to 4 are the part that must land; 5 and 6 each add one thing and can be left out.
 - Commands: from the repo root `pnpm typecheck`, `pnpm lint`; API tests `pnpm --filter @moosa/api exec tsx --test <files>`; phone tests `pnpm --filter @moosa/mobile exec tsx --test <files>`; shared tests `pnpm --filter @moosa/shared exec tsx --test <files>`.
 
 ## Review Focus

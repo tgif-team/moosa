@@ -35,7 +35,7 @@ Sat 5 Dec 2026. Branch `feat/144-profile`, from `main` at 4c947af (PR #148 is in
 
 **Would make it a failure.** A line with no source. A removed line that still shapes an insight or a Pause question. A score that flickers. A habit used before it was confirmed.
 
-**Time.** The feature freeze is Sun 6 Dec 08:00 (`docs/MVP.md`, Timeline); the issue's "Sun 12:00" is the end of the hackathon.
+**Time.** The feature freeze is Sun 6 Dec 12:00 (Márk, 5 Dec). The timeline in `docs/MVP.md` still says 08:00.
 
 ## Approaches
 
@@ -237,7 +237,7 @@ With #146 on `main` as well, "that Tuesday burger is fine for me" in chat sets t
 
 | Point | Answer in this design |
 | --- | --- |
-| 1. The freeze is Sun 08:00, not 12:00 | Taken over ("Time", above) |
+| 1. The freeze is Sun 08:00, not 12:00 | Márk says noon stands; the timeline in `docs/MVP.md` is the line to correct |
 | 2. "No schema change" and "that's not me" disagree | No new table. Taking a line back uses the fact's own off state: a confirmed habit is set to "no", a pattern answer goes back to unanswered. Lines without such a state cannot be taken back; they say where they are edited |
 | 3. What reaches the AI is not stated | The profile sends nothing new. Confirmed habits already go to Mistral for the insight, Ask Moosa and the Pause question, under the purchase-details switch; the habit re-check is the onboarding call again, under the same switch. `docs/CONSENT.md` is in "Docs that change", including that the profile lives on the server |
 | 4. Which cost goes for "Fine for me" | The off-goal and late-night costs under Conscious choices go, the purchase earns the planned +6, and a goal's cost is softened by its share: exactly what "A treat, on purpose" does today |
