@@ -1,8 +1,9 @@
 import type { CalendarSource } from "@moosa/shared";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking } from "react-native";
 import { Field } from "@/components/onboarding/Field";
-import { Group, GroupRow, RowAction } from "@/components/ui";
+import { Button, Group, GroupRow, RowAction, Text } from "@/components/ui";
 import { calendarDetail } from "@/lib/connections";
 import {
 	CalendarDenied,
@@ -14,7 +15,19 @@ import {
 	useRemoveCalendarSource,
 } from "@/lib/connections-data";
 import { checkCalendarLink, PAST_DAYS } from "@/lib/onboarding/calendar";
+import {
+	asksCalendarAi,
+	type CalendarAiChoice,
+	calendarAiCopy,
+	calendarAiExplain,
+	calendarAiSetting,
+	calendarAiState,
+} from "@/lib/onboarding/calendar-ai";
+import { usePrivacySettings, useSavePrivacySettings } from "@/lib/settings";
 import { Sheet, SheetNote } from "./Sheet";
+
+const ABOUT =
+	"Moosa reads event titles and times, so it can tell what kind of day you had.";
 
 function eventsLine(source: CalendarSource): string {
 	const n = source.eventsStored;
@@ -22,10 +35,17 @@ function eventsLine(source: CalendarSource): string {
 	return n === 1 ? "1 event" : `${n} events`;
 }
 
+/** What the AI choice is for: this phone's calendar, or the link typed in. */
+type Asking = { what: "phone" } | { what: "link"; url: string };
+
 // The phone's calendar and calendar links, as in onboarding's "Connect your
-// day" step, with add, update and remove.
+// day" step, with add, update and remove. The first calendar connected here
+// asks onboarding's AI choice (#92); the text says what the AI reads now.
 export function CalendarSheet() {
+	const router = useRouter();
 	const query = useCalendarSources();
+	const privacy = usePrivacySettings();
+	const saveSettings = useSavePrivacySettings();
 	const phoneSync = usePhoneCalendarSync();
 	const addLink = useAddCalendarLink();
 	const remove = useRemoveCalendarSource();
@@ -33,10 +53,13 @@ export function CalendarSheet() {
 	const [error, setError] = useState<string | null>(null);
 	const [link, setLink] = useState("");
 	const [linkError, setLinkError] = useState<string | null>(null);
+	const [asking, setAsking] = useState<Asking | null>(null);
+	const [choosing, setChoosing] = useState<CalendarAiChoice | null>(null);
 
 	const sources = query.data?.sources ?? [];
 	const phone = sources.find((s) => s.kind === "device");
 	const links = sources.filter((s) => s.kind === "link");
+	const aiOn = privacy.data?.aiUsesCalendar;
 
 	function syncPhone() {
 		setError(null);
@@ -49,6 +72,20 @@ export function CalendarSheet() {
 		});
 	}
 
+	function sendLink(url: string) {
+		addLink.mutate(url, {
+			onSuccess: () => setLink(""),
+			onError: (e) => setLinkError(errorText(e, LATER)),
+		});
+	}
+
+	function connectPhone() {
+		if (asksCalendarAi(sources.length)) {
+			setError(null);
+			setAsking({ what: "phone" });
+		} else syncPhone();
+	}
+
 	function submitLink() {
 		const checked = checkCalendarLink(link);
 		if ("error" in checked) {
@@ -56,10 +93,29 @@ export function CalendarSheet() {
 			return;
 		}
 		setLinkError(null);
-		addLink.mutate(checked.url, {
-			onSuccess: () => setLink(""),
-			onError: (e) => setLinkError(errorText(e, LATER)),
-		});
+		if (asksCalendarAi(sources.length))
+			setAsking({ what: "link", url: checked.url });
+		else sendLink(checked.url);
+	}
+
+	/**
+	 * Saves the choice before anything is connected, so a failed save never
+	 * leaves the AI reading titles against it (as onboarding does).
+	 */
+	async function choose(choice: CalendarAiChoice) {
+		if (!asking || choosing) return;
+		setChoosing(choice);
+		try {
+			await saveSettings.mutateAsync(calendarAiSetting(choice));
+		} catch {
+			setChoosing(null);
+			setError(LATER);
+			return;
+		}
+		setChoosing(null);
+		setAsking(null);
+		if (asking.what === "phone") syncPhone();
+		else sendLink(asking.url);
 	}
 
 	function removeRow(s: CalendarSource, title: string) {
@@ -72,13 +128,48 @@ export function CalendarSheet() {
 		);
 	}
 
+	if (asking)
+		return (
+			<Sheet
+				icon="calendar"
+				title="Calendar"
+				status={calendarDetail(sources)}
+				on={sources.length > 0}
+				about={calendarAiExplain}
+			>
+				<Button
+					label={calendarAiCopy.connectWithAi}
+					onPress={() => choose("ai")}
+					loading={choosing === "ai"}
+					disabled={choosing === "plain"}
+				/>
+				<Text variant="body" tone="muted">
+					{calendarAiCopy.benefit}
+				</Text>
+				<Group>
+					<GroupRow
+						icon="calendar"
+						title={calendarAiCopy.connectPlain}
+						onPress={() => choose("plain")}
+						busy={choosing === "plain"}
+					/>
+					<GroupRow
+						icon="xmark"
+						title="Not now"
+						onPress={() => setAsking(null)}
+					/>
+				</Group>
+				<SheetNote text={error} error />
+			</Sheet>
+		);
+
 	return (
 		<Sheet
 			icon="calendar"
 			title="Calendar"
 			status={calendarDetail(sources)}
 			on={sources.length > 0}
-			about="Moosa reads event titles and times, so it can tell what kind of day you had."
+			about={aiOn === undefined ? ABOUT : `${ABOUT} ${calendarAiState(aiOn)}`}
 		>
 			<Group>
 				{phone ? (
@@ -115,7 +206,7 @@ export function CalendarSheet() {
 								? "Update this phone's calendar"
 								: "Connect this phone's calendar"
 						}
-						onPress={syncPhone}
+						onPress={connectPhone}
 						busy={phoneSync.isPending}
 					/>
 				)}
@@ -143,6 +234,15 @@ export function CalendarSheet() {
 					/>
 				</Group>
 			) : null}
+			<Group>
+				<GroupRow
+					icon="hand.raised"
+					title="Change this in Privacy"
+					detail="Turn the AI on or off for your calendar."
+					chevron
+					onPress={() => router.dismissTo("/settings")}
+				/>
+			</Group>
 			<SheetNote text={error} error />
 		</Sheet>
 	);
