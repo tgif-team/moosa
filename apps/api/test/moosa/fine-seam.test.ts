@@ -95,6 +95,7 @@ test("a fine card reaches Knows and the score input", async () => {
 			answers: [],
 			pauses: [],
 			summary: null,
+			people: [],
 		});
 	const input = () => scoreInputFor(buildWindow(raw(finePatterns()), D, D), D);
 

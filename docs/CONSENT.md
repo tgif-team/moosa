@@ -28,8 +28,10 @@ Consequences for #46:
 | Access | Reads account details and transactions. No payment calls. Balances are not requested |
 | Received | All transactions of every account shared at the bank login, **including income and transfers**: 89 days on the first sync |
 | Stored per purchase | Amount, currency, date (a time only sometimes), merchant name or, without one, the payment note, category, fixed-cost flag. Card, account and long reference numbers are removed from the text |
-| Not stored | Income, recognised transfers, cancelled payments, account holder name, full account number |
-| Limit of the filter | Transfers are recognised by words. One without them is stored as a purchase and can contain a private person's name |
+| Stored per income (#199) | Amount, currency, date, the payer's name as the bank gives it (or the payment note without card, account and long reference numbers), a category (guessed from words or a regular rhythm, or the user's answer). Shown to the user only; context only, never moves the score |
+| Stored per person (#199) | The user's answer about someone they pay or are paid by: a key made from the name (letters and digits of it, so the name can be read back from it), the category and the user's own words (up to 80 characters) |
+| Not stored | Moves between the user's own accounts (exchange, top-up, savings), cancelled payments, account holder name, full account number |
+| Limit of the filter | Transfers are recognised by words. One without them is stored as a purchase and can contain a private person's name. Since #199 the app asks "Who's this?" about it, and its name is replaced by "Bank transfer" before purchases go to an AI (see "Names of people" below) |
 | Stored per connection | Bank, country, consent end date, Enable Banking session id, per account the last 4 characters, currency and a hash of the account number (a hash can be guessed, so it is not anonymous), a hash of each entry reference |
 | Sent to Enable Banking | When you start the request: your IP address and browser or app details |
 | Refresh | When the app opens, and every 6 hours without it |
@@ -79,7 +81,7 @@ For the bank step (#46) and the connections screen (#53). Replace `[contact]` be
 >
 > **What Moosa gets:** the transactions of the accounts you choose, going back about 3 months, and new ones while you stay connected.
 >
-> **What Moosa keeps:** your purchases (amount, date, merchant or payment note, category) and the last 4 characters of each account. Income and transfers are filtered out, though a transfer can slip through.
+> **What Moosa keeps:** your purchases and money in (amount, date, the shop or person, category) and the last 4 characters of each account. Moves between your own accounts are left out.
 >
 > **Who else is involved:** Enable Banking, a licensed provider in Finland, connects to your bank. It receives your IP address and device details when you open or refresh Moosa. Moosa's AI (Mistral) can receive spending totals to word your score.
 >
@@ -122,6 +124,22 @@ Check before using it: removing a calendar is on the onboarding step; a screen f
 ### Statement import (replace the existing text)
 
 > Export a CSV file from your bank's app or website, then choose it here. Moosa keeps your purchases (when, how much and where) and leaves out income and recognised transfers. The file itself isn't kept.
+
+### Incomes and people (#199, 5 Dec)
+
+What changed: money in is now kept, and the user can say who someone is. The phone's consent text now says (`apps/mobile/lib/onboarding/bank-consent.ts`, "What Moosa keeps"):
+
+> Your purchases and money in: when, how much, and the shop or person. Moves between your own accounts and your full account number are left out.
+
+and for a statement (`onboarding/purchases.tsx`):
+
+> Moosa keeps your purchases and money in: when, how much and where. Moves between your own accounts are left out, and the file itself isn't kept.
+
+Words that change the meaning: "money in" (was "Income … left out"), "the shop or person" (a person's name is now knowingly kept).
+
+**Names of people.** A person's name is never meant to reach an AI (decision D2, #199). In code: bank and statement purchases that have no category, or whose payee the user answered about, reach an AI as "Bank transfer" instead of the name. Only the user's own words ("my flatmate, we split dinners") and the category do. Incomes never go to an AI, except as numbers in the month's budget (income per month, payday) for Ask Moosa. Which AI paths apply the mask is listed in the #199 pull request.
+
+**Lawyer should confirm:** that keeping the names of people the user pays or is paid by, to show them back to the user only, is covered by the same basis as the rest of the account data (third parties' data in the user's own bank feed).
 
 ## Delete my data
 

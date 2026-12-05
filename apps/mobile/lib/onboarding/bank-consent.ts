@@ -26,7 +26,7 @@ export const bankConsent = {
 	rows: [
 		{
 			title: "What Moosa keeps",
-			body: "Your purchases: when, how much and where. Income, transfers and your full account number are left out.",
+			body: "Your purchases and money in: when, how much, and the shop or person. Moves between your own accounts and your full account number are left out.",
 		},
 		{
 			title: "What Moosa can't do",

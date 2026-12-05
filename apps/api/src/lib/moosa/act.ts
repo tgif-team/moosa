@@ -237,7 +237,7 @@ export function proposalsFor(
 						body: fine ? "Mark this as fine for you?" : "Work on this one?",
 						title,
 						detail: fine
-							? "I'll stop bringing it up, and these purchases count as a treat on purpose in your score."
+							? "I'll stop bringing it up, and these purchases count as a treat on purpose in your score, up to any limit you've set for them."
 							: "I'll draft a goal for it.",
 						confirm: fine ? "It's fine" : "Yes",
 						action: {

@@ -20,6 +20,7 @@ import { draftGoals } from "../goal-draft";
 import { confirmedHabits } from "../habits/store";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
+import { budgetFor, budgetForAi } from "../money/budget";
 import { dbPatternStore } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
 import { CHAT_CONTEXT_WINDOW_DAYS } from "../purchase-context/rules";
@@ -164,6 +165,8 @@ export type AskPack = {
 	today: TodayFacts;
 	recent: PackPurchase[];
 	patterns: PatternLine[];
+	/** #199: the month in numbers (budget, spent, payday); never a payer's name. */
+	money?: ReturnType<typeof budgetForAi>;
 };
 
 type TodayFacts = {
@@ -178,7 +181,12 @@ type TodayFacts = {
 
 type PatternLine = { ref: string; what: string; seen: string; answer: string };
 
-type More = { at: Date; recent: PackPurchase[]; patterns: PatternLine[] };
+type More = {
+	at: Date;
+	recent: PackPurchase[];
+	patterns: PatternLine[];
+	money?: ReturnType<typeof budgetForAi>;
+};
 
 function todayFacts(date: string): TodayFacts {
 	const thisMonthFrom = `${date.slice(0, 8)}01`;
@@ -254,6 +262,7 @@ export function buildPack(
 		today: todayFacts(todayIn(at)),
 		recent: more?.recent ?? [],
 		patterns: more?.patterns ?? [],
+		...(more?.money ? { money: more.money } : {}),
 	};
 }
 
@@ -589,14 +598,21 @@ async function patternsOrNone(userId: string) {
 
 async function loadPack(userId: string, at: Date): Promise<Loaded> {
 	const date = defaultReviewDate(at);
-	const [now, range, habits, goals, recent, patterns] = await Promise.all([
-		loadNow(userId, at),
-		getReviewRange(userId, addDays(date, -6), date),
-		confirmedHabits(userId),
-		getUserGoals(userId),
-		recentOrNone(userId, todayIn(at)),
-		patternsOrNone(userId),
-	]);
+	const [now, range, habits, goals, recent, patterns, money] =
+		await Promise.all([
+			loadNow(userId, at),
+			getReviewRange(userId, addDays(date, -6), date),
+			confirmedHabits(userId),
+			getUserGoals(userId),
+			recentOrNone(userId, todayIn(at)),
+			patternsOrNone(userId),
+			budgetFor(userId, at)
+				.then(budgetForAi)
+				.catch(() => {
+					console.warn("[moosa] budget not read");
+					return null;
+				}),
+		]);
 	const [row] = await db
 		.select({ review: reviewCache.review })
 		.from(reviewCache)
@@ -617,6 +633,7 @@ async function loadPack(userId: string, at: Date): Promise<Loaded> {
 				seen,
 				answer,
 			})),
+			money,
 		},
 	);
 	return {

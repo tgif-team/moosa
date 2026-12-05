@@ -363,7 +363,7 @@ test("the verdict line names the pattern from its data, whatever the card title 
 	);
 	assert.deepEqual(out, {
 		ok: true,
-		body: "Got it. I won't bring up food delivery on long Tuesdays again. It now counts as a treat on purpose in your score.",
+		body: "Got it. I won't bring up food delivery on long Tuesdays again. It now counts as a treat on purpose in your score, up to any limit you've set for it.",
 	});
 });
 
@@ -377,7 +377,7 @@ test("a pattern answer saves the verdict and offers the goal", async () => {
 		}),
 		{
 			ok: true,
-			body: "Got it. I won't bring up fast food on long Tuesdays again. It now counts as a treat on purpose in your score.",
+			body: "Got it. I won't bring up fast food on long Tuesdays again. It now counts as a treat on purpose in your score, up to any limit you've set for it.",
 		},
 	);
 	// #197: the line comes from the pattern's data, never the card title.

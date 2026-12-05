@@ -1,4 +1,4 @@
-import type { NoticedHabitAnswer } from "@moosa/shared";
+import type { KnowsLine, NoticedHabitAnswer } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { Alert } from "react-native";
 import { KnowsLineRow } from "@/components/knows/KnowsLineRow";
@@ -23,11 +23,8 @@ export default function Knows() {
 	const answer = useAnswerNoticed();
 	const data = knows.data;
 
-	const confirmTakeBack = (remove: {
-		type: "habit" | "pattern";
-		id: string;
-	}) => {
-		if (remove.type === "pattern") {
+	const confirmTakeBack = (remove: NonNullable<KnowsLine["remove"]>) => {
+		if (remove.type === "pattern" || remove.type === "person") {
 			takeBack.mutate(remove);
 			return;
 		}

@@ -683,10 +683,10 @@ function FileHowTo() {
 			</Card>
 			<Card variant="alt" style={styles.gap}>
 				<Text variant="body" tone="muted">
-					Moosa keeps only your purchases: when, how much and where. Income and
-					transfers are left out, and the file itself isn't kept. An AI
-					(Mistral) reads your purchases to find your habits. You can turn this
-					off in Settings.
+					Moosa keeps your purchases and money in: when, how much and where.
+					Moves between your own accounts are left out, and the file itself
+					isn't kept. An AI (Mistral) reads your purchases to find your habits.
+					You can turn this off in Settings.
 				</Text>
 			</Card>
 		</>

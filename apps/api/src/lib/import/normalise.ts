@@ -30,6 +30,19 @@ export type Candidate = {
 	row?: number;
 };
 
+/** Money in from someone else (#199): kept as context, never scored. */
+export type IncomeCandidate = {
+	cents: number;
+	amount: string;
+	currency: string;
+	/** Shown to the user only, never to an AI. */
+	payerName: string | null;
+	payerKey: string;
+	category: string | null;
+	occurredAt: Date;
+	day: string;
+};
+
 export type Skipped = {
 	income: number;
 	transfers: number;
@@ -39,6 +52,7 @@ export type Skipped = {
 
 export type Normalised = {
 	candidates: Candidate[];
+	incomes: IncomeCandidate[];
 	skipped: Skipped;
 	period: { from: string; to: string } | null;
 	/** True when no currency was found anywhere and HUF was assumed. */
@@ -59,6 +73,15 @@ const TRANSFER_TEXT =
 
 const INCOME_TEXT =
 	/salary|wage|payroll|munkaber|\bber\b|osztondij|scholarship|jovairas|refund|visszaterites|cashback|interest|kamat/;
+
+// Words that say what money in is; anything else is asked about (#199).
+// Same list as INCOME_RULES in lib/bank/map.ts (kept there to avoid editing it).
+export const INCOME_RULES: [RegExp, string][] = [
+	[/salary|wage|payroll|munkaber|\bber\b|berjovairas/, "salary"],
+	[/osztondij|scholarship|stipendium/, "scholarship"],
+	[/refund|visszaterites|cashback|chargeback|jovairas visszautalas/, "refund"],
+	[/\binterest\b|\bkamat/, "interest"],
+];
 
 const OWN_MOVEMENT =
 	/exchanged? to|exchange|top.?up|feltoltes|pocket|vault|savings|megtakaritas|sajat szamla|atvezetes|own account|between accounts/i;
@@ -93,6 +116,8 @@ const FIXED_CATEGORIES = new Set([
 	"phone",
 	"insurance",
 	"subscription",
+	// #199: a person payment the user marked as not spending.
+	"transfer",
 ]);
 
 const fold = (s: string) =>
@@ -208,6 +233,7 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 		unparsable: 0,
 	};
 	const candidates: Candidate[] = [];
+	const incomes: IncomeCandidate[] = [];
 	let from: string | null = null;
 	let to: string | null = null;
 	let currencySeen = false;
@@ -289,8 +315,30 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 			// Money in: from someone else is income; between own pots is a transfer.
 			const own =
 				/^(exchange|topup)$/.test(typeKey) || OWN_MOVEMENT.test(folded);
-			if (own) skipped.transfers++;
-			else skipped.income++;
+			if (own) {
+				skipped.transfers++;
+				continue;
+			}
+			skipped.income++;
+			const payerName = tidyMerchant(scrubDescription(description));
+			const currency =
+				parseCurrency(cell(row, mapping.currency)) ?? cellCurrency ?? null;
+			if (currency) currencySeen = true;
+			const occurredAt = toInstant(parsedDate.date, time ?? "12:00");
+			incomes.push({
+				cents,
+				amount: toAmountString(cents),
+				currency: currency ?? DEFAULT_CURRENCY,
+				payerName,
+				payerKey:
+					merchantKey({
+						merchantName: payerName,
+						merchantRaw: payerName ?? "unknown",
+					}).slice(0, 80) || "unknown",
+				category: INCOME_RULES.find(([re]) => re.test(folded))?.[1] ?? null,
+				occurredAt,
+				day: localDay(occurredAt),
+			});
 			continue;
 		}
 		if (transferish && !fixed) {
@@ -331,10 +379,11 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 	flagRecurring(candidates);
 	return {
 		candidates,
+		incomes,
 		skipped,
 		period: from && to ? { from, to } : null,
 		currencyAssumed: candidates.length > 0 && !currencySeen,
 	};
 }
 
-export { FIXED_CATEGORIES, merchantKey };
+export { FIXED_CATEGORIES, fold, merchantKey, OWN_MOVEMENT };

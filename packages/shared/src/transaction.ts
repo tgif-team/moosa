@@ -35,6 +35,7 @@ export const CATEGORY_LABELS: Readonly<Record<string, string>> = {
 	utilities: "Utilities",
 	phone: "Phone",
 	insurance: "Insurance",
+	transfer: "Not spending",
 	other: "Other",
 };
 
