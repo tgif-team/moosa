@@ -5,6 +5,7 @@ import { Comparison } from "@/components/days/Comparison";
 import { DaysHero } from "@/components/days/DaysHero";
 import { DayTimeline } from "@/components/days/DayTimeline";
 import { LifePattern } from "@/components/days/LifePattern";
+import { PatternNudgeCard } from "@/components/nudges/PatternNudgeCard";
 import { SetAside } from "@/components/patterns/SetAside";
 import { TextLink } from "@/components/patterns/TextLink";
 import {
@@ -213,6 +214,8 @@ export default function YourDays() {
 				{shown.map((p, i) => (
 					<Fragment key={p.id}>
 						{undoAt === i ? undoCard : null}
+						{/* #272: the nudge before it, for patterns Moosa nudges about. */}
+						<PatternNudgeCard pattern={p} />
 						<LifePattern
 							pattern={p}
 							goals={goals}

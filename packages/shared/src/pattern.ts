@@ -142,6 +142,15 @@ export const patternSchema = z.object({
 			time: z.string().regex(/^\d{2}:\d{2}$/),
 		})
 		.nullish(),
+	/**
+	 * #272: when the nudge before it fires on `window.weekday`, local
+	 * "HH:MM"; null when it never nudges (no goal it works against, or quiet
+	 * hours).
+	 */
+	nudgeAt: z
+		.string()
+		.regex(/^\d{2}:\d{2}$/)
+		.nullish(),
 });
 
 export type Pattern = z.infer<typeof patternSchema>;

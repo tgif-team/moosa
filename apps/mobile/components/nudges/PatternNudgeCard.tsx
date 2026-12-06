@@ -8,7 +8,7 @@ import {
 	type NudgePermission,
 	nudgePermission,
 } from "@/lib/nudge-notifications";
-import { clockBefore, nextWindow, weekdayName } from "@/lib/nudges";
+import { nextWindow, weekdayName } from "@/lib/nudges";
 import { colors, space } from "@/lib/theme";
 import { StreakDots } from "./StreakDots";
 
@@ -34,19 +34,20 @@ function usePermission() {
  * A pattern Moosa can nudge before (#272), on Your days: the shop, how it
  * usually goes, and when Moosa will check in next. While notifications were
  * never asked for, it carries the one-line why and "Turn on". Opens the
- * place card for the next window. Only for patterns with a `window`.
+ * place card for the next window. Only for patterns Moosa nudges about
+ * (`nudgeAt`, from the server).
  */
 export function PatternNudgeCard({ pattern }: { pattern: Pattern }) {
 	const router = useRouter();
 	const [permission, setPermission] = usePermission();
 	const [asking, setAsking] = useState(false);
 	const window = pattern.window;
-	if (!window) return null;
+	if (!window || !pattern.nudgeAt) return null;
 
 	const next = nextWindow(window);
 	const day = weekdayName(next);
 	const dayLong = weekdayName(next, true);
-	const nudgeAt = clockBefore(next);
+	const nudgeAt = pattern.nudgeAt;
 	const who = cap(pattern.shop ?? pattern.situation.label);
 	const streak = pattern.streak ?? 0;
 	const detail = [

@@ -79,9 +79,6 @@ const LONG = [
 	"Saturday",
 ] as const;
 const ZONE = "Europe/Budapest";
-/** How long before the usual time the nudge comes (the server's LEAD_MIN). */
-export const NUDGE_LEAD_MIN = 45;
-
 type Parts = {
 	y: number;
 	m: number;
@@ -150,12 +147,6 @@ export function nextWindow(
 	};
 	if (ahead === 0 && at(0).getTime() <= now.getTime()) ahead = 7;
 	return at(ahead);
-}
-
-/** "16:40": the Budapest time `minutes` before `date`. */
-export function clockBefore(date: Date, minutes = NUDGE_LEAD_MIN): string {
-	const p = zoned(new Date(date.getTime() - minutes * 60_000));
-	return `${String(p.h).padStart(2, "0")}:${String(p.mi).padStart(2, "0")}`;
 }
 
 /** "Tue" or "Tuesday" for an instant, in Budapest. */

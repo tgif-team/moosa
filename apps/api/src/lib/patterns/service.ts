@@ -13,6 +13,7 @@ import {
 } from "@moosa/shared";
 import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
+import { nudgeTimeOf } from "../moosa/plan";
 import { getUserGoals } from "../pause/goals";
 import { todayIn } from "../review/dates";
 import { loadRawWindow, type RawWindow } from "../review/load";
@@ -141,7 +142,11 @@ function toWire(
 		streak: streakOf(row.data.occasions),
 		window: windowOf(row.data.situation, row.data.typicalTime),
 	});
-	return parsed.success ? parsed.data : null;
+	if (!parsed.success) return null;
+	return {
+		...parsed.data,
+		nudgeAt: nudgeTimeOf(parsed.data, [...goals]),
+	};
 }
 
 /**

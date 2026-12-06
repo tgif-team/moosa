@@ -36,7 +36,12 @@ import {
 	type Spot,
 	spotFor,
 } from "./alternatives";
-import { applySequence, EVENING_AT } from "./sequence";
+import {
+	applySequence,
+	EVENING_AT,
+	QUIET_FROM_MIN,
+	QUIET_UNTIL_MIN,
+} from "./sequence";
 
 export const LEAD_MIN = 45;
 export const HORIZON_DAYS = 7;
@@ -292,6 +297,21 @@ export function nudgeBody(win: NudgeWindow): string {
 			: `Either is ${ft(money(keep, a.saves.currency))} less than usual.`;
 	// One place per line: the lock screen shows three lines when expanded.
 	return [line(a), ...(b ? [line(b)] : []), goalLine].join("\n");
+}
+
+/**
+ * The local time ("16:39") a pattern's nudge fires on its weekday, or null
+ * when it never would: no usual weekday and time, no goal it works against,
+ * or a moment inside quiet hours. Shown on the pattern card (Your days).
+ */
+export function nudgeTimeOf(pattern: Pattern, goals: Goal[]): string | null {
+	const w = pattern.window;
+	if (!w || !conflictingGoal(pattern, goals)) return null;
+	const [h = 0, m = 0] = w.time.split(":").map(Number);
+	const minutes = (((h * 60 + m - LEAD_MIN) % 1440) + 1440) % 1440;
+	if (minutes >= QUIET_FROM_MIN || minutes < QUIET_UNTIL_MIN) return null;
+	const two = (n: number) => String(n).padStart(2, "0");
+	return `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 }
 
 export const cardUrl = (patternId: string, at: Date) =>
