@@ -35,7 +35,7 @@ import { peopleNames } from "../days/people";
 import { toWire } from "../goals";
 import { localDay } from "../import/values";
 import type { SeamDeps } from "../llm-seam";
-import { purposeOf, setPurpose } from "../money/payments";
+import { ownNotes, purposeOf, setPurpose } from "../money/payments";
 import { loadRawWindow } from "../review/load";
 import { privacySettings } from "../settings";
 import {
@@ -119,11 +119,13 @@ async function purchasesAround(
 				sql`${transactions.occurredAt} <= ${hi}`,
 			),
 		);
+	const notes = await ownNotes(userId);
 	return rows
 		.filter((r) => Number(r.amount) > 0 && r.currency === currency)
 		.map((r) => ({
 			id: r.id,
-			title: r.merchantName ?? r.merchantRaw,
+			// The user's own words for a payment read best ("Balaton house, my share").
+			title: notes.get(r.id) ?? r.merchantName ?? r.merchantRaw,
 			amount: Math.round(Number(r.amount)),
 			category: r.category,
 			day: localDay(r.occurredAt),
