@@ -32,3 +32,4 @@ export * from "./tables/settings";
 export * from "./tables/settled-categories";
 export * from "./tables/teach";
 export * from "./tables/transactions";
+export * from "./tables/trips";

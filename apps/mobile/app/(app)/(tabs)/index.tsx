@@ -14,6 +14,7 @@ import { ScoreHero } from "@/components/today/ScoreHero";
 import { TodayRows } from "@/components/today/TodayRows";
 import { TrainedToday } from "@/components/today/TrainedToday";
 import { WeekReadyCard } from "@/components/today/WeekReadyCard";
+import { TodayTrip } from "@/components/trips/TripsSection";
 import { Card, ErrorState, Screen } from "@/components/ui";
 import { useCheckin } from "@/lib/checkin";
 import { commitmentsKey } from "@/lib/commitments";
@@ -129,6 +130,7 @@ export default function Today() {
 				/>
 			) : null}
 			{task.node}
+			<TodayTrip />
 			<SavingFor />
 			<SplitOffer />
 			{review ? (
