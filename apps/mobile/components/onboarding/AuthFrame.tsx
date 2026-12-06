@@ -8,14 +8,16 @@ import {
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Hero, Logo, Text } from "@/components/ui";
-import { base, space } from "@/lib/theme";
+import { Hero, OnDark, Text } from "@/components/ui";
+import { space } from "@/lib/theme";
 import { useFieldScroller, useKeyboardHeight } from "./keyboard";
 import { ScrollIntoViewContext } from "./ScrollContext";
+import { TopBar } from "./StepScreen";
 
-// The frame for sign-up and log-in: a short night hero with the logo and a
-// title, the fields on the light body. Logic stays in the screens. While the
-// keyboard is up the hero folds to its top bar so the focused field stays in view.
+// The frame for sign-up and log-in, drawn like the onboarding steps: the night
+// sky fills the screen, Back and the wordmark top left, the title large, the
+// fields and buttons on the dark. Logic stays in the screens. While the
+// keyboard is up the title folds away so the focused field stays in view.
 export function AuthFrame({
 	title,
 	subtitle,
@@ -36,75 +38,63 @@ export function AuthFrame({
 			<Pressable
 				accessible={false}
 				onPress={Keyboard.dismiss}
-				style={[base.screen, { paddingBottom: keyboard }]}
+				style={styles.flex}
 			>
-				<Hero height={0}>
-					<View style={[styles.top, typing && styles.topCompact]}>
-						{canGoBack ? (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Back"
-								onPress={() => router.back()}
-								hitSlop={8}
-								style={styles.link}
+				<Hero fill scene={1}>
+					<OnDark.Provider value>
+						<View style={[styles.frame, { paddingBottom: keyboard }]}>
+							<TopBar onBack={canGoBack ? () => router.back() : undefined} />
+							<ScrollView
+								ref={scroller.ref}
+								{...scroller.props}
+								style={styles.scroll}
+								contentContainerStyle={[
+									styles.body,
+									{
+										paddingTop: typing ? space.md : 0,
+										paddingBottom: (typing ? 0 : insets.bottom) + space.xxl,
+									},
+								]}
+								keyboardShouldPersistTaps="handled"
+								keyboardDismissMode="on-drag"
 							>
-								<Text variant="amount" tone="onDarkMuted">
-									Back
-								</Text>
-							</Pressable>
-						) : (
-							<View />
-						)}
-						<Logo onDark size={28} />
-					</View>
-					{typing ? null : (
-						<>
-							<Text
-								variant="stat"
-								tone="onDark"
-								accessibilityRole="header"
-								style={styles.title}
-							>
-								{title}
-							</Text>
-							{subtitle ? (
-								<Text variant="body" tone="onDarkMuted">
-									{subtitle}
-								</Text>
-							) : null}
-						</>
-					)}
+								{typing ? null : (
+									<View style={styles.head}>
+										<Text
+											variant="display"
+											tone="onDark"
+											accessibilityRole="header"
+										>
+											{title}
+										</Text>
+										{subtitle ? (
+											<Text
+												variant="body"
+												tone="onDarkMuted"
+												style={styles.subtitle}
+											>
+												{subtitle}
+											</Text>
+										) : null}
+									</View>
+								)}
+								{children}
+							</ScrollView>
+						</View>
+					</OnDark.Provider>
 				</Hero>
-				<ScrollView
-					ref={scroller.ref}
-					{...scroller.props}
-					contentContainerStyle={[
-						styles.body,
-						{ paddingBottom: (typing ? 0 : insets.bottom) + space.xxl },
-					]}
-					keyboardShouldPersistTaps="handled"
-					keyboardDismissMode="on-drag"
-				>
-					{children}
-				</ScrollView>
 			</Pressable>
 		</ScrollIntoViewContext.Provider>
 	);
 }
 
 const styles = StyleSheet.create({
-	top: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-		minHeight: 44,
-	},
-	topCompact: { marginBottom: -space.md },
-	link: { minHeight: 44, justifyContent: "center" },
-	title: { marginTop: space.xl, marginBottom: space.xs },
-	body: {
-		paddingHorizontal: space.screen,
-		paddingTop: space.xl,
-		gap: space.md,
-	},
+	flex: { flex: 1 },
+	// As in StepScreen: the frame reaches the bottom edge, past the hero's own
+	// bottom room, so the fields scroll all the way down.
+	frame: { flex: 1, marginBottom: -space.xxl },
+	scroll: { flex: 1, marginHorizontal: -space.screen },
+	body: { paddingHorizontal: space.screen, gap: space.md },
+	head: { marginTop: space.xxxl, marginBottom: space.md },
+	subtitle: { marginTop: space.sm },
 });

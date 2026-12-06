@@ -48,7 +48,7 @@ The gradients fill tier `Tag`s (white text) and the `ScoreBar` fill. They're bak
 
 | Token | Hex | Use |
 |---|---|---|
-| `danger` | `#C03A26` | Form errors only. The one colour outside the brand family |
+| `danger` | `#C03A26` | Form errors only. The one colour outside the brand family. On the hero an error line is white text with a small coral (`dangerOnDark`) `exclamationmark.circle.fill` icon before it (`HeroError`) |
 | `onDarkFaint` / `onDarkTrack` / `onDarkLine` / `onLightTrack` | white at 60% / 12% / 25% / 70% | Faint units on the hero (large text only: 3.1:1 at the brightest point), slider and tab tracks |
 
 **Contrast sets the glow, not the other way round.** The hero's glows are capped: violet 0.65, lilac 0.08, peach 0.34, indigo 0.85. Measured over the whole hero at every tilt and scroll position, white text is never below 5.6:1, `onDarkMuted` never below 4.5:1 and `onDarkFaint` never below 3.1:1. That matters because tilt and scroll each carry a glow about a quarter of the way across the hero, so any glow can end up under any text, and two can meet. Over the violet at rest, where most text sits, white is about 6.9:1. Indigo is darker than the text needs, so the richness comes from it. Raising violet, lilac or peach means measuring again.
@@ -61,6 +61,7 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 
 | Style | Size / weight | Letter spacing | Use |
 |---|---|---|---|
+| `display` | 34 / 600, line height 40 | −1 | The one headline on a full-screen hero: each onboarding step, sign-in, the welcome promise |
 | `hero` | 76 / 600 | −3 | The one big number (bold, Máté's call 5 Dec) |
 | `heroUnit` | 26 / 500, `textFaint` | −0.5 | "/100", "Ft" next to the hero number |
 | `figure` | 28 / 600 | −0.8 | A card's one big number (a goal's "13 500 Ft") |
@@ -93,7 +94,8 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | Component | What it is |
 |---|---|
 | `Screen` | Safe-area page on `bg`, optional hero on top, scroll, tab-bar padding |
-| `Hero` | Gradients drawn with React Native's `backgroundImage` (no library) plus the `grain.png` tile, rounded bottom (`fill` makes it the whole screen with square corners), `onDark` text |
+| `Hero` | Gradients drawn with React Native's `backgroundImage` (no library) plus the `grain.png` tile, rounded bottom (`fill` makes it the whole screen with square corners), `onDark` text. `scene` (0 to 3, default 0, the Today sky) moves the glows to another composition of the same sky, one per onboarding step. Only position and drift change, never a glow's colour, strength or size. In scenes 1 to 3 no two glow centres can meet anywhere in the tilt's full range; the contrast figures above were measured on scene 0 only |
+| `StepScreen` | The onboarding frame (`components/onboarding/StepScreen.tsx`; `AuthFrame` for sign-in matches it): `Hero fill` with `OnDark` edge to edge, a top bar with a round 36pt Back (44pt target) then the wordmark on the left and "Skip" on the right, the question in `display` with one `body` line under it, the progress dots centred above the white primary and the ghost secondary. Default: the question sits `xxxl` under the bar with the answers right below; `centered`: an optional icon in an 88pt round tile (or any `visual`) above the question, all centred in the space above the footer. While typing, the question, icon and dots fold away and only the primary stays above the keyboard |
 | `BigNumber` | Value plus faint unit (`72` `/100`, `26 550` `Ft`). Sizes: `hero`, `figure` (cards), `stat` |
 | `RollingNumber` | The hero size of `BigNumber` for a whole number that moves: it counts up when it first appears (`countFrom`) and rolls to each new value, with the unit already in its final place (see Motion). A number that gets shorter (100 to 96) fades instead of rolling. It cannot shrink to fit as `BigNumber` does, so the phone's text size setting enlarges it by a quarter at most. With `unfinished` the digits are drawn at 85% (on the hero that is `onDarkMuted`, bright enough for a projector; the "for now" tag carries most of the difference) and come up to full strength over `finish` when it turns off |
 | `Stat` | A small label over its number. Stats sit in a row with equal shares; `onDark` for the hero, `align="right"` for the second of a pair under a two-sided bar |
@@ -104,7 +106,7 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | `PressScale` | A `Pressable` whose whole surface sinks to 0.97 under a finger and comes back on release; with Reduce Motion on it dims instead. For the chips and rows of Today's day card. `style` is the surface that sinks, `containerStyle` its place in the layout. Everything else keeps the opacity press |
 | `GlassSheet` | Layers over the screen you came from, which stays in sight behind, blurred (`expo-blur`). Layers stack, each blurring the one below. Opened as a `transparentModal` route; springs up, closes on a pull or flick down on its top part (Reanimated + Gesture Handler), and only fades with Reduce Motion on. Two variants. `panel`: a dark glass panel floating `sm` above the bottom, radius `lg`, for short pop-ups (each connection, Your usual month, What you do); a tap on the blur closes it. `Sheet` (`components/connections/Sheet.tsx`) is its icon, title and status header plus a line on what it does. `full`: the whole screen turns to dark glass in the Today hero's colours: night settling into ink, with the hero's indigo glowing in across the top and the faintest peach in the top right corner (`components/ui/glass.ts`; the panel uses the same glass), with a round 44pt glass close button top left and an optional centred title (Settings, Connections, Your goals, Change your goals). Inside either variant (`OnDark` context) text, `Group`, `Section`, chips, option rows, fields and the states draw white on translucent white, a primary button turns white, and errors use `dangerOnDark`; a `Card` stays white with ink text, so drafted goals stand out. An optional footer (the chat composer) stays pinned above the keyboard |
 | `Tag` | Pill, in sentence case whatever it is given. `tone` gives a tier gradient with white text; without a tone it's `solid` (white on ink, the default) or `soft` (ink on light grey) |
-| `Button` | `primary` black pill, `secondary` white pill with a 1pt `line` edge (so it still reads as a button on a white card), `ghost` text |
+| `Button` | `primary` black pill, `secondary` white pill with a 1pt `line` edge (so it still reads as a button on a white card), `ghost` text. On dark (`OnDark`) the primary turns white and a ghost's words turn white |
 | `PillTabs` | Segmented Today / Week / Month switcher |
 | `TabBar` | Floating black pill passed to expo-router `Tabs` (`tabBar` prop); the active tab is a white pill with ink text |
 | `TextField` | White field, radius `md`, label above |

@@ -9,7 +9,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { useNavigation } from "expo-router";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import {
 	BankList,
 	type BanksLoad,
@@ -21,7 +21,7 @@ import {
 	StepScreen,
 	type StepScreenProps,
 } from "@/components/onboarding/StepScreen";
-import { Button, Card, Loading, Text } from "@/components/ui";
+import { Card, Loading, Text } from "@/components/ui";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	type AuthReturn,
@@ -57,9 +57,6 @@ const CSV_TYPES = [
 	"text/plain",
 	"public.comma-separated-values-text",
 ];
-
-const HEAD_START_WHY =
-	"Optional. A week or more of purchases is enough for a score.";
 
 /** The calendar step's calm line, for a bank choice that didn't save. */
 const CHOICE_FAILED =
@@ -317,7 +314,6 @@ export default function PurchasesStep() {
 		dispatch({ type: "confirmed", summary });
 		setAnswers({
 			imported: summary,
-			importStage: summary.learning.stage,
 			bank: connection,
 			bankPending: false,
 		});
@@ -364,10 +360,11 @@ export default function PurchasesStep() {
 			</Text>
 		) : null;
 	const frame = (
-		props: Omit<StepScreenProps, "progress" | "error" | "notice">,
+		props: Omit<StepScreenProps, "progress" | "notice">,
 		children: ReactNode,
 	) => (
 		<StepScreen
+			scene={3}
 			progress={step.progress}
 			error={step.error}
 			notice={notice(state.message)}
@@ -378,58 +375,39 @@ export default function PurchasesStep() {
 	);
 
 	switch (phase.kind) {
-		case "main":
+		case "main": {
+			const checking = state.bank === "checking";
 			return frame(
 				{
-					title: "Your first score could be ready today",
-					why: HEAD_START_WHY,
+					title: "Connect your bank",
+					why: "Read-only. Moosa can't move money.",
+					centered: true,
+					icon: "building.columns",
 					onBack: state.imported
 						? () => dispatch({ type: "back" })
 						: step.goBack,
 					onSkip: skip,
-					secondary:
-						state.bank === "checking"
-							? undefined
-							: {
-									label: "Upload a statement file instead",
-									onPress: () => dispatch({ type: "open_file" }),
-								},
+					error: [step.error, choiceError].filter(Boolean).join(" ") || null,
+					primary: checking
+						? undefined
+						: {
+								label: bankConsent.onboardingConnectButton,
+								onPress: () => chooseBank(true),
+								loading: choosing === true,
+								disabled: choosing === false,
+							},
+					secondary: checking
+						? undefined
+						: {
+								label: bankConsent.connectPlainButton,
+								onPress: () => chooseBank(false),
+								loading: choosing === false,
+								disabled: choosing === true,
+							},
 				},
-				state.bank === "checking" ? (
-					<Loading delay={400} />
-				) : (
-					<Card style={styles.gap}>
-						<Text variant="amount">{bankConsent.connectCardTitle}</Text>
-						<Text variant="body" tone="muted">
-							{bankConsent.connectCardBody}
-						</Text>
-						<View style={styles.choice}>
-							<Button
-								label={bankConsent.connectButton}
-								onPress={() => chooseBank(true)}
-								loading={choosing === true}
-								disabled={choosing === false}
-							/>
-							<Button
-								variant="ghost"
-								label={bankConsent.connectPlainButton}
-								onPress={() => chooseBank(false)}
-								loading={choosing === false}
-								disabled={choosing === true}
-							/>
-						</View>
-						{choiceError ? (
-							<Text
-								variant="body"
-								tone="danger"
-								accessibilityLiveRegion="polite"
-							>
-								{choiceError}
-							</Text>
-						) : null}
-					</Card>
-				),
+				checking ? <Loading delay={400} /> : null,
 			);
+		}
 
 		case "file":
 		case "scanning":
@@ -620,6 +598,7 @@ export default function PurchasesStep() {
 		case "habits":
 			return (
 				<StepScreen
+					scene={3}
 					title="Here's what Moosa noticed"
 					why="From your purchases. Tell Moosa what fits, or just carry on."
 					progress={step.progress}
@@ -738,5 +717,4 @@ const styles = StyleSheet.create({
 	row: { flexDirection: "row", alignItems: "center" },
 	flex: { flex: 1 },
 	center: { textAlign: "center" },
-	choice: { gap: space.xs, marginTop: space.sm },
 });

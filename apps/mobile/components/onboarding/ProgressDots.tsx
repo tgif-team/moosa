@@ -4,7 +4,7 @@ import { colors, radius, space } from "@/lib/theme";
 
 export type ProgressDotsProps = { current: number; total: number };
 
-// "1 of 3" on the hero: done steps are violet dots, the current one a wider
+// "1 of 4" on the hero: done steps are soft white dots, the current one a wider
 // white pill, the rest faint. The words sit beside it for clarity.
 export function ProgressDots({ current, total }: ProgressDotsProps) {
 	return (
@@ -49,6 +49,6 @@ const styles = StyleSheet.create({
 		borderRadius: radius.pill,
 		backgroundColor: colors.onDarkLine,
 	},
-	done: { backgroundColor: colors.violet },
+	done: { backgroundColor: colors.onDarkMuted },
 	current: { width: DOT * 3, backgroundColor: colors.onDark },
 });

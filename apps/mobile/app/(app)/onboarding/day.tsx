@@ -21,7 +21,7 @@ import { space } from "@/lib/theme";
 const LATER = "Moosa couldn't connect just now. You could try again later.";
 
 /** The connect button here; Settings keeps its own wording for the same action. */
-const CONNECT_LABEL = "Connect calendar";
+const CONNECT_LABEL = "Connect";
 const CONNECT_PLAIN_LABEL = "Connect without AI";
 
 type DeviceState = "idle" | "connecting" | "denied";
@@ -136,6 +136,9 @@ export default function DayStep() {
 
 	return (
 		<StepScreen
+			scene={1}
+			centered
+			icon="calendar"
 			title="Connect your calendar"
 			why="So Moosa can see what kind of day you had."
 			progress={step.progress}
@@ -158,24 +161,18 @@ export default function DayStep() {
 							disabled: connecting && deviceChoice === "ai",
 						}
 			}
-			error={step.error}
+			error={
+				[step.error, connected ? null : deviceError]
+					.filter(Boolean)
+					.join(" ") || null
+			}
 		>
 			{sources.map((s) => (
 				<Connected key={s.id} source={s} onRemove={() => remove(s)} />
 			))}
-			{connected ? null : denied ? (
-				<Text variant="body" tone="muted">
+			{denied && !connected ? (
+				<Text variant="body" tone="muted" style={styles.center}>
 					Calendar access is off. You could turn it on in Settings.
-				</Text>
-			) : (
-				<Text variant="body" tone="muted">
-					Moosa keeps event titles and times, 90 days back and 30 ahead. With
-					AI, Mistral reads the titles.
-				</Text>
-			)}
-			{deviceError && !connected ? (
-				<Text variant="body" tone="danger">
-					{deviceError}
 				</Text>
 			) : null}
 		</StepScreen>
@@ -191,7 +188,7 @@ function Connected({
 }) {
 	return (
 		<View style={styles.connected}>
-			<Text variant="body" style={styles.flex}>
+			<Text variant="body" style={[styles.flex, styles.center]}>
 				{connectedLine(source)}
 			</Text>
 			<Pressable
@@ -212,5 +209,6 @@ function Connected({
 const styles = StyleSheet.create({
 	connected: { flexDirection: "row", alignItems: "center", gap: space.sm },
 	flex: { flex: 1 },
+	center: { textAlign: "center" },
 	link: { minHeight: 44, justifyContent: "center" },
 });

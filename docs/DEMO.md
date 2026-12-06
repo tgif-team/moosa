@@ -8,7 +8,7 @@ Names: the product is **Moosa**, the checkout feature is **Pause**, the Chrome e
 
 | What | State before we start |
 | --- | --- |
-| Simulator A | Signed out, on the first onboarding screen (the fresh account is made live, at 0:30). The demo bank CSV (`tools/demo-csv/revolut-demo.csv`) is already in the simulator's Files. Notifications already allowed for the app |
+| Simulator A | Signed out, on the welcome screen (the fresh account is made live, at 0:30). The demo bank CSV (`tools/demo-csv/revolut-demo.csv`) is already in the simulator's Files. Notifications already allowed for the app |
 | Simulator B | The demo persona account: reset to seed that morning, which also sets its one goal, **limit, delivery, 10 000 Ft a week** (#143). Today checked once after the reset, then reset again and left on Demo controls, so the count-up is still to come (see Before going on stage). Reduce Motion off |
 | Chrome | MoosPause loaded, signed in as the persona, demo mode **off**, a food delivery order open, one click before checkout (wolt.com). On a clothes or electronics shop the Pause does not ask about her goal |
 | API and database | Running locally. The app and MoosPause now default to the deployed server, so point them at the local one |
@@ -20,11 +20,11 @@ Why two accounts: the fresh one shows onboarding and the CSV head start. The per
 | Time | Screen | Do | Say |
 | --- | --- | --- | --- |
 | 0:00 | Title | Nothing | "Your bank app tells you what you spent. It never tells you why. Moosa connects spending with your day, and helps you decide, guilt-free." |
-| 0:15 | A: onboarding | Type: "I waste money on delivery and I want to spend less on it" | "You set a goal in your own words." |
-| 0:30 | A: save your goal | Sign up: name, email, password (paste them; have them ready) | "Saving it makes your account. Nothing before this needed one." |
-| 0:45 | A: goal cards | Change one number, save | "AI turns it into a goal you can read and change. You stay in control." |
-| 0:55 | A: head start | Pick the CSV | "Moosa learns you before it scores you: at least 7 days and 10 purchases. Until then there is no score, because we don't make one up. If you bring your history, you don't wait." |
-| 1:10 | A: what we found | Show the summary, confirm, **Skip** the calendar step, land on the first score | "Six weeks of statements become your own baseline. You are compared with your usual, not with other people." |
+| 0:15 | A: welcome | Tap **Get started** | "Money that fits your day, no guilt." |
+| 0:30 | A: create account | Sign up: name, email, password (paste them; have them ready) | "The account comes first, so everything after is saved." |
+| 0:40 | A: goal | Pick no chip. In **Or in your own words** type "Less food delivery, 10 000 Ft a week", tap **Continue** | "You say it in your own words, or pick what would make money feel better. It becomes a goal you can change later. You stay in control." |
+| 0:55 | A: bank | On the bank step tap **Connect**, then on "Pick your bank" choose **Upload a statement file instead** (that link shows only when bank connection is available; otherwise the bank step goes straight to the file) and pick the CSV | "Moosa learns you before it scores you: at least 7 days and 10 purchases. Until then there is no score, because we don't make one up. If you bring your history, you don't wait." |
+| 1:10 | A: what we found | Show the summary, confirm, **Skip** the calendar, **Skip** location, tap **Open Moosa**, land on the first score | "Six weeks of statements become your own baseline. You are compared with your usual, not with other people." |
 | 1:25 | B: Today | Swipe back from Demo controls: the score counts up to **35**, red, "for now". On the card under it (Wolt, 6 220 Ft) tap **Rough day**: **38**, still red, "for now" leaves | "This is our student persona's yesterday: red, off rhythm. Delivery went over this week's limit. Moosa asks what was going on. One tap, and the day settles. Being honest is never punished." |
 | 1:40 | B: breakdown | Under **What shaped the score** (below the "How did yesterday feel?" card: scroll past it, do not tap it), show the four contributors, and today's room (0 Ft) | "Goals, spending rhythm, conscious choices, day fit. Each has a reason. Plain maths makes the number. The AI only judges whether a hard day explains a quick dinner, like you tapping 'Rough day', and your own answer always wins." |
 | 1:55 | B: transaction detail | Under Purchases, open the Wolt: "Saturday night, at home", chips "deadline soon" and "27h since food" | "Here is the why: deadline night." |
@@ -61,7 +61,7 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 
 ### Bank connection step (decided 5 Dec; in the app since #80)
 
-A short, separate step on its own account, not the persona's: in onboarding's head start step choose "Connect your bank", log in to the **sandbox test bank**, come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." The app side and the bank code are on `main` and deployed (#80); real banks for allow-listed team accounts are merged too (#153), and #46 is closed (the live connection works on the deployed server, #152). Still to do: show the sandbox test bank on its own account in a rehearsal. Where the step goes in the three minutes (instead of the CSV at 0:55, or after the close) is to be settled in rehearsal. If the sandbox run fails, the CSV step stays and the bank connection is mentioned only.
+A short, separate step on its own account, not the persona's: in onboarding's bank step tap **Connect**, log in to the **sandbox test bank**, come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." The app side and the bank code are on `main` and deployed (#80); real banks for allow-listed team accounts are merged too (#153), and #46 is closed (the live connection works on the deployed server, #152). Still to do: show the sandbox test bank on its own account in a rehearsal. Where the step goes in the three minutes (instead of the CSV at 0:55, or after the close) is to be settled in rehearsal. If the sandbox run fails, the CSV step stays and the bank connection is mentioned only.
 
 **What the persona shows on Sun 6 Dec** (computed on the merged code with #143 and #145: the reset persona with its one goal, as if on Sun 6 Dec 08:00, rules only, no Mistral key and no `DECISION_API_KEY`; was 33 before the #145 seed): **35, red, Off rhythm**. Goals 25 (18 100 of 10 000 Ft this week), spending rhythm 60 (16 130 Ft, close to a usual Saturday), conscious choices 32 (unplanned delivery, 6 220 Ft), day fit 45 (deadline coming, 1.6× similar days). The deadline's delivery is not softened: it belongs to her deadline habit. The reset sets the goal this needs: with a weekly cap of 18 100 Ft or more, or no goal, the day is yellow (49–52). The number changes with the demo date, with a Mistral key (AI goal matching and exception days, #65), with `DECISION_API_KEY` (the hard-day decision, #145), and if the seed or score code changes. A Pause or a goal rehearsed on the persona also moves it until the next reset. "Fine for me" on her deadline pattern (Patterns tab) does **not** lift this day: she is over the weekly delivery limit, and since #182's cap a "Fine for me" purchase counts as a treat only while the week stays within the goal's limit, so Sat 5 Dec stays **35, red, Off rhythm** (before the cap it read 49, yellow). With the weekly cap raised to 30 000 Ft the same tap gives **54, yellow, Steady** (goals 62, choices 66: "Fine for you (deadline days): food delivery (6 220 Ft)"). Measured on the real API, rules only, on `feat/182-fine-cap`.
 
@@ -70,7 +70,7 @@ A short, separate step on its own account, not the persona's: in onboarding's he
 - After a reset: 123 purchases, the one goal, yesterday **35, red** (goals 25, rhythm 60, conscious 32, day fit 45), "for now", one question: Wolt 6 220 Ft (late at night, outside her delivery limit).
 - Today (Sun 6 Dec, before any new purchase): 60, yellow.
 - If the demo is on another day: Sat 5 Dec gives 32, red (one question); Mon 7 Dec gives 15, red (two questions, so one tap does not settle the day: rehearse the script again).
-- CSV head start on a fresh account (the 1:10 goal at 10 000 Ft a week): 128 purchases, 26 Oct to 5 Dec, first score **61, yellow, Steady**.
+- CSV head start on a fresh account (the goal set at 0:40, at 10 000 Ft a week): 128 purchases, 26 Oct to 5 Dec, first score **61, yellow, Steady**.
 - Patterns, in the tab's order: Saturday bars 6 of 6, delivery on deadline days 4 of 4, delivery on training days 4 of 5, fast food on long days 6 of 8, fast food on long Tuesdays 5 of 6.
 - **A Pause** at wolt.com asks "You wanted “spend less on delivery”. Do you want this right now?" with "You've used all of this week's delivery limit, and 8 100 Ft beyond it." The reason is listed under Your pauses. One made on the demo day leaves yesterday at 35. One made the day before moves it (**40, yellow** after Leave it; 33 after going on), so reset on the demo morning.
 - **The morning check-in** (#66) does not move the score or the question. It does add a first sentence to the insight ("You called it a rough day: tired and stressed."), and **a reset does not remove it**.
@@ -134,7 +134,7 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 | Part | In the demo | State now |
 | --- | --- | --- |
 | Goal save and edit | Real | On `main`; also from Settings and by chatting with Moosa (#73) |
-| Goal text to goal cards | Real, Mistral | On `main`; keyword rules without a key. **Not yet run against Mistral** (#18) |
+| Goals from chips and your own words (drafted by the AI, no review step) | Real, Mistral | On `main`; keyword rules without a key. **Not yet run against Mistral** (#18) |
 | Daily score, four contributors, learning period | Real, deterministic rules | On `main` |
 | Deciding which purchase counts toward a goal | Real: rules for clear cases, Mistral for unclear ones (with "purchase details" on); each answer stored | On `main` (#65, merged in #83); rules only without a key. **Not yet run against Mistral.** With a key the persona's 35 can move: re-check after the reset |
 | Spotting planned exceptions in the calendar | Real: keyword list, plus Mistral for titles it misses (with "Let the AI read your calendar" on); each answer stored | On `main` (#65, #83); keywords only without a key. **Not yet run against Mistral** |
@@ -188,9 +188,9 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 - [ ] Then, right before going on stage: long-press the profile avatar, **Reset to seed** again, and **stay on Demo controls**. The count-up plays once per day on a phone; the check above used it up, and this reset (from the demo menu, not `pnpm db:seed`) brings it back. Swipe back to Today at 1:25
 - [ ] Do not answer "How did yesterday feel?" on the persona on the demo day: no reset removes it, and the card then shows folded with the insight starting from it
 - [ ] Reduce Motion off on simulator B, or the count-up and the card's motion become fades. The simulator has no haptics: do not mention them
-- [ ] Simulator A: allow notifications before going on stage. The app asks as soon as the account has a goal, so the prompt would pop up over the goal cards or the first score. Sign in once with any account that has a goal, choose Allow, sign out; the permission stays with the app until it is reinstalled
-- [ ] Simulator A: put the demo CSV into Files. If the demo is not on Sun 6 Dec, regenerate it first: `node tools/demo-csv/make.mjs` (runs up to yesterday; or give the last day, e.g. `node tools/demo-csv/make.mjs 2026-12-05`). Drag `tools/demo-csv/revolut-demo.csv` onto the simulator window, save it to On My iPhone in Files, and check it shows in the head start's file picker
-- [ ] Simulator A: signed out, on the first onboarding screen; the name, email and password for the sign-up ready to paste
+- [ ] Simulator A: allow notifications before going on stage. The app asks as soon as the account has a goal, so the prompt would pop up during onboarding or over the first score. Sign in once with any account that has a goal, choose Allow, sign out; the permission stays with the app until it is reinstalled
+- [ ] Simulator A: put the demo CSV into Files. If the demo is not on Sun 6 Dec, regenerate it first: `node tools/demo-csv/make.mjs` (runs up to yesterday; or give the last day, e.g. `node tools/demo-csv/make.mjs 2026-12-05`). Drag `tools/demo-csv/revolut-demo.csv` onto the simulator window, save it to On My iPhone in Files, and check it shows in the bank step's file picker
+- [ ] Simulator A: signed out, on the welcome screen; the name, email and password for the sign-up ready to paste
 - [ ] If the nudge is shown: send it once from the phone on the server and app build used on stage (#114; not yet tried on a phone), then reset. "Fine for me" on any fast food pattern (Optional beat 2 does this on long Tuesdays) stops this nudge until the next reset, so send the nudge before that tap
 - [ ] If Optional beat 2 is used: open the Patterns tab once after the reset (the reset deletes the found patterns and Ask Moosa needs them); "Let the AI read your purchase details" is on and the AI key works; the Wolt purchase, the day card and the Tuesday pattern are unanswered (reset after the last rehearsal); say the two sentences once on another account first to check Moosa names the same purchase and pattern
 - [ ] If the profile page should show a habit line: restart the API after the reset (habits are noticed once a day per server process), open the app, and confirm the habit with "Yes, that's me" on the profile page before going on stage
@@ -204,8 +204,8 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 
 | # | Screen | Shot | Length |
 | --- | --- | --- | --- |
-| 1 | A: onboarding | Type the delivery goal, save, the goal cards appear, change one number | 20 s |
-| 2 | A: head start | Pick the sample CSV (or connect the sandbox test bank), the summary, land on the first score | 20 s |
+| 1 | A: onboarding | Get started, create the account, type "Less food delivery, 10 000 Ft a week" in your own words (no chip), Continue | 20 s |
+| 2 | A: bank to done | Bank step with the sample CSV (or connect the sandbox test bank), the summary, Skip the calendar and location, Open Moosa, land on the first score | 20 s |
 | 3 | B: Today | The score counts up, then one answer on the day card (**Rough day**) | 15 s |
 | 4 | B: breakdown | The four contributors with their reasons | 15 s |
 | 5 | B: transaction detail | The late delivery with its context chips | 10 s |

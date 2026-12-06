@@ -17,6 +17,7 @@ export const FLOW: readonly FlowStep[] = [
 	{ key: "goal", path: "/onboarding/goal", needsGoal: false },
 	{ key: "purchases", path: "/onboarding/purchases", needsGoal: true },
 	{ key: "day", path: "/onboarding/day", needsGoal: true },
+	{ key: "location", path: "/onboarding/location", needsGoal: true },
 	{ key: "done", path: "/onboarding/done", needsGoal: true },
 ];
 
@@ -30,14 +31,20 @@ const RETIRED_STEPS: Partial<Record<OnboardingStep, OnboardingStep>> = {
 };
 
 /**
- * Screens counted before the signed-in flow. None: the welcome does not
- * count, so the first question reads "1 of 3". The signed-out goal words
- * screen and the signed-in goal step share that number.
+ * Screens counted before the signed-in flow. None: the welcome and sign-up
+ * do not count, so the first question reads "1 of 4".
  */
 export const BEFORE_FLOW = [] as const;
 
-/** The signed-out goal words screen (app/start.tsx). */
-export const GOAL_WORDS_PATH = "/start";
+/**
+ * The step key the app saves on the server, which can differ from the screen
+ * key. The deployed API does not know "location" yet and rejects it, so it is
+ * saved as "day" (resuming then lands on the calendar, one step earlier).
+ * Remove this mapping once the API is deployed with the "location" key.
+ */
+export function savedStep(key: OnboardingStep): OnboardingStep {
+	return key === "location" ? "day" : key;
+}
 
 const questions = FLOW.filter((s) => s.key !== "done");
 
@@ -47,7 +54,7 @@ export function stepOf(key: OnboardingStep): FlowStep {
 	return step;
 }
 
-/** "2 of 3". Null on done. */
+/** "2 of 4". Null on done. */
 export function progress(
 	key: OnboardingStep,
 ): { current: number; total: number } | null {
@@ -59,25 +66,12 @@ export function progress(
 	};
 }
 
-/** Progress on the signed-out goal words screen: it shares the goal's number. */
-export function signedOutProgress(_screen: "goal_words"): {
-	current: number;
-	total: number;
-} {
-	return (
-		progress("goal") ?? {
-			current: BEFORE_FLOW.length + 1,
-			total: BEFORE_FLOW.length + questions.length,
-		}
-	);
-}
-
 export function nextStep(key: OnboardingStep): FlowStep | null {
 	const i = FLOW.findIndex((s) => s.key === key);
 	return i >= 0 ? (FLOW[i + 1] ?? null) : null;
 }
 
-/** Null on the first step: before it are sign-up and the signed-out screens. */
+/** Null on the first step: before it is sign-up. */
 export function prevStep(key: OnboardingStep): FlowStep | null {
 	const i = FLOW.findIndex((s) => s.key === key);
 	return i > 0 ? (FLOW[i - 1] ?? null) : null;

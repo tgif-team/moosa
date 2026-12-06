@@ -11,6 +11,7 @@ import {
 	type FlowEvent,
 	type FlowState,
 	flowStep,
+	habitAnswerLine,
 	home,
 	initialFlow,
 	NOT_RIGHT_TEXT,
@@ -395,4 +396,10 @@ test("from the file or the history, the bank buttons come back first (#65)", () 
 	// Without a bank option there is nothing to choose.
 	const none = flowStep(fresh(), { type: "availability", available: false });
 	assert.equal(flowStep(none, { type: "choose_bank" }), none);
+});
+
+test("the line under an answered habit", () => {
+	assert.equal(habitAnswerLine(null), null);
+	assert.match(habitAnswerLine("yes") ?? "", /keep this in mind/);
+	assert.match(habitAnswerLine("no") ?? "", /leave this one out/);
 });

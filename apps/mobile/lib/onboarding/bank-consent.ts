@@ -6,15 +6,15 @@
  * per account, consent of 90 days at most, disconnect deletes what it added,
  * and the AI reads purchases only while "Let the AI read your purchase
  * details" is on in Settings (apps/api/src/lib/settings.ts). Since #65 the
- * head-start step asks for that setting as an active choice, the way the
+ * onboarding bank screen asks for that setting as an active choice, the way the
  * calendar step asks for `aiUsesCalendar` (calendar-ai.ts).
  * Voice: docs/DESIGN.md. Hackathon demo wording, not reviewed by a lawyer.
  */
 export const bankConsent = {
-	/** Card on the head-start step, above the two bank buttons. */
-	connectCardTitle: "Your bank, read-only",
-	/** The head-start step's main button: connect, with the AI reading purchases. */
+	/** Settings' connect button (BankSheet): connect, with the AI reading purchases. Onboarding uses `onboardingConnectButton`. */
 	connectButton: "Connect and let Moosa learn from it",
+	/** The onboarding bank screen's main button: connect, with the AI reading purchases. */
+	onboardingConnectButton: "Connect",
 	/** The quieter button under it: connect, with the AI switch off. */
 	connectPlainButton: "Connect without AI",
 	connectCardBody:

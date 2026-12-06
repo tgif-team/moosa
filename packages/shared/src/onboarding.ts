@@ -15,6 +15,7 @@ export const ONBOARDING_STEPS = [
 	"purchases",
 	"spending",
 	"day",
+	"location",
 	"left_over",
 	"done",
 ] as const;

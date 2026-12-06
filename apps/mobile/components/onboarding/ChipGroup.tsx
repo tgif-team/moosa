@@ -7,30 +7,23 @@ export type ChipGroupProps = {
 	selected: readonly string[];
 	onToggle: (option: string) => void;
 	accessibilityLabel: string;
-	/** Pick-one: chips read as radio buttons. Selection logic stays with the caller. */
-	single?: boolean;
 };
 
-/** Chips that wrap onto as many lines as they need. Multi-select unless `single`. */
+/** Chips that wrap onto as many lines as they need. Multi-select: checkboxes. */
 export function ChipGroup({
 	options,
 	selected,
 	onToggle,
 	accessibilityLabel,
-	single,
 }: ChipGroupProps) {
 	return (
-		<View
-			accessibilityLabel={accessibilityLabel}
-			accessibilityRole={single ? "radiogroup" : undefined}
-			style={styles.wrap}
-		>
+		<View accessibilityLabel={accessibilityLabel} style={styles.wrap}>
 			{options.map((o) => (
 				<Chip
 					key={o}
 					label={o}
 					selected={selected.includes(o)}
-					role={single ? "radio" : "checkbox"}
+					role="checkbox"
 					onPress={() => onToggle(o)}
 				/>
 			))}

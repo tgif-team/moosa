@@ -1,218 +1,104 @@
-import type { CreateGoal } from "@moosa/shared";
-import { useEffect, useRef, useState } from "react";
-import { Alert, StyleSheet } from "react-native";
-import { GoalCardEditor } from "@/components/onboarding/GoalCardEditor";
+import { useState } from "react";
+import { Alert } from "react-native";
 import {
 	GOAL_QUESTION,
 	GOAL_WHY,
 	GoalWords,
 } from "@/components/onboarding/GoalWords";
 import { StepScreen } from "@/components/onboarding/StepScreen";
-import { Button, Card, Loading, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
-	blankCard,
-	type CardErrors,
-	canDraft,
-	cardErrors,
+	chipGoals,
 	cleanCard,
-	goalPrompt,
 	isoToday,
-	MANUAL_TYPES,
+	knownChips,
 	MAX_GOAL_CARDS,
 } from "@/lib/onboarding/goals";
-import { goalStart } from "@/lib/onboarding/pending";
-import { clearPendingGoal } from "@/lib/onboarding/pending-store";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
-import { space } from "@/lib/theme";
 
-type Phase = "ask" | "drafting" | "failed" | "cards";
+const NOTHING_YET = "Pick one above, or say it in your own words.";
+const NO_GOAL =
+	"Moosa couldn't make a goal from that. You could pick one above, or add a little more.";
 
-const DRAFT_FAILED =
-	"Moosa couldn't shape that into a goal just now. You could try again, or set one up yourself.";
+const signOut = {
+	label: "Not you? Sign out",
+	onPress: () => {
+		Alert.alert("Sign out?", "Your goal isn't saved yet.", [
+			{ text: "Stay", style: "cancel" },
+			{
+				text: "Sign out",
+				style: "destructive",
+				onPress: () => {
+					void authClient.signOut().catch(() => {});
+				},
+			},
+		]);
+	},
+};
 
 export default function GoalStep() {
-	const { answers, setAnswers, pendingGoal, clearPending } = useOnboarding();
+	const { answers, setAnswers } = useOnboarding();
 	const step = useStep("goal");
-	const today = isoToday();
-	// Words given before sign-up pre-fill the step and start the draft at once.
-	const [start] = useState(() => goalStart(answers.draft, pendingGoal));
-
-	const [chips, setChips] = useState(start.chips);
-	const [text, setText] = useState(start.text);
-	const [cards, setCards] = useState<CreateGoal[]>(answers.draft.goalCards);
-	const [phase, setPhase] = useState<Phase>(
-		cards.length ? "cards" : start.autoDraft ? "drafting" : "ask",
-	);
-	const [followUp, setFollowUp] = useState<string | null>(null);
-	const [open, setOpen] = useState<number | null>(null);
-	const [showErrors, setShowErrors] = useState(false);
-
-	async function draft() {
-		setPhase("drafting");
-		setFollowUp(null);
-		const res = await onboardingApi.draftGoals(goalPrompt(chips, text));
-		if (!res.ok) {
-			setPhase("failed");
-			return;
-		}
-		if ("followUp" in res.data) {
-			// Too vague to draft: show Moosa's follow-up above the text field.
-			setFollowUp(res.data.followUp);
-			setPhase("ask");
-			return;
-		}
-		setCards(res.data.goals.slice(0, MAX_GOAL_CARDS));
-		clearPending();
-		setOpen(null);
-		setShowErrors(false);
-		setPhase("cards");
-	}
-
-	const autoDraft = useRef(start.autoDraft);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once, on open
-	useEffect(() => {
-		if (!autoDraft.current) return;
-		autoDraft.current = false;
-		void draft();
-	}, []);
-
-	function startByHand(type: CreateGoal["type"]) {
-		clearPending();
-		const words = goalPrompt(chips, text) || "Set up by hand";
-		setCards((list) =>
-			[...list, blankCard(type, words, today)].slice(0, MAX_GOAL_CARDS),
-		);
-		setOpen(cards.length);
-		setShowErrors(false);
-		setPhase("cards");
-	}
-
-	function removeCard(i: number) {
-		const next = cards.filter((_, j) => j !== i);
-		setCards(next);
-		setOpen(null);
-		if (next.length === 0) setPhase("ask");
-	}
-
-	const errors: CardErrors[] = cards.map((c) => cardErrors(c, today));
+	const [chips, setChips] = useState(() => knownChips(answers.draft.goalChips));
+	const [text, setText] = useState(answers.draft.goalText);
+	const [drafting, setDrafting] = useState(false);
+	const [error, setError] = useState<string | null>(null);
 
 	async function keep() {
-		const firstBad = errors.findIndex((e) => Object.keys(e).length > 0);
-		if (firstBad >= 0) {
-			setShowErrors(true);
-			setOpen(firstBad);
+		setError(null);
+		const goalCards = chipGoals(chips, isoToday());
+		const words = text.trim();
+		if (goalCards.length === 0 && !words) {
+			setError(NOTHING_YET);
 			return;
 		}
-		const goalCards = cards.map(cleanCard);
-		const draftAnswers = { goalChips: chips, goalText: text, goalCards };
-		setAnswers({ draft: draftAnswers });
-		await step.goNext({ draft: draftAnswers });
-	}
-
-	const signOut = {
-		label: "Not you? Sign out",
-		onPress: () => {
-			Alert.alert("Sign out?", "Your goal isn't saved yet.", [
-				{ text: "Stay", style: "cancel" },
-				{
-					text: "Sign out",
-					style: "destructive",
-					onPress: () => {
-						// Forget words given before sign-up, so they never reach another account.
-						void clearPendingGoal().then(() =>
-							authClient.signOut().catch(() => {}),
-						);
-					},
-				},
-			]);
-		},
-	};
-
-	if (phase === "cards") {
-		return (
-			<StepScreen
-				title={cards.length > 1 ? "Your goals" : "Your goal"}
-				why="Change anything that isn't right."
-				progress={null}
-				primary={{
-					label: cards.length > 1 ? "Keep these goals" : "Keep this goal",
-					onPress: keep,
-					loading: step.saving,
-				}}
-				secondary={signOut}
-				error={
-					step.error ??
-					(showErrors && errors.some((e) => Object.keys(e).length)
-						? "One goal needs a detail before you go on."
-						: null)
-				}
-			>
-				{cards.map((card, i) => (
-					<GoalCardEditor
-						// biome-ignore lint/suspicious/noArrayIndexKey: cards have no id until saved
-						key={i}
-						card={card}
-						today={today}
-						open={open === i}
-						onToggleOpen={() => setOpen(open === i ? null : i)}
-						onChange={(c) => setCards(cards.map((x, j) => (j === i ? c : x)))}
-						onRemove={() => removeCard(i)}
-						errors={showErrors ? errors[i] : undefined}
-					/>
-				))}
-			</StepScreen>
-		);
+		if (words) {
+			setDrafting(true);
+			const res = await onboardingApi.draftGoals(words);
+			setDrafting(false);
+			// A follow-up or a failure only matters when there is nothing else.
+			if (res.ok && "goals" in res.data) goalCards.push(...res.data.goals);
+		}
+		if (goalCards.length === 0) {
+			setError(NO_GOAL);
+			return;
+		}
+		const draft = {
+			goalChips: chips,
+			goalText: text,
+			goalCards: goalCards.slice(0, MAX_GOAL_CARDS).map(cleanCard),
+		};
+		setAnswers({ draft });
+		await step.goNext({ draft });
 	}
 
 	return (
 		<StepScreen
+			scene={2}
 			title={GOAL_QUESTION}
 			why={GOAL_WHY}
 			progress={step.progress}
 			primary={{
-				label: "Shape my goals",
-				onPress: draft,
-				disabled: !canDraft(chips, text),
-				loading: phase === "drafting",
+				label: "Continue",
+				onPress: keep,
+				loading: drafting || step.saving,
 			}}
 			secondary={signOut}
+			error={error ?? step.error}
 		>
-			{phase === "drafting" ? (
-				<Loading
-					label="Moosa is shaping your goals. This takes a few seconds."
-					delay={0}
-				/>
-			) : null}
-			{phase === "failed" ? (
-				<Card style={styles.failed}>
-					<Text variant="body">{DRAFT_FAILED}</Text>
-					<Button variant="secondary" label="Try again" onPress={draft} />
-					<Text variant="label">Or set it up yourself</Text>
-					{MANUAL_TYPES.map((m) => (
-						<Button
-							key={m.type}
-							variant="secondary"
-							label={m.label}
-							onPress={() => startByHand(m.type)}
-						/>
-					))}
-				</Card>
-			) : null}
-			{phase !== "drafting" ? (
-				<GoalWords
-					chips={chips}
-					onChipsChange={setChips}
-					text={text}
-					onTextChange={setText}
-					followUp={followUp}
-				/>
-			) : null}
+			<GoalWords
+				chips={chips}
+				onChipsChange={(next) => {
+					setError(null);
+					setChips(next);
+				}}
+				text={text}
+				onTextChange={(next) => {
+					setError(null);
+					setText(next);
+				}}
+			/>
 		</StepScreen>
 	);
 }
-
-const styles = StyleSheet.create({
-	failed: { gap: space.md },
-});

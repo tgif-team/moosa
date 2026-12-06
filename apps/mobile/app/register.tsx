@@ -1,16 +1,14 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { type ComponentRef, useRef, useState } from "react";
 import type { TextInput } from "react-native";
 import { AuthFrame } from "@/components/onboarding/AuthFrame";
 import { Field } from "@/components/onboarding/Field";
-import { Button, Text } from "@/components/ui";
+import { HeroError } from "@/components/onboarding/HeroError";
+import { Button } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
-import { registerCopy } from "@/lib/onboarding/pending";
 
 export default function Register() {
 	const router = useRouter();
-	// From the goal words, sign-up is framed as saving that goal.
-	const copy = registerCopy(useLocalSearchParams<{ from?: string }>().from);
 	const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
 	const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 	const [name, setName] = useState("");
@@ -43,7 +41,10 @@ export default function Register() {
 	}
 
 	return (
-		<AuthFrame title={copy.title} subtitle={copy.subtitle}>
+		<AuthFrame
+			title="Create your account"
+			subtitle="So your goals and answers are saved to your account."
+		>
 			<Field
 				label="Name"
 				value={name}
@@ -82,11 +83,7 @@ export default function Register() {
 				returnKeyType="go"
 				onSubmitEditing={submit}
 			/>
-			{error ? (
-				<Text variant="body" tone="danger" accessibilityLiveRegion="polite">
-					{error}
-				</Text>
-			) : null}
+			{error ? <HeroError message={error} /> : null}
 			<Button label="Create account" onPress={submit} loading={pending} />
 			<Button
 				variant="ghost"

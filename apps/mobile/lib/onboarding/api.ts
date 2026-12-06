@@ -15,7 +15,6 @@ import type {
 	NoticedHabitsResponse,
 	OnboardingState,
 	OnboardingUpdate,
-	TodayResponse,
 } from "@moosa/shared";
 import { api } from "../api";
 import { authClient } from "../auth-client";
@@ -89,9 +88,6 @@ export const onboardingApi = {
 		),
 	importSummary: () =>
 		settle<HabitSummary>(api.api.import.summary.$get() as Promise<Res>),
-
-	review: () =>
-		settle<TodayResponse>(api.api.review.$get({ query: {} }) as Promise<Res>),
 
 	calendarSources: () =>
 		settle<{ sources: CalendarSource[] }>(raw("/api/calendar/sources")),

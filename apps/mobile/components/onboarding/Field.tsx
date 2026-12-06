@@ -50,7 +50,7 @@ export function Field({
 			<TextInput
 				ref={inputRef}
 				accessibilityLabel={label}
-				placeholderTextColor={dark ? colors.onDarkFaint : colors.textFaint}
+				placeholderTextColor={dark ? colors.onDarkMuted : colors.textFaint}
 				keyboardAppearance={dark ? "dark" : undefined}
 				selectionColor={dark ? colors.onDark : undefined}
 				multiline={multiline}
