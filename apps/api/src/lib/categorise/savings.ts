@@ -78,20 +78,21 @@ export function savingFor(
 			);
 		}
 		let cents = 0;
+		let seen = 0;
+		let matched = 0;
 		for (const m of w.moves) {
 			const mapped = w.goalOf.get(m.key);
 			const counts =
 				mine.length === 1
 					? mapped === undefined || mapped === g.id
 					: mapped === g.id;
-			if (
-				counts &&
-				m.day >= from &&
-				m.day <= today &&
-				m.currency === g.target.currency
-			)
-				cents += m.cents;
+			if (!counts || m.day < from || m.day > today) continue;
+			seen++;
+			if (m.currency !== g.target.currency) continue;
+			matched++;
+			cents += m.cents;
 		}
+		if (seen > 0 && matched === 0) continue;
 		out[g.id] = { saved: (cents / 100).toFixed(2), from };
 	}
 	return out;

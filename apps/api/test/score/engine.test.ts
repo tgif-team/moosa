@@ -482,6 +482,36 @@ test("saved money sets the save-toward status and never the score", () => {
 	assert.equal(withSaving("120000.00").score, plain.score);
 });
 
+test("a period that has not started or ends before it starts stays untracked or safe", () => {
+	const id = "00000000-0000-4000-9000-000000000009";
+	const goals = [
+		{
+			id,
+			type: "save_toward" as const,
+			originalWords: "save for a ski trip",
+			target: { amount: "200000", currency: "HUF" },
+			by: "2026-12-31",
+		},
+	];
+	const check = (from: string) => {
+		const c = review(
+			scenario(typicalDay, {
+				goals,
+				saving: { [id]: { saved: "0.00", from } },
+			}),
+		).goalCheckIns[0];
+		assert.ok(c?.type === "save_toward");
+		return c;
+	};
+	const future = check("2027-01-15");
+	assert.equal(future.status, "untracked");
+	assert.equal(future.saved, undefined);
+	const inverted = check("2027-02-01");
+	assert.equal(inverted.status, "untracked");
+	const started = check("2026-12-01");
+	assert.equal(started.status, "behind");
+});
+
 test("#229: a repeating saving goal renews every period", () => {
 	const goal = (every: "week" | "month", by: string, n: number) => ({
 		id: `00000000-0000-4000-9000-00000000001${n}`,

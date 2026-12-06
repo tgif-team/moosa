@@ -142,13 +142,16 @@ export function goalCheckIns(p: Prepared): GoalCheckIn[] {
 			Extract<GoalCheckIn, { type: "save_toward" }>,
 			"saved" | "status"
 		> = { status: "untracked" };
-		if (progress) {
+		if (progress && progress.from <= today) {
 			const saved = Math.max(0, Number(progress.saved));
-			const share = Math.min(
-				1,
-				(daysBetween(progress.from, today) + 1) /
-					(daysBetween(progress.from, by) + 1),
-			);
+			const span = daysBetween(progress.from, by) + 1;
+			const share =
+				span > 0
+					? Math.min(
+							1,
+							Math.max(0, (daysBetween(progress.from, today) + 1) / span),
+						)
+					: 1;
 			tracked = {
 				saved: { amount: saved.toFixed(2), currency: g.target.currency },
 				status: saved >= target * share ? "on_track" : "behind",

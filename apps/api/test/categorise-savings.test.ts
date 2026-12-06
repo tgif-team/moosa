@@ -69,3 +69,16 @@ test("a repeating goal counts from the day after the previous due date", () => {
 	);
 	assert.equal(r[SKI]?.from, "2026-12-04");
 });
+
+test("a goal with only other-currency moves gets no entry", () => {
+	const r = savingFor(
+		[goal(SKI)],
+		{
+			moves: [move("vault", "2026-11-26", 40_000, "EUR")],
+			goalOf: new Map(),
+			startOf: new Map([[SKI, "2026-11-01"]]),
+		},
+		"2026-12-06",
+	);
+	assert.equal(r[SKI], undefined);
+});
