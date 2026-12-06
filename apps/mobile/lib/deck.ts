@@ -326,7 +326,13 @@ export function nameOf(item: DeckItem): string {
 }
 
 /** A payment inside a merged card: "Tue 3 Dec · 14:02" and its amount. */
-export type PaymentLine = { id: string; when: string; amount: string };
+export type PaymentLine = {
+	id: string;
+	when: string;
+	amount: string;
+	/** #317: the payment itself, so it can be answered on its own. */
+	txId?: string | null;
+};
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = [
@@ -359,6 +365,7 @@ export function paymentLines(item: DeckItem): PaymentLine[] {
 	if (list.length < 2) return [];
 	return list.map((p, i) => ({
 		id: `${p.occurredAt}|${i}`,
+		txId: p.id ?? null,
 		when: whenLine(p.occurredAt),
 		amount: formatMoney(p.amount),
 	}));

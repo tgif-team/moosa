@@ -259,10 +259,10 @@ test("recategorise: one row, then every row at the shop", {
 	skip,
 }, async () => {
 	assert.equal(
-		await recategorise(ME, ids.lidl as string, "snacks", "one"),
+		await recategorise(ME, ids.lidl as string, "fast_food", "one"),
 		true,
 	);
-	assert.equal(await categoryOf(ids.lidl as string), "snacks");
+	assert.equal(await categoryOf(ids.lidl as string), "fast_food");
 	assert.equal(await categoryOf(ids.lidl2 as string), "coffee");
 	assert.equal(await categoryOf(ids.wolt as string), "food_delivery");
 

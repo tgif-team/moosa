@@ -2,9 +2,11 @@ import type { FeedItem, PeriodSummary } from "@moosa/shared";
 import { useQueries } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { parseResponse } from "hono/client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { FeedRow } from "@/components/money/feed/FeedRow";
+import { ToSortCard } from "@/components/money/sort/ToSortCard";
+import { ToSortList } from "@/components/money/sort/ToSortList";
 import {
 	CategoryIcon,
 	Empty,
@@ -29,6 +31,8 @@ import {
 	periodTitle,
 	shiftPeriod,
 } from "@/lib/period-dates";
+import { useToSort } from "@/lib/sort";
+import { inTile, sortCopy, tileBadges } from "@/lib/sort-core";
 import { colors, radius, space } from "@/lib/theme";
 
 type PanelKey = "where" | "in" | "friends";
@@ -130,6 +134,8 @@ function Rows({ items }: { items: FeedItem[] }) {
 	);
 }
 
+const SORT = "__sort";
+
 function Where({
 	s,
 	period,
@@ -143,36 +149,70 @@ function Where({
 	onPick: (c: string | null) => void;
 	today: string;
 }) {
+	const tile = picked === SORT ? null : picked;
 	const search = useFeedSearch({
 		q: "",
 		filter: null,
 		month: period.to.slice(0, 7),
-		category: picked,
+		category: tile,
 		from: period.from,
 		to: period.to,
 	});
-	const items = search.data?.days.flatMap((d) => d.items) ?? [];
-	const cat = s.categories.find((c) => c.category === picked) ?? null;
+	// #317: what is still to sort, and how many were filed in this visit.
+	const toSort = useToSort(period).data;
+	const waiting = toSort?.items ?? [];
+	const [done, setDone] = useState(0);
+	const badges = tileBadges(waiting);
+	const firstHere = tile ? inTile(waiting, tile) : [];
+	const waitingIds = new Set(waiting.map((i) => i.id));
+	const items = (search.data?.days.flatMap((d) => d.items) ?? []).filter(
+		(i) => !waitingIds.has(i.id),
+	);
+	// A tile emptied by sorting (Other, once all of it is filed) stays open
+	// with its receipts, so Undo is still in reach.
+	const seen = useRef<PeriodSummary["categories"][number] | null>(null);
+	const found = s.categories.find((c) => c.category === tile) ?? null;
+	if (found) seen.current = found;
+	const cat = found ?? (seen.current?.category === tile ? seen.current : null);
+	const emptied = cat !== null && found === null;
 	return (
 		<>
+			<ToSortCard
+				count={waiting.length}
+				done={done}
+				total={toSort?.total ?? null}
+				people={toSort?.people ?? 0}
+				open={picked === SORT}
+				onPress={() => onPick(picked === SORT ? null : SORT)}
+			/>
 			<OnDark.Provider value={false}>
 				<View style={styles.grid}>
 					{s.categories.map((c) => {
 						const on = c.category === picked;
+						const badge = badges.get(c.category) ?? 0;
 						return (
 							<Pressable
 								key={c.category}
 								onPress={() => onPick(on ? null : c.category)}
 								accessibilityRole="button"
 								accessibilityState={{ selected: on }}
-								accessibilityLabel={`${c.label}, ${formatMoney(c.spent)}, ${Math.round(c.share * 100)} percent`}
+								accessibilityLabel={`${c.label}, ${formatMoney(c.spent)}, ${Math.round(c.share * 100)} percent${badge ? `, ${sortCopy.badge(badge)}` : ""}`}
 								style={({ pressed }) => [
 									styles.tile,
 									on && styles.tileOn,
 									pressed && styles.pressed,
 								]}
 							>
-								<CategoryIcon category={c.category} size={34} />
+								<View style={styles.tileTop}>
+									<CategoryIcon category={c.category} size={34} />
+									{badge > 0 ? (
+										<View style={styles.badge}>
+											<Text variant="tag" tone="onDark">
+												{sortCopy.badge(badge)}
+											</Text>
+										</View>
+									) : null}
+								</View>
 								<Text variant="label" tone="default" numberOfLines={1}>
 									{c.label}
 								</Text>
@@ -193,17 +233,45 @@ function Where({
 					})}
 				</View>
 			</OnDark.Provider>
-			{cat ? (
+			{picked === SORT ? (
+				<View style={styles.detail}>
+					<Text variant="title" tone="onDark">
+						{sortCopy.section}
+					</Text>
+					<ToSortList
+						items={waiting}
+						today={today}
+						onSorted={(n) => setDone((d) => Math.max(0, d + n))}
+					/>
+				</View>
+			) : cat ? (
 				<View style={styles.detail}>
 					<Text variant="title" tone="onDark">
 						{cat.label}
 					</Text>
 					<Text variant="body" tone="onDarkMuted">
-						{cat.usual
-							? `Usually ${formatMoney(cat.usual.low)} to ${formatMoney(cat.usual.high)}; ${cat.count} ${cat.count === 1 ? "purchase" : "purchases"} this time.`
-							: `${cat.count} ${cat.count === 1 ? "purchase" : "purchases"} this time.`}
+						{emptied
+							? sortCopy.tileEmptied(cat.label)
+							: cat.usual
+								? `Usually ${formatMoney(cat.usual.low)} to ${formatMoney(cat.usual.high)}; ${cat.count} ${cat.count === 1 ? "purchase" : "purchases"} this time.`
+								: `${cat.count} ${cat.count === 1 ? "purchase" : "purchases"} this time.`}
 					</Text>
+					{firstHere.length > 0 ? (
+						<Text variant="caption" tone="onDarkMuted">
+							{sortCopy.badge(firstHere.length)}
+						</Text>
+					) : null}
+					<ToSortList
+						items={firstHere}
+						today={today}
+						onSorted={(n) => setDone((d) => Math.max(0, d + n))}
+					/>
 					<Trend period={period} category={cat.category} today={today} />
+					{items.length > 0 && firstHere.length > 0 ? (
+						<Text variant="caption" tone="onDarkMuted">
+							{sortCopy.sorted}
+						</Text>
+					) : null}
 					{search.isPending ? <Loading delay={300} /> : <Rows items={items} />}
 				</View>
 			) : null}
@@ -303,7 +371,10 @@ export default function MoneyPanel() {
 	const s = usePeriod(period).data;
 	const [picked, setPicked] = useState<string | null>(params.category ?? null);
 	const name = params.title ?? periodTitle(period, today);
-	const pickedLabel = s?.categories.find((c) => c.category === picked)?.label;
+	const pickedLabel =
+		picked === SORT
+			? sortCopy.section
+			: s?.categories.find((c) => c.category === picked)?.label;
 	const viewing = {
 		screen: "money" as const,
 		label: `${pickedLabel ?? TITLES[panel]}, ${name}`,
@@ -358,6 +429,17 @@ const styles = StyleSheet.create({
 		gap: 3,
 	},
 	tileOn: { borderWidth: 2, borderColor: colors.lilac },
+	tileTop: {
+		flexDirection: "row",
+		alignItems: "flex-start",
+		justifyContent: "space-between",
+	},
+	badge: {
+		paddingHorizontal: 8,
+		paddingVertical: 3,
+		borderRadius: radius.pill,
+		backgroundColor: colors.violet,
+	},
 	pressed: { opacity: 0.7 },
 	tabular: { fontVariant: ["tabular-nums"] },
 	detail: { gap: space.md, marginTop: space.lg },

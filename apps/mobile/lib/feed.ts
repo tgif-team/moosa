@@ -20,7 +20,9 @@ const useUser = () => authClient.useSession().data?.user.id;
 // second request, no logo popping in late, and no third party sees the phone.
 const icons = new Map<string, string>();
 
-function keepLogos<T extends { logos?: Record<string, string> }>(out: T): T {
+export function keepLogos<T extends { logos?: Record<string, string> }>(
+	out: T,
+): T {
 	for (const [domain, uri] of Object.entries(out.logos ?? {}))
 		icons.set(domain, uri);
 	return out;

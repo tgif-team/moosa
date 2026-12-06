@@ -10,7 +10,6 @@ import {
 	moneyIn,
 	purchaseContext,
 	sql,
-	transactions,
 } from "@moosa/db";
 import {
 	categoryLabel,
@@ -25,9 +24,12 @@ import {
 } from "@moosa/shared";
 import { convert, newestFirst, toCents } from "../balance/math";
 import { type Live, liveBalance, signed } from "../balance/store";
+import { keyOf } from "../categorise/names";
 import { fold } from "../import/normalise";
 import { TIME_ZONE } from "../import/values";
+import { setPurpose } from "../money/payments";
 import { labelsOf, setLabel } from "../money/store";
+import { ownAnswers } from "../money/to-sort";
 import { addDays } from "../score/util";
 import { IMPULSE } from "./compute";
 import {
@@ -107,10 +109,11 @@ async function itemsSince(
 	today: string,
 	live: Live | null,
 ): Promise<Raw[]> {
-	const [txs, ins, looks] = await Promise.all([
+	const [txs, ins, looks, own] = await Promise.all([
 		loadTxs(userId, from, today),
 		loadIns(userId, from, today),
 		loadLooks(userId),
+		ownAnswers(userId),
 	]);
 	await sortUnsorted(userId, txs);
 	const said = await loadSaid(
@@ -141,6 +144,7 @@ async function itemsSince(
 				cash: t.cash ?? false,
 				balanceAfter: null,
 				key: /^[a-z0-9]{1,80}$/.test(t.key) ? t.key : null,
+				group: own.get(t.id)?.group ?? null,
 			};
 		}),
 		...ins.map((i): Raw => {
@@ -331,9 +335,14 @@ export async function feedSearch(
 	let items = (await itemsSince(userId, from, today, live)).filter(
 		(i) => i.date >= from && i.date <= to,
 	);
+	// #317: the Other tile counts purchases with no category too, so its
+	// list shows them as well.
 	if (opts.category)
 		items = items.filter(
-			(i) => i.kind === "out" && i.category === opts.category,
+			(i) =>
+				i.kind === "out" &&
+				(i.category === opts.category ||
+					(opts.category === "other" && i.category === null && !i.fixed)),
 		);
 	if (opts.filter) items = filtered(items, opts.filter);
 	if (opts.q) items = items.filter((i) => matches(i, opts.q as string));
@@ -407,8 +416,10 @@ export async function feedDetail(
 }
 
 /**
- * The user sorts a purchase: just this one, or every purchase at that shop,
- * past and future (the same answer "Who's this?" stores, #199).
+ * The user sorts a purchase: just this one (its own answer, which every
+ * later "Who's this?" respects), or every purchase at that shop, past and
+ * future (the answer "Who's this?" stores, #199), which leaves the ones the
+ * user sorted one by one as they are (#317).
  */
 export async function recategorise(
 	userId: string,
@@ -420,32 +431,19 @@ export async function recategorise(
 		where: (t, { and, eq }) => and(eq(t.id, id), eq(t.userId, userId)),
 	});
 	if (!row) return false;
-	await db
-		.update(transactions)
-		.set({ category })
-		.where(and(eq(transactions.id, id), eq(transactions.userId, userId)));
-	if (scope === "shop") {
-		const { keyOf } = await import("../categorise/names");
-		const key = keyOf(row);
-		// Keep what the user already said about the shop, and its goal.
-		const known = (await labelsOf(userId)).get(`out|${key}`);
-		await setLabel(userId, key, {
-			direction: "out",
-			category,
-			note: known?.note ?? null,
-			goalId: known?.goalId ?? null,
-		});
-		// Purchases from a card notification are not bank entries: sort those too.
-		const same = await db.query.transactions.findMany({
-			columns: { id: true, merchantRaw: true, merchantName: true },
-			where: (t, { eq }) => eq(t.userId, userId),
-		});
-		const ids = same.filter((t) => keyOf(t) === key).map((t) => t.id);
-		for (const tid of ids)
-			await db
-				.update(transactions)
-				.set({ category })
-				.where(eq(transactions.id, tid));
+	if (scope === "one") {
+		const set = await setPurpose(userId, "out", id, { category });
+		return set.ok;
 	}
+	await setPurpose(userId, "out", id, { category });
+	const key = keyOf(row);
+	// Keep what the user already said about the shop, and its goal.
+	const known = (await labelsOf(userId)).get(`out|${key}`);
+	await setLabel(userId, key, {
+		direction: "out",
+		category,
+		note: known?.note ?? null,
+		goalId: known?.goalId ?? null,
+	});
 	return true;
 }

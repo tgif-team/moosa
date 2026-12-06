@@ -48,6 +48,8 @@ export const feedItemSchema = z.object({
 	/** The balance right after it; null for cash or without a balance. */
 	balanceAfter: signedMoneySchema.nullable(),
 	key: counterpartyKeySchema.nullable(),
+	/** #317: the trip or event it is part of. */
+	group: z.object({ id: idSchema, name: z.string() }).nullable().optional(),
 });
 export type FeedItem = z.infer<typeof feedItemSchema>;
 
