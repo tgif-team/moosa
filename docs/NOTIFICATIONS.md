@@ -2,6 +2,22 @@
 
 Checked on `main` bba0a54, Sun 6 Dec 2026. From reading the code and docs; nothing was run on a phone and the server's `push_tokens` table was not looked at.
 
+## Build status (6 Dec, local on `kertai`)
+
+Steps 1 to 3 of section 5 are built: `notify` with switches, quiet hours, limits and duplicates; the new-purchase push; heads-ups for every pattern; the tap router, options screen and switches. Sections 1 and 2 below describe the state before this.
+
+Checked: type-check, lint, all tests, and the real queries on a scratch database with the demo persona and Expo intercepted. **Not checked:** any phone, any screen, a real push, the chat server in the loop.
+
+Still open:
+
+- EAS project ID and development build (step 0). Until then no push arrives.
+- The location wording (Settings, `app.json`, `docs/CONSENT.md`) does not mention that the options screen reads the position.
+- Heads-ups can show goal words and training habits on the lock screen; "hide details" is not built.
+- A purchase push is also held back from 22:00 to 08:00 and after 4 a day, the demo injector included. Only the demo nudge skips the rules.
+- Signing out offline leaves the token on the server.
+- With heads-ups switched off, the card is still written in the app and counts toward the 2 a day.
+- The options screen offers nothing for shopping without a position, and no places outside food and clothes.
+
 ## 1. What exists
 
 | Piece | Where | State |
@@ -95,6 +111,8 @@ The Patterns detector (`lib/patterns/detect.ts`) already finds which situations 
 | `long_since_food` | A food purchase today, then nothing for 6 hours | When the gap opens |
 
 - **No usual time** (date-only purchases, as from banks): day-based situations get a morning heads-up at 10:00, so real bank users get these too. `time_of_day` uses the start of its band.
+- **Late habits** (usual time after 22:00) are announced between 21:30 and 22:00.
+- **Needs today in the data:** long-day and deadline patterns need a calendar with upcoming events; gym-day patterns need the workout recorded before the usual time.
 - **Not sent** if that category was already bought today, once per pattern per day, within the shared limit of 2 a day.
 - **Text:** from the pattern's own numbers and the user's goal words; care patterns keep their credit-first wording. A cheaper place is named only when the list has one that fits.
 - **Tap:** an options screen that reads the position then, and shows places for that category with price, walking minutes and "open in Maps". The push cannot say "you are near Kálvin", because the server does not know; the screen can.
@@ -104,7 +122,7 @@ The Patterns detector (`lib/patterns/detect.ts`) already finds which situations 
 
 ## 5. Order of work
 
-Steps 1 to 3 are being built (started 6 Dec). Step 0 needs the team's Expo and Apple accounts.
+Steps 1 to 3 are built (see Build status). Step 0 needs the team's Expo and Apple accounts.
 
 | Step | What | Rough size |
 |---|---|---|

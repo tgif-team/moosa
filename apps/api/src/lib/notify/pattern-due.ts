@@ -20,6 +20,8 @@ import { type HardDayKind, hardDayKinds } from "../score/hard-day";
 
 /** How long before the usual time the heads-up may go; two ticks fit. */
 export const LEAD_MIN = 30;
+/** How often the clock looks; a window at 08:00 is at least this long. */
+const TICK_MIN = 15;
 /** No usual time: day-based situations are announced in the morning. */
 export const MORNING_AT = 10 * 60;
 /** Nothing from 22:00 to 08:00 local. */
@@ -129,7 +131,15 @@ export function sendWindow(
 	}
 	if (pattern.typicalTime) {
 		const usual = minutesOf(pattern.typicalTime);
-		return [usual - LEAD_MIN, usual];
+		// Late or early habits are announced just inside the waking hours, not
+		// lost to the quiet ones.
+		return [
+			Math.min(usual - LEAD_MIN, QUIET_FROM - LEAD_MIN),
+			Math.min(
+				usual >= QUIET_UNTIL ? Math.max(usual, QUIET_UNTIL + TICK_MIN) : usual,
+				QUIET_FROM - 1,
+			),
+		];
 	}
 	const start =
 		kind === "time_of_day" && timeOfDay ? BAND_START[timeOfDay] : MORNING_AT;
