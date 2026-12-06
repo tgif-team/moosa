@@ -25,7 +25,8 @@ function scoped(userId: string, id: string) {
 /**
  * Puts the user back to the demo persona, the same state on every run (#143):
  * transactions (with a gym membership, #145), calendar, workouts and exactly
- * one goal (limit, delivery, 10 000 Ft a week) come from the persona.
+ * two goals (limit, delivery, 10 000 Ft a week; save toward a Japan trip,
+ * #272) come from the persona.
  * Everything a rehearsal leaves behind is cleared: scores and cached reviews,
  * found patterns (with their verdicts), gym answers, Pause checks and
  * reflections, Moosa messages (so the 2-a-day nudge limit starts again),
@@ -58,13 +59,28 @@ export async function seedUser(userId: string, now = new Date()) {
 			await tx.delete(table).where(eq(table.userId, userId));
 		}
 		const { type, originalWords, ...details } = persona.goal;
-		await tx.insert(goals).values({
-			id: scoped(userId, "goal-delivery"),
-			userId,
-			type,
-			originalWords,
-			details,
-		});
+		const {
+			type: saveType,
+			originalWords: saveWords,
+			...saveDetails
+		} = persona.saveGoal;
+		await tx.insert(goals).values([
+			{
+				id: scoped(userId, "goal-delivery"),
+				userId,
+				type,
+				originalWords,
+				details,
+			},
+			// #272: the goal the Tuesday nudge speaks to.
+			{
+				id: scoped(userId, "goal-japan"),
+				userId,
+				type: saveType,
+				originalWords: saveWords,
+				details: saveDetails,
+			},
+		]);
 		await tx.insert(transactions).values(
 			purchases.map(({ money, ...t }) => ({
 				...t,
