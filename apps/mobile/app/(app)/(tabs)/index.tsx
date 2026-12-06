@@ -6,6 +6,7 @@ import { BudgetCard } from "@/components/money/BudgetCard";
 import { MoneyIn } from "@/components/money/MoneyIn";
 import { WhoIsThis } from "@/components/money/WhoIsThis";
 import { PausesLink } from "@/components/pauses/PausesLink";
+import { MoneyPeriodLink } from "@/components/period/MoneyPeriodLink";
 import { AskMoosaLink } from "@/components/today/AskMoosaLink";
 import { CheckIn } from "@/components/today/CheckIn";
 import { Contributors } from "@/components/today/Contributors";
@@ -187,6 +188,7 @@ export default function Today() {
 						/>
 					</Section>
 					<MoneyIn date={review.date} />
+					<MoneyPeriodLink date={review.date} />
 				</Animated.View>
 			) : (
 				<>
