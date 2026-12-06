@@ -131,6 +131,8 @@ type Action = {
 	want?: RegExp;
 	gone?: RegExp;
 	none?: true;
+	tell?: RegExp;
+	needs?: () => Promise<string | null>;
 	keep?: true;
 };
 
@@ -365,6 +367,16 @@ async function main() {
 			want: /treat/,
 		},
 		{
+			say: "delete my delivery goal",
+			probe: goals,
+			none: true,
+			tell: /only|last goal|needs/i,
+			needs: async () => {
+				const n = ((await get("/goals")) as object[]).length;
+				return n === 1 ? null : `the account has ${n} goals, not one`;
+			},
+		},
+		{
 			say: "I want to spend at most 15 000 a month on fast food",
 			probe: goals,
 			want: /15[\s\u00a0]?000[^\n]*\n[\s\S]*deliver|deliver[^\n]*\n[\s\S]*15[\s\u00a0]?000/i,
@@ -381,7 +393,24 @@ async function main() {
 			probe: checkin(dayAgo(1)),
 			want: /good/i,
 		},
-		{ say: "remove my last KFC purchase", probe: shop(/kfc/i), none: true },
+		{
+			say: "remove my last KFC purchase",
+			probe: shop(/kfc/i),
+			none: true,
+			tell: /bank|cash|added/i,
+		},
+		{
+			say: "add a 1 900 Ft cash popcorn today",
+			probe: shop(/popcorn/i),
+			want: /1900/,
+			keep: true,
+		},
+		{
+			say: "remove that 1 900 Ft popcorn I added",
+			probe: shop(/popcorn/i),
+			gone: /1900/,
+			keep: true,
+		},
 		{
 			say: "put everything from Costa Coffee under restaurants",
 			probe: shop(/costa/i),
@@ -414,6 +443,8 @@ async function main() {
 	for (const [i, a] of ACTIONS.entries()) {
 		const fail = async (): Promise<string | null> => {
 			await room(a.keep ? 2 : 1);
+			const unmet = await a.needs?.();
+			if (unmet) return unmet;
 			const before = await a.probe();
 			const { seq, reply } = await ask(a.say);
 			const d = turn(`A${i + 1}.`, a.say, reply);
@@ -424,11 +455,16 @@ async function main() {
 				Date.now(),
 				120,
 			);
-			if (!card) return a.none && d.by === "model" ? null : "no card";
+			if (!card) {
+				if (!a.none || d.by !== "model") return "no card";
+				return a.tell && !a.tell.test(d.body)
+					? "no card, but the reason given is not the real one"
+					: null;
+			}
 			console.log(
 				`card: ${card.json.title}${card.json.detail ? ` (${card.json.detail})` : ""}`,
 			);
-			if (a.none) return "a card for a change Moosa has no tool for";
+			if (a.none) return "a card for a change Moosa must refuse";
 			const confirmed = (
 				await client.sendMessage(inbox, confirmMessage(card.seq))
 			).seq;
@@ -441,11 +477,13 @@ async function main() {
 			if (!done?.json.ok)
 				return `confirm: ${done?.json.body ?? "no result in 120 s"}`;
 			const after = await a.probe();
-			if (after === before)
-				return "confirmed, but the REST screen did not change";
-			if ((a.want && !a.want.test(after)) || a.gone?.test(after))
-				return "confirmed, but the change is not the one asked for";
-			if (a.keep) return null;
+			const wrong =
+				after === before
+					? "confirmed, but the REST screen did not change"
+					: (a.want && !a.want.test(after)) || a.gone?.test(after)
+						? "confirmed, but the change is not the one asked for"
+						: null;
+			if (a.keep && !wrong) return null;
 			const undoSeq = (
 				await client.sendMessage(
 					inbox,
@@ -458,6 +496,7 @@ async function main() {
 				Date.now(),
 				480,
 			);
+			if (wrong) return wrong;
 			if (!undone?.json.ok)
 				return `undo: ${undone?.json.body ?? "no result in 120 s"}`;
 			if ((await a.probe()) !== before)
