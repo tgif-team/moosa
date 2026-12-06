@@ -1,4 +1,4 @@
-import type { TeachAsk } from "@moosa/shared";
+import type { MoneyQuestion, TeachAsk } from "@moosa/shared";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import Animated, {
@@ -8,10 +8,11 @@ import Animated, {
 	useSharedValue,
 	withTiming,
 } from "react-native-reanimated";
-import { useAsks } from "@/lib/money";
+import { useAsks, useMoneyQuestions } from "@/lib/money";
 import { timing, useReduceMotion } from "@/lib/motion";
 import { askId, currentAsk } from "@/lib/teach";
 import { space } from "@/lib/theme";
+import { QuestionCard } from "./QuestionCard";
 import { TeachCard } from "./TeachCard";
 
 // The gap under the card in the page, which closes with the card.
@@ -36,16 +37,23 @@ export function WhoIsThis({
 	const reduced = useReduceMotion();
 	const query = useAsks();
 	const asks = query.data ?? [];
+	const questionsQuery = useMoneyQuestions();
+	const questions = questionsQuery.data ?? [];
 	// The card on screen, kept while its answer is saved and the list refetches.
 	const [held, setHeld] = useState<TeachAsk | null>(null);
+	const [heldQuestion, setHeldQuestion] = useState<MoneyQuestion | null>(null);
 	const [done, setDone] = useState<string[]>([]);
 	const [leaving, setLeaving] = useState(false);
-	const ask = currentAsk(asks, held, done);
+	const question =
+		heldQuestion ??
+		(held ? null : (questions.find((q) => !done.includes(q.id)) ?? null));
+	const ask = question ? null : currentAsk(asks, held, done);
 	// Whatever is on screen is held from the first moment, so the refetch
 	// after an answer never swaps it out under the receipt.
 	useEffect(() => {
-		if (ask && !held) setHeld(ask);
-	}, [ask, held]);
+		if (question && !heldQuestion) setHeldQuestion(question);
+		else if (ask && !held) setHeld(ask);
+	}, [question, heldQuestion, ask, held]);
 
 	// Folding away: the measured height closes with the opacity. With Reduce
 	// Motion on it fades where it stands.
@@ -59,7 +67,7 @@ export function WhoIsThis({
 			marginBottom: reduced ? 0 : -ROW_GAP * (1 - at),
 		};
 	});
-	const id = ask ? askId(ask) : null;
+	const id = question ? question.id : ask ? askId(ask) : null;
 	useEffect(() => {
 		if (!leaving || id === null) return;
 		const config = reduced ? timing.fade : timing.easeOut;
@@ -67,20 +75,22 @@ export function WhoIsThis({
 		const end = setTimeout(() => {
 			setDone((d) => [...d, id]);
 			setHeld(null);
+			setHeldQuestion(null);
 			setLeaving(false);
 			open.set(1);
 		}, config.duration + 50);
 		return () => clearTimeout(end);
 	}, [leaving, id, reduced, open]);
 
-	const idle = !ask && !query.isPending;
+	const idle =
+		!question && !ask && !query.isPending && !questionsQuery.isPending;
 	const idleRef = useRef(onIdle);
 	idleRef.current = onIdle;
 	useEffect(() => {
 		if (idle) idleRef.current?.();
 	}, [idle]);
 
-	if (!ask || id === null) return null;
+	if (id === null) return null;
 	const all = [...new Set([...done, ...asks.map(askId)])];
 	const at = done.length + 1;
 	return (
@@ -99,11 +109,15 @@ export function WhoIsThis({
 			}
 			style={leaving ? [styles.leaving, closing] : undefined}
 		>
-			<TeachCard
-				ask={ask}
-				step={{ at, of: Math.max(all.length, at) }}
-				onEnd={() => setLeaving(true)}
-			/>
+			{question ? (
+				<QuestionCard question={question} onEnd={() => setLeaving(true)} />
+			) : ask ? (
+				<TeachCard
+					ask={ask}
+					step={{ at, of: Math.max(all.length, at) }}
+					onEnd={() => setLeaving(true)}
+				/>
+			) : null}
 		</Animated.View>
 	);
 }

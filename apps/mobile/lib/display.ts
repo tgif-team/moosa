@@ -133,7 +133,7 @@ export function describeGoal(goal: CreateGoal): GoalText {
 			return {
 				kind: "Saving",
 				title: goal.every
-					? `${formatMoney(goal.target)} every ${goal.every}`
+					? `${formatMoney(goal.target)} every ${goal.every}${goal.until ? `, until ${formatDate(goal.until)}` : ""}`
 					: `${formatMoney(goal.target)} by ${formatDate(goal.by)}`,
 			};
 	}
@@ -449,6 +449,9 @@ export function checkInCard(c: GoalCheckIn, dayLabel: string): CheckInCard {
 				figures: [
 					moneyFigure("A day to get there", c.perDayNeeded),
 					{ label: "Days left", value: String(c.daysLeft), unit: "" },
+					...(c.until
+						? [{ label: "Until", value: formatDate(c.until), unit: "" }]
+						: []),
 				],
 			};
 		}

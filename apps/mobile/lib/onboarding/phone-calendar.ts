@@ -3,12 +3,8 @@
 import * as Calendar from "expo-calendar/legacy";
 import { type DeviceEventInput, syncWindow, toDeviceEvents } from "./calendar";
 
-/** Asks permission (if needed), then reads the events in the sync window. */
-export async function readPhoneCalendar(): Promise<
-	{ denied: true } | { events: DeviceEventInput[] }
-> {
-	const permission = await Calendar.requestCalendarPermissionsAsync();
-	if (!permission.granted) return { denied: true };
+/** The events in the sync window, from every calendar on the phone. */
+async function readEvents(): Promise<DeviceEventInput[]> {
 	const calendars = await Calendar.getCalendarsAsync(
 		Calendar.EntityTypes.EVENT,
 	);
@@ -20,7 +16,23 @@ export async function readPhoneCalendar(): Promise<
 				to,
 			)
 		: [];
-	return { events: toDeviceEvents(events) };
+	return toDeviceEvents(events);
+}
+
+/** Asks permission (if needed), then reads the events in the sync window. */
+export async function readPhoneCalendar(): Promise<
+	{ denied: true } | { events: DeviceEventInput[] }
+> {
+	const permission = await Calendar.requestCalendarPermissionsAsync();
+	if (!permission.granted) return { denied: true };
+	return { events: await readEvents() };
+}
+
+/** The events in the sync window, or null without access. Never asks (#275). */
+export async function readGrantedPhoneCalendar(): Promise<
+	DeviceEventInput[] | null
+> {
+	return (await phoneCalendarGranted()) ? readEvents() : null;
 }
 
 /** True when calendar access is already granted (no prompt). */

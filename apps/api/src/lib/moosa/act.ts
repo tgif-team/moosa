@@ -22,6 +22,7 @@ export const ASK_ONLY_GOAL =
 	"That's your only goal, and Moosa needs one. I can change it instead.";
 export const ASK_GOALS_FULL =
 	"You already have three goals. Tell me which one this should replace, or remove one first.";
+export const WHICH_MONEY_IN = "Which one:";
 
 export type ActContext = {
 	question: string;
@@ -33,7 +34,10 @@ export type ActContext = {
 };
 export type Acted =
 	| { cards: MoosaCard[] }
-	| { line: string; reason: "clarify" | "answered" | "goal" };
+	| {
+			line: string;
+			reason: "clarify" | "answered" | "goal" | "unavailable";
+	  };
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
 	timeZone: "UTC",
@@ -48,9 +52,10 @@ export function goalLine(goal: CreateGoal): string {
 	if (goal.type === "swap")
 		return `${goal.situation.charAt(0).toUpperCase()}${goal.situation.slice(1)}: ${categoryWords(goal.prefer)} instead of ${categoryWords(goal.avoid)}`;
 	const money = formatMoney(Number(goal.target.amount), goal.target.currency);
+	const day = (date: string) => dateFmt.format(new Date(`${date}T00:00:00Z`));
 	const amount = goal.every
-		? `${money} every ${goal.every}`
-		: `${money} by ${dateFmt.format(new Date(`${goal.by}T00:00:00Z`))}`;
+		? `${money} every ${goal.every}${goal.until ? ` until ${day(goal.until)}` : ""}`
+		: `${money} by ${day(goal.by)}`;
 	// What the saving is for comes first (#227); "save" is not said twice.
 	const purpose = goalPurpose(
 		goal.originalWords,
@@ -140,7 +145,7 @@ export function whichPurchase(recent: PackPurchase[]): string {
 	return `${WHICH_PURCHASE} The latest are ${c === undefined ? `${a} and ${b}` : `${a}, ${b} and ${c}`}.`;
 }
 
-const has = (text: string, word: string) =>
+export const has = (text: string, word: string) =>
 	new RegExp(
 		`(^|[^\\p{L}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`,
 		"iu",
@@ -152,11 +157,12 @@ const has = (text: string, word: string) =>
  * you mean?" lists every candidate, so it never counts.
  */
 export function purchaseNamed(
-	p: PackPurchase,
+	p: PackPurchase & { named?: true },
 	recent: PackPurchase[],
 	question: string,
 	history: HistoryTurn[] = [],
 ): boolean {
+	if (p.named) return true;
 	const text = [
 		question,
 		...history

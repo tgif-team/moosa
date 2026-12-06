@@ -25,6 +25,7 @@ import {
 	ownGoalWords,
 	pickChip,
 	wholeAmount,
+	withRhythm,
 } from "../lib/onboarding/goals.ts";
 
 const TODAY = "2026-12-05";
@@ -166,6 +167,40 @@ test("a clean card keeps whole-unit amounts and fits the shared schema", () => {
 		cardErrors({ ...save, by: TODAY }, TODAY).by,
 		"Pick a date in the future.",
 	);
+});
+
+test("a saving card's rhythm sets its first due date and clears back to once", () => {
+	const saveCard: CreateGoal = {
+		type: "save_toward",
+		originalWords: "car fund",
+		target: { amount: "15000", currency: "HUF" },
+		by: "2027-06-06",
+	};
+	const weekly = withRhythm(saveCard, "week", "2026-12-06");
+	assert.equal(weekly.type === "save_toward" && weekly.every, "week");
+	assert.equal(weekly.type === "save_toward" && weekly.by, "2026-12-13");
+
+	const ending = { ...weekly, until: "2027-06-30" };
+	const monthly = withRhythm(ending, "month", "2026-12-06");
+	assert.ok(monthly.type === "save_toward");
+	assert.equal(monthly.every, "month");
+	assert.equal(monthly.by, "2027-01-06");
+	assert.equal(monthly.until, "2027-06-30");
+
+	const once = withRhythm(monthly, null, "2026-12-06");
+	assert.ok(once.type === "save_toward");
+	assert.equal(once.every, undefined);
+	assert.equal(once.until, undefined);
+	assert.ok(createGoalSchema.safeParse(cleanCard(once)).success);
+
+	const limitCard: CreateGoal = {
+		type: "limit",
+		originalWords: "less delivery",
+		subject: "",
+		cap: { amount: "", currency: "HUF" },
+		period: "week",
+	};
+	assert.equal(withRhythm(limitCard, "week", "2026-12-06"), limitCard);
 });
 
 test("own goal chips: goalText round trip, one per line", () => {

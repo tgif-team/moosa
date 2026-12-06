@@ -975,6 +975,31 @@ test("the pack gives today's dates, recent purchases and goal refs in id order",
 	assert.deepEqual(bare.patterns, []);
 });
 
+test("#229: a repeating goal in the pack gives its current due day and its end", () => {
+	const car = {
+		id: "g1",
+		type: "save_toward",
+		originalWords: "Car fund",
+		target: { amount: "15000.00", currency: "HUF" },
+		by: "2026-11-10",
+		every: "week",
+		until: "2027-06-30",
+	} as unknown as Goal;
+	const shaped = buildPack(now, null, [], [], [car], {
+		at: new Date("2026-12-06T10:00:00+01:00"),
+	});
+	assert.deepEqual(shaped.goals[0], {
+		ref: "g1",
+		title: "Car fund",
+		type: "save_toward",
+		target: "15000.00",
+		currency: "HUF",
+		by: "2026-12-08",
+		every: "week",
+		until: "2027-06-30",
+	});
+});
+
 const WOLT_ID = "11111111-1111-4111-8111-111111111111";
 const withWolt = (): Awaited<ReturnType<AskDeps["loadPack"]>> => ({
 	pack: {
@@ -1023,6 +1048,91 @@ test("an action is delivered as a card that names the question", async () => {
 	const card = moosaProposalSchema.parse(JSON.parse(f.calls.sent[0] ?? ""));
 	assert.equal(card.asked, 41);
 	assert.equal(card.title, "Wolt \u00b7 4 890 Ft \u00b7 yesterday");
+});
+
+const NO_CHANGE = {
+	what: "payment" as const,
+	ref: null,
+	category: null,
+	group: null,
+	mine: null,
+	amount: null,
+	date: null,
+	merchant: null,
+	feel: null,
+	tags: null,
+};
+
+test("a change goes to the change step and comes back as its cards", async () => {
+	const changeInputs: Record<string, unknown>[] = [];
+	const f = fakes({
+		loadPack: async () => withWolt(),
+		ask: async () => actReply({ type: "change" }),
+		change: async (input) => {
+			changeInputs.push(input);
+			return {
+				changes: [
+					{ ...NO_CHANGE, what: "payment", ref: "p2", category: "gift" },
+				],
+				followUp: null,
+			};
+		},
+	});
+	const out = await answerFor("u1", "yesterday's Wolt was a gift", f.deps, at);
+	assert.equal(out.cards?.length, 1);
+	assert.equal(out.cards?.[0]?.detail, "Food delivery → Gift");
+	assert.deepEqual(Object.keys(changeInputs[0] ?? {}).sort(), [
+		"categories",
+		"groups",
+		"history",
+		"purchases",
+		"question",
+		"today",
+	]);
+	const down = await answerFor(
+		"u1",
+		"yesterday's Wolt was a gift",
+		fakes({
+			loadPack: async () => withWolt(),
+			ask: async () => actReply({ type: "change" }),
+			change: async () => null,
+		}).deps,
+		at,
+	);
+	assert.equal(down.body, ASK_FALLBACK);
+	assert.equal(down.reason, "unavailable");
+});
+
+test("a reply to Moosa's money-in question goes straight to the change step", async () => {
+	let asked = false;
+	let words: unknown;
+	const f = fakes({
+		thread: async () => [
+			mine(3, 60_000, "That 50 000 was my salary"),
+			{
+				seq: 4,
+				senderId: "moosa",
+				time: ago(50_000),
+				content: JSON.stringify({
+					type: "answer",
+					body: "Which one: 50 000 Ft on 1 Dec or 50 000 Ft on 3 Nov?",
+					reason: "clarify",
+				}),
+			},
+		],
+		ask: async () => {
+			asked = true;
+			return null;
+		},
+		change: async (input) => {
+			words = input.question;
+			return { changes: [], followUp: null };
+		},
+	});
+	const out = await answerFor("u1", "the one on 3 Nov", f.deps, at, 5);
+	assert.equal(asked, false);
+	assert.equal(words, "That 50 000 was my salary the one on 3 Nov");
+	assert.equal(out.reason, "clarify");
 });
 
 test("a reply to Moosa's own question skips the topic check", async () => {
@@ -1119,6 +1229,61 @@ test("a tap is not a question", () => {
 		},
 		{ from: "moosa", text: "Saved." },
 	]);
+});
+
+test("do and undo taps, money-in details and the money-in question stay out of the history", () => {
+	const doTap = JSON.stringify({
+		type: "do",
+		action: { type: "budget_set", amount: 300000, currency: "HUF" },
+	});
+	const undoTap = JSON.stringify({ type: "undo", seq: 2 });
+	const thread = [
+		mine(1, 60_000, "split Saturday's dinner"),
+		{
+			seq: 2,
+			senderId: "moosa",
+			time: ago(55_000),
+			content: JSON.stringify({
+				type: "proposal",
+				asked: 1,
+				body: "Count only your part?",
+				title: "Wolt \u00b7 4 671 Ft \u00b7 Saturday",
+				detail:
+					"Counts as 2 336 Ft. 2 335 Ft from a friend on Saturday is paid back, not income",
+				confirm: "Split",
+				action: {
+					type: "split",
+					transactionId: WOLT_ID,
+					moneyInId: "22222222-2222-4222-8222-222222222222",
+					amount: null,
+				},
+			}),
+		},
+		mine(3, 50_000, doTap),
+		mine(4, 45_000, undoTap),
+		moosa(5, 40_000, "Which one: 50 000 Ft on 3 Nov or 50 000 Ft on 1 Dec?"),
+	];
+	const history = recentHistory(thread, "u1", at);
+	assert.deepEqual(history, [
+		{ from: "user", text: "split Saturday's dinner" },
+		{
+			from: "moosa",
+			text: "Count only your part? Wolt \u00b7 4 671 Ft \u00b7 Saturday",
+		},
+	]);
+	const text = JSON.stringify(history);
+	assert.ok(!text.includes("2 335"));
+	assert.ok(!text.includes("budget_set"));
+	assert.ok(!text.includes("undo"));
+	const taps = Array.from({ length: 9 }, (_, i) => mine(i, i * 1000, doTap));
+	assert.equal(
+		recentQuestions(
+			[...taps, mine(10, 0, "what did I spend today?")],
+			"u1",
+			at,
+		),
+		1,
+	);
 });
 
 test("with the AI switch off nothing is loaded", async () => {

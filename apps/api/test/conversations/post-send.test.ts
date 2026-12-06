@@ -340,3 +340,49 @@ test("retitle: a shifted title equal to the current one is not saved", async () 
 	await retitle(c, "answer", 6, thread3, h.deps as never);
 	assert.equal(h.log.setTitle.length, 0);
 });
+
+test("an undo tap in a conversation goes to undo in that room, not to ask", async () => {
+	const h = harness(conv());
+	const undone: { target: number; seq: number }[] = [];
+	const deps = {
+		...h.deps,
+		undo: async (_u: string, target: number, seq: number) => {
+			undone.push({ target, seq });
+		},
+	};
+	assert.equal(
+		await conversationPostSend(
+			ctx(JSON.stringify({ type: "undo", seq: 5 }), "u1", 9),
+			deps,
+		),
+		true,
+	);
+	await settled();
+	assert.deepEqual(undone, [{ target: 5, seq: 9 }]);
+	assert.equal(h.log.asked.length, 0);
+	assert.equal(h.log.noteQuestion.length, 0);
+});
+
+test("a do tap in a conversation goes to act, not to ask", async () => {
+	const h = harness(conv());
+	const acted: string[] = [];
+	const deps = {
+		...h.deps,
+		act: async (_u: string, action: { type: string }) => {
+			acted.push(action.type);
+		},
+	};
+	const action = {
+		type: "purchase_context",
+		transactionId: "0b9d6f2c-3c1e-4a51-9d4b-1f2e3d4c5b6a",
+		kind: "planned",
+		note: null,
+	};
+	await conversationPostSend(
+		ctx(JSON.stringify({ type: "do", action })),
+		deps as unknown as Partial<ConversationDeps>,
+	);
+	await settled();
+	assert.deepEqual(acted, ["purchase_context"]);
+	assert.equal(h.log.asked.length, 0);
+});

@@ -71,7 +71,7 @@ export function savingFor(
 	for (const g of [...mine].sort((a, b) => a.id.localeCompare(b.id))) {
 		let from = w.startOf.get(g.id) ?? today;
 		if (g.every) {
-			const by = nextDue(g.by, g.every, today);
+			const by = nextDue(g.by, g.every, today, g.until);
 			from = addDays(
 				g.every === "week" ? addDays(by, -7) : monthsLater(by, -1),
 				1,

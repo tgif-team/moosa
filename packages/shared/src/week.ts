@@ -66,6 +66,7 @@ export const weekGoalSchema = z.discriminatedUnion("kind", [
 		kind: z.literal("save_toward"),
 		target: moneySchema,
 		by: dateSchema,
+		every: z.enum(["week", "month"]).optional(),
 	}),
 ]);
 

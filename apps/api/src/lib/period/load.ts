@@ -19,9 +19,11 @@ import {
 	type PeriodUnit,
 	type PurchaseContextKind,
 } from "@moosa/shared";
+import { payerName } from "../categorise/names";
 import { fillSharedLater } from "../categorise/shared";
 import { FIXED_CATEGORIES, fold } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
+import { sharesOf, yourPart } from "../money/splits";
 import { keyOf, labelsOf, looksLikePerson } from "../money/store";
 import type { StoredData } from "../patterns/store";
 import { DAY_LOAD_WINDOW_DAYS, HARD_DAY_ASK_AT } from "../score/constants";
@@ -70,7 +72,7 @@ async function loadTxs(
 	from: string,
 	to: string,
 ): Promise<PeriodTx[]> {
-	const [rows, labels] = await Promise.all([
+	const [rows, labels, shares] = await Promise.all([
 		db
 			.select({
 				id: transactions.id,
@@ -93,8 +95,9 @@ async function loadTxs(
 				sql`${transactions.userId} = ${userId} and ${transactions.occurredAt} >= ${utc(addDays(from, -1))} and ${transactions.occurredAt} < ${utc(addDays(to, 2))}`,
 			),
 		labelsOf(userId),
+		sharesOf(userId),
 	]);
-	return rows
+	return yourPart(rows, shares)
 		.map((r) => {
 			const date = localDay(r.occurredAt);
 			const key = keyOf(r);
@@ -117,7 +120,7 @@ async function loadTxs(
 					bank &&
 					(labels.has(`out|${key}`) ||
 						(r.source === "bank" &&
-							r.category === null &&
+							(r.category === null || r.category === "transfer") &&
 							looksLikePerson(name))),
 				key,
 			};
@@ -125,14 +128,7 @@ async function loadTxs(
 		.filter((t) => t.date >= from && t.date <= to);
 }
 
-/** "Payment From Nagy Anna" → "Nagy Anna": the statement's words, not the name. */
-export const payerName = (raw: string) =>
-	raw
-		.replace(
-			/^(?:payment|transfer|money|utalas)\s+(?:from|to|tol|fele)\s+/i,
-			"",
-		)
-		.trim() || raw;
+export { payerName };
 
 /** The same person's key on both sides: letters and digits, no accents. */
 export const nameKey = (name: string) => fold(name).replace(/[^a-z0-9]/g, "");

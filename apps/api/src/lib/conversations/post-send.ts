@@ -57,6 +57,20 @@ export type ConversationDeps = {
 		deps: ReturnType<typeof roomConfirmDeps>,
 		goal?: unknown,
 	) => Promise<unknown>;
+	/** A tap that acts without a card (#262's "do"), scoped to this room. */
+	act: (
+		userId: string,
+		action: import("@moosa/shared").MoosaAction,
+		seq: number,
+		deps: ReturnType<typeof roomConfirmDeps>,
+	) => Promise<unknown>;
+	/** Undo on one of Moosa's results, scoped to this room. */
+	undo: (
+		userId: string,
+		target: number,
+		seq: number,
+		deps: ReturnType<typeof roomConfirmDeps>,
+	) => Promise<unknown>;
 	noteQuestion: typeof noteQuestion;
 	noteAnswer: typeof noteAnswer;
 	setTitle: typeof setTitle;
@@ -79,6 +93,14 @@ const defaults: ConversationDeps = {
 	confirm: async (userId, seq, deps, goal) => {
 		const { confirmAction } = await import("../moosa/confirm");
 		return confirmAction(userId, seq, deps, goal);
+	},
+	act: async (userId, action, seq, deps) => {
+		const { doAction } = await import("../moosa/confirm");
+		return doAction(userId, action, seq, deps);
+	},
+	undo: async (userId, target, seq, deps) => {
+		const { undoAction } = await import("../moosa/confirm");
+		return undoAction(userId, target, seq, deps);
 	},
 	noteQuestion,
 	noteAnswer,
@@ -111,6 +133,18 @@ export async function conversationPostSend(
 		if (r.to === "confirm") {
 			later(
 				d.confirm(conv.userId, r.seq, roomConfirmDeps(conv.id, d.room), r.goal),
+			);
+			return true;
+		}
+		if (r.to === "do") {
+			later(
+				d.act(conv.userId, r.action, ctx.seq, roomConfirmDeps(conv.id, d.room)),
+			);
+			return true;
+		}
+		if (r.to === "undo") {
+			later(
+				d.undo(conv.userId, r.seq, ctx.seq, roomConfirmDeps(conv.id, d.room)),
 			);
 			return true;
 		}

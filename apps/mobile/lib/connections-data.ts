@@ -8,10 +8,15 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { parseResponse } from "hono/client";
+import { useEffect } from "react";
+import { AppState } from "react-native";
 import { api } from "./api";
 import { authClient } from "./auth-client";
 import { daysKey } from "./days-data";
-import { readPhoneCalendar } from "./onboarding/phone-calendar";
+import {
+	readGrantedPhoneCalendar,
+	readPhoneCalendar,
+} from "./onboarding/phone-calendar";
 import { pickedFileError } from "./onboarding/purchases";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
@@ -146,6 +151,63 @@ export function usePhoneCalendarSync() {
 			}),
 		);
 	});
+}
+
+/** The events last sent from this phone, by account, since the app started. */
+const lastSent = new Map<string, string>();
+
+/**
+ * Sends the phone's calendar again (#275), once when the signed-in app starts
+ * and each time it comes back from the background, so events created, moved
+ * or deleted on the phone reach Moosa (the server replaces the phone's events
+ * on every send). Only for an account that connected the phone's calendar,
+ * only with access already granted (it never asks), and only when something
+ * changed since the last send. A failure waits for the next time.
+ */
+export function usePhoneCalendarResync(enabled: boolean) {
+	const queryClient = useQueryClient();
+	const userId = useUserId();
+	useEffect(() => {
+		if (!enabled || !userId) return;
+		let running = false;
+		async function resync(me: string) {
+			if (running) return;
+			running = true;
+			try {
+				const { sources } = await queryClient.fetchQuery({
+					queryKey: [...calendarKey, me],
+					queryFn: () => parseResponse(api.api.calendar.sources.$get()),
+				});
+				if (!sources.some((s) => s.kind === "device")) return;
+				const events = await readGrantedPhoneCalendar();
+				if (!events) return;
+				const sent = JSON.stringify(events);
+				if (lastSent.get(me) === sent) return;
+				await parseResponse(
+					api.api.calendar["device-sync"].$post({ json: { events } }),
+				);
+				lastSent.set(me, sent);
+				refreshToday(queryClient);
+				void queryClient.invalidateQueries({ queryKey: calendarKey });
+			} catch (e) {
+				if (__DEV__) console.warn("calendar resync:", e);
+			} finally {
+				running = false;
+			}
+		}
+		void resync(userId);
+		// Only after a real trip away (to the Calendar app, say): the
+		// permission prompt and Control Center pass through "inactive" only.
+		let away = false;
+		const sub = AppState.addEventListener("change", (next) => {
+			if (next === "background") away = true;
+			else if (next === "active" && away) {
+				away = false;
+				void resync(userId);
+			}
+		});
+		return () => sub.remove();
+	}, [enabled, userId, queryClient]);
 }
 
 export function useAddCalendarLink() {

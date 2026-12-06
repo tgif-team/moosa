@@ -1,8 +1,11 @@
 import {
 	inboxRefreshSchema,
+	isGoalAction,
 	MOOSA_PROPOSAL_TTL_MS,
+	MOOSA_SENDER_ID,
 	type MoosaActionType,
 	type MoosaAnswerReason,
+	type MoosaResult,
 	moosaAnswerSchema,
 	moosaMessageSchema,
 	parseMoosaCard,
@@ -26,6 +29,7 @@ export type ThreadItem = {
 	reason?: MoosaAnswerReason;
 	suggestions?: string[];
 	time?: string;
+	undo?: "can" | "done";
 	card?: {
 		title: string;
 		detail: string | null;
@@ -71,13 +75,22 @@ export function emptySuggestions(s: EmptySuggestionState): string[] {
 /** How long after a confirm the touched screens are fetched again, in ms. */
 export const CONFIRM_REFRESH_MS = [3_000, 10_000] as const;
 
+export type RefreshKey =
+	| "goals"
+	| "review"
+	| "transactions"
+	| "patterns"
+	| "money"
+	| "knows"
+	| "checkin";
+
 /**
  * Refreshes what a confirmed card changes even if the user has left Ask
  * Moosa: the query client outlives the screen. Returns a cancel function.
  */
 export function scheduleRefresh(
 	action: MoosaActionType,
-	invalidate: (key: "goals" | "review" | "transactions" | "patterns") => void,
+	invalidate: (key: RefreshKey) => void,
 	delays: readonly number[] = CONFIRM_REFRESH_MS,
 	timer: (fn: () => void, ms: number) => unknown = setTimeout,
 ): void {
@@ -148,6 +161,35 @@ export function confirmKey(
 	return goal === undefined || goal === null ? key : `${key}:${goalHash(goal)}`;
 }
 
+export function undoKey(
+	messages: InboxMessage[],
+	userId: string | undefined,
+	seq: number,
+): string {
+	const sent = messages.filter((m) => {
+		if (m.senderId !== userId) return false;
+		const card = parseMoosaCard(m.content);
+		return card?.type === "undo" && card.seq === seq;
+	}).length;
+	return `undo:${seq}:${sent}`;
+}
+
+export function doKey(type: MoosaActionType, at: number): string {
+	return `do:${type}:${at}`;
+}
+
+export function resultFor(
+	messages: InboxMessage[],
+	seq: number,
+): MoosaResult | null {
+	for (const m of messages) {
+		if (m.senderId !== MOOSA_SENDER_ID) continue;
+		const card = parseMoosaCard(m.content);
+		if (card?.type === "result" && card.seq === seq) return card;
+	}
+	return null;
+}
+
 /** A short hash of a value that ignores key order (FNV-1a, base 36). */
 export function goalHash(value: unknown): string {
 	const text = stable(value);
@@ -172,13 +214,26 @@ function stable(value: unknown): string {
 	return JSON.stringify(value) ?? "null";
 }
 
-export function touchedBy(
-	action: MoosaActionType | null,
-): ("goals" | "review" | "transactions" | "patterns")[] {
-	if (action === "purchase_context") return ["review", "transactions"];
-	if (action === "pattern_answer") return ["patterns", "review"];
-	if (action) return ["goals", "review"];
-	return [];
+const PAYMENT_KEYS: RefreshKey[] = ["transactions", "review", "money", "knows"];
+const TOUCHED: Record<MoosaActionType, RefreshKey[]> = {
+	purchase_context: ["review", "transactions"],
+	goal_add: ["goals", "review"],
+	goal_update: ["goals", "review"],
+	goal_remove: ["goals", "review"],
+	pattern_answer: ["patterns", "review"],
+	payment_set: PAYMENT_KEYS,
+	rule_set: PAYMENT_KEYS,
+	split: PAYMENT_KEYS,
+	split_remove: PAYMENT_KEYS,
+	purchase_add: PAYMENT_KEYS,
+	purchase_remove: PAYMENT_KEYS,
+	group_set: ["money", "knows"],
+	checkin_set: ["checkin", "review"],
+	budget_set: ["money", "knows"],
+};
+
+export function touchedBy(action: MoosaActionType | null): RefreshKey[] {
+	return action === null ? [] : TOUCHED[action];
 }
 
 export function threadItems(
@@ -189,6 +244,12 @@ export function threadItems(
 	const seen = new Set<number>();
 	const items: ThreadItem[] = [];
 	const outcomes = new Map<number, { ok: boolean; count: number }>();
+	const undoable = new Map<number, boolean>();
+	const undone = new Set<number>();
+	const age = (time: string | undefined) => {
+		const at = time === undefined ? Number.NaN : Date.parse(time);
+		return Number.isNaN(at) ? 0 : now.getTime() - at;
+	};
 	for (const m of [...messages].sort((a, b) => a.seq - b.seq)) {
 		if (seen.has(m.seq)) continue;
 		seen.add(m.seq);
@@ -218,6 +279,9 @@ export function threadItems(
 					ok: card.ok || prev?.ok === true,
 					count: (prev?.count ?? 0) + 1,
 				});
+				if (card.ok && card.undo)
+					undoable.set(m.seq, age(m.time) <= MOOSA_PROPOSAL_TTL_MS);
+				if (card.ok && card.undid !== undefined) undone.add(card.undid);
 				item = {
 					key: String(m.seq),
 					seq: m.seq,
@@ -231,7 +295,8 @@ export function threadItems(
 					item = { key: String(m.seq), seq: m.seq, from: "moosa", ...line };
 			}
 		} else if (userId !== undefined && m.senderId === userId) {
-			if (parseMoosaCard(m.content)?.type !== "confirm") {
+			const type = parseMoosaCard(m.content)?.type;
+			if (type !== "confirm" && type !== "do" && type !== "undo") {
 				const { text, viewing } = parseUserMessage(m.content);
 				item = {
 					key: String(m.seq),
@@ -248,18 +313,21 @@ export function threadItems(
 	}
 	let newestAsked = -1;
 	for (const i of items) {
-		if (i.card) newestAsked = Math.max(newestAsked, i.card.asked);
+		if (i.card && isGoalAction(i.card.action))
+			newestAsked = Math.max(newestAsked, i.card.asked);
 	}
 	for (const i of items) {
+		const fresh = undoable.get(i.seq);
+		if (undone.has(i.seq) && fresh !== undefined) i.undo = "done";
+		else if (fresh) i.undo = "can";
 		const card = i.card;
 		if (!card) continue;
 		const outcome = outcomes.get(i.seq);
-		const at = i.time === undefined ? Number.NaN : Date.parse(i.time);
-		const expired =
-			!Number.isNaN(at) && now.getTime() - at > MOOSA_PROPOSAL_TTL_MS;
+		const expired = age(i.time) > MOOSA_PROPOSAL_TTL_MS;
+		const superseded = isGoalAction(card.action) && card.asked < newestAsked;
 		card.results = outcome?.count ?? 0;
 		if (outcome?.ok) card.state = "done";
-		else if (card.asked < newestAsked || expired) card.state = "closed";
+		else if (superseded || expired) card.state = "closed";
 		else if (outcome) card.state = "failed";
 	}
 	return items;

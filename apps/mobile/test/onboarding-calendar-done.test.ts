@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { deviceSyncSchema } from "@moosa/shared";
 import {
 	checkCalendarLink,
 	connectedLine,
@@ -57,6 +58,16 @@ test("too many events keeps the most recent ones", () => {
 	const out = toDeviceEvents(many);
 	assert.equal(out.length, MAX_EVENTS);
 	assert.equal(out.at(-1)?.title, `e${MAX_EVENTS + 4}`);
+});
+
+test("a full phone calendar still fits what the server accepts (#275)", () => {
+	const many = Array.from({ length: 3500 }, (_, i) => ({
+		title: `e${i}`,
+		startDate: new Date(Date.UTC(2026, 0, 1) + i * 60_000),
+		endDate: new Date(Date.UTC(2026, 0, 1) + i * 60_000 + 1000),
+	}));
+	const events = toDeviceEvents(many);
+	assert.equal(deviceSyncSchema.safeParse({ events }).success, true);
 });
 
 test("calendar links: https only, webcal becomes https", () => {

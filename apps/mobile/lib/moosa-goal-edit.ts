@@ -23,7 +23,7 @@ export function draftGoal(
 		(x) => x.seq === seq && x.senderId === MOOSA_SENDER_ID,
 	);
 	const card = m ? parseMoosaCard(m.content) : null;
-	if (card?.type !== "proposal") return null;
+	if (card?.type !== "proposal" || card.undoes !== undefined) return null;
 	const a = card.action;
 	return a.type === "goal_add" || a.type === "goal_update" ? a.goal : null;
 }

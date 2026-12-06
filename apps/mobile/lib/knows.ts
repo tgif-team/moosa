@@ -1,11 +1,12 @@
 import type { KnowsLine, KnowsResponse } from "@moosa/shared";
+import type { Href } from "expo-router";
 
 export const knowsKey = ["knows"] as const;
 
 const SECTIONS: { title: string; kinds: KnowsLine["kind"][] }[] = [
 	{ title: "You confirmed", kinds: ["habit"] },
 	{ title: "Your answers", kinds: ["pattern", "answers"] },
-	{ title: "People and money in", kinds: ["people"] },
+	{ title: "People and money in", kinds: ["people", "group", "split"] },
 	{ title: "At checkout", kinds: ["pauses"] },
 	{ title: "Your usual", kinds: ["usual"] },
 ];
@@ -15,9 +16,20 @@ export const KNOWS_LINKS = {
 	pauses: { title: "Your pauses", href: "/pauses" },
 	patterns: { title: "Open Patterns", href: "/patterns" },
 } as const satisfies Record<
-	NonNullable<KnowsLine["link"]>,
+	Exclude<NonNullable<KnowsLine["link"]>, "group">,
 	{ title: string; href: string }
 >;
+
+export function knowsLink(
+	line: KnowsLine,
+): { title: string; href: Href } | null {
+	if (line.link === "group")
+		return {
+			title: "See its payments",
+			href: `/group/${line.id.slice("group:".length)}`,
+		};
+	return line.link ? KNOWS_LINKS[line.link] : null;
+}
 
 export function knowsSections(res: KnowsResponse) {
 	return SECTIONS.map(({ title, kinds }) => ({

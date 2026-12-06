@@ -96,6 +96,8 @@ test("a fine card reaches Knows and the score input", async () => {
 			pauses: [],
 			summary: null,
 			people: [],
+			groups: [],
+			pairs: [],
 		});
 	const input = () => scoreInputFor(buildWindow(raw(finePatterns()), D, D), D);
 
@@ -104,6 +106,7 @@ test("a fine card reaches Knows and the score input", async () => {
 	assert.equal(input().purchaseContext?.[PURCHASE], undefined);
 
 	const out = await runAction("u1", card, {
+		patterns: async () => rows,
 		verdict: async (_u, id, v) => {
 			const row = rows.find((r) => r.id === id);
 			if (!row || v !== "fine") return null;

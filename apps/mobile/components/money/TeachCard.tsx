@@ -145,6 +145,7 @@ export function TeachForm({ ask, step, onEnd, canLater = true }: Props) {
 				<Text variant="label" tone="muted">
 					{teachCopy.payments(ask.count, ask.direction)}
 				</Text>
+				{ask.question ? <Text variant="body">{ask.question}</Text> : null}
 				{ask.hint ? <Text variant="body">{ask.hint}</Text> : null}
 			</View>
 			{filed ? (

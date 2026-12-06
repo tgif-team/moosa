@@ -1,4 +1,5 @@
 import type { CreateGoal } from "@moosa/shared";
+import { shiftDate } from "../week";
 
 // Pure helpers for the goal step: chips to goals, and editing and checking
 // goal cards.
@@ -133,6 +134,20 @@ export const DEADLINES = [
 	{ label: "1 year", months: 12 },
 	{ label: "2 years", months: 24 },
 ] as const;
+
+export function withRhythm(
+	card: CreateGoal,
+	every: "week" | "month" | null,
+	today: string,
+): CreateGoal {
+	if (card.type !== "save_toward") return card;
+	if (!every) return { ...card, every: undefined, until: undefined };
+	return {
+		...card,
+		every,
+		by: every === "week" ? shiftDate(today, 7) : addMonths(today, 1),
+	};
+}
 
 export const PERIODS = [
 	{ key: "day", label: "Day" },

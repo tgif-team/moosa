@@ -1,9 +1,15 @@
 // "What was this?" cards (#235): the pure answers, guess and model state.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { after, before, beforeEach, test } from "node:test";
 import type { CounterpartyLabel, Goal } from "@moosa/shared";
 import { goalOptionId } from "@moosa/shared";
-import {
+import type { Payment } from "../src/lib/money/teach";
+
+process.env.DATABASE_URL ??=
+	"postgres://postgres:postgres@localhost:5433/moosa";
+const { db, eq, moneyIn, sql, transactions, user } = await import("@moosa/db");
+const {
 	buildOptions,
 	choicesFor,
 	fileWords,
@@ -11,10 +17,17 @@ import {
 	modelGuess,
 	modelState,
 	optionLabel,
-	type Payment,
 	ruleGuess,
 	subjectOf,
-} from "../src/lib/money/teach";
+	teachAsksFor,
+	teachOne,
+} = await import("../src/lib/money/teach");
+
+const online = await db.execute(sql`select 1`).then(
+	() => true,
+	() => false,
+);
+const skip = online ? false : "local database not running (pnpm db:up)";
 
 const DAY = 86_400_000;
 const T0 = Date.parse("2026-10-01T10:00:00Z");
@@ -38,6 +51,17 @@ test("subjectOf tells people from shops", () => {
 	assert.equal(subjectOf("Kovács Anna"), "person");
 	assert.equal(subjectOf("Tesco"), "shop");
 	assert.equal(subjectOf("Burger King Kft"), "shop");
+	assert.equal(subjectOf("Transfer to Kovács Anna"), "person");
+	assert.equal(
+		subjectOf("Marci", {
+			category: null,
+			confidence: 0,
+			name: null,
+			kind: null,
+			person: true,
+		}),
+		"person",
+	);
 });
 
 test("choicesFor depends on direction and subject", () => {
@@ -345,4 +369,106 @@ test("modelGuess and fileWords are null with the AI setting off", async () => {
 		),
 		null,
 	);
+});
+
+const ME = `test-teach-hint-${randomUUID()}`;
+const aiOff = { aiOn: async () => false };
+
+const uber = (occurredAt: Date) => ({
+	userId: ME,
+	amount: "4671.00",
+	currency: "HUF",
+	merchantRaw: "UBER TRIP",
+	merchantName: "Uber",
+	category: "transport",
+	occurredAt,
+	source: "bank" as const,
+});
+
+const paidIn = (
+	payerName: string,
+	payerKey: string,
+	amount: string,
+	occurredAt: Date,
+) => {
+	const id = randomUUID();
+	return {
+		id,
+		userId: ME,
+		refHash: `ref-${id}`,
+		amount,
+		currency: "HUF",
+		payerName,
+		payerKey,
+		category: null,
+		occurredAt,
+	};
+};
+
+before(async () => {
+	if (!online) return;
+	await db
+		.insert(user)
+		.values({ id: ME, name: "Teach hint test", email: `${ME}@example.test` });
+});
+
+beforeEach(async () => {
+	if (!online) return;
+	await db.delete(transactions).where(eq(transactions.userId, ME));
+	await db.delete(moneyIn).where(eq(moneyIn.userId, ME));
+});
+
+after(async () => {
+	if (online) await db.delete(user).where(eq(user.id, ME));
+	await (db.$client as { end: () => Promise<void> }).end();
+});
+
+test("money in from a payer with a split offer asks with the hint, others without", {
+	skip,
+}, async () => {
+	await db.insert(transactions).values(uber(new Date("2026-11-13T12:00:00Z")));
+	await db
+		.insert(moneyIn)
+		.values([
+			paidIn(
+				"Kovacs Anna",
+				"kovacsanna",
+				"2335.00",
+				new Date("2026-11-14T12:00:00Z"),
+			),
+			paidIn(
+				"Nagy Bela",
+				"nagybela",
+				"99999.00",
+				new Date("2026-11-15T12:00:00Z"),
+			),
+		]);
+	const asks = await teachAsksFor(ME, new Date("2026-11-20T12:00:00Z"), aiOff);
+	assert.equal(
+		asks.find((a) => a.key === "kovacsanna")?.hint,
+		"Paid back for Friday's Uber?",
+	);
+	assert.equal(asks.find((a) => a.key === "nagybela")?.hint, null);
+});
+
+test("one payer's card carries the hint; the shop's card does not", {
+	skip,
+}, async () => {
+	const day = 86_400_000;
+	await db.insert(transactions).values(uber(new Date(Date.now() - 2 * day)));
+	await db
+		.insert(moneyIn)
+		.values(
+			paidIn(
+				"Kovacs Anna",
+				"kovacsanna",
+				"2335.00",
+				new Date(Date.now() - day),
+			),
+		);
+	assert.match(
+		(await teachOne(ME, "kovacsanna", "in", aiOff))?.hint ?? "",
+		/^Paid back for \w+day's Uber\?$/,
+	);
+	assert.equal((await teachOne(ME, "uber", "out", aiOff))?.hint, null);
 });

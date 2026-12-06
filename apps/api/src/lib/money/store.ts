@@ -8,6 +8,7 @@ import {
 	inArray,
 	isNull,
 	moneyIn,
+	paymentPurposes,
 	sql,
 	transactions,
 } from "@moosa/db";
@@ -25,6 +26,7 @@ import { guessFor, savingGuess } from "../categorise/guess";
 import { isBusiness, keyOf, looksLikePerson } from "../categorise/names";
 import { history } from "../import/history";
 import { localDay } from "../import/values";
+import { ownCategoryIds, restoreOrigins, saveOrigins } from "./origins";
 import { detectStreams } from "./recurring";
 
 export const SNOOZE_DAYS = 3;
@@ -36,6 +38,9 @@ type Labels = Map<string, LabelRow>;
 
 const labelId = (key: string, direction: Direction) => `${direction}|${key}`;
 
+const unsaid = (category: string | null) =>
+	category === null || category === "transfer";
+
 export { keyOf, looksLikePerson } from "../categorise/names";
 
 export function maskPeople<
@@ -44,16 +49,26 @@ export function maskPeople<
 		category: string | null;
 		merchantName: string | null;
 		merchantRaw: string;
+		id?: string;
 	},
->(rows: T[], hidden: ReadonlyMap<string, string | null>): T[] {
+>(
+	rows: T[],
+	hidden: ReadonlyMap<string, string | null>,
+	own?: ReadonlyMap<string, string>,
+): T[] {
 	return rows.map((r) => {
 		if (r.source !== "bank" && r.source !== "import") return r;
 		const key = keyOf(r);
 		const answered = hidden.has(key);
 		const name = r.merchantName ?? r.merchantRaw;
 		if (isBusiness(r, answered)) return r;
-		if (!answered && !(r.category === null && looksLikePerson(name))) return r;
-		const note = hidden.get(key);
+		if (
+			!answered &&
+			r.category !== "transfer" &&
+			!(r.category === null && looksLikePerson(name))
+		)
+			return r;
+		const note = (r.id && own?.get(r.id)) || hidden.get(key);
 		const alias = note
 			? note
 			: looksLikePerson(name)
@@ -105,24 +120,32 @@ export async function storeIncomes(
 	return rows.length;
 }
 
+const purchaseColumns = {
+	id: transactions.id,
+	merchantName: transactions.merchantName,
+	merchantRaw: transactions.merchantRaw,
+	category: transactions.category,
+	amount: transactions.amount,
+	currency: transactions.currency,
+	occurredAt: transactions.occurredAt,
+};
+
 export const bankPurchases = (userId: string) =>
 	db
-		.select({
-			id: transactions.id,
-			merchantName: transactions.merchantName,
-			merchantRaw: transactions.merchantRaw,
-			category: transactions.category,
-			amount: transactions.amount,
-			currency: transactions.currency,
-			occurredAt: transactions.occurredAt,
-		})
+		.select(purchaseColumns)
 		.from(transactions)
 		.where(
 			and(eq(transactions.userId, userId), eq(transactions.source, "bank")),
 		);
 
+export const allPurchases = (userId: string) =>
+	db
+		.select(purchaseColumns)
+		.from(transactions)
+		.where(eq(transactions.userId, userId));
+
 /**
- * Gives every bank purchase and income with an answered key that answer's
+ * Gives every purchase and income with an answered key that answer's
  * category. Returns how many rows changed.
  */
 export async function applyLabels(userId: string): Promise<number> {
@@ -133,12 +156,16 @@ export async function applyLabels(userId: string): Promise<number> {
 	let changed = 0;
 	if (out.length) {
 		const byKey = new Map(out.map((l) => [l.key, l.category as string]));
+		const own = await ownCategoryIds(userId, "out");
+		const moving: { id: string; category: string | null }[] = [];
 		const moves = new Map<string, string[]>();
-		for (const row of await bankPurchases(userId)) {
+		for (const row of await allPurchases(userId)) {
 			const category = byKey.get(keyOf(row));
-			if (!category || row.category === category) continue;
+			if (!category || row.category === category || own.has(row.id)) continue;
+			moving.push(row);
 			moves.set(category, [...(moves.get(category) ?? []), row.id]);
 		}
+		await saveOrigins(userId, "out", moving);
 		for (const [category, ids] of moves) {
 			await db
 				.update(transactions)
@@ -147,19 +174,32 @@ export async function applyLabels(userId: string): Promise<number> {
 			changed += ids.length;
 		}
 	}
+	const ownIn = await ownCategoryIds(userId, "in");
 	for (const l of labels.values()) {
 		if (l.direction !== "in" || !answered(l)) continue;
-		const rows = await db
+		const rows = (
+			await db
+				.select({ id: moneyIn.id, category: moneyIn.category })
+				.from(moneyIn)
+				.where(
+					and(
+						eq(moneyIn.userId, userId),
+						eq(moneyIn.payerKey, l.key),
+						sql`${moneyIn.category} is distinct from ${l.category}`,
+					),
+				)
+		).filter((r) => !ownIn.has(r.id));
+		if (!rows.length) continue;
+		await saveOrigins(userId, "in", rows);
+		await db
 			.update(moneyIn)
 			.set({ category: l.category })
 			.where(
-				and(
-					eq(moneyIn.userId, userId),
-					eq(moneyIn.payerKey, l.key),
-					sql`${moneyIn.category} is distinct from ${l.category}`,
+				inArray(
+					moneyIn.id,
+					rows.map((r) => r.id),
 				),
-			)
-			.returning({ id: moneyIn.id });
+			);
 		changed += rows.length;
 	}
 	return changed + (await assumeRegular(userId));
@@ -191,14 +231,16 @@ export async function assumeRegular(userId: string): Promise<number> {
 export async function setLabel(
 	userId: string,
 	key: string,
-	label: CounterpartyLabel,
+	label: CounterpartyLabel & { shop?: boolean },
 	now = new Date(),
 ): Promise<number> {
+	if (label.category) await keepOrigins(userId, key, label.direction);
 	const values = {
 		// #235: "" keeps the user's words without an answer (nothing filed).
 		category: label.category || null,
 		note: label.note?.trim() || null,
 		goalId: label.category ? (label.goalId ?? null) : null,
+		shop: label.shop,
 		snoozedUntil: null,
 		updatedAt: now,
 	};
@@ -216,11 +258,32 @@ export async function setLabel(
 	return applyLabels(userId);
 }
 
-/**
- * Forgets an answer. The payments it categorised go back to unknown; a
- * category a rule gave an income is not restored (it is guessed again on
- * the next bank import of a new entry only).
- */
+async function keepOrigins(userId: string, key: string, direction: Direction) {
+	const [labels, own] = await Promise.all([
+		labelsOf(userId),
+		ownCategoryIds(userId, direction),
+	]);
+	const previous = labels.get(labelId(key, direction))?.category;
+	const rows: { id: string; category: string | null }[] =
+		direction === "out"
+			? (await allPurchases(userId)).filter((r) => keyOf(r) === key)
+			: await db
+					.select({ id: moneyIn.id, category: moneyIn.category })
+					.from(moneyIn)
+					.where(and(eq(moneyIn.userId, userId), eq(moneyIn.payerKey, key)));
+	await saveOrigins(
+		userId,
+		direction,
+		rows
+			.filter((r) => !own.has(r.id))
+			.map((r) => ({
+				id: r.id,
+				category: previous && r.category === previous ? null : r.category,
+			})),
+	);
+}
+
+/** Forgets an answer. */
 export async function removeLabel(
 	userId: string,
 	key: string,
@@ -247,26 +310,27 @@ export async function removeLabel(
 		return true;
 	}
 	if (!gone?.category) return Boolean(gone);
-	if (direction === "out") {
-		const ids = (await bankPurchases(userId))
-			.filter((r) => keyOf(r) === key && r.category === gone.category)
-			.map((r) => r.id);
-		if (ids.length)
-			await db
-				.update(transactions)
-				.set({ category: null })
-				.where(inArray(transactions.id, ids));
-	} else
-		await db
-			.update(moneyIn)
-			.set({ category: null })
-			.where(
-				and(
-					eq(moneyIn.userId, userId),
-					eq(moneyIn.payerKey, key),
-					eq(moneyIn.category, gone.category),
-				),
-			);
+	const own = await ownCategoryIds(userId, direction);
+	const rows: { id: string }[] =
+		direction === "out"
+			? (await allPurchases(userId)).filter(
+					(r) => keyOf(r) === key && r.category === gone.category,
+				)
+			: await db
+					.select({ id: moneyIn.id })
+					.from(moneyIn)
+					.where(
+						and(
+							eq(moneyIn.userId, userId),
+							eq(moneyIn.payerKey, key),
+							eq(moneyIn.category, gone.category),
+						),
+					);
+	await restoreOrigins(
+		userId,
+		direction,
+		rows.map((r) => r.id).filter((id) => !own.has(id)),
+	);
 	return true;
 }
 
@@ -395,7 +459,7 @@ export async function asksFor(
 	const asks = pickAsks(
 		[
 			...out
-				.filter((r) => r.category === null)
+				.filter((r) => unsaid(r.category))
 				.map((r) => ({
 					key: keyOf(r),
 					direction: "out" as const,
@@ -431,7 +495,7 @@ function keyGuess(
 	name: string,
 ): CategoryGuess | null {
 	const rows = inputs.rows.filter(
-		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+		(r) => r.source === "bank" && keyOf(r) === key && unsaid(r.category),
 	);
 	const newest = rows[rows.length - 1];
 	if (!newest) return null;
@@ -501,13 +565,13 @@ export async function counterpartyOf(
 			unknown: false,
 			guess: null,
 		};
-	const unknown = row.category === null;
+	const unknown = unsaid(row.category);
 	const inputs = unknown
 		? await guessInputs(userId, new Date()).catch(() => null)
 		: null;
 	const self = inputs?.rows.find((r) => r.id === row.id);
 	const same = (inputs?.rows ?? []).filter(
-		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+		(r) => r.source === "bank" && keyOf(r) === key && unsaid(r.category),
 	);
 	return {
 		key,
@@ -577,12 +641,27 @@ export async function towardGoalIds(
 export async function readHiddenKeys(
 	userId: string,
 ): Promise<Map<string, string | null>> {
-	const labels = await labelsOf(userId);
-	return new Map(
-		[...labels.values()]
-			.filter((l) => l.direction === "out")
-			.map((l) => [l.key, l.note ?? null]),
-	);
+	const [labels, purposed] = await Promise.all([
+		labelsOf(userId),
+		db
+			.select({
+				merchantName: transactions.merchantName,
+				merchantRaw: transactions.merchantRaw,
+			})
+			.from(paymentPurposes)
+			.innerJoin(
+				transactions,
+				eq(transactions.id, paymentPurposes.transactionId),
+			)
+			.where(eq(paymentPurposes.userId, userId)),
+	]);
+	const hidden = new Map<string, string | null>();
+	for (const r of purposed)
+		if (looksLikePerson(r.merchantName ?? r.merchantRaw) && !isBusiness(r))
+			hidden.set(keyOf(r), null);
+	for (const l of labels.values())
+		if (l.direction === "out" && !l.shop) hidden.set(l.key, l.note ?? null);
+	return hidden;
 }
 
 /** Keys whose names an AI must not see: unknown or answered bank payees. */
