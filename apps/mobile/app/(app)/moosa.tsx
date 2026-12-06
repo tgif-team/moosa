@@ -64,7 +64,7 @@ import { dateOf } from "@/lib/week";
 // and changes goals and purchases with a card you confirm. The thread loads
 // older messages as you scroll up and follows the newest one otherwise.
 
-const TYPING_MS = 20_000;
+const TYPING_MS = 90_000;
 const BUSY_MS = 20_000;
 const LOAD_OLDER_PX = 200;
 const FILL_ITEMS = 12;

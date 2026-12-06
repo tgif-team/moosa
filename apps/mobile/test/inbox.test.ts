@@ -16,6 +16,7 @@ import {
 	scheduleRefresh,
 	separatorKeys,
 	separatorLabel,
+	thinkingLine,
 	threadItems,
 	touchedBy,
 	undoKey,
@@ -671,4 +672,13 @@ test("an edited confirm gets its own key, stable whatever the key order", () => 
 	assert.notEqual(confirmKey(4, 0, goal), key);
 	assert.equal(goalHash(goal), goalHash(reordered));
 	assert.notEqual(goalHash([1, 2]), goalHash([2, 1]));
+});
+
+test("thinkingLine moves on as the wait grows and never runs out", () => {
+	assert.equal(thinkingLine(0), "Thinking");
+	assert.equal(thinkingLine(3_999), "Thinking");
+	assert.equal(thinkingLine(4_000), "Looking through your purchases");
+	assert.equal(thinkingLine(15_000), "Checking the numbers");
+	assert.equal(thinkingLine(25_000), "Still on it, nearly there");
+	assert.equal(thinkingLine(600_000), "This one is taking a while, hang on");
 });

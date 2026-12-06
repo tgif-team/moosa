@@ -388,6 +388,20 @@ export function awaitingAnswer(
 	);
 }
 
+export const THINKING_LINES: readonly (readonly [number, string])[] = [
+	[0, "Thinking"],
+	[4_000, "Looking through your purchases"],
+	[10_000, "Checking the numbers"],
+	[20_000, "Still on it, nearly there"],
+	[40_000, "This one is taking a while, hang on"],
+];
+
+export function thinkingLine(elapsedMs: number): string {
+	let line = THINKING_LINES[0][1];
+	for (const [from, text] of THINKING_LINES) if (elapsedMs >= from) line = text;
+	return line;
+}
+
 export function latestRefreshSeq(messages: InboxMessage[]): number | null {
 	let best: number | null = null;
 	for (const m of messages) {
