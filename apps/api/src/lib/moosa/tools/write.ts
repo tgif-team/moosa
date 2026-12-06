@@ -167,7 +167,7 @@ export function writeTools(
 		),
 		tool(
 			"goal_remove",
-			"Proposes removing one goal; the user confirms it with a tap. goal is the goal ref.",
+			"Proposes removing one goal, when the user wants to drop, delete, stop or get rid of it (never change it instead); the user confirms it with a tap. goal is the goal ref.",
 			z.object({ goal: ref }),
 			async (a, ctx) => written(goalRemoveCard(a.goal, actOf(ctx))),
 		),
