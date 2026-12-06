@@ -38,6 +38,9 @@ type Labels = Map<string, LabelRow>;
 
 const labelId = (key: string, direction: Direction) => `${direction}|${key}`;
 
+const unsaid = (category: string | null) =>
+	category === null || category === "transfer";
+
 export { keyOf, looksLikePerson } from "../categorise/names";
 
 export function maskPeople<
@@ -456,7 +459,7 @@ export async function asksFor(
 	const asks = pickAsks(
 		[
 			...out
-				.filter((r) => r.category === null || r.category === "transfer")
+				.filter((r) => unsaid(r.category))
 				.map((r) => ({
 					key: keyOf(r),
 					direction: "out" as const,
@@ -492,7 +495,7 @@ function keyGuess(
 	name: string,
 ): CategoryGuess | null {
 	const rows = inputs.rows.filter(
-		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+		(r) => r.source === "bank" && keyOf(r) === key && unsaid(r.category),
 	);
 	const newest = rows[rows.length - 1];
 	if (!newest) return null;
@@ -562,13 +565,13 @@ export async function counterpartyOf(
 			unknown: false,
 			guess: null,
 		};
-	const unknown = row.category === null;
+	const unknown = unsaid(row.category);
 	const inputs = unknown
 		? await guessInputs(userId, new Date()).catch(() => null)
 		: null;
 	const self = inputs?.rows.find((r) => r.id === row.id);
 	const same = (inputs?.rows ?? []).filter(
-		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+		(r) => r.source === "bank" && keyOf(r) === key && unsaid(r.category),
 	);
 	return {
 		key,
