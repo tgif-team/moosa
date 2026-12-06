@@ -137,3 +137,13 @@ test("the hero label follows the trip", () => {
 	assert.equal(costLabel("on"), "Spent so far");
 	assert.equal(costLabel("after"), "It cost");
 });
+
+test("a bucket that doesn't fit before payday is offered as 'Start it anyway'", async () => {
+	const { offerTooBig, tripCopy } = await import("../lib/trips-copy");
+	assert.equal(offerTooBig(null), false);
+	assert.equal(offerTooBig({ after: 1_511 }), false);
+	assert.equal(offerTooBig({ after: 0 }), false);
+	assert.equal(offerTooBig({ after: -200 }), true);
+	assert.equal(tripCopy.startAnyway, "Start it anyway");
+	assert.equal(tripCopy.makeItFit, "Or cut a line above to make it fit.");
+});
