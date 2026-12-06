@@ -15,6 +15,7 @@ const API = process.env.API_URL ?? "https://aibuilders.pasztormark.dev";
 const CHAT =
 	process.env.DOTWIRE_URL ?? "https://chat.aibuilders.pasztormark.dev";
 const ACCOUNT_TOKEN = process.env.ACCOUNT_TOKEN;
+const SERVER_ASK_LIMIT = 8;
 const ASK_ERROR = "I couldn't reach my brain just now, try again.";
 const ASK_BUSY = "That's a lot of questions at once. Give me a few minutes.";
 const ASK_TOO_LONG = "That's a long one. Can you ask it in a sentence?";
@@ -148,18 +149,12 @@ function describe(reply: Reply | null) {
 
 async function main() {
 	let bearer = ACCOUNT_TOKEN;
-	if (!bearer) {
-		const email = `ask-bench-${Date.now()}@example.test`;
-		const password = `bench-${Math.random().toString(36).slice(2)}-A1`;
-		const signUp = await fetch(`${API}/api/auth/sign-up/email`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: "moosa://" },
-			body: JSON.stringify({ email, password, name: "Benchmark" }),
-		});
-		bearer = signUp.headers.get("set-auth-token") ?? undefined;
-		if (!signUp.ok || !bearer)
-			throw new Error(`sign-up failed: ${signUp.status}`);
-	}
+	let inbox = "";
+	let client!: DotwireClient;
+	let used = 0;
+	let transfer = false;
+	const clients: DotwireClient[] = [];
+	const accounts: string[] = [];
 	const api = (path: string, init: RequestInit = {}) =>
 		fetch(`${API}/api${path}`, {
 			...init,
@@ -170,18 +165,51 @@ async function main() {
 			},
 		});
 	const get = async (path: string) => (await api(path)).json();
-	if (!ACCOUNT_TOKEN) {
-		const seeded = await api("/demo/reset", { method: "POST" });
-		console.log("# seeded", seeded.status);
-	}
-	const { inbox } = (await get("/chat/rooms")) as { inbox: string };
-	const client = new DotwireClient({
-		baseUrl: CHAT,
-		getAccessToken: async () =>
-			((await get("/chat/token")) as { token: string }).token,
-		hubSend: false,
-		logLevel: "none",
-	});
+	const seedTransfer = async () => {
+		const seeded = await api("/transactions", {
+			method: "POST",
+			body: JSON.stringify({
+				amount: "140000",
+				currency: "HUF",
+				what: "Bank transfer",
+				occurredAt: new Date(Date.now() - 2 * 864e5).toISOString(),
+				kind: "needed",
+			}),
+		});
+		console.log("\n# seeded the 140 000 transfer", seeded.status);
+	};
+	const open = async () => {
+		if (!ACCOUNT_TOKEN) {
+			const email = `ask-bench-${Date.now()}@example.test`;
+			const password = `bench-${Math.random().toString(36).slice(2)}-A1`;
+			const signUp = await fetch(`${API}/api/auth/sign-up/email`, {
+				method: "POST",
+				headers: { "content-type": "application/json", origin: "moosa://" },
+				body: JSON.stringify({ email, password, name: "Benchmark" }),
+			});
+			bearer = signUp.headers.get("set-auth-token") ?? undefined;
+			if (!signUp.ok || !bearer)
+				throw new Error(`sign-up failed: ${signUp.status}`);
+			accounts.push(bearer);
+			const seeded = await api("/demo/reset", { method: "POST" });
+			console.log("\n# new test account, seeded", seeded.status);
+			if (transfer) await seedTransfer();
+		}
+		inbox = ((await get("/chat/rooms")) as { inbox: string }).inbox;
+		client = new DotwireClient({
+			baseUrl: CHAT,
+			getAccessToken: async () =>
+				((await get("/chat/token")) as { token: string }).token,
+			hubSend: false,
+			logLevel: "none",
+		});
+		clients.push(client);
+		used = 0;
+	};
+	const room = async (asks: number) => {
+		if (!ACCOUNT_TOKEN && used + asks > SERVER_ASK_LIMIT) await open();
+	};
+	await open();
 
 	const waitFor = async (
 		after: number,
@@ -205,10 +233,8 @@ async function main() {
 		}
 		return null;
 	};
-	let sent = 0;
 	const ask = async (text: string) => {
-		if (sent > 0 && sent % 8 === 0) await sleep(10 * 60_000 + 5_000);
-		sent++;
+		used++;
 		const started = Date.now();
 		const { seq } = await client.sendMessage(inbox, text);
 		const reply = await waitFor(
@@ -230,6 +256,7 @@ async function main() {
 	const times: number[] = [];
 	let model = 0;
 	for (const [i, q] of QUESTIONS.entries()) {
+		await room(1);
 		const d = turn(`Q${i + 1}.`, q, (await ask(q)).reply);
 		times.push(d.ms);
 		if (d.by === "model") model++;
@@ -238,6 +265,7 @@ async function main() {
 	let switchesOk = 0;
 	const switchTimes: number[] = [];
 	for (const [i, [first, second, leak]] of SWITCHES.entries()) {
+		await room(2);
 		turn(`S${i + 1} context.`, first, (await ask(first)).reply);
 		const d = turn(`S${i + 1} switch.`, second, (await ask(second)).reply);
 		switchTimes.push(d.ms);
@@ -290,19 +318,8 @@ async function main() {
 			((await get(`/checkin?date=${date}`)) as { checkin: unknown }).checkin,
 		);
 
-	if (!ACCOUNT_TOKEN) {
-		const seeded = await api("/transactions", {
-			method: "POST",
-			body: JSON.stringify({
-				amount: "140000",
-				currency: "HUF",
-				what: "Bank transfer",
-				occurredAt: new Date(Date.now() - 2 * 864e5).toISOString(),
-				kind: "needed",
-			}),
-		});
-		console.log("\n# seeded the 140 000 transfer", seeded.status);
-	}
+	transfer = true;
+	if (!ACCOUNT_TOKEN) await seedTransfer();
 	const ACTIONS: Action[] = [
 		{
 			say: "szimpla kert is a going out expense, categorise everything from there as one",
@@ -342,6 +359,7 @@ async function main() {
 	const actionTimes: number[] = [];
 	for (const [i, a] of ACTIONS.entries()) {
 		const fail = async (): Promise<string | null> => {
+			await room(1);
 			const before = await a.probe();
 			const { seq, reply } = await ask(a.say);
 			actionTimes.push(turn(`A${i + 1}.`, a.say, reply).ms);
@@ -396,11 +414,12 @@ async function main() {
 	console.log(
 		`\n# model answers: ${model} of ${QUESTIONS.length}\n# median ms: ${median(times)} (questions), ${median([...times, ...switchTimes, ...actionTimes])} (all turns)\n# actions ok: ${actionsOk} of ${ACTIONS.length}\n# switches ok: ${switchesOk} of ${SWITCHES.length}`,
 	);
-	if (!ACCOUNT_TOKEN) {
+	for (const account of accounts) {
+		bearer = account;
 		const del = await api("/account/deletion", { method: "POST" });
 		console.log("# test account deletion requested", del.status);
 	}
-	client.dispose();
+	for (const c of clients) c.dispose();
 }
 
 main().catch((e) => {
