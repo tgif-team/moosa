@@ -10,7 +10,8 @@ import { moneyHref } from "./period-dates";
  * Every element on Today has one job:
  * - the score: how the day went, in one number;
  * - the why sentence: what moved it, naming a real purchase or goal;
- * - the task card: the one thing that teaches Moosa most right now;
+ * - the task card: the one thing that teaches Moosa most right now, as
+ *   one slim row (#315: the morning flow does the asking);
  * - Moosa's line: one specific step for today, or nothing;
  * - What shaped it, Your goals, the day's money: one row each, opened on
  *   a tap, for whoever wants more.
@@ -18,10 +19,12 @@ import { moneyHref } from "./period-dates";
 
 /**
  * The task cards, most useful first. Only the first pending one shows.
- * "day" is one slim row (#265): the purchases that still move today's or
- * yesterday's score. Every other question lives in the deck, from Money.
+ * "finish" (#315) is one slim row on Yesterday when the morning flow was
+ * skipped: the purchases still waiting and how the day felt, filled in on
+ * the flow's own step. "day" is the same kind of row for today's purchases
+ * (#265). Every other question lives in the deck, from Money.
  */
-export const TASK_ORDER = ["day", "checkin", "week", "trained"] as const;
+export const TASK_ORDER = ["finish", "day", "week", "trained"] as const;
 export type TaskKey = (typeof TASK_ORDER)[number];
 
 export type TaskState = Record<TaskKey, boolean>;
