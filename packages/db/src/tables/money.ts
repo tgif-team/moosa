@@ -43,6 +43,8 @@ export const moneyIn = pgTable(
 		payerKey: text("payer_key").notNull(),
 		category: text("category"),
 		occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+		/** The account's balance right after it, when the bank gives it (#307). */
+		balanceAfter: numeric("balance_after", { precision: 14, scale: 2 }),
 	},
 	(t) => [
 		uniqueIndex("money_in_user_ref_idx").on(t.userId, t.refHash),

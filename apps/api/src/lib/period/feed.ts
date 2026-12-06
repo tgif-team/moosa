@@ -1,7 +1,17 @@
 // The Money feed (#267): every purchase and every payment in, as one thread,
 // with the balance right after each (#270). The user's own screen: names are
 // shown, and nothing from this file goes to an AI.
-import { and, db, eq, purchaseContext, sql, transactions } from "@moosa/db";
+import {
+	and,
+	bankEntries,
+	db,
+	eq,
+	inArray,
+	moneyIn,
+	purchaseContext,
+	sql,
+	transactions,
+} from "@moosa/db";
 import {
 	categoryLabel,
 	type FeedDay,
@@ -35,6 +45,48 @@ const BIGGEST = 10;
 const SEARCH_MAX = 80;
 
 type Raw = FeedItem & { cents: number };
+
+/**
+ * The bank's own balance after each entry (#307), by transaction or money-in
+ * id. Only when the live balance is one bank account's: with several, one
+ * account's figure isn't the total.
+ */
+async function bankAfters(
+	live: Live | null,
+	ids: string[],
+): Promise<Map<string, number>> {
+	const out = new Map<string, number>();
+	const account = live?.accountIds.length === 1 ? live.accountIds[0] : null;
+	if (!account || !ids.length) return out;
+	const [outs, ins] = await Promise.all([
+		db
+			.select({
+				id: bankEntries.transactionId,
+				after: bankEntries.balanceAfter,
+			})
+			.from(bankEntries)
+			.where(
+				and(
+					eq(bankEntries.accountId, account),
+					inArray(bankEntries.transactionId, ids),
+					sql`${bankEntries.balanceAfter} is not null`,
+				),
+			),
+		db
+			.select({ id: moneyIn.id, after: moneyIn.balanceAfter })
+			.from(moneyIn)
+			.where(
+				and(
+					eq(moneyIn.accountId, account),
+					inArray(moneyIn.id, ids),
+					sql`${moneyIn.balanceAfter} is not null`,
+				),
+			),
+	]);
+	for (const r of [...outs, ...ins])
+		if (r.after !== null) out.set(r.id, toCents(r.after));
+	return out;
+}
 
 const money = (amount: number, currency: string) => ({
 	amount: Math.abs(amount).toFixed(2),
@@ -125,10 +177,18 @@ async function itemsSince(
 		),
 	);
 	if (!live) return withDates.map(({ at: _, ...r }) => r);
+	const told = await bankAfters(
+		live,
+		withDates.map((r) => r.id),
+	);
 	// Walk back from the balance now: each item's "after" is the running value.
+	// Where the bank said what was left after an entry, its number wins, and
+	// the walk goes on from there (#307).
 	let running = live.cents;
 	return withDates.map(({ at: _, ...r }) => {
 		if (r.cash) return r;
+		const bank = told.get(r.id);
+		if (bank !== undefined) running = bank;
 		const after = signed(running, live.currency);
 		const c = convert(r.cents, r.money.currency, live.currency, live.rate);
 		if (c !== null) running -= c;

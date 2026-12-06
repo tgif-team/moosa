@@ -119,6 +119,8 @@ export type EbAccount = {
 	currency?: string | null;
 	identification_hash?: string | null;
 	account_id?: { iban?: string | null } | null;
+	/** ISO 20022: CACC current, SVGS savings, CARD, LOAN, CASH, OTHR (#307). */
+	cash_account_type?: string | null;
 };
 
 export type EbTransaction = {
@@ -133,6 +135,8 @@ export type EbTransaction = {
 	debtor?: { name?: string | null } | null;
 	remittance_information?: string[] | null;
 	merchant_category_code?: string | null;
+	/** Funds on the account right after this entry; optional (#307). */
+	balance_after_transaction?: { amount: string; currency: string } | null;
 	/** Only Moosa's own test bank sets it (./demo.ts): the category is known. */
 	moosa_category?: string | null;
 };
