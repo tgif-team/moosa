@@ -167,7 +167,7 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 			source: "Your answer about this person. Their name stays with Moosa.",
 			effect: !out
 				? "Shown as money in. It never moves your score."
-				: p.category === "transfer"
+				: p.category === "transfer" || p.category === "saved"
 					? "Left out of your score."
 					: `Counts as ${categoryWords(p.category)} in your score.`,
 			remove: { type: "person", key: p.key, direction: p.direction },

@@ -8,6 +8,11 @@ import type {
 } from "@moosa/shared";
 import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
+import {
+	loadSaving,
+	type SavingWindow,
+	savingFor,
+} from "../categorise/savings";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
 import { hiddenKeys, maskPeople, towardGoalIds } from "../money/store";
@@ -103,6 +108,7 @@ export type RawWindow = {
 	/** #65: the user's answers; kind null when only a note was kept. */
 	purchaseContexts?: StoredContext[];
 	finePatterns?: FinePattern[];
+	saving?: SavingWindow | null;
 };
 
 export type StoredContext = {
@@ -146,6 +152,7 @@ export type ReviewWindow = {
 	 * a purchase that belongs to one is not excused by the day again.
 	 */
 	hardDayHabits?: HardDayHabit[];
+	saving?: SavingWindow | null;
 };
 
 export type ReviewSeams = {
@@ -235,6 +242,7 @@ export function buildWindow(
 			(raw.purchaseContexts ?? []).map((c) => [c.transactionId, c.kind]),
 		),
 		fine: raw.finePatterns,
+		saving: raw.saving ?? null,
 	};
 }
 
@@ -285,6 +293,9 @@ export function scoreInputFor(
 		// AI goal matching (#65): purchases the AI decided; the rules do the rest.
 		goalMatches: goalMatchesFor(transactions, w.goals, w.goalDecisions),
 		...hardDayFor(w, date, txs),
+		...(w.saving
+			? { saving: savingFor(w.goals, w.saving, addDays(date, 1)) }
+			: {}),
 	};
 	if (!w.fine?.length) return base;
 	const { kinds, labels } = fineKinds(base, w.fine);
@@ -410,6 +421,10 @@ export async function loadRawWindow(
 		category: (r.data as StoredData).category,
 		situation: (r.data as StoredData).situation,
 	}));
+	const saving = await loadSaving(userId).catch(() => {
+		console.warn("[review] savings not read");
+		return null;
+	});
 	return {
 		transactions: transactions.map((t) => ({
 			...t,
@@ -421,6 +436,7 @@ export async function loadRawWindow(
 		reflections,
 		purchaseContexts,
 		finePatterns,
+		saving,
 	};
 }
 

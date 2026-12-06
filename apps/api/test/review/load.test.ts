@@ -163,6 +163,35 @@ test("score input for a day: window, contexts, reflections, fixed costs, excepti
 	);
 });
 
+test("savings enter the input as a sorted plain record and move the fingerprint", () => {
+	const saveId = "00000000-0000-4000-9000-0000000000a1";
+	const withSaving = (cents: number) => ({
+		...raw(),
+		goals: [
+			...raw().goals,
+			{
+				id: saveId,
+				type: "save_toward" as const,
+				originalWords: "save",
+				target: { amount: "200000", currency: "HUF" },
+				by: "2026-12-31",
+			},
+		],
+		saving: {
+			moves: [{ key: "vault", day: "2026-12-01", cents, currency: "HUF" }],
+			goalOf: new Map(),
+			startOf: new Map([[saveId, "2026-11-01"]]),
+		},
+	});
+	const a = scoreInputFor(buildWindow(withSaving(100_000), D, D), D);
+	const b = scoreInputFor(buildWindow(withSaving(200_000), D, D), D);
+	assert.deepEqual(a.saving, {
+		[saveId]: { saved: "1000.00", from: "2026-11-01" },
+	});
+	assert.notEqual(fingerprint(a), fingerprint(b));
+	assert.equal(scoreInputFor(buildWindow(raw(), D, D), D).saving, undefined);
+});
+
 test("a range window gives the same input and fingerprint for a day", () => {
 	const single = scoreInputFor(buildWindow(raw(), D, D), D);
 	const range = scoreInputFor(
