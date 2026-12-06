@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { dateSchema, idSchema, moneySchema } from "./common";
 import { createGoalSchema, goalSchema } from "./goal";
-import { transactionSchema } from "./transaction";
+import { categoryLabel, transactionSchema } from "./transaction";
 
 /** What kept coming before the spending. */
 export const patternSituationSchema = z.object({
@@ -13,6 +13,10 @@ export const patternSituationSchema = z.object({
 		"gym_day",
 		"time_of_day",
 		"long_since_food",
+		// #239: life ↔ money situations read from the calendar and workouts.
+		"late_day",
+		"before_deadline",
+		"after_workout",
 	]),
 	weekday: z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]).nullable(),
 	timeOfDay: z.enum(["morning", "afternoon", "evening", "night"]).nullable(),
@@ -43,7 +47,18 @@ export const patternOccasionSchema = z.object({
 
 export type PatternOccasion = z.infer<typeof patternOccasionSchema>;
 
-export const patternVerdictSchema = z.enum(["none", "yes", "tweak", "fine"]);
+/**
+ * "not_me" (#239): the user says the pattern is not true about them. It hides
+ * that one pattern for good; unlike "fine" it sets nothing aside and changes
+ * no score.
+ */
+export const patternVerdictSchema = z.enum([
+	"none",
+	"yes",
+	"tweak",
+	"fine",
+	"not_me",
+]);
 
 export type PatternVerdict = z.infer<typeof patternVerdictSchema>;
 
@@ -108,6 +123,12 @@ export const patternSchema = z.object({
 	coveredByGoalId: idSchema.nullable(),
 	/** Set on training-day and hard-day convenience patterns (#145). */
 	care: patternCareSchema.nullish(),
+	/**
+	 * The connections this pattern was found with (#239), besides the
+	 * purchases every pattern reads: "calendar" when the situation comes from
+	 * calendar events, "workouts" when it comes from training days.
+	 */
+	uses: z.array(z.enum(["calendar", "workouts"])).default([]),
 });
 
 export type Pattern = z.infer<typeof patternSchema>;
@@ -122,13 +143,13 @@ export const patternsResponseSchema = z.object({
 export type PatternsResponse = z.infer<typeof patternsResponseSchema>;
 
 /**
- * `POST /api/patterns/:id/verdict`: "fine" sets the category aside, "none"
- * takes the answer back. Yes and Tweak are saved with their goal
+ * `POST /api/patterns/:id/verdict`: "fine" sets the category aside,
+ * "not_me" hides only this pattern (#239), "none" takes the answer back. Yes and Tweak are saved with their goal
  * (`POST /api/patterns/:id/goal`), so no answer waits for a goal that never
  * came.
  */
 export const patternVerdictInputSchema = z.object({
-	verdict: z.enum(["none", "fine"]),
+	verdict: z.enum(["none", "fine", "not_me"]),
 });
 
 export type PatternVerdictInput = z.infer<typeof patternVerdictInputSchema>;
@@ -163,3 +184,19 @@ export const patternGoalResponseSchema = z.object({
 });
 
 export type PatternGoalResponse = z.infer<typeof patternGoalResponseSchema>;
+
+function situationWords(situation: PatternSituation): string {
+	if (situation.kind === "time_of_day" && situation.timeOfDay)
+		return situation.timeOfDay === "night"
+			? "at night"
+			: `in the ${situation.timeOfDay}`;
+	if (situation.kind === "after_workout") return "after a workout";
+	return `on ${situation.label}`;
+}
+
+/** "Fast food on long Tuesdays": the spending, then when it keeps happening. */
+export function patternTitle(
+	p: Pick<Pattern, "situation" | "category">,
+): string {
+	return `${categoryLabel(p.category)} ${situationWords(p.situation)}`;
+}

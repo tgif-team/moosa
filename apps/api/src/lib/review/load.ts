@@ -96,7 +96,8 @@ export type RawEvent = CalendarEventLike & {
 export type RawWindow = {
 	transactions: RawTransaction[];
 	events: RawEvent[];
-	workouts: { startedAt: Date }[];
+	/** `endedAt` equals `startedAt` on a "Trained today" tap. */
+	workouts: { startedAt: Date; endedAt?: Date | null }[];
 	goals: Goal[];
 	reflections: DayReflection[];
 	/** #65: the user's answers; kind null when only a note was kept. */
@@ -378,7 +379,7 @@ export async function loadRawWindow(
 					),
 			}),
 			db.query.workouts.findMany({
-				columns: { startedAt: true },
+				columns: { startedAt: true, endedAt: true },
 				where: (x, { and, eq, gte, lt }) =>
 					and(eq(x.userId, userId), gte(x.startedAt, lo), lt(x.startedAt, hi)),
 			}),

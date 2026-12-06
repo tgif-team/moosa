@@ -1407,3 +1407,29 @@ test("calendar switch off: no calendar facts in the pack", () => {
 	assert.equal(off.now.weekday, now.context.weekday);
 	assert.equal("longDay" in buildPack(now, null, [], []).now, true);
 });
+
+test("your days reach the pack only with the calendar switch on (#239)", () => {
+	const days = {
+		weekdays: [
+			{
+				weekday: "Tuesday",
+				days: 6,
+				bookedHours: 8,
+				spent: "6200",
+				currency: "HUF",
+				bookedPast6pm: 5,
+			},
+		],
+		comparisons: ["On free days you spend 1.5× as much as on busy days."],
+	};
+	const more = { at: new Date(now.at), recent: [], patterns: [], days };
+	assert.deepEqual(buildPack(now, null, [], [], [], more).days, days);
+	assert.equal(
+		"days" in buildPack(now, null, [], [], [], { ...more, calendar: false }),
+		false,
+	);
+	assert.equal(
+		"days" in buildPack(now, null, [], [], [], { ...more, days: null }),
+		false,
+	);
+});
