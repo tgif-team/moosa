@@ -11,7 +11,6 @@ import { formatMoney } from "../money";
 import { todayIn } from "../review/dates";
 import { aiUsesPurchaseDetails } from "../settings";
 import {
-	ASK_MODEL,
 	type AskDeps,
 	type AskPack,
 	findPurchase,
@@ -19,6 +18,8 @@ import {
 	loadPack,
 	withViewing,
 } from "./ask";
+
+const LINE_MODEL = "mistral-large-latest";
 
 /**
  * #236: the one short line above the Moosa button (Whoop-style summary
@@ -72,7 +73,12 @@ const defaults: LineDeps = {
 	loadPack,
 	findPurchase,
 	ask: (input) =>
-		askOrNull({ task: LINE_TASK, input, schema: lineSchema, model: ASK_MODEL }),
+		askOrNull({
+			task: LINE_TASK,
+			input,
+			schema: lineSchema,
+			model: LINE_MODEL,
+		}),
 };
 
 // ---- facts ---------------------------------------------------------------

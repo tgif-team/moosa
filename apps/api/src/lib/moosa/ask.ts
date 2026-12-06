@@ -65,13 +65,6 @@ import type { AnyTool } from "./tools/types";
 import { writeTools } from "./tools/write";
 
 export const ASK_LIMIT = 8;
-/** #224 D10: the strongest Mistral model writes the answer. */
-export const ASK_MODEL = "mistral-large-latest";
-/**
- * The large model reading a period summary needs more than the shared 10 s:
- * live, every answer timed out and came from the summary in code (#224).
- */
-export const ASK_BUDGET_MS = 25_000;
 export const ASK_WINDOW_MS = 10 * 60_000;
 /** The stored answer's own limit (moosaAnswerSchema). */
 const MAX_ANSWER_CHARS = 1200;
@@ -418,6 +411,34 @@ function turnOf(m: ThreadMessage, userId: string): HistoryTurn | null {
 	}
 }
 
+export function pickerAsked(
+	messages: ThreadMessage[],
+	userId: string,
+	at: Date,
+	beforeSeq?: number,
+): string | null {
+	const before = messages
+		.filter((m) => beforeSeq === undefined || m.seq < beforeSeq)
+		.sort((x, y) => y.seq - x.seq);
+	const asked = before.find(
+		(m) =>
+			m.senderId === MOOSA_SENDER_ID &&
+			parseMoosaCard(m.content)?.type !== "proposal",
+	);
+	if (!asked || at.getTime() - Date.parse(asked.time) > HISTORY_GAP_MS)
+		return null;
+	try {
+		const a = moosaAnswerSchema.safeParse(JSON.parse(asked.content));
+		if (!a.success || !a.data.body.startsWith(WHICH_MONEY_IN)) return null;
+	} catch {
+		return null;
+	}
+	const earlier = before.find(
+		(m) => m.senderId === userId && m.seq < asked.seq && !isTap(m.content),
+	);
+	return earlier ? parseUserMessage(earlier.content).text : null;
+}
+
 export function recentHistory(
 	messages: ThreadMessage[],
 	userId: string,
@@ -479,7 +500,10 @@ export async function fetchThread(
 
 export type AskRefs = {
 	/** settled: a lookup row older than the chat window (#197). */
-	purchases: Map<string, { id: string; title: string; settled?: boolean }>;
+	purchases: Map<
+		string,
+		{ id: string; title: string; settled?: boolean; named?: true }
+	>;
 	goals: Map<string, Goal>;
 	patterns: Map<string, { id: string; what: string }>;
 	told: Map<string, ToldLink>;
@@ -829,6 +853,7 @@ export async function answerFor(
 		return gate(ASK_TOO_LONG, "too_long");
 	if (!(await d.aiOn(userId))) return gate(ASK_AI_OFF, "ai_off");
 	const history = recentHistory(thread, userId, at, seq);
+	const earlier = pickerAsked(thread, userId, at, seq);
 	const loaded = await d.loadPack(userId, at);
 	const { pack, refs } = await withViewing(
 		userId,
@@ -846,6 +871,7 @@ export async function answerFor(
 				lang,
 				calendar: loaded.calendar !== false,
 				question,
+				...(earlier !== null && { earlier }),
 				history,
 				pack: factsOf(pack),
 				refs: { ...refs, purchases: new Map(refs.purchases) },
@@ -855,13 +881,20 @@ export async function answerFor(
 		},
 		{ chat: d.chat },
 	);
-	const { steps, tools } = out;
+	const { steps, tools, cards } = out;
 	if (out.by === "error") {
 		console.warn("[moosa] ask failed", out.why.split(":")[0]);
-		return failed(lang, steps, tools);
+		return { ...failed(lang, steps, tools), cards };
 	}
 	if (out.by === "code")
-		return { body: out.body, reason: "clarify", by: "code", steps, tools };
+		return {
+			body: out.body,
+			reason: "clarify",
+			by: "code",
+			steps,
+			tools,
+			cards,
+		};
 	const body = out.body.trim();
 	return {
 		body,
@@ -872,7 +905,7 @@ export async function answerFor(
 		suggestions: out.suggestions
 			.filter((s) => s.length > 0 && s.length <= MOOSA_QUESTION_MAX)
 			.slice(0, 3),
-		cards: out.cards,
+		cards,
 		...(out.open && { open: out.open }),
 	};
 }

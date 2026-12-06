@@ -692,7 +692,8 @@ export async function applyAction(
 			return {
 				ok: true,
 				body:
-					action.category === ""
+					action.category === "" ||
+					(action.note !== null && action.category === was?.category)
 						? "Done. I'll remember that."
 						: `Done. ${n} ${n === 1 ? "payment" : "payments"} changed, and new ones will follow.`,
 				undo,

@@ -8,6 +8,8 @@ import { formatMoney } from "../../money";
 import { hiddenKeys, maskPeople } from "../../money/store";
 import { CHAT_CONTEXT_WINDOW_DAYS } from "../../purchase-context/rules";
 import { addDays } from "../../score/util";
+import { has } from "../act";
+import { realNames } from "../change";
 import { clampRange, NO_LOOKUP, runLookup } from "../lookup";
 import type { AskedPeriod } from "../period";
 import { earlierLike } from "../period";
@@ -30,6 +32,7 @@ export type ReadDeps = {
 	lookup: typeof runLookup;
 	hidden: (userId: string) => Promise<ReadonlyMap<string, string | null>>;
 	questions: typeof moneyQuestionsFor;
+	realNames: typeof realNames;
 };
 
 const defaults: ReadDeps = {
@@ -38,6 +41,7 @@ const defaults: ReadDeps = {
 	lookup: runLookup,
 	hidden: hiddenKeys,
 	questions: moneyQuestionsFor,
+	realNames,
 };
 
 const MAX_ROWS = 30;
@@ -72,6 +76,10 @@ const KEPT = [
 ];
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const NAME_MIN = 3;
+
+const fold = (s: string) =>
+	s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 function lookupPeriod(
 	from: string | null,
@@ -131,15 +139,20 @@ function breakdown(
 function refFor(
 	ctx: ToolCtx,
 	p: { id: string; title: string; occurredAt: Date },
+	named = false,
 ): string {
 	for (const [ref, known] of ctx.refs.purchases)
-		if (known.id === p.id) return ref;
+		if (known.id === p.id) {
+			if (named) ctx.refs.purchases.set(ref, { ...known, named: true });
+			return ref;
+		}
 	const ref = `r${[...ctx.refs.purchases.keys()].filter((k) => k.startsWith("r")).length + 1}`;
 	const open = addDays(ctx.today, -(CHAT_CONTEXT_WINDOW_DAYS - 1));
 	ctx.refs.purchases.set(ref, {
 		id: p.id,
 		title: p.title,
 		settled: localDay(p.occurredAt) < open,
+		...(named && { named: true as const }),
 	});
 	return ref;
 }
@@ -305,15 +318,22 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 			const known = new Map((more?.rows ?? []).map((r) => [r.id, r]));
 			const shop = a.shop?.trim().toLowerCase();
 			const label = a.label?.trim().toLowerCase();
-			const said = shop && ctx.question.toLowerCase().includes(shop);
+			const word = shop ? fold(shop) : "";
+			const said = word.length >= NAME_MIN && has(fold(ctx.question), word);
+			const real = said
+				? await d
+						.realNames(ctx.userId, from, to)
+						.catch(() => new Map<string, string>())
+				: new Map<string, string>();
 			const raw = new Map(
 				loaded.map((r) => [
 					r.id,
-					`${r.merchantName ?? ""} ${r.merchantRaw}`.toLowerCase(),
+					fold(
+						`${real.get(r.id) ?? ""} ${r.merchantName ?? ""} ${r.merchantRaw}`,
+					),
 				]),
 			);
-			const viaName = (id: string) =>
-				Boolean(said && shop && (raw.get(id) ?? "").includes(shop));
+			const viaName = (id: string) => said && has(raw.get(id) ?? "", word);
 			const byShop = (r: PurchaseRow) =>
 				(shopName(r) ?? "").toLowerCase().includes(shop ?? "");
 			const matches = maskPeople(
@@ -341,12 +361,19 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 				sum: total,
 				currency,
 				...(matches.length > MAX_ROWS && { cut: true }),
-				rows: matches.slice(0, MAX_ROWS).map((r) => ({
-					ref: refFor(ctx, { ...r, title: purchaseTitle(r, ctx.today) }),
-					...packPurchase(r, ctx.today),
-					said: known.get(r.id)?.said ?? null,
-					...(shop && !byShop(r) && viaName(r.id) && { named: true }),
-				})),
+				rows: matches.slice(0, MAX_ROWS).map((r) => {
+					const named = Boolean(shop) && !byShop(r) && viaName(r.id);
+					return {
+						ref: refFor(
+							ctx,
+							{ ...r, title: purchaseTitle(r, ctx.today) },
+							named,
+						),
+						...packPurchase(r, ctx.today),
+						said: known.get(r.id)?.said ?? null,
+						...(named && { named: true }),
+					};
+				}),
 			};
 		},
 	};

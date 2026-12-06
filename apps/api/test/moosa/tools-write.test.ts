@@ -500,3 +500,131 @@ test("teach_answer turns an open question's offer into a goal card", async () =>
 	const none = await tool.card({ question: "nope" }, ctxFor("yes do that"));
 	assert.ok("ask" in none);
 });
+
+test("the answer to the money in picker is matched with the question before it", async () => {
+	const older = {
+		...salary,
+		id: ID.in2,
+		occurredAt: new Date("2026-11-03T09:00:00Z"),
+	};
+	const both = { moneyIn: async () => [older, salary] };
+	const reply = ctxFor("the one on 3 Nov");
+	assert.deepEqual(
+		await call(
+			"money_in_set",
+			{ category: "salary", date: "2026-11-03" },
+			reply,
+			both,
+		),
+		{ ask: MONEY_IN_NONE },
+	);
+	const card = cardOf(
+		await call(
+			"money_in_set",
+			{ category: "salary", date: "2026-11-03" },
+			{ ...reply, earlier: "That 50 000 was my salary" },
+			both,
+		),
+	);
+	assert.deepEqual(card.action, {
+		type: "payment_set",
+		side: "in",
+		id: ID.in2,
+		category: "salary",
+	});
+});
+
+test("an uncategorised shop the purchases tool found by name can be acted on by its ref", async () => {
+	const kisbolt = row(
+		uuid(20),
+		"KISBOLT 0042",
+		"1800.00",
+		null,
+		"2026-11-20T09:00:00Z",
+	);
+	const over = {
+		purchasesByIds: async (_u: string, ids: string[]) =>
+			[kisbolt].filter((r) => ids.includes(r.id)),
+	};
+	const refsWith = (named: boolean) => ({
+		purchases: new Map([
+			...ctxFor("").refs.purchases,
+			[
+				"r1",
+				{
+					id: kisbolt.id,
+					title: "A purchase · 1 800 Ft · Fri 20 Nov",
+					...(named && { named: true as const }),
+				},
+			],
+		]),
+	});
+	const question = "everything at kisbolt is groceries";
+	const card = cardOf(
+		await call(
+			"categorise_shop",
+			{ purchase: "r1", category: "groceries" },
+			ctxFor(question, { refs: refsWith(true) }),
+			over,
+		),
+	);
+	assert.ok(card.action.type === "rule_set");
+	assert.deepEqual(card.action.like, { side: "out", id: kisbolt.id });
+	assert.ok(!/kisbolt/i.test(JSON.stringify(card)));
+	const unnamed = await call(
+		"categorise_shop",
+		{ purchase: "r1", category: "groceries" },
+		ctxFor(question, { refs: refsWith(false) }),
+		over,
+	);
+	assert.ok("ask" in unnamed);
+});
+
+test("label_person keeps the category the person already has", async () => {
+	const question = "Bence is my brother, he pays me back later";
+	const card = cardOf(
+		await call(
+			"label_person",
+			{ purchase: "p3", words: "my brother" },
+			ctxFor(question),
+			{ state: async () => ({ category: "gift", note: null, goalId: null }) },
+		),
+	);
+	assert.deepEqual(card.action, {
+		type: "rule_set",
+		like: { side: "out", id: ID.friend },
+		category: "gift",
+		note: question,
+	});
+});
+
+test("goal_add for a limit the user already has becomes an update", async () => {
+	const limit: Goal = {
+		id: ID.g1,
+		type: "limit",
+		originalWords: "less delivery",
+		subject: "delivery",
+		cap: { amount: "20000.00", currency: "HUF" },
+		period: "week",
+	} as Goal;
+	const ctx = ctxFor("keep delivery under 15 000 a week", {
+		refs: { goals: new Map([["g1", limit]]) },
+	});
+	const card = cardOf(
+		await call(
+			"goal_add",
+			{
+				draft: {
+					type: "limit",
+					originalWords: "keep delivery under 15 000 a week",
+					subject: "delivery",
+					cap: { amount: "15000.00", currency: "HUF" },
+					period: "week",
+				},
+			},
+			ctx,
+		),
+	);
+	assert.ok(card.action.type === "goal_update");
+	assert.equal(card.action.goalId, ID.g1);
+});

@@ -346,6 +346,39 @@ test("rule_set with empty category: its undo restores the earlier label", {
 	assert.deepEqual(await categoriesOf([A1, A2, A3]), ["gift", "gift", "gift"]);
 });
 
+test("words about a person who already has a category keep that category", {
+	skip,
+}, async () => {
+	await apply(
+		ME,
+		{
+			type: "rule_set",
+			like: { side: "out", id: A1 },
+			category: "gift",
+			note: "birthday money",
+		},
+		null,
+	);
+	const applied = await apply(
+		ME,
+		{
+			type: "rule_set",
+			like: { side: "out", id: A1 },
+			category: "gift",
+			note: "Bence is my brother",
+		},
+		null,
+	);
+	assert.ok(applied.ok && applied.undo);
+	assert.equal(applied.body, "Done. I'll remember that.");
+	const label = await labelOf(keyOfA);
+	assert.equal(label?.category, "gift");
+	assert.equal(label?.note, "Bence is my brother");
+	assert.deepEqual(await categoriesOf([A1, A2, A3]), ["gift", "gift", "gift"]);
+	await apply(ME, applied.undo, null);
+	assert.equal((await labelOf(keyOfA))?.note, "birthday money");
+});
+
 test("rule_set with empty category over earlier words: its undo restores the old words", {
 	skip,
 }, async () => {

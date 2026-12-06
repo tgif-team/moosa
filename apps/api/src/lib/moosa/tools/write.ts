@@ -7,13 +7,10 @@ import {
 } from "@moosa/shared";
 import { z } from "zod";
 import { moneyQuestionsFor } from "../../categorise/questions";
-import { MAX_GOALS } from "../../goals";
 import {
 	type ActContext,
 	type Acted,
-	ASK_GOALS_FULL,
 	ASK_WHICH_GOAL,
-	goalAddCard,
 	goalCards,
 	goalRemoveCard,
 	goalUpdateCard,
@@ -71,6 +68,8 @@ export function writeTools(
 ): WriteTool<any>[] {
 	const change = async (ctx: ToolCtx, c: Change) =>
 		written(await cardsForChanges(ctx, [c], deps));
+	const picked = (ctx: ToolCtx): ToolCtx =>
+		ctx.earlier ? { ...ctx, question: `${ctx.earlier} ${ctx.question}` } : ctx;
 	const tool = <A>(
 		name: string,
 		description: string,
@@ -138,9 +137,7 @@ export function writeTools(
 			"Proposes adding a new goal; the user confirms it with a tap. draft is the whole goal.",
 			z.object({ draft: createGoalSchema }),
 			async (a, ctx) =>
-				ctx.refs.goals.size >= MAX_GOALS
-					? { ask: ASK_GOALS_FULL }
-					: { card: goalAddCard(a.draft) },
+				written(goalCards([a.draft], [...ctx.refs.goals.values()])),
 		),
 		tool(
 			"goal_update",
@@ -218,7 +215,7 @@ export function writeTools(
 				amount: amount.nullish(),
 			}),
 			(a, ctx) =>
-				change(ctx, {
+				change(picked(ctx), {
 					...NONE,
 					what: "split",
 					ref: a.purchase,
@@ -235,7 +232,7 @@ export function writeTools(
 				date: z.string().max(10).nullish(),
 			}),
 			(a, ctx) =>
-				change(ctx, {
+				change(picked(ctx), {
 					...NONE,
 					what: "money_in",
 					category: a.category,
