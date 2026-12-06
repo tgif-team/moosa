@@ -2,9 +2,8 @@ import { GOAL_CHIPS, pickChip } from "@/lib/onboarding/goals";
 import { ChipGroup } from "./ChipGroup";
 import { Field } from "./Field";
 
-/** The goal question and the line under it. */
+/** The goal question. */
 export const GOAL_QUESTION = "What would make money feel better?";
-export const GOAL_WHY = "Pick any that fit.";
 
 export type GoalWordsProps = {
 	chips: readonly string[];
@@ -30,6 +29,7 @@ export function GoalWords({
 			/>
 			<Field
 				label="Or in your own words"
+				hideLabel
 				lines={2}
 				maxLines={4}
 				placeholder="e.g. a summer trip without stress"

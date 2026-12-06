@@ -7,21 +7,17 @@ import type {
 } from "@moosa/shared";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { useNavigation } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
-import { StyleSheet } from "react-native";
-import {
-	BankList,
-	type BanksLoad,
-	BeforeYouGo,
-} from "@/components/onboarding/BankPicker";
+import { Pressable, StyleSheet, View } from "react-native";
+import { BankList, type BanksLoad } from "@/components/onboarding/BankPicker";
 import { BankLogo } from "@/components/onboarding/BankRow";
 import { HabitCard } from "@/components/onboarding/HabitCard";
 import {
 	StepScreen,
 	type StepScreenProps,
 } from "@/components/onboarding/StepScreen";
-import { Card, Loading, Text } from "@/components/ui";
+import { Card, Icon, Loading, OnDark, Text } from "@/components/ui";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	type AuthReturn,
@@ -47,7 +43,7 @@ import {
 import { flowStep, initialFlow } from "@/lib/onboarding/purchases-flow";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
 import { useSavePrivacySettings } from "@/lib/settings";
-import { space } from "@/lib/theme";
+import { colors, space } from "@/lib/theme";
 
 const CSV_TYPES = [
 	"text/csv",
@@ -96,6 +92,7 @@ export default function PurchasesStep() {
 	// No swipe back while the bank login runs or its purchases are read:
 	// leaving then would lose "Not my account" for a connection being made.
 	const navigation = useNavigation();
+	const router = useRouter();
 	const locked =
 		phase.kind === "reading" || (phase.kind === "before" && phase.busy);
 	useEffect(() => {
@@ -265,6 +262,14 @@ export default function PurchasesStep() {
 		show(await loginToBank(bank, loginHooks(bank.name)), bank.name);
 	}
 
+	/** "What Moosa reads": the Before you go wording, in a pop-up over this step. */
+	function openBankInfo(bank: BankListItem) {
+		router.push({
+			pathname: "/onboarding/bank-info",
+			params: { ai: String(state.ai), sandbox: String(Boolean(bank.sandbox)) },
+		});
+	}
+
 	async function removeConnection(connection: BankConnection) {
 		dispatch({ type: "remove_start" });
 		const res = await onboardingApi.removeBank(connection.id);
@@ -405,7 +410,7 @@ export default function PurchasesStep() {
 								disabled: choosing === true,
 							},
 				},
-				checking ? <Loading delay={400} /> : null,
+				checking ? <Loading delay={400} quiet /> : null,
 			);
 		}
 
@@ -441,6 +446,7 @@ export default function PurchasesStep() {
 					<Loading
 						label="Reading your purchases. This takes a few seconds."
 						delay={0}
+						quiet
 					/>
 				) : (
 					<FileHowTo />
@@ -451,7 +457,6 @@ export default function PurchasesStep() {
 			return frame(
 				{
 					title: "Pick your bank",
-					why: "Search or scroll to find yours.",
 					onBack: () => dispatch({ type: "back" }),
 					onSkip: skip,
 					secondary: {
@@ -466,6 +471,7 @@ export default function PurchasesStep() {
 					onRetry={() => setBanks({ status: "idle" })}
 					onPick={(bank) => dispatch({ type: "pick_bank", bank })}
 					onFile={() => dispatch({ type: "open_file" })}
+					quiet
 				/>,
 			);
 
@@ -473,7 +479,8 @@ export default function PurchasesStep() {
 			return frame(
 				{
 					title: bankConsent.beforeTitle,
-					why: bankConsent.beforeWhy,
+					centered: true,
+					visual: <BankVisual bank={phase.bank} />,
 					onBack: phase.busy ? undefined : () => dispatch({ type: "back" }),
 					onSkip: phase.busy ? undefined : skip,
 					primary: {
@@ -488,7 +495,13 @@ export default function PurchasesStep() {
 								onPress: () => dispatch({ type: "back" }),
 							},
 				},
-				<BeforeYouGo bank={phase.bank} ai={state.ai} />,
+				// Gone while the login runs, with Back, Skip and the second button.
+				phase.busy ? null : (
+					<InfoLink
+						label={bankConsent.detailsLink}
+						onPress={() => openBankInfo(phase.bank)}
+					/>
+				),
 			);
 
 		case "reading":
@@ -505,6 +518,7 @@ export default function PurchasesStep() {
 							: bankConsent.connecting
 					}
 					delay={0}
+					quiet
 				/>,
 			);
 
@@ -515,9 +529,6 @@ export default function PurchasesStep() {
 			return frame(
 				{
 					title: "Here's what we found",
-					why: fromBank
-						? "Only patterns are shown here. If this isn't your account, Moosa disconnects it and deletes what it brought in."
-						: "Only patterns are shown here. Nothing is saved until you say it looks right.",
 					onBack:
 						fromBank || phase.busy
 							? undefined
@@ -592,6 +603,7 @@ export default function PurchasesStep() {
 				<Loading
 					label="Moosa is looking for a few habits in your purchases."
 					delay={0}
+					quiet
 				/>,
 			);
 
@@ -688,22 +700,30 @@ function AccountCard({ connection }: { connection: BankConnection }) {
 	);
 }
 
+// What the import found, one fact to a block: the headline, then the top
+// line, the usual month and each pattern. All white cards with ink text, the
+// highest contrast on the night sky (the alt card's lilac grey is a pastel).
 function Found({ summary }: { summary: HabitSummary }) {
 	const found = foundSummary(summary);
 	return (
 		<>
-			<Card style={styles.gap}>
+			<Card>
 				<Text variant="stat">{found.headline}</Text>
-				{found.period ? <Text variant="label">{found.period}</Text> : null}
-				{found.topLine ? <Text variant="body">{found.topLine}</Text> : null}
-				{found.usualMonthly ? (
+			</Card>
+			{found.topLine ? (
+				<Card>
+					<Text variant="body">{found.topLine}</Text>
+				</Card>
+			) : null}
+			{found.usualMonthly ? (
+				<Card>
 					<Text variant="body">
 						{`Your everyday spending is usually about ${found.usualMonthly} a month, rent and bills left out.`}
 					</Text>
-				) : null}
-			</Card>
+				</Card>
+			) : null}
 			{found.patterns.map((p) => (
-				<Card key={p} variant="alt">
+				<Card key={p}>
 					<Text variant="body">{p}</Text>
 				</Card>
 			))}
@@ -711,10 +731,53 @@ function Found({ summary }: { summary: HabitSummary }) {
 	);
 }
 
+/** "Before you go": the picked bank's logo, large, above the title. */
+function BankVisual({ bank }: { bank: BankListItem }) {
+	return (
+		// The logo's tile is light, so its letter draws in ink, not white.
+		<OnDark.Provider value={false}>
+			<View accessible accessibilityRole="image" accessibilityLabel={bank.name}>
+				<BankLogo bank={bank} size={LOGO_LARGE} />
+			</View>
+		</OnDark.Provider>
+	);
+}
+
+/** A quiet link on the night sky with an info icon, opening a pop-up. */
+function InfoLink({ label, onPress }: { label: string; onPress: () => void }) {
+	return (
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel={label}
+			accessibilityHint="Opens the details."
+			onPress={onPress}
+			style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+		>
+			<Icon name="info.circle" size={18} color={colors.onDark} />
+			<Text variant="amount" tone="onDark">
+				{label}
+			</Text>
+		</Pressable>
+	);
+}
+
+// The bank's logo on "Before you go": as large as the step's icon tile.
+const LOGO_LARGE = 88;
+
 const styles = StyleSheet.create({
 	gap: { gap: space.sm },
 	gapMd: { gap: space.md },
 	row: { flexDirection: "row", alignItems: "center" },
 	flex: { flex: 1 },
 	center: { textAlign: "center" },
+	// At least 44pt tall, and wider than its words, centred under the title.
+	link: {
+		flexDirection: "row",
+		alignItems: "center",
+		alignSelf: "center",
+		gap: space.sm,
+		minHeight: 44,
+		paddingHorizontal: space.md,
+	},
+	pressed: { opacity: 0.6 },
 });

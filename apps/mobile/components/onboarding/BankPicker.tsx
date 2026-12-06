@@ -34,6 +34,7 @@ export function BankList({
 	onRetry,
 	onPick,
 	onFile,
+	quiet,
 }: {
 	load: BanksLoad;
 	query: string;
@@ -42,9 +43,11 @@ export function BankList({
 	onPick: (bank: BankListItem) => void;
 	/** Offers the statement file when no bank is available. */
 	onFile?: () => void;
+	/** Onboarding: a text-free spinner and a search field without its label. */
+	quiet?: boolean;
 }) {
 	if (load.status === "idle" || load.status === "loading")
-		return <Loading label="Finding banks…" delay={300} />;
+		return <Loading label="Finding banks…" delay={300} quiet={quiet} />;
 	if (load.status === "error")
 		return <ErrorState message={problemText(load.problem)} onRetry={onRetry} />;
 	if (load.banks.length === 0)
@@ -63,6 +66,7 @@ export function BankList({
 		<>
 			<Field
 				label="Find your bank"
+				hideLabel={quiet}
 				placeholder="Bank name"
 				value={query}
 				onChangeText={onQuery}
@@ -123,6 +127,37 @@ export function BeforeYouGo({
 					<Text variant="body">{bankConsent.testBankNote}</Text>
 				</Card>
 			) : null}
+			<Text variant="label">{bankConsent.footnote}</Text>
+		</>
+	);
+}
+
+/**
+ * Onboarding's "What Moosa reads" pop-up (bank-info): the same wording as
+ * Before you go, as text on the glass with no cards. Settings keeps
+ * BeforeYouGo above.
+ */
+export function BeforeYouGoDetails({
+	ai,
+	sandbox,
+}: {
+	ai: boolean | null;
+	sandbox: boolean;
+}) {
+	return (
+		<>
+			<Text variant="body">{bankConsent.beforeWhy}</Text>
+			{beforeRows(ai).map((row) => (
+				<View key={row.title} style={styles.gapXs}>
+					<Text variant="amount" accessibilityRole="header">
+						{row.title}
+					</Text>
+					<Text variant="body" tone="muted">
+						{row.body}
+					</Text>
+				</View>
+			))}
+			{sandbox ? <Text variant="body">{bankConsent.testBankNote}</Text> : null}
 			<Text variant="label">{bankConsent.footnote}</Text>
 		</>
 	);

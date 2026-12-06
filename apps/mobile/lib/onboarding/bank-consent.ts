@@ -6,8 +6,8 @@
  * per account, consent of 90 days at most, disconnect deletes what it added,
  * and the AI reads purchases only while "Let the AI read your purchase
  * details" is on in Settings (apps/api/src/lib/settings.ts). Since #65 the
- * onboarding bank screen asks for that setting as an active choice, the way the
- * calendar step asks for `aiUsesCalendar` (calendar-ai.ts).
+ * onboarding bank screen asks for that setting as an active choice, the way
+ * Settings' calendar connect asks for `aiUsesCalendar` (calendar-ai.ts).
  * Voice: docs/DESIGN.md. Hackathon demo wording, not reviewed by a lawyer.
  */
 export const bankConsent = {
@@ -23,6 +23,8 @@ export const bankConsent = {
 	beforeTitle: "Before you go",
 	beforeWhy:
 		"Your real purchases let Moosa build your score from your days, not a guess. You'll log in on your bank's own page.",
+	/** Onboarding's "Before you go": the link that opens beforeWhy, the rows and the footnote in a pop-up, and that pop-up's title. */
+	detailsLink: "What Moosa reads",
 	rows: [
 		{
 			title: "What Moosa keeps",

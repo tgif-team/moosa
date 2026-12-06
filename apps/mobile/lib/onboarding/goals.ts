@@ -3,7 +3,7 @@ import type { CreateGoal } from "@moosa/shared";
 // Pure helpers for the goal step: chips to goals, and editing and checking
 // goal cards.
 
-/** The goal chips: four, framed as what the user wants. Pick any that fit. */
+/** The goal chips: four, framed as what the user wants. Several can be picked. */
 export const GOAL_CHIPS = [
 	"Money left at month end",
 	"Save for something",

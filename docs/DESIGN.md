@@ -61,7 +61,8 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 
 | Style | Size / weight | Letter spacing | Use |
 |---|---|---|---|
-| `display` | 34 / 600, line height 40 | −1 | The one headline on a full-screen hero: each onboarding step, sign-in, the welcome promise |
+| `displayLarge` | 38 / 600, line height 44 | −1.1 | The title on sign-in and sign-up (`AuthFrame`), a step above `display` |
+| `display` | 34 / 600, line height 40 | −1 | The one headline on a full-screen hero: each onboarding step, the welcome promise |
 | `hero` | 76 / 600 | −3 | The one big number (bold, Máté's call 5 Dec) |
 | `heroUnit` | 26 / 500, `textFaint` | −0.5 | "/100", "Ft" next to the hero number |
 | `figure` | 28 / 600 | −0.8 | A card's one big number (a goal's "13 500 Ft") |
@@ -110,7 +111,7 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | `PillTabs` | Segmented Today / Week / Month switcher |
 | `TabBar` | Floating black pill passed to expo-router `Tabs` (`tabBar` prop); the active tab is a white pill with ink text |
 | `TextField` | White field, radius `md`, label above |
-| `Loading`, `Empty`, `ErrorState` | One line of friendly copy plus an optional action. `Loading` shows `LoadingMark` over its line, only after `delay` (by default `LOADING_WAIT`) |
+| `Loading`, `Empty`, `ErrorState` | One line of friendly copy plus an optional action. `Loading` shows `LoadingMark` over its line, only after `delay` (by default `LOADING_WAIT`); with `quiet` (onboarding's in-between loading screens) it draws only the mark and keeps the line as its accessibilityLabel |
 | `LoadingMark` | The loading moment (#174): the still Spark M with a soft indigo glow breathing behind it (see Motion). `size="small"` (32) for in-page loads, `"large"` (96, the splash's size) for app start; white logo on dark (`onDark`, or the `OnDark` context), ink logo and a fainter glow on a light page. `LaunchFrame` is the full-screen ink frame shown at app start while the session loads |
 | `Logo` | Spark M image, `variant="mark" \| "wordmark"`, `onDark` for the white version |
 

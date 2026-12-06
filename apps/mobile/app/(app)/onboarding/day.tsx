@@ -1,29 +1,31 @@
 import * as Calendar from "expo-calendar";
 import { useEffect, useState } from "react";
 import { AppState, Linking, Pressable, StyleSheet, View } from "react-native";
+import { Field } from "@/components/onboarding/Field";
 import { StepScreen } from "@/components/onboarding/StepScreen";
 import { Text } from "@/components/ui";
+import { errorText, useAddCalendarLink } from "@/lib/connections-data";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	type CalendarSource,
+	checkCalendarLink,
 	connectedLine,
 	syncWindow,
 	toDeviceEvents,
 } from "@/lib/onboarding/calendar";
-import {
-	type CalendarAiChoice,
-	calendarAiSetting,
-} from "@/lib/onboarding/calendar-ai";
+import { calendarAiSetting } from "@/lib/onboarding/calendar-ai";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
 import { useSavePrivacySettings } from "@/lib/settings";
 import { space } from "@/lib/theme";
 
 const LATER = "Moosa couldn't connect just now. You could try again later.";
 
-/** The connect button here; Settings keeps its own wording for the same action. */
-const CONNECT_LABEL = "Connect";
-const CONNECT_PLAIN_LABEL = "Connect without AI";
+/** Settings keeps its own wording for the same actions. */
+const PHONE_LABEL = "Use my calendar app";
+const LINK_MODE_LABEL = "Add a calendar link";
+const ADD_LINK_LABEL = "Add link";
 
+type Mode = "phone" | "link";
 type DeviceState = "idle" | "connecting" | "denied";
 
 export default function DayStep() {
@@ -31,12 +33,16 @@ export default function DayStep() {
 	const step = useStep("day");
 	const saveSettings = useSavePrivacySettings();
 	const [device, setDevice] = useState<DeviceState>("idle");
-	const [deviceChoice, setDeviceChoice] = useState<CalendarAiChoice>("ai");
+	const [mode, setMode] = useState<Mode>("phone");
+	const [link, setLink] = useState("");
 	const [deviceError, setDeviceError] = useState<string | null>(null);
+	const addLink = useAddCalendarLink();
+	const [linking, setLinking] = useState(false);
 
 	const sources = answers.calendars;
 	const connected = sources.length > 0;
 	const connecting = device === "connecting";
+	const busy = connecting || linking;
 
 	// After granting access in Settings and coming back, let the user connect.
 	useEffect(() => {
@@ -59,25 +65,23 @@ export default function DayStep() {
 	}
 
 	/**
-	 * Saves whether the AI may read calendar titles before anything is
-	 * connected, so a failed save never leaves the AI reading them against
-	 * the user's choice.
+	 * Turns the AI reading calendar titles on before anything is connected, so
+	 * a failed save never connects a calendar without it. Settings turns it off.
 	 */
-	async function saveChoice(choice: CalendarAiChoice): Promise<boolean> {
+	async function saveAiOn(): Promise<boolean> {
 		try {
-			await saveSettings.mutateAsync(calendarAiSetting(choice));
+			await saveSettings.mutateAsync(calendarAiSetting("ai"));
 			return true;
 		} catch {
 			return false;
 		}
 	}
 
-	async function connectPhone(choice: CalendarAiChoice) {
-		if (connecting) return;
+	async function connectPhone() {
+		if (busy) return;
 		setDeviceError(null);
-		setDeviceChoice(choice);
 		setDevice("connecting");
-		if (!(await saveChoice(choice))) {
+		if (!(await saveAiOn())) {
 			setDevice("idle");
 			setDeviceError(LATER);
 			return;
@@ -106,6 +110,38 @@ export default function DayStep() {
 		}
 	}
 
+	async function submitLink() {
+		if (busy) return;
+		const checked = checkCalendarLink(link);
+		if ("error" in checked) {
+			setDeviceError(checked.error);
+			return;
+		}
+		setDeviceError(null);
+		setLinking(true);
+		try {
+			if (!(await saveAiOn())) {
+				setDeviceError(LATER);
+				return;
+			}
+			const res = (await addLink.mutateAsync(checked.url)) as {
+				source: CalendarSource;
+			};
+			addSource(res.source);
+			setLink("");
+		} catch (e) {
+			setDeviceError(errorText(e, LATER));
+		} finally {
+			setLinking(false);
+		}
+	}
+
+	function switchMode(next: Mode) {
+		if (busy) return;
+		setDeviceError(null);
+		setMode(next);
+	}
+
 	async function remove(source: CalendarSource) {
 		const res = await onboardingApi.removeCalendarSource(source.id);
 		if (res.ok || res.status === 404)
@@ -113,26 +149,32 @@ export default function DayStep() {
 	}
 
 	// One primary: the connect action until a calendar is in, then Continue.
-	const denied = device === "denied" && !connected;
+	const inLink = mode === "link" && !connected;
+	const denied = device === "denied" && !connected && !inLink;
 	const primary = connected
 		? {
 				label: "Continue",
 				onPress: () => void step.goNext(),
 				loading: step.saving,
 			}
-		: denied
+		: inLink
 			? {
-					label: "Open Settings",
-					onPress: () => {
-						Linking.openSettings().catch(() => {});
-					},
+					label: ADD_LINK_LABEL,
+					onPress: () => void submitLink(),
+					loading: linking,
 				}
-			: {
-					label: CONNECT_LABEL,
-					onPress: () => void connectPhone("ai"),
-					loading: connecting && deviceChoice === "ai",
-					disabled: connecting && deviceChoice === "plain",
-				};
+			: denied
+				? {
+						label: "Open Settings",
+						onPress: () => {
+							Linking.openSettings().catch(() => {});
+						},
+					}
+				: {
+						label: PHONE_LABEL,
+						onPress: () => void connectPhone(),
+						loading: connecting,
+					};
 
 	return (
 		<StepScreen
@@ -142,24 +184,29 @@ export default function DayStep() {
 			title="Connect your calendar"
 			why="So Moosa can see what kind of day you had."
 			progress={step.progress}
-			onBack={step.goBack}
+			onBack={busy ? () => {} : step.goBack}
 			onSkip={
 				connected
 					? undefined
 					: () => {
-							if (!step.saving) void step.goNext();
+							if (!step.saving && !busy) void step.goNext();
 						}
 			}
 			primary={primary}
 			secondary={
-				connected || denied
+				connected
 					? undefined
-					: {
-							label: CONNECT_PLAIN_LABEL,
-							onPress: () => void connectPhone("plain"),
-							loading: connecting && deviceChoice === "plain",
-							disabled: connecting && deviceChoice === "ai",
-						}
+					: inLink
+						? {
+								label: PHONE_LABEL,
+								onPress: () => switchMode("phone"),
+								disabled: busy,
+							}
+						: {
+								label: LINK_MODE_LABEL,
+								onPress: () => switchMode("link"),
+								disabled: busy,
+							}
 			}
 			error={
 				[step.error, connected ? null : deviceError]
@@ -167,6 +214,24 @@ export default function DayStep() {
 					.join(" ") || null
 			}
 		>
+			{inLink ? (
+				<Field
+					label="Calendar link"
+					hideLabel
+					placeholder="Paste your calendar link"
+					value={link}
+					onChangeText={(t) => {
+						setLink(t);
+						setDeviceError(null);
+					}}
+					autoCapitalize="none"
+					autoCorrect={false}
+					keyboardType="url"
+					returnKeyType="done"
+					editable={!busy}
+					onSubmitEditing={() => void submitLink()}
+				/>
+			) : null}
 			{sources.map((s) => (
 				<Connected key={s.id} source={s} onRemove={() => remove(s)} />
 			))}

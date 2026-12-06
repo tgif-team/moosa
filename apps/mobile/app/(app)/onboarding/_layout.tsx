@@ -22,6 +22,16 @@ const stackOptions = {
 	contentStyle: { backgroundColor: colors.ink },
 };
 
+// A pop-up over a step (bank-info), opened as the Settings pop-ups are
+// (sheetOptions in app/(app)/_layout.tsx): the step stays rendered behind,
+// and GlassSheet draws its own blur and motion.
+const sheetOptions = {
+	presentation: "transparentModal",
+	animation: "none",
+	gestureEnabled: false,
+	contentStyle: { backgroundColor: "transparent" },
+} as const;
+
 function Steps() {
 	const { load, retryLoad } = useOnboarding();
 	if (load.status !== "ready") {
@@ -35,14 +45,18 @@ function Steps() {
 								onRetry={retryLoad}
 							/>
 						) : (
-							<Loading delay={400} />
+							<Loading delay={400} quiet />
 						)}
 					</View>
 				</OnDark.Provider>
 			</Hero>
 		);
 	}
-	return <Stack screenOptions={stackOptions} />;
+	return (
+		<Stack screenOptions={stackOptions}>
+			<Stack.Screen name="bank-info" options={sheetOptions} />
+		</Stack>
+	);
 }
 
 const styles = StyleSheet.create({

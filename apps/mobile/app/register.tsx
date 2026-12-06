@@ -41,10 +41,7 @@ export default function Register() {
 	}
 
 	return (
-		<AuthFrame
-			title="Create your account"
-			subtitle="So your goals and answers are saved to your account."
-		>
+		<AuthFrame title="Create your account">
 			<Field
 				label="Name"
 				value={name}

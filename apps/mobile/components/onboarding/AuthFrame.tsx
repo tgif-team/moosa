@@ -61,7 +61,7 @@ export function AuthFrame({
 								{typing ? null : (
 									<View style={styles.head}>
 										<Text
-											variant="display"
+											variant="displayLarge"
 											tone="onDark"
 											accessibilityRole="header"
 										>

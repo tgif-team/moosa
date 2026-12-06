@@ -40,7 +40,7 @@ export default function LocationStep() {
 			centered
 			icon="location.fill"
 			title="Use your location"
-			why="So Moosa can name a cheaper place nearby. It's never stored."
+			why="So Moosa's tips fit where you are."
 			progress={step.progress}
 			onBack={step.goBack}
 			onSkip={

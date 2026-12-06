@@ -64,6 +64,7 @@ export const radius = {
 } as const;
 
 export type TypeVariant =
+	| "displayLarge"
 	| "display"
 	| "hero"
 	| "heroUnit"
@@ -77,13 +78,20 @@ export type TypeVariant =
 	| "tag";
 
 export const type: Record<TypeVariant, TextStyle> = {
-	// The one headline on a full-screen hero (onboarding, sign-in, welcome).
+	// The one headline on a full-screen hero (onboarding steps, welcome).
 	// Words, not numbers, so no tabular numerals.
 	display: {
 		fontSize: 34,
 		fontWeight: "600",
 		letterSpacing: -1,
 		lineHeight: 40,
+	},
+	// The sign-in and sign-up title: `display`, a step larger.
+	displayLarge: {
+		fontSize: 38,
+		fontWeight: "600",
+		letterSpacing: -1.1,
+		lineHeight: 44,
 	},
 	// Numbers keep their width as they change (9 to 10, a score ticking).
 	hero: {
@@ -142,6 +150,7 @@ export const base = StyleSheet.create({
 		justifyContent: "space-between",
 	},
 	pill: { borderRadius: radius.pill },
+	displayLarge: type.displayLarge,
 	display: type.display,
 	hero: type.hero,
 	heroUnit: type.heroUnit,

@@ -1,10 +1,6 @@
 import { useState } from "react";
 import { Alert } from "react-native";
-import {
-	GOAL_QUESTION,
-	GOAL_WHY,
-	GoalWords,
-} from "@/components/onboarding/GoalWords";
+import { GOAL_QUESTION, GoalWords } from "@/components/onboarding/GoalWords";
 import { StepScreen } from "@/components/onboarding/StepScreen";
 import { authClient } from "@/lib/auth-client";
 import { onboardingApi } from "@/lib/onboarding/api";
@@ -77,7 +73,6 @@ export default function GoalStep() {
 		<StepScreen
 			scene={2}
 			title={GOAL_QUESTION}
-			why={GOAL_WHY}
 			progress={step.progress}
 			primary={{
 				label: "Continue",
