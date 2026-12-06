@@ -1,4 +1,5 @@
 import type { CounterpartyAsk } from "@moosa/shared";
+import { useEffect } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Card, Section, Text } from "@/components/ui";
 import { formatMoney } from "@/lib/display";
@@ -50,8 +51,18 @@ function Ask({ ask }: { ask: CounterpartyAsk }) {
 }
 
 /** Today's "Who's this?" (#199): at most three people Moosa doesn't know. */
-export function WhoIsThis({ one = false }: { one?: boolean } = {}) {
+export function WhoIsThis({
+	one = false,
+	onIdle,
+}: {
+	one?: boolean;
+	/** #237: nothing left to ask, so Today can show the next task. */
+	onIdle?: () => void;
+} = {}) {
 	const asks = useAsks().data ?? [];
+	useEffect(() => {
+		if (asks.length === 0) onIdle?.();
+	}, [asks.length, onIdle]);
 	if (asks.length === 0) return null;
 	// #237: Today's task slot shows one person at a time; answered or put
 	// off, the next one comes.

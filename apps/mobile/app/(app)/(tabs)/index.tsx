@@ -150,6 +150,7 @@ function useTask(
 	const week = useWeekAnswers(checkInWeekStart(todayDate));
 	const [held, setHeld] = useState<TaskKey | null>(null);
 	const [dayRunning, setDayRunning] = useState(true);
+	const [whoRunning, setWhoRunning] = useState(true);
 	const [checkinOpen, setCheckinOpen] = useState(true);
 	const reviewDay = isReviewDay(selection);
 	const pending = pendingTasks({
@@ -169,13 +170,16 @@ function useTask(
 	const now = currentTask(pending, held, (k) =>
 		k === "day"
 			? dayRunning && reviewDay && shownReview !== undefined
-			: k === "checkin"
-				? checkinOpen && selection === "Yesterday"
-				: false,
+			: k === "who"
+				? whoRunning
+				: k === "checkin"
+					? checkinOpen && selection === "Yesterday"
+					: false,
 	);
 	if (now !== held) {
 		setHeld(now);
 		if (now === "day") setDayRunning(true);
+		if (now === "who") setWhoRunning(true);
 		if (now === "checkin") setCheckinOpen(true);
 	}
 	let node: ReactNode = null;
@@ -188,7 +192,8 @@ function useTask(
 				onIdle={() => setDayRunning(false)}
 			/>
 		);
-	else if (now === "who") node = <WhoIsThis one />;
+	else if (now === "who")
+		node = <WhoIsThis one onIdle={() => setWhoRunning(false)} />;
 	else if (now === "checkin")
 		node = (
 			<CheckIn
