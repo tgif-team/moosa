@@ -96,6 +96,11 @@ export const askAboutSchema = z.object({
 	 * "Hard-day purchases"). Absent otherwise.
 	 */
 	suggest: purchaseContextKindSchema.optional(),
+	/**
+	 * #235: where `suggest` came from: "hard_day" (#145) or "usual", the
+	 * answer the user gave most for this kind of purchase before.
+	 */
+	suggestWhy: z.enum(["hard_day", "usual"]).optional(),
 });
 export type AskAbout = z.infer<typeof askAboutSchema>;
 

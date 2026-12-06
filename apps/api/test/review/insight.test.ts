@@ -46,7 +46,7 @@ const review: DailyReview = {
 		},
 	],
 	insight:
-		"Delivery pushed weekly limit past pace. Try tomorrow: Check today's room before your first purchase.",
+		"Delivery pushed weekly limit past pace. Try tomorrow: give delivery a day off.",
 	goalCheckIns: [
 		{
 			type: "limit",
@@ -79,7 +79,7 @@ const input = insightInput(review);
 assert.ok(input);
 
 const GOOD =
-	"A deadline night ended with delivery, which used 62% of this week's room. Try tomorrow: plan dinner before the evening rush.";
+	"A deadline night ended with delivery, which used 62% of this week's limit. Try tomorrow: plan dinner before the evening rush.";
 
 test("LLM input holds the breakdown only", () => {
 	assert.deepEqual(Object.keys(input).sort(), [
@@ -134,8 +134,8 @@ test("guard rejects numbers that are not in the breakdown", () => {
 
 test("guard rejects numbers written as words", () => {
 	for (const text of [
-		"Delivery took three thousand forints of your room. Try tomorrow: cook.",
-		"You ordered twice in five days. Try tomorrow: plan dinner early.",
+		"Delivery took three thousand forints of your limit. Try tomorrow: cook.",
+		"You ordered delivery twice in five days. Try tomorrow: plan dinner early.",
 		"Twenty-five percent went on delivery. Try tomorrow: cook.",
 	]) {
 		const r = guardInsight(text, input);
@@ -155,10 +155,13 @@ test("guard keeps 'one' and number words the input itself uses", () => {
 	const one =
 		"A deadline night ended with delivery. Try tomorrow: pick one simple dinner.";
 	assert.equal(guardInsight(one, input).ok, true);
-	const withDraftWord = { ...input, draft: "Two late orders shaped the day." };
+	const withDraftWord = {
+		...input,
+		draft: "Two late delivery orders shaped the day. Try tomorrow: cook.",
+	};
 	assert.equal(
 		guardInsight(
-			"Two late orders shaped the day. Try tomorrow: plan dinner early.",
+			"Two late delivery orders shaped the day. Try tomorrow: plan dinner early.",
 			withDraftWord,
 		).ok,
 		true,
@@ -382,7 +385,7 @@ test("the check-in goes in as feel and tags, with nothing else", () => {
 test("with a check-in, the guard wants it reflected and never as the cause", () => {
 	assert.ok(roughInput);
 	const ok = guardInsight(
-		"A tiring, stressful day, and delivery used 62% of this week's room. Try tomorrow: plan dinner early.",
+		"A tiring, stressful day, and delivery used 62% of this week's limit. Try tomorrow: plan dinner early.",
 		roughInput,
 	);
 	assert.ok(ok.ok, JSON.stringify(ok));
@@ -420,4 +423,61 @@ test("composeInsight falls back to the engine's text with the check-in first", a
 	});
 	assert.equal(r.source, "rules");
 	assert.equal(r.text, `You called it a rough day: tired. ${review.insight}`);
+});
+
+// #237: specific, never generic.
+const withPurchases = insightInput(review, [], [], undefined, [
+	{ merchant: "Wolt", category: "delivery", lateNight: false },
+]);
+assert.ok(withPurchases);
+const specificInput = {
+	...withPurchases,
+	draft:
+		"Delivery at Wolt pushed the week past its pace. Try tomorrow: keep delivery under 1 500 Ft and the week stays on pace.",
+};
+
+test("guard rejects alerts, notifications and 'room'", () => {
+	for (const text of [
+		"Delivery at Wolt ran high. Try tomorrow: set a small alert for delivery.",
+		"Delivery at Wolt ran high. Try tomorrow: keep room for other things.",
+		"Delivery at Wolt ran high. Try tomorrow: turn on a notification for delivery.",
+	]) {
+		const r = guardInsight(text, specificInput);
+		assert.deepEqual(r, { ok: false, why: "names a feature or jargon" }, text);
+	}
+});
+
+test("guard rejects a text that drops every name the draft used", () => {
+	assert.deepEqual(
+		guardInsight(
+			"A busy evening shaped the day. Try tomorrow: cook something simple.",
+			specificInput,
+		),
+		{ ok: false, why: "lost the specifics" },
+	);
+});
+
+test("guard rejects an added step, and a missing one", () => {
+	const noStep = {
+		...specificInput,
+		draft: "A quiet day: just Wolt, 3 000 Ft.",
+	};
+	assert.deepEqual(
+		guardInsight(
+			"Just Wolt today. Try tomorrow: cook something simple.",
+			noStep,
+		),
+		{ ok: false, why: "added a step" },
+	);
+	assert.equal(guardInsight("Just Wolt today.", noStep).ok, true);
+	assert.deepEqual(guardInsight("Delivery at Wolt ran high.", specificInput), {
+		ok: false,
+		why: "no try tomorrow",
+	});
+});
+
+test("guard accepts a specific reworded text", () => {
+	const text =
+		"Wolt took the week past its delivery pace. Try tomorrow: keep delivery under 1 500 Ft and the week stays on pace.";
+	assert.deepEqual(guardInsight(text, specificInput), { ok: true, text });
 });

@@ -40,7 +40,8 @@ export const PERSON_OUT_CATEGORIES = [
 	"other",
 ] as const;
 
-export const NOTE_MAX = 80;
+/** The user's own words about a shop, a person or a payment in (#235). */
+export const NOTE_MAX = 280;
 export const ASK_MAX = 3;
 
 export const directionSchema = z.enum(["in", "out"]);
@@ -77,6 +78,8 @@ export const counterpartyLabelSchema = z.object({
 	direction: directionSchema,
 	category: z.string().min(1).max(40),
 	note: z.string().trim().max(NOTE_MAX).nullable(),
+	/** #235: the goal the user said this shop's purchases serve. */
+	goalId: idSchema.nullable().optional(),
 });
 export type CounterpartyLabel = z.infer<typeof counterpartyLabelSchema>;
 

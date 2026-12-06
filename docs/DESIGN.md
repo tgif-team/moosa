@@ -124,7 +124,19 @@ React Native can't draw the zigzag without a library, so these are PNGs rendered
 
 In `app.json`: the splash `backgroundColor` and Android adaptive icon `backgroundColor` become `#070A18` and `#3A2FB0`. `userInterfaceStyle` becomes `"light"`, since there's no dark theme yet.
 
-## Goal check-ins
+## Today (#237)
+
+A 20-second daily ritual, not a dashboard. Top to bottom, and nothing else:
+
+1. **The score** (hero): tier word, the number, the bar. How the day went.
+2. **One sentence on why** (hero, under the bar): what moved the day, naming a real purchase or goal ("Unplanned food delivery against a goal, at Wolt."). Written by the server; no figures row under it.
+3. **One task card**: the one thing that teaches Moosa most right now, in a fixed order: the day card's purchase question, then one "Who's this?" person, then the morning check-in, then "Your week is ready", then "Did you train today?" (Today only). Answered, the next one comes; never two at once.
+4. **Moosa's line**: a fresh message from Moosa (under 36 hours), else the day's step ("For today: if Wolt is on your mind, decide before 22:00."). It names something real of this user or it isn't there.
+5. **Three quiet rows**: What shaped it (opens the breakdown in place), Your goals (the goal needing most attention, with a small bar; opens Goals), the day's money (purchases and the month's budget; opens the money history).
+
+Moved off Today: the week strip and the purchase and money-in lists (to the money history, #238), Your pauses (Settings), Ask Moosa (the Moosa button on every screen, #236). Cut: the hero's Spent / Room today / Days left figures.
+
+
 
 A goal's card on Today is built from parts, never from sentences (`checkInCard` in `lib/display.ts`): a title with a status `Tag`, one `figure`, a bar, and a row of `Stat`s. Each kind of goal has its own shape, so two goals are told apart at a glance.
 

@@ -10,7 +10,7 @@ import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
-import { hiddenKeys, maskPeople } from "../money/store";
+import { hiddenKeys, maskPeople, towardGoalIds } from "../money/store";
 import { type HardDayHabit, isRecurringHardDayHabit } from "../patterns/care";
 import type { PatternStore, StoredData } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
@@ -395,6 +395,11 @@ export async function loadRawWindow(
 		})
 		.from(purchaseContext)
 		.where(eq(purchaseContext.userId, userId));
+	// #235: a shop that serves a goal counts as planned, unless answered.
+	const said = new Set(purchaseContexts.map((c) => c.transactionId));
+	for (const id of await towardGoalIds(userId, transactions).catch(() => []))
+		if (!said.has(id))
+			purchaseContexts.push({ transactionId: id, kind: "planned" });
 	const finePatterns = (
 		await db
 			.select({ key: patterns.key, data: patterns.data })

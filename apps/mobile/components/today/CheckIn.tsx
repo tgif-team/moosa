@@ -24,14 +24,29 @@ import { base, colors, space } from "@/lib/theme";
  * line with Edit. It never changes the score; the insight reflects it.
  * A new day brings a fresh card, so skipping it costs nothing.
  */
-export function CheckIn({ date }: { date: string }) {
+export function CheckIn({
+	date,
+	onDone,
+}: {
+	date: string;
+	/** #237: "Done" pressed, so Today's task slot can move on. */
+	onDone?: () => void;
+}) {
 	const query = useCheckin(date);
 	// Wait for the saved answer, so the card opens in the right shape.
 	if (query.isPending || query.isError) return null;
-	return <CheckInCard date={date} saved={query.data.checkin} />;
+	return <CheckInCard date={date} saved={query.data.checkin} onDone={onDone} />;
 }
 
-function CheckInCard({ date, saved }: { date: string; saved: Checkin | null }) {
+function CheckInCard({
+	date,
+	saved,
+	onDone,
+}: {
+	date: string;
+	saved: Checkin | null;
+	onDone?: () => void;
+}) {
 	const save = useSaveCheckin(date);
 	const [open, setOpen] = useState(saved === null);
 	const [feel, setFeel] = useState<CheckinFeel | null>(saved?.feel ?? null);
@@ -173,6 +188,7 @@ function CheckInCard({ date, saved }: { date: string; saved: Checkin | null }) {
 							onPress={() => {
 								saveNote();
 								setOpen(false);
+								onDone?.();
 							}}
 						/>
 					</View>
