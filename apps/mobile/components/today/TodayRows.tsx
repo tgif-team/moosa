@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
+import { PlanRow } from "@/components/days/PlanRow";
 import { Group, GroupRow, Icon, ScoreBar } from "@/components/ui";
 import { biggestPull, checkInCard } from "@/lib/display";
 import { useBudget } from "@/lib/money";
@@ -98,6 +99,7 @@ export function TodayRows({
 					onPress={() => router.navigate(historyHref(review.date))}
 					chevron
 				/>
+				<PlanRow />
 			</Group>
 		</View>
 	);
