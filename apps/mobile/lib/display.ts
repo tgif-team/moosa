@@ -66,6 +66,21 @@ export function formatMoney(money: Money): string {
 	return `${value}${NBSP}${unit}`;
 }
 
+const DAY_MS = 86_400_000;
+
+/** "payday in 3 days" for the next payday, or null once it has passed. */
+export function paydayWords(
+	iso: string | null,
+	now = Date.now(),
+): string | null {
+	if (!iso) return null;
+	const days = Math.ceil((Date.parse(iso) - now) / DAY_MS);
+	if (days < 0) return null;
+	if (days === 0) return "payday today";
+	if (days === 1) return "payday tomorrow";
+	return `payday in ${days} days`;
+}
+
 export type GoalText = { kind: string; title: string };
 
 const MONTHS = [
@@ -99,9 +114,13 @@ export function capitalise(text: string): string {
 export function describeGoal(goal: CreateGoal): GoalText {
 	switch (goal.type) {
 		case "limit":
+			// The catch-all "other" adds nothing: "Up to 50 000 Ft a month".
 			return {
 				kind: "Limit",
-				title: `Up to ${formatMoney(goal.cap)} a ${goal.period} on ${categoryWords(goal.subject)}`,
+				title:
+					goal.subject === "other"
+						? `Up to ${formatMoney(goal.cap)} a ${goal.period}`
+						: `Up to ${formatMoney(goal.cap)} a ${goal.period} on ${categoryWords(goal.subject)}`,
 			};
 		case "swap":
 			return {

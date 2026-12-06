@@ -6,6 +6,7 @@ import {
 	TYPICAL_SPENDING_OPTIONS,
 	type TypicalSpending,
 } from "@moosa/shared";
+import { addChipWords } from "./onboarding/chip-input";
 
 // Pure copy helpers for the Settings hub (#73): what each row and the avatar say.
 
@@ -89,21 +90,9 @@ export function addOwnChip(
 	chips: readonly string[],
 	text: string,
 ): { chips: string[]; error: string | null } {
-	const words = text.trim().replace(/\s+/g, " ");
-	const kept = [...chips];
-	if (!words) return { chips: kept, error: null };
-	const lower = words.toLowerCase();
-	if (kept.some((c) => c.toLowerCase() === lower))
-		return { chips: kept, error: null };
-	if (words.length > ACTIVITY_LIMITS.maxChipLength)
-		return {
-			chips: kept,
-			error: `Keep it to ${ACTIVITY_LIMITS.maxChipLength} characters or fewer.`,
-		};
-	if (kept.length >= ACTIVITY_LIMITS.maxChips)
-		return {
-			chips: kept,
-			error: `You can pick up to ${ACTIVITY_LIMITS.maxChips}. Take one off first.`,
-		};
-	return { chips: [...kept, words], error: null };
+	return addChipWords(chips, text, {
+		maxLength: ACTIVITY_LIMITS.maxChipLength,
+		maxChips: ACTIVITY_LIMITS.maxChips,
+		fullMessage: `You can pick up to ${ACTIVITY_LIMITS.maxChips}. Take one off first.`,
+	});
 }

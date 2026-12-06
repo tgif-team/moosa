@@ -9,7 +9,7 @@ export type ChipGroupProps = {
 	accessibilityLabel: string;
 };
 
-/** Multi-select chips that wrap onto as many lines as they need. */
+/** Chips that wrap onto as many lines as they need. Multi-select: checkboxes. */
 export function ChipGroup({
 	options,
 	selected,
@@ -23,6 +23,7 @@ export function ChipGroup({
 					key={o}
 					label={o}
 					selected={selected.includes(o)}
+					role="checkbox"
 					onPress={() => onToggle(o)}
 				/>
 			))}

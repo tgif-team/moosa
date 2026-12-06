@@ -1,64 +1,23 @@
 import type { Goal } from "@moosa/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useRouter } from "expo-router";
+import { useRef, useState } from "react";
 import { StepScreen } from "@/components/onboarding/StepScreen";
-import { BigNumber, Card, Logo, ScoreBar, Text } from "@/components/ui";
-import { describeGoal } from "@/lib/display";
+import { Logo } from "@/components/ui";
 import { goalsKey } from "@/lib/goals";
 import { onboardingApi } from "@/lib/onboarding/api";
-import {
-	type DoneState,
-	doneCopy,
-	doneState,
-	goalsLeftToSave,
-	type ReviewLike,
-} from "@/lib/onboarding/done";
-import { confirmedHabits } from "@/lib/onboarding/purchases-flow";
-import { useOnboarding, useStep } from "@/lib/onboarding/store";
-import { space } from "@/lib/theme";
+import { goalsLeftToSave } from "@/lib/onboarding/done";
+import { useOnboarding } from "@/lib/onboarding/store";
 
 export default function DoneStep() {
-	const { answers, setAnswers } = useOnboarding();
-	const step = useStep("done");
+	const { answers } = useOnboarding();
+	const router = useRouter();
 	const queryClient = useQueryClient();
-	const [review, setReview] = useState<ReviewLike | null>(null);
-	const [reviewLoaded, setReviewLoaded] = useState(false);
 	const [finishing, setFinishing] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	// Goals already saved by an earlier tap, so a retry never saves twice.
 	const saved = useRef<Goal[]>([]);
 
-	const bankPending = answers.bankPending;
-	useEffect(() => {
-		let live = true;
-		(async () => {
-			// The bank may have finished sending since the purchases step.
-			if (bankPending) {
-				const banks = await onboardingApi.bankConnections();
-				const still =
-					!banks.ok ||
-					banks.data.connections.some(
-						(c) => c.status === "active" && c.syncing,
-					);
-				if (live && !still) setAnswers({ bankPending: false });
-			}
-			const res = await onboardingApi.review();
-			if (!live) return;
-			if (res.ok) setReview(res.data);
-			setReviewLoaded(true);
-		})();
-		return () => {
-			live = false;
-		};
-	}, [bankPending, setAnswers]);
-
-	const state: DoneState = doneState(review, answers.importStage, {
-		bankPending,
-		importedDays: answers.imported?.learning.daysWithData ?? null,
-	});
-	const copy = doneCopy(state);
-	const habits = confirmedHabits(answers.habits);
 	const cards = answers.draft.goalCards;
 
 	async function finish() {
@@ -89,77 +48,20 @@ export default function DoneStep() {
 
 	return (
 		<StepScreen
-			title={copy.title}
-			why={copy.why}
-			onBack={step.goBack}
-			primary={{
-				label: copy.primary,
-				onPress: finish,
-				loading: finishing,
-				disabled: cards.length === 0,
-			}}
-			error={
-				error ??
-				(cards.length === 0 ? "Add a goal first: go back to the start." : null)
+			scene={0}
+			centered
+			hideLogo
+			visual={<Logo variant="mark" onDark size={96} />}
+			title="You're all set"
+			primary={
+				cards.length === 0
+					? {
+							label: "Add a goal",
+							onPress: () => router.replace("/onboarding/goal"),
+						}
+					: { label: "Open Moosa", onPress: finish, loading: finishing }
 			}
-			heroExtra={
-				<View style={styles.hero}>
-					{state.kind === "learning" ? (
-						<>
-							<Text variant="label" tone="onDarkMuted">
-								Learning you
-							</Text>
-							<BigNumber
-								size="stat"
-								value={`day ${state.day}`}
-								unit={`of ${state.total}`}
-								onDark
-							/>
-							<ScoreBar
-								value={state.fraction}
-								onDark
-								accessibilityLabel={`Learning you, day ${state.day} of ${state.total}`}
-							/>
-						</>
-					) : state.kind === "learning-unknown" && !reviewLoaded ? (
-						<BigNumber size="stat" value="" loading onDark />
-					) : state.kind === "learning-unknown" ? null : (
-						<Logo onDark size={32} />
-					)}
-				</View>
-			}
-		>
-			<Text variant="label">
-				{cards.length === 1 ? "Your goal" : "Your goals"}
-			</Text>
-			{cards.map((card, i) => {
-				const { kind, title } = describeGoal(card);
-				return (
-					// biome-ignore lint/suspicious/noArrayIndexKey: cards have no id until saved
-					<Card key={i} style={styles.card}>
-						<Text variant="label">{kind}</Text>
-						<Text variant="amount">{title}</Text>
-					</Card>
-				);
-			})}
-			{habits.length ? (
-				<>
-					<Text variant="label" style={styles.section}>
-						What Moosa already knows about you
-					</Text>
-					{habits.map((h) => (
-						<Card key={h.id} variant="alt">
-							<Text variant="body">{h.text}</Text>
-						</Card>
-					))}
-				</>
-			) : null}
-		</StepScreen>
+			error={error}
+		/>
 	);
 }
-
-const styles = StyleSheet.create({
-	hero: { gap: space.sm, marginTop: space.xl },
-	card: { gap: space.xs },
-	section: { marginTop: space.sm },
-});

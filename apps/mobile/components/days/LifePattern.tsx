@@ -61,7 +61,7 @@ export function LifePattern({
 	const yes = () =>
 		router.push({
 			pathname: "/pattern-goal",
-			params: { id: pattern.id, mode: "yes" },
+			params: { id: pattern.id },
 		});
 
 	return (

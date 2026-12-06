@@ -6,7 +6,7 @@ import { viewingFrom } from "../lib/moosa-viewing";
 test("a context comes back from its route param", () => {
 	const v = {
 		screen: "purchase",
-		label: "Lidl · 3 450 Ft",
+		label: "Lidl, 3 450 Ft",
 		transactionId: "0b9d6f2c-3c1e-4a51-9d4b-1f2e3d4c5b6a",
 	};
 	assert.deepEqual(viewingFrom(JSON.stringify(v)), v);
@@ -54,7 +54,7 @@ const GENERAL = [
 
 test("first questions start with the screen's own, then fill up to four", () => {
 	assert.deepEqual(
-		startersFor({ screen: "purchase", label: "Lidl · 3 450 Ft" }, GENERAL),
+		startersFor({ screen: "purchase", label: "Lidl, 3 450 Ft" }, GENERAL),
 		[
 			"This one was planned",
 			"How often do I buy there?",

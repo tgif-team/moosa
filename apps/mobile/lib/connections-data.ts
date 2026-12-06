@@ -5,14 +5,13 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import * as Calendar from "expo-calendar";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
 import { daysKey } from "./days-data";
-import { syncWindow, toDeviceEvents } from "./onboarding/calendar";
+import { readPhoneCalendar } from "./onboarding/phone-calendar";
 import { pickedFileError } from "./onboarding/purchases";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
@@ -139,16 +138,11 @@ export class CalendarDenied extends Error {}
 /** Reads this phone's calendar (asking first) and sends it to the server. */
 export function usePhoneCalendarSync() {
 	return useCalendarChange(async () => {
-		const permission = await Calendar.requestCalendarPermissions();
-		if (!permission.granted) throw new CalendarDenied();
-		const calendars = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
-		const { from, to } = syncWindow();
-		const events = calendars.length
-			? await Calendar.listEvents(calendars, from, to)
-			: [];
+		const read = await readPhoneCalendar();
+		if ("denied" in read) throw new CalendarDenied();
 		return parseResponse(
 			api.api.calendar["device-sync"].$post({
-				json: { events: toDeviceEvents(events) },
+				json: { events: read.events },
 			}),
 		);
 	});
