@@ -18,12 +18,11 @@ import { distanceMetres, type Position } from "./alternatives";
 import snapshot from "./osm-snapshot.json" with { type: "json" };
 
 export const OSM_ATTRIBUTION = "Places nearby: © OpenStreetMap contributors";
-/** Tried in order; both are public instances listed on the OSM wiki. */
 export const OVERPASS_URLS = process.env.OVERPASS_URL
 	? [process.env.OVERPASS_URL]
 	: [
-			"https://overpass.private.coffee/api/interpreter",
-			"https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+			"https://overpass-api.de/api/interpreter",
+			"https://overpass.openstreetmap.fr/api/interpreter",
 		];
 const USER_AGENT = "Moosa/0.1 (hackathon app; nudges near a shop)";
 const RADIUS_M = 700;
@@ -115,28 +114,30 @@ async function fetchLive(
 	now: number,
 	fetcher: Fetcher,
 ): Promise<OsmPlace[] | null> {
-	for (const url of OVERPASS_URLS) {
-		try {
-			const res = await fetcher(url, {
-				method: "POST",
-				headers: {
-					"User-Agent": USER_AGENT,
-					"Content-Type": "application/x-www-form-urlencoded",
-				},
-				body: `data=${encodeURIComponent(overpassQuery(at))}`,
-				signal: AbortSignal.timeout(TIMEOUT_MS),
-			});
-			if (!res.ok) continue;
-			const json = (await res.json()) as { elements?: Element[] };
-			const places = parseElements(json.elements ?? []);
-			if (!places.length) continue;
-			cache.set(key, { at: now, places });
-			return places;
-		} catch {
-			// An instance down or slow: try the next one.
-		}
+	const signal = AbortSignal.timeout(TIMEOUT_MS);
+	const ask = async (url: string) => {
+		const res = await fetcher(url, {
+			method: "POST",
+			headers: {
+				"User-Agent": USER_AGENT,
+				"Content-Type": "application/x-www-form-urlencoded",
+			},
+			body: `data=${encodeURIComponent(overpassQuery(at))}`,
+			signal,
+		});
+		if (!res.ok) throw new Error(`overpass ${res.status}`);
+		const json = (await res.json()) as { elements?: Element[] };
+		const places = parseElements(json.elements ?? []);
+		if (!places.length) throw new Error("overpass empty");
+		return places;
+	};
+	try {
+		const places = await Promise.any(OVERPASS_URLS.map(ask));
+		cache.set(key, { at: now, places });
+		return places;
+	} catch {
+		return null;
 	}
-	return null;
 }
 
 export const walkMinutes = (from: Position, to: Position) =>
