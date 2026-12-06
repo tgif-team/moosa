@@ -37,7 +37,7 @@ Checked on `main` bba0a54, Sun 6 Dec 2026. From reading the code and docs; nothi
 | # | Moment | Trigger | Tap opens | Priority |
 |---|---|---|---|---|
 | 1 | New purchase: "What was this?" | Purchase saved with a time | `/transaction/{id}` | P0 |
-| 2 | Before the usual purchase (lunch) | Clock, at the user's usual time | New "options near you" screen | P0 |
+| 2 | Before any recognised pattern happens (lunch is one) | Clock, ahead of the pattern's usual time on a day it applies | New "options near you" screen | P0 |
 | 3 | Bank consent expiring or expired | Daily check of `validUntil` | `/connection/bank` | P1 |
 | 4 | Unanswered purchases before the day settles | Evening, only if some are open | Today's day card | P1 |
 | 5 | Goal limit nearly or fully used | Part of push 1, not a second push | `/transaction/{id}` | P1 |
@@ -79,28 +79,39 @@ Where a fast enough purchase signal can come from:
 | Open banking | Hours | 4 unattended fetches a day. Good for push 4, not for "just now" |
 | Android notification listener | Seconds | Native module; not looked into |
 
-### Push 2: lunch near Kálvin
+### Push 2: any recognised pattern
 
-**Step A, server clock, no background location (recommended first):**
+The Patterns detector (`lib/patterns/detect.ts`) already finds which situations come before which spending. Lunch near Kálvin is one case; every pattern gets the same treatment, for any category.
 
-1. Every tick, find users whose usual food window starts in about 20 to 30 minutes, from the same similar-days evidence the nudge uses.
-2. Run the existing rules and `speak` with a new `schedule` trigger.
-3. The tap opens an options screen. It reads the position then, and asks the server for places near the user: price, walking minutes, "open in Maps".
+**Which patterns:** every active pattern except those marked "Fine". This includes unanswered ones, which goes further than PRD 7.4 (problem patterns only).
 
-The push itself cannot say "you are near Kálvin", because the server does not know. The screen can.
+| Situation | Applies today when | Send time |
+|---|---|---|
+| `weekday`, `long_weekday` | Today is that weekday (and long, or not) | 30 minutes before the usual time |
+| `long_day` | Calendar shows 5 or more class hours | same |
+| `deadline` | A deadline today or tomorrow, as the detector counts it | same |
+| `gym_day` | A workout is recorded today | same |
+| `time_of_day` | Every day | same |
+| `long_since_food` | A food purchase today, then nothing for 6 hours | When the gap opens |
 
-**Step B, geofence, later:** the phone watches a few areas (iOS allows 20) and, on entering one between 12:00 and 14:00, asks the server whether to speak. This needs "Always" location permission, a development build, and new consent text: today's text and `docs/CONSENT.md` promise location is never read in the background.
+- **No usual time** (date-only purchases, as from banks): day-based situations get a morning heads-up at 10:00, so real bank users get these too. `time_of_day` uses the start of its band.
+- **Not sent** if that category was already bought today, once per pattern per day, within the shared limit of 2 a day.
+- **Text:** from the pattern's own numbers and the user's goal words; care patterns keep their credit-first wording. A cheaper place is named only when the list has one that fits.
+- **Tap:** an options screen that reads the position then, and shows places for that category with price, walking minutes and "open in Maps". The push cannot say "you are near Kálvin", because the server does not know; the screen can.
+- **Limit of today's data:** `places.json` covers food and clothes near one campus. Other categories get the heads-up with no place.
 
-Both need: purchase times (an import with times, or the Shortcut route), and a wider, maintained place list than one campus.
+**Geofence, later:** the phone watches a few areas (iOS allows 20) and asks the server on entry. It needs "Always" location permission, a development build and new consent text.
 
 ## 5. Order of work
+
+Steps 1 to 3 are being built (started 6 Dec). Step 0 needs the team's Expo and Apple accounts.
 
 | Step | What | Rough size |
 |---|---|---|
 | 0 | EAS project ID, real bundle ID, development build, one push on a real phone | Hours, plus the Apple account |
 | 1 | Delete the token on sign-out; one tap router; purchase push | Half a day |
 | 2 | `notify`, log table, preferences, quiet hours, Android channel | 1 day |
-| 3 | Scheduled lunch nudge and options screen | 1 to 2 days |
+| 3 | Scheduled heads-up for every recognised pattern, and the options screen | 1 to 2 days |
 | 4 | Consent expiry, evening unanswered, week ready, recurring charge | 1 day |
 | 5 | Shortcut purchase signal; geofence | Spike first |
 
