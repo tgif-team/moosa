@@ -52,7 +52,7 @@ import {
 	type PackPurchase,
 	recentFor,
 } from "./purchases";
-import { loadTold, type ToldLine, type ToldLink } from "./told";
+import { loadTold, type ToldLine, type ToldLink, toldRefsFor } from "./told";
 
 export const ASK_LIMIT = 8;
 export const ASK_MODEL = "mistral-medium-latest";
@@ -809,6 +809,18 @@ export async function answerFor(
 	if (confidence >= TOPIC_CONFIDENCE && choice === "other")
 		return { body: ASK_REDIRECT, reason: "off_topic", by: "clef", pack };
 	let drafted = await d.ask({ question, history, ...pack });
+	const toldRefs = toldRefsFor(question, pack.told ?? []);
+	if (
+		drafted &&
+		toldRefs.length > 0 &&
+		(drafted.kind === "no_data" ||
+			(drafted.kind === "lookup" && drafted.lookup.what !== "told"))
+	)
+		drafted = {
+			...drafted,
+			kind: "lookup",
+			lookup: { ...NO_LOOKUP, what: "told", told: toldRefs },
+		};
 	let allowed: unknown = pack;
 	if (drafted?.kind === "lookup" && drafted.lookup.what !== "none") {
 		const asked = drafted.lookup;

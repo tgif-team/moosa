@@ -39,6 +39,7 @@ import {
 	suggestionsFor,
 	todayPending,
 } from "../../src/lib/moosa/ask";
+import { runLookup } from "../../src/lib/moosa/lookup";
 import type { NowContext } from "../../src/lib/moosa/now";
 
 const now = {
@@ -1448,6 +1449,72 @@ test("told words reach the model, a told lookup is run and answered", async () =
 	assert.equal(out.body, "You spent 72 000 Ft on the ski trip.");
 	assert.equal(out.reason, "answered");
 	assert.deepEqual(f.calls.asked[0].told, [line]);
+});
+
+test("a told question runs the told lookup even when the model picks purchases", async () => {
+	const line = {
+		ref: "w1",
+		words: "my half of the skiing trip",
+		about: "payments to a friend (3, 55 000 Ft)",
+	};
+	const pack = buildPack(now, review, week, [], [], {
+		at,
+		recent: [],
+		patterns: [],
+		told: [line],
+	});
+	const refs = {
+		...NO_REFS,
+		told: new Map([
+			[
+				"w1",
+				{
+					words: line.words,
+					purchases: ["a", "b", "c"],
+					moneyIn: [] as string[],
+				},
+			],
+		]),
+	};
+	const replies: AskReply[] = [
+		{
+			kind: "lookup",
+			body: "",
+			lookup: {
+				...NO_LOOKUP,
+				what: "purchases",
+				from: "2026-10-05",
+				to: "2026-12-05",
+			},
+			action: NO_ACTION,
+		},
+		answerReply("You spent 55 000 Ft on the ski trip."),
+	];
+	const asked: string[][] = [];
+	const f = fakes({
+		loadPack: async () => ({ pack, refs }),
+		lookup: (userId, lookup, when, r) =>
+			runLookup(userId, lookup, when, r, {
+				byIds: async (_u, ids) => {
+					asked.push(ids);
+					return [];
+				},
+				moneyIn: async () => [],
+			}),
+	});
+	f.deps.ask = async (input) => {
+		f.calls.asked.push(input);
+		return replies.shift() ?? null;
+	};
+	const out = await answerFor(
+		"u1",
+		"How much were my skiing expenses in the past couple of months?",
+		f.deps,
+		at,
+	);
+	assert.deepEqual(asked, [["a", "b", "c"]]);
+	assert.equal((f.calls.asked[1].found as { what: string }).what, "told");
+	assert.equal(out.body, "You spent 55 000 Ft on the ski trip.");
 });
 
 test("no payee name reaches the model input", async () => {
