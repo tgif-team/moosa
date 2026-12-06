@@ -283,3 +283,37 @@ test("the answers for money questions are never the fallback", async () => {
 		assert.notEqual(good.outcome.body, ASK_FALLBACK, `Q${q.id}`);
 	}
 });
+
+// #224 live run: questions asked back to back must not inherit the last
+// one's period or topic unless they continue it.
+test("back to back: a new question does not inherit the last one's topic", async () => {
+	const after = (previous: string, question: string) =>
+		run({ question, history: { question: previous, minutesAgo: 1 } }, "down");
+	const most = await after(
+		"Am I spending more at Wolt than usual?",
+		"What did I spend most on this month?",
+	);
+	assert.equal(most.report.focus, undefined);
+	assert.equal(most.report.from, "2026-12-01");
+	const weekday = await after(
+		"How much did I spend yesterday?",
+		"Which weekday do I spend the most on?",
+	);
+	assert.notEqual(weekday.report.kind, "day");
+	assert.ok(weekday.report.weekdays);
+	const november = await after(
+		"How much did I spend on delivery in October?",
+		"How was my November?",
+	);
+	assert.equal(november.report.focus, undefined);
+	assert.equal(november.report.from, "2026-11-01");
+	const followUp = await after(
+		"How much did I spend on delivery in November?",
+		"and in October?",
+	);
+	assert.equal(
+		(followUp.report.focus as { what: string }).what,
+		"food delivery",
+	);
+	assert.equal(followUp.report.from, "2026-10-01");
+});

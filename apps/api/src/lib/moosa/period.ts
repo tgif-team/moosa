@@ -305,6 +305,22 @@ function weekdayIn(q: string, today: string): Period | null {
 	return null;
 }
 
+/**
+ * The question continues the last one ("and in October?", "what about Wolt?",
+ * "why?"), so it may borrow that one's period and topic. Live, questions
+ * asked back to back wrongly inherited them (#224).
+ */
+export function isFollowUp(question: string): boolean {
+	const q = fold(question).trim();
+	if (
+		/^(and|but|what about|how about|also|then|so|es|meg|na es|es mi|mi a helyzet|hat)\b/.test(
+			q,
+		)
+	)
+		return true;
+	return (q.match(/[a-z0-9]+/g) ?? []).length <= 3;
+}
+
 /** When nothing is named: the last 30 days. */
 export function defaultPeriod(today: string): Period {
 	return { kind: "range", from: addDays(today, -29), to: today, partial: true };
