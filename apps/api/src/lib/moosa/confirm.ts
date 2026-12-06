@@ -1,11 +1,15 @@
 import {
 	type CreateGoal,
 	createGoalSchema,
+	isGoalAction,
 	MOOSA_PROPOSAL_TTL_MS,
 	MOOSA_SENDER_ID,
+	type MoosaAction,
+	type MoosaActionType,
 	type MoosaCard,
 	type MoosaProposal,
 	type MoosaResult,
+	moosaActionSchema,
 	moosaProposalSchema,
 	moosaResultSchema,
 	parseMoosaCard,
@@ -16,6 +20,8 @@ import {
 	type ActionDeps,
 	type Applied,
 	applyAction,
+	stampOf,
+	stateOf,
 } from "./actions";
 import type { ThreadMessage } from "./ask";
 import { deliverAsMoosa } from "./deliver";
@@ -36,6 +42,11 @@ export const CARD_SUPERSEDED =
 export const CARD_EXPIRED = "That card has expired. Ask me again.";
 export const EDIT_INVALID =
 	"That goal is missing a detail or has one that doesn't fit. Edit it and try again.";
+export const UNDO_GONE = "I can't find that change any more.";
+export const UNDO_DONE = "That one is already undone.";
+export const UNDO_EXPIRED = "That change is too old to undo.";
+export const UNDO_CHANGED =
+	"That changed again since. Tell me what it should be now.";
 
 const TEXT_MAX = 80;
 const WORDS_MAX = 1000;
@@ -105,7 +116,12 @@ export function withEdit(
 	return goal ? { ...card, action: { ...action, goal } } : null;
 }
 
-export type Ran = { ok: boolean; body: string; followUps?: MoosaCard[] };
+export type Ran = {
+	ok: boolean;
+	body: string;
+	undo?: MoosaAction | null;
+	followUps?: MoosaCard[];
+};
 
 export async function runAction(
 	userId: string,
@@ -124,6 +140,8 @@ export type ConfirmDeps = {
 	messageAt: (userId: string, seq: number) => Promise<ThreadMessage | null>;
 	messagesAfter: (userId: string, seq: number) => Promise<ThreadMessage[]>;
 	run: (userId: string, card: MoosaProposal) => Promise<Ran>;
+	apply: typeof applyAction;
+	state: typeof stateOf;
 	deliver: (userId: string, content: string) => Promise<unknown>;
 	refresh: (userId: string) => void;
 	now: () => Date;
@@ -160,6 +178,8 @@ const defaultDeps: ConfirmDeps = {
 		}
 	},
 	run: (userId, card) => runAction(userId, card),
+	apply: applyAction,
+	state: stateOf,
 	deliver: deliverAsMoosa,
 	refresh: refreshLater,
 	now: () => new Date(),
@@ -167,20 +187,16 @@ const defaultDeps: ConfirmDeps = {
 
 const running = new Map<string, Promise<MoosaResult | null>>();
 
-/** `goal` is the edited goal from the confirm message, if the user sent one. */
-export async function confirmAction(
-	userId: string,
-	seq: number,
-	deps: Partial<ConfirmDeps> = {},
-	goal?: unknown,
+async function once(
+	key: string,
+	start: () => Promise<MoosaResult | null>,
 ): Promise<MoosaResult | null> {
-	const key = `${userId}:${seq}`;
 	const active = running.get(key);
 	if (active) {
 		await active.catch(() => {});
 		return null;
 	}
-	const p = confirmOnce(userId, seq, { ...defaultDeps, ...deps }, goal);
+	const p = start();
 	running.set(key, p);
 	try {
 		return await p;
@@ -189,65 +205,64 @@ export async function confirmAction(
 	}
 }
 
-async function confirmOnce(
+async function send(
 	userId: string,
-	seq: number,
 	d: ConfirmDeps,
-	goal: unknown,
-): Promise<MoosaResult | null> {
-	const send = async (given: MoosaResult) => {
-		const r = moosaResultSchema.safeParse(given).success
-			? given
-			: { ...given, body: given.ok ? "Done." : ACT_FAILED };
-		try {
-			await d.deliver(userId, JSON.stringify(r));
-		} catch {
-			console.warn("[moosa] result undelivered");
-		}
-		return r;
-	};
-	const found = await d.messageAt(userId, seq);
-	const card =
-		found?.senderId === MOOSA_SENDER_ID ? parseMoosaCard(found.content) : null;
-	if (!found || card?.type !== "proposal")
-		return send({
-			type: "result",
-			seq,
-			ok: false,
-			body: CARD_GONE,
-			action: null,
-		});
-	const refuse = (body: string) =>
-		send({ type: "result", seq, ok: false, body, action: card.action.type });
-	const after = await d.messagesAfter(userId, seq);
-	let superseded = false;
-	for (const m of after) {
-		if (m.senderId !== MOOSA_SENDER_ID) continue;
-		const c = parseMoosaCard(m.content);
-		if (c?.type === "result" && c.seq === seq && c.ok) return null;
-		if (c?.type === "proposal" && c.asked > card.asked) superseded = true;
-	}
-	if (superseded) return refuse(CARD_SUPERSEDED);
-	if (d.now().getTime() - Date.parse(found.time) > MOOSA_PROPOSAL_TTL_MS)
-		return refuse(CARD_EXPIRED);
-	const confirmed = withEdit(card, goal, todayIn(d.now()));
-	if (!confirmed) return refuse(EDIT_INVALID);
-	let ran: Ran;
+	given: MoosaResult,
+): Promise<MoosaResult> {
+	const r = moosaResultSchema.safeParse(given).success
+		? given
+		: { ...given, body: given.ok ? "Done." : ACT_FAILED };
 	try {
-		ran = await d.run(userId, confirmed);
+		await d.deliver(userId, JSON.stringify(r));
 	} catch {
-		ran = { ok: false, body: ACT_FAILED };
+		console.warn("[moosa] result undelivered");
 	}
-	const result = await send({
+	return r;
+}
+
+async function attempt(run: () => Promise<Ran>): Promise<Ran> {
+	try {
+		return await run();
+	} catch {
+		return { ok: false, body: ACT_FAILED };
+	}
+}
+
+async function undoable(
+	userId: string,
+	d: ConfirmDeps,
+	undo: MoosaAction | null | undefined,
+): Promise<{ undo: MoosaAction | null; stamp?: string }> {
+	if (!undo || !moosaActionSchema.safeParse(undo).success)
+		return { undo: null };
+	try {
+		return { undo, stamp: stampOf(await d.state(userId, undo)) };
+	} catch {
+		return { undo: null };
+	}
+}
+
+async function finish(
+	userId: string,
+	d: ConfirmDeps,
+	head: { seq: number; action: MoosaActionType; asked: number; undid?: number },
+	ran: Ran,
+): Promise<MoosaResult> {
+	const { asked, undid, ...rest } = head;
+	const result = await send(userId, d, {
 		type: "result",
-		seq,
+		...rest,
 		ok: ran.ok,
 		body: ran.body,
-		action: card.action.type,
+		...(ran.ok && {
+			...(undid !== undefined && { undid }),
+			...(await undoable(userId, d, ran.undo)),
+		}),
 	});
 	for (const next of ran.followUps ?? [])
 		try {
-			const proposal = { type: "proposal", asked: card.asked, ...next };
+			const proposal = { type: "proposal", asked, ...next };
 			if (!moosaProposalSchema.safeParse(proposal).success) continue;
 			await d.deliver(userId, JSON.stringify(proposal));
 		} catch {
@@ -255,6 +270,165 @@ async function confirmOnce(
 		}
 	if (ran.ok) d.refresh(userId);
 	return result;
+}
+
+async function answered(
+	userId: string,
+	d: ConfirmDeps,
+	seq: number,
+): Promise<boolean> {
+	for (const m of await d.messagesAfter(userId, seq)) {
+		if (m.senderId !== MOOSA_SENDER_ID) continue;
+		const c = parseMoosaCard(m.content);
+		if (c?.type === "result" && c.seq === seq) return true;
+	}
+	return false;
+}
+
+/** `goal` is the edited goal from the confirm message, if the user sent one. */
+export async function confirmAction(
+	userId: string,
+	seq: number,
+	deps: Partial<ConfirmDeps> = {},
+	goal?: unknown,
+): Promise<MoosaResult | null> {
+	return once(`${userId}:${seq}`, () =>
+		confirmOnce(userId, seq, { ...defaultDeps, ...deps }, goal),
+	);
+}
+
+async function confirmOnce(
+	userId: string,
+	seq: number,
+	d: ConfirmDeps,
+	goal: unknown,
+): Promise<MoosaResult | null> {
+	const found = await d.messageAt(userId, seq);
+	const card =
+		found?.senderId === MOOSA_SENDER_ID ? parseMoosaCard(found.content) : null;
+	if (!found || card?.type !== "proposal")
+		return send(userId, d, {
+			type: "result",
+			seq,
+			ok: false,
+			body: CARD_GONE,
+			action: null,
+		});
+	const refuse = (body: string) =>
+		send(userId, d, {
+			type: "result",
+			seq,
+			ok: false,
+			body,
+			action: card.action.type,
+		});
+	const after = await d.messagesAfter(userId, seq);
+	let superseded = false;
+	for (const m of after) {
+		if (m.senderId !== MOOSA_SENDER_ID) continue;
+		const c = parseMoosaCard(m.content);
+		if (c?.type === "result" && c.seq === seq && c.ok) return null;
+		if (
+			c?.type === "proposal" &&
+			c.asked > card.asked &&
+			card.undoes === undefined &&
+			isGoalAction(c.action.type) &&
+			isGoalAction(card.action.type)
+		)
+			superseded = true;
+	}
+	if (superseded) return refuse(CARD_SUPERSEDED);
+	if (d.now().getTime() - Date.parse(found.time) > MOOSA_PROPOSAL_TTL_MS)
+		return refuse(CARD_EXPIRED);
+	const { undoes } = card;
+	if (undoes !== undefined)
+		return once(`${userId}:undo:${undoes}`, () =>
+			undoOnce(userId, undoes, seq, d),
+		);
+	const confirmed = withEdit(card, goal, todayIn(d.now()));
+	if (!confirmed) return refuse(EDIT_INVALID);
+	const ran = await attempt(() => d.run(userId, confirmed));
+	return finish(
+		userId,
+		d,
+		{ seq, action: card.action.type, asked: card.asked },
+		ran,
+	);
+}
+
+export async function doAction(
+	userId: string,
+	action: MoosaAction,
+	seq: number,
+	deps: Partial<ConfirmDeps> = {},
+): Promise<MoosaResult | null> {
+	const d = { ...defaultDeps, ...deps };
+	return once(`${userId}:do:${seq}`, async () => {
+		if (await answered(userId, d, seq)) return null;
+		const ran = await attempt(() => d.apply(userId, action, null));
+		return finish(userId, d, { seq, action: action.type, asked: seq }, ran);
+	});
+}
+
+export async function undoAction(
+	userId: string,
+	targetSeq: number,
+	seq: number,
+	deps: Partial<ConfirmDeps> = {},
+): Promise<MoosaResult | null> {
+	const d = { ...defaultDeps, ...deps };
+	return once(`${userId}:undo:${targetSeq}`, async () =>
+		(await answered(userId, d, seq))
+			? null
+			: undoOnce(userId, targetSeq, seq, d),
+	);
+}
+
+async function undoOnce(
+	userId: string,
+	targetSeq: number,
+	seq: number,
+	d: ConfirmDeps,
+): Promise<MoosaResult | null> {
+	const found = await d.messageAt(userId, targetSeq);
+	const target =
+		found?.senderId === MOOSA_SENDER_ID ? parseMoosaCard(found.content) : null;
+	if (!found || target?.type !== "result" || !target.ok || !target.undo)
+		return send(userId, d, {
+			type: "result",
+			seq,
+			ok: false,
+			body: UNDO_GONE,
+			action: null,
+		});
+	const undo = target.undo;
+	const refuse = (body: string) =>
+		send(userId, d, {
+			type: "result",
+			seq,
+			ok: false,
+			body,
+			action: undo.type,
+		});
+	if (d.now().getTime() - Date.parse(found.time) > MOOSA_PROPOSAL_TTL_MS)
+		return refuse(UNDO_EXPIRED);
+	for (const m of await d.messagesAfter(userId, targetSeq)) {
+		if (m.senderId !== MOOSA_SENDER_ID) continue;
+		const c = parseMoosaCard(m.content);
+		if (c?.type === "result" && c.ok && c.undid === targetSeq)
+			return refuse(UNDO_DONE);
+	}
+	const ran = await attempt(async () =>
+		stampOf(await d.state(userId, undo)) === target.stamp
+			? d.apply(userId, undo, null)
+			: { ok: false, body: UNDO_CHANGED },
+	);
+	return finish(
+		userId,
+		d,
+		{ seq, action: undo.type, asked: seq, undid: targetSeq },
+		ran,
+	);
 }
 
 export function confirmLater(
@@ -267,10 +441,36 @@ export function confirmLater(
 	});
 }
 
+export function doLater(
+	userId: string,
+	action: MoosaAction,
+	seq: number,
+): void {
+	void doAction(userId, action, seq).catch((e) => {
+		console.warn("[moosa] do failed", e);
+	});
+}
+
+export function undoLater(
+	userId: string,
+	targetSeq: number,
+	seq: number,
+): void {
+	void undoAction(userId, targetSeq, seq).catch((e) => {
+		console.warn("[moosa] undo failed", e);
+	});
+}
+
 export function inboxRoute(
 	content: string,
-): { to: "confirm"; seq: number; goal?: unknown } | { to: "ask" } {
+):
+	| { to: "confirm"; seq: number; goal?: unknown }
+	| { to: "do"; action: MoosaAction }
+	| { to: "undo"; seq: number }
+	| { to: "ask" } {
 	const card = parseMoosaCard(content);
+	if (card?.type === "do") return { to: "do", action: card.action };
+	if (card?.type === "undo") return { to: "undo", seq: card.seq };
 	if (card?.type !== "confirm") return { to: "ask" };
 	return card.goal === undefined
 		? { to: "confirm", seq: card.seq }

@@ -22,6 +22,7 @@ export const ASK_ONLY_GOAL =
 	"That's your only goal, and Moosa needs one. I can change it instead.";
 export const ASK_GOALS_FULL =
 	"You already have three goals. Tell me which one this should replace, or remove one first.";
+export const WHICH_MONEY_IN = "Which one:";
 
 export type ActContext = {
 	question: string;

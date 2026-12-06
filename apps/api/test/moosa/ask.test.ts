@@ -1146,6 +1146,61 @@ test("a tap is not a question", () => {
 	]);
 });
 
+test("do and undo taps, money-in details and the money-in question stay out of the history", () => {
+	const doTap = JSON.stringify({
+		type: "do",
+		action: { type: "budget_set", amount: 300000, currency: "HUF" },
+	});
+	const undoTap = JSON.stringify({ type: "undo", seq: 2 });
+	const thread = [
+		mine(1, 60_000, "split Saturday's dinner"),
+		{
+			seq: 2,
+			senderId: "moosa",
+			time: ago(55_000),
+			content: JSON.stringify({
+				type: "proposal",
+				asked: 1,
+				body: "Count only your part?",
+				title: "Wolt \u00b7 4 671 Ft \u00b7 Saturday",
+				detail:
+					"Counts as 2 336 Ft. 2 335 Ft from a friend on Saturday is paid back, not income",
+				confirm: "Split",
+				action: {
+					type: "split",
+					transactionId: WOLT_ID,
+					moneyInId: "22222222-2222-4222-8222-222222222222",
+					amount: null,
+				},
+			}),
+		},
+		mine(3, 50_000, doTap),
+		mine(4, 45_000, undoTap),
+		moosa(5, 40_000, "Which one: 50 000 Ft on 3 Nov or 50 000 Ft on 1 Dec?"),
+	];
+	const history = recentHistory(thread, "u1", at);
+	assert.deepEqual(history, [
+		{ from: "user", text: "split Saturday's dinner" },
+		{
+			from: "moosa",
+			text: "Count only your part? Wolt \u00b7 4 671 Ft \u00b7 Saturday",
+		},
+	]);
+	const text = JSON.stringify(history);
+	assert.ok(!text.includes("2 335"));
+	assert.ok(!text.includes("budget_set"));
+	assert.ok(!text.includes("undo"));
+	const taps = Array.from({ length: 9 }, (_, i) => mine(i, i * 1000, doTap));
+	assert.equal(
+		recentQuestions(
+			[...taps, mine(10, 0, "what did I spend today?")],
+			"u1",
+			at,
+		),
+		1,
+	);
+});
+
 test("with the AI switch off nothing is loaded", async () => {
 	const boom = async () => {
 		throw new Error("must not run");

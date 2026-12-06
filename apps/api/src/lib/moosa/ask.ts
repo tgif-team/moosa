@@ -38,6 +38,7 @@ import { localDay } from "../import/values";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
 import { budgetFor, budgetForAi } from "../money/budget";
+import { sharesOf, yourPart } from "../money/splits";
 import { hiddenKeys, maskPeople } from "../money/store";
 import { usesOf } from "../patterns/explain";
 import { dbPatternStore } from "../patterns/store";
@@ -56,6 +57,7 @@ import {
 	ASK_WHICH_PATTERN,
 	goalCards,
 	proposalsFor,
+	WHICH_MONEY_IN,
 	WHICH_PURCHASE,
 } from "./act";
 import { deliverAsMoosa } from "./deliver";
@@ -506,9 +508,13 @@ export function recentQuestions(
 		(m) =>
 			m.senderId === userId &&
 			at.getTime() - Date.parse(m.time) < ASK_WINDOW_MS &&
-			(m.content === undefined ||
-				parseMoosaCard(m.content)?.type !== "confirm"),
+			(m.content === undefined || !isTap(m.content)),
 	).length;
+}
+
+function isTap(content: string): boolean {
+	const type = parseMoosaCard(content)?.type;
+	return type === "confirm" || type === "do" || type === "undo";
 }
 
 export type ThreadMessage = {
@@ -526,7 +532,7 @@ export const HISTORY_MAX_CHARS = 1200;
 function turnOf(m: ThreadMessage, userId: string): HistoryTurn | null {
 	const card = parseMoosaCard(m.content);
 	if (m.senderId === userId)
-		return card?.type === "confirm"
+		return isTap(m.content)
 			? null
 			: { from: "user", text: parseUserMessage(m.content).text };
 	if (m.senderId !== MOOSA_SENDER_ID) return null;
@@ -537,15 +543,23 @@ function turnOf(m: ThreadMessage, userId: string): HistoryTurn | null {
 		const { originalWords: _words, ...rest } = card.action.goal;
 		return { from: "moosa", text: JSON.stringify([rest]) };
 	}
-	if (card?.type === "proposal")
+	if (card?.type === "proposal") {
+		const { action } = card;
+		const bare =
+			action.type === "split" ||
+			action.type === "split_remove" ||
+			(action.type === "payment_set" && action.side === "in");
 		return {
 			from: "moosa",
-			text: `${card.body} ${card.title}${card.detail ? ` (${card.detail})` : ""}`,
+			text: `${card.body} ${card.title}${card.detail && !bare ? ` (${card.detail})` : ""}`,
 		};
+	}
 	if (card?.type === "result") return { from: "moosa", text: card.body };
 	try {
 		const a = moosaAnswerSchema.safeParse(JSON.parse(m.content));
-		return a.success ? { from: "moosa", text: a.data.body } : null;
+		return a.success && !a.data.body.startsWith(WHICH_MONEY_IN)
+			? { from: "moosa", text: a.data.body }
+			: null;
 	} catch {
 		return null;
 	}
@@ -733,7 +747,10 @@ export async function findPurchase(
 		.limit(1);
 	if (!row) return null;
 	// #199: a private person's name never reaches the AI.
-	const [masked] = maskPeople([row], await hiddenKeys(userId));
+	const [masked] = maskPeople(
+		yourPart([row], await sharesOf(userId)),
+		await hiddenKeys(userId),
+	);
 	if (!masked) return null;
 	const said = await loadSaid(userId, [masked.id]);
 	return {

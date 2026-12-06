@@ -3,21 +3,29 @@ import { test } from "node:test";
 import {
 	type Goal,
 	MOOSA_PROPOSAL_TTL_MS,
+	type MoosaAction,
 	type MoosaProposal,
 } from "@moosa/shared";
 import { ASK_GOALS_FULL, ASK_ONLY_GOAL } from "../../src/lib/moosa/act";
+import { stampOf } from "../../src/lib/moosa/actions";
 import {
 	ACT_FAILED,
 	CARD_EXPIRED,
 	CARD_GONE,
 	CARD_SUPERSEDED,
 	confirmAction,
+	doAction,
 	EDIT_INVALID,
 	editedGoal,
 	inboxRoute,
 	PURCHASE_GONE,
 	type Ran,
 	runAction,
+	UNDO_CHANGED,
+	UNDO_DONE,
+	UNDO_EXPIRED,
+	UNDO_GONE,
+	undoAction,
 } from "../../src/lib/moosa/confirm";
 import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../../src/lib/purchase-context/rules";
 
@@ -60,6 +68,7 @@ function deps(over: Over = {}) {
 	const sent: string[] = [];
 	const refreshed: string[] = [];
 	const ran: unknown[] = [];
+	const applied: MoosaAction[] = [];
 	const run = async (): Promise<Ran> => {
 		ran.push(1);
 		return { ok: true, body: "Saved." };
@@ -68,10 +77,16 @@ function deps(over: Over = {}) {
 		sent,
 		refreshed,
 		ran,
+		applied,
 		deps: {
 			messageAt: async () => null,
 			messagesAfter: async () => [],
 			run,
+			apply: async (_u: string, action: MoosaAction) => {
+				applied.push(action);
+				return { ok: true, body: "Done.", undo: null };
+			},
+			state: async () => null,
 			deliver: async (_u: string, c: string) => {
 				sent.push(c);
 			},
@@ -93,6 +108,7 @@ test("a tap on Moosa's card runs it once and answers", async () => {
 		ok: true,
 		body: "Saved.",
 		action: "purchase_context",
+		undo: null,
 	});
 	assert.equal(d.ran.length, 1);
 	assert.deepEqual(d.refreshed, ["u1"]);
@@ -138,10 +154,7 @@ test("done, superseded and expired cards do nothing", async () => {
 		messageAt: async () => card(8, 7),
 		messagesAfter: async () => [card(12, 11)],
 	});
-	assert.equal(
-		(await confirmAction("u1", 8, newer.deps))?.body,
-		CARD_SUPERSEDED,
-	);
+	assert.equal((await confirmAction("u1", 8, newer.deps))?.ok, true);
 	const sibling = deps({
 		messageAt: async () => card(8, 7),
 		messagesAfter: async () => [card(9, 7)],
@@ -633,4 +646,287 @@ test("the edited goal travels from the inbox message to the executor", () => {
 		editedGoal(limitDraft, limitDraft, "2026-12-05")?.subject,
 		"delivery",
 	);
+});
+
+const TX = "00000000-0000-4000-8000-000000000001";
+const BUDGET: MoosaAction = {
+	type: "budget_set",
+	amount: 300000,
+	currency: "HUF",
+};
+const UNBUDGET: MoosaAction = {
+	type: "budget_set",
+	amount: null,
+	currency: "HUF",
+};
+const STATE = { amount: "300000", currency: "HUF" };
+const target = (over: Record<string, unknown> = {}) => ({
+	seq: 13,
+	senderId: "moosa",
+	time: T,
+	content: JSON.stringify({
+		type: "result",
+		seq: 12,
+		ok: true,
+		body: "Done.",
+		action: "budget_set",
+		undo: UNBUDGET,
+		stamp: stampOf(STATE),
+		...over,
+	}),
+});
+const said = (seq: number, content: unknown) => ({
+	seq,
+	senderId: "moosa",
+	time: T,
+	content: JSON.stringify(content),
+});
+
+test("a do and an undo are routed to their handlers", () => {
+	assert.deepEqual(inboxRoute(JSON.stringify({ type: "do", action: BUDGET })), {
+		to: "do",
+		action: BUDGET,
+	});
+	assert.deepEqual(inboxRoute('{"type":"undo","seq":13}'), {
+		to: "undo",
+		seq: 13,
+	});
+	assert.deepEqual(inboxRoute('{"type":"do","action":{"type":"x"}}'), {
+		to: "ask",
+	});
+});
+
+test("a do message runs the action and its result carries undo and stamp", async () => {
+	const { type: _t, asked: _a, ...next } = proposal();
+	const d = deps({
+		apply: async () => ({
+			ok: true,
+			body: "Done.",
+			undo: { type: "budget_set", amount: null, currency: "HUF" },
+			followUps: [next],
+		}),
+		state: async () => null,
+	});
+	const sent = await doAction("u1", BUDGET, 12, d.deps);
+	assert.equal(sent?.seq, 12);
+	assert.equal(sent?.undo?.type, "budget_set");
+	assert.equal(sent?.stamp, stampOf(null));
+	assert.deepEqual(JSON.parse(d.sent[0] ?? ""), sent);
+	assert.equal(JSON.parse(d.sent[1] ?? "").asked, 12);
+	assert.deepEqual(d.refreshed, ["u1"]);
+});
+
+test("a do delivered twice, or twice at once, applies once", async () => {
+	const twice = deps({
+		messagesAfter: async () => [
+			said(13, { type: "result", seq: 12, ok: false, body: "x", action: null }),
+		],
+	});
+	assert.equal(await doAction("u1", BUDGET, 12, twice.deps), null);
+	assert.equal(twice.applied.length, 0);
+	const d = deps({
+		apply: async () => {
+			await new Promise((r) => setTimeout(r, 20));
+			d.applied.push(BUDGET);
+			return { ok: true, body: "Done.", undo: null };
+		},
+	});
+	const [a, b] = await Promise.all([
+		doAction("u1", BUDGET, 12, d.deps),
+		doAction("u1", BUDGET, 12, d.deps),
+	]);
+	assert.equal(d.applied.length, 1);
+	assert.ok((a === null) !== (b === null));
+});
+
+test("undo runs the stored inverse once", async () => {
+	const d = deps({
+		messageAt: async () => target(),
+		state: async () => STATE,
+		apply: async (_u, action) => {
+			d.applied.push(action);
+			return { ok: true, body: "Done.", undo: BUDGET };
+		},
+	});
+	const first = await undoAction("u1", 13, 14, d.deps);
+	assert.equal(first?.ok, true);
+	assert.equal(first?.seq, 14);
+	assert.equal(first?.undid, 13);
+	assert.equal(first?.action, "budget_set");
+	assert.deepEqual(first?.undo, BUDGET);
+	assert.equal(first?.stamp, stampOf(STATE));
+	assert.deepEqual(d.applied, [UNBUDGET]);
+	assert.deepEqual(d.refreshed, ["u1"]);
+	const again = deps({
+		messageAt: async () => target(),
+		messagesAfter: async () => [said(15, first)],
+		state: async () => STATE,
+	});
+	const second = await undoAction("u1", 13, 16, again.deps);
+	assert.equal(second?.ok, false);
+	assert.equal(second?.body, UNDO_DONE);
+	assert.equal(second?.undid, undefined);
+	assert.equal(again.applied.length, 0);
+	const retry = deps({
+		messageAt: async () => target(),
+		messagesAfter: async () => [
+			said(15, {
+				type: "result",
+				seq: 14,
+				ok: false,
+				body: UNDO_CHANGED,
+				action: "budget_set",
+			}),
+		],
+		state: async () => STATE,
+	});
+	assert.equal((await undoAction("u1", 13, 16, retry.deps))?.undid, 13);
+	assert.deepEqual(retry.applied, [UNBUDGET]);
+});
+
+test("undo is refused when the state changed, is too old, or the target is not Moosa's ok result", async () => {
+	const refused = async (over: Over, body: string) => {
+		const d = deps({ state: async () => STATE, ...over });
+		const r = await undoAction("u1", 13, 14, d.deps);
+		assert.equal(r?.ok, false);
+		assert.equal(r?.body, body);
+		assert.equal(r?.seq, 14);
+		assert.equal(r?.undid, undefined);
+		assert.equal(d.applied.length, 0);
+		assert.deepEqual(d.refreshed, []);
+	};
+	await refused(
+		{
+			messageAt: async () => target(),
+			state: async () => ({ amount: "250000", currency: "HUF" }),
+		},
+		UNDO_CHANGED,
+	);
+	await refused(
+		{
+			messageAt: async () => target(),
+			now: () => new Date(Date.parse(T) + MOOSA_PROPOSAL_TTL_MS + 1),
+		},
+		UNDO_EXPIRED,
+	);
+	for (const found of [
+		null,
+		{ ...target(), senderId: "u1" },
+		target({ ok: false }),
+		target({ undo: null }),
+		target({ undo: undefined }),
+		card(13, 7),
+	])
+		await refused({ messageAt: async () => found }, UNDO_GONE);
+});
+
+test("two payment cards from two questions both confirm; a newer goal card still closes an older goal card", async () => {
+	const at = (seq: number, asked: number, action: MoosaAction) =>
+		said(seq, { ...proposal(asked), action });
+	const run = (cards: ReturnType<typeof at>[]) =>
+		deps({
+			messageAt: async (_u, s) => cards.find((c) => c.seq === s) ?? null,
+			messagesAfter: async (_u, s) => cards.filter((c) => c.seq > s),
+		});
+	const payments = run([
+		at(6, 5, { type: "payment_set", side: "out", id: TX, category: "food" }),
+		at(10, 9, {
+			type: "split",
+			transactionId: TX,
+			moneyInId: null,
+			amount: "1000",
+		}),
+	]);
+	assert.equal((await confirmAction("u1", 6, payments.deps))?.ok, true);
+	assert.equal((await confirmAction("u1", 10, payments.deps))?.ok, true);
+	assert.equal(payments.ran.length, 2);
+	const goals = run([
+		at(6, 5, { type: "goal_add", goal: limitDraft }),
+		at(10, 9, { type: "goal_update", goalId: G1, goal: limitDraft }),
+	]);
+	assert.equal(
+		(await confirmAction("u1", 6, goals.deps))?.body,
+		CARD_SUPERSEDED,
+	);
+	assert.equal((await confirmAction("u1", 10, goals.deps))?.ok, true);
+});
+
+test("a do for a payment that is gone answers and changes nothing", async () => {
+	const d = deps({
+		apply: async () => ({ ok: false, body: PURCHASE_GONE, undo: null }),
+	});
+	const r = await doAction(
+		"u1",
+		{ type: "payment_set", side: "out", id: TX, category: "food" },
+		20,
+		d.deps,
+	);
+	assert.deepEqual(r, {
+		type: "result",
+		seq: 20,
+		ok: false,
+		body: PURCHASE_GONE,
+		action: "payment_set",
+	});
+	assert.deepEqual(d.refreshed, []);
+});
+
+test("an undo delivered twice, or twice at once, applies once", async () => {
+	const twice = deps({
+		messageAt: async () => target(),
+		messagesAfter: async () => [
+			said(15, {
+				type: "result",
+				seq: 14,
+				ok: true,
+				body: "Done.",
+				action: "budget_set",
+				undid: 13,
+			}),
+		],
+		state: async () => STATE,
+	});
+	assert.equal(await undoAction("u1", 13, 14, twice.deps), null);
+	assert.equal(twice.applied.length, 0);
+	const d = deps({
+		messageAt: async () => target(),
+		state: async () => STATE,
+		apply: async (_u, action) => {
+			await new Promise((r) => setTimeout(r, 20));
+			d.applied.push(action);
+			return { ok: true, body: "Done.", undo: null };
+		},
+	});
+	const [a, b] = await Promise.all([
+		undoAction("u1", 13, 14, d.deps),
+		undoAction("u1", 13, 15, d.deps),
+	]);
+	assert.equal(d.applied.length, 1);
+	assert.ok((a === null) !== (b === null));
+});
+
+test("a card with undoes goes through the undo checks", async () => {
+	const undoCard = said(20, {
+		...proposal(19),
+		confirm: "Undo",
+		action: UNBUDGET,
+		undoes: 13,
+	});
+	const messageAt = async (_u: string, s: number) =>
+		s === 13 ? target() : s === 20 ? undoCard : null;
+	const changed = deps({
+		messageAt,
+		state: async () => ({ amount: "250000", currency: "HUF" }),
+	});
+	const refused = await confirmAction("u1", 20, changed.deps);
+	assert.equal(refused?.ok, false);
+	assert.equal(refused?.body, UNDO_CHANGED);
+	assert.equal(changed.applied.length + changed.ran.length, 0);
+	const same = deps({ messageAt, state: async () => STATE });
+	const r = await confirmAction("u1", 20, same.deps);
+	assert.equal(r?.ok, true);
+	assert.equal(r?.seq, 20);
+	assert.equal(r?.undid, 13);
+	assert.deepEqual(same.applied, [UNBUDGET]);
+	assert.equal(same.ran.length, 0);
 });
