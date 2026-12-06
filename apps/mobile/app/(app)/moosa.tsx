@@ -6,7 +6,7 @@ import {
 	parseMoosaCard,
 } from "@moosa/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import {
 	type ElementRef,
 	Fragment,
@@ -118,11 +118,7 @@ function Thread({ inbox }: { inbox: string }) {
 		[messages, userId],
 	);
 	const separators = useMemo(() => separatorKeys(items), [items]);
-	// #238: opened from a period of money, the question waits in the field.
-	const { draft } = useLocalSearchParams<{ draft?: string }>();
-	const [text, setText] = useState(() =>
-		(draft ?? "").slice(0, MOOSA_QUESTION_MAX),
-	);
+	const [text, setText] = useState("");
 	const [failed, setFailed] = useState(false);
 	const [ackSeq, setAckSeq] = useState<number | null>(null);
 	const scroller = useRef<ElementRef<typeof ScrollView>>(null);
