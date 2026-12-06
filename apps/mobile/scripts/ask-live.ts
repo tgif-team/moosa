@@ -400,7 +400,7 @@ async function main() {
 			tell: /bank|cash|added/i,
 		},
 		{
-			say: "add a 1 900 Ft cash popcorn today",
+			say: "I paid 1 900 Ft in cash for popcorn today, add it",
 			probe: shop(/popcorn/i),
 			want: /1900/,
 			keep: true,
