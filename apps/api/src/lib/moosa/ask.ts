@@ -754,6 +754,9 @@ const defaults: AskDeps = {
 	reportData: loadReportData,
 };
 
+/** The real dependencies, for the live-model benchmark runner. */
+export const askDefaults = (): AskDeps => defaults;
+
 const topicFallback = {
 	topic: { type: "choice", choice: "own", confidence: 0, probabilities: {} },
 } satisfies Record<string, Answer>;
@@ -935,7 +938,10 @@ export async function answerFor(
 	const ownPeriod = periodFromWords(question, today);
 	const focusOf = (rows: ReportRow[]) =>
 		focusIn(question, rows) ??
-		(lastUser && ownPeriod === null ? focusIn(lastUser, rows) : null);
+		// A follow-up ("and in October?") keeps what the last question was about.
+		(lastUser && (ownPeriod === null || question.length <= 40)
+			? focusIn(lastUser, rows)
+			: null);
 	const report: Report | null = data
 		? buildReport(period, data, {
 				today,

@@ -553,7 +553,10 @@ export function buildReport(
 		: [];
 	if (special.length)
 		report.specialDays = special.slice(0, 5).map((s) => {
-			const rows = main.filter((r) => dayOf(r) >= s.from && dayOf(r) <= s.to);
+			// The whole trip, even when the question asks about one day of it.
+			const rows = history.filter(
+				(r) => dayOf(r) >= s.from && dayOf(r) <= s.to,
+			);
 			return {
 				kind: s.kind,
 				days: rangeWords(s.from, s.to),
@@ -760,7 +763,7 @@ export function ownDataQuestion(question: string, today: string): boolean {
 		periodFromWords(question, today) &&
 		(money.test(q) ||
 			mine.test(q) ||
-			/\b(how (was|did|is|does)|compar\w*|versus|vs|milyen|hogy alakult)\b/.test(
+			/\b(how (was|did|is|does)|compar\w*|versus|vs|usual\w*|more|less|than|milyen|hogy alakult|szokas\w*|tobb|kevesebb)\b/.test(
 				q,
 			))
 	)
