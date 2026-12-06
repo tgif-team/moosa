@@ -44,7 +44,7 @@ If time is short, cut 1:15 (friends) first, then the Moosa act. The Chrome Pause
 | "How does it learn me?" | Your days tab (patterns with evidence, "Fine for me"); the fresh-account onboarding with the CSV head start (old DEMO.md 0:15 to 1:25) |
 | "Is the bank real?" | The test-bank step: "a real flow on our own test bank; real banks for allow-listed accounts" |
 | "What does Moosa know about me?" | Avatar, Settings, What Moosa knows about you: every line says where it came from, "That's not me" takes it back |
-| "Does it nudge me?" | The demo nudge button (not rehearsed on a phone; see DEMO.md fallback table). Scheduled pushes are designed in [NOTIFICATIONS.md](NOTIFICATIONS.md) and **not built**: do not say they are |
+| "Does it nudge me?" | Yes, before the decision: [DEMO.md](DEMO.md) "The nudge beat" (#272, 60 s, local notifications that work in Expo Go; can replace the 1:15 friends beat). Remote pushes (NOTIFICATIONS.md sections 1 to 6) still need a development build |
 | "Does the Pause reduce spending?" | "We have not tested that, and we say so." (PITCH.md "Do not say") |
 
 ## Before going on stage

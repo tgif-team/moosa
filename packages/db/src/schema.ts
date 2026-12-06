@@ -15,6 +15,7 @@ export * from "./tables/money";
 export * from "./tables/moosa";
 export * from "./tables/moosa-conversations";
 export * from "./tables/notifications";
+export * from "./tables/nudge-choices";
 export * from "./tables/onboarding";
 export * from "./tables/patterns";
 export * from "./tables/payments";

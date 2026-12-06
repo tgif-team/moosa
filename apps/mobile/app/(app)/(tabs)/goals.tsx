@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { MoosaCard } from "@/components/goals/MoosaCard";
+import { ChoiceEcho } from "@/components/nudges/ChoiceEcho";
 import { ProfileButton } from "@/components/settings/ProfileButton";
 import {
 	BigNumber,
@@ -82,6 +83,7 @@ export default function Goals() {
 						<Text variant="body" tone="muted">
 							{goal.originalWords}
 						</Text>
+						<ChoiceEcho goalId={goal.id} />
 					</Card>
 				);
 			})}

@@ -1,0 +1,1710 @@
+{
+	"note": "Saved Overpass answers per spot id (fetched 2026-12-06 from the maps.mail.ru Overpass mirror, names and food tags only), used only when Overpass does not answer. Data © OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright).",
+	"spots": {
+		"burger-king-vamhaz": [
+			{
+				"type": "node",
+				"id": 272137392,
+				"lat": 47.4874922,
+				"lon": 19.0580083,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "burger",
+					"diet:vegetarian": "yes",
+					"name": "Burger King"
+				}
+			},
+			{
+				"type": "node",
+				"id": 272560811,
+				"lat": 47.4894333,
+				"lon": 19.0609703,
+				"tags": {
+					"amenity": "cafe",
+					"cuisine": "japanese;teahouse",
+					"name": "Matcha Tsuki"
+				}
+			},
+			{
+				"type": "node",
+				"id": 272845940,
+				"lat": 47.4928444,
+				"lon": 19.0554437,
+				"tags": {
+					"name": "Fornetti",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 272854680,
+				"lat": 47.4931291,
+				"lon": 19.0540901,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "hungarian",
+					"diet:vegan": "yes",
+					"diet:vegetarian": "yes",
+					"name": "Apostolok Étterem"
+				}
+			},
+			{
+				"type": "node",
+				"id": 293178195,
+				"lat": 47.4901225,
+				"lon": 19.066279,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Tilos a Tilos"
+				}
+			},
+			{
+				"type": "node",
+				"id": 417811863,
+				"lat": 47.4920327,
+				"lon": 19.0614866,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Muzeum Kávéház"
+				}
+			},
+			{
+				"type": "node",
+				"id": 683102951,
+				"lat": 47.4832231,
+				"lon": 19.0527701,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "hungarian",
+					"name": "Szeged Vendéglő"
+				}
+			},
+			{
+				"type": "node",
+				"id": 694309627,
+				"lat": 47.4888045,
+				"lon": 19.0622851,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "fine_dining",
+					"name": "Costes"
+				}
+			},
+			{
+				"type": "node",
+				"id": 735748015,
+				"lat": 47.4922718,
+				"lon": 19.0564663,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "regional;pizza;burger",
+					"name": "Ibolya Espresso"
+				}
+			},
+			{
+				"type": "node",
+				"id": 738757596,
+				"lat": 47.4888366,
+				"lon": 19.0616251,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "italian",
+					"name": "Cucina di Cristina"
+				}
+			},
+			{
+				"type": "node",
+				"id": 738762524,
+				"lat": 47.4909461,
+				"lon": 19.0589544,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "regional",
+					"name": "Véndiák Étterem"
+				}
+			},
+			{
+				"type": "node",
+				"id": 813172019,
+				"lat": 47.4871177,
+				"lon": 19.0583687,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Fakanál"
+				}
+			},
+			{
+				"type": "node",
+				"id": 813172028,
+				"lat": 47.4876558,
+				"lon": 19.0577919,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Anna Café"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1217544705,
+				"lat": 47.4906177,
+				"lon": 19.0590698,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "middle_eastern",
+					"diet:vegan": "yes",
+					"name": "Hummus Bar"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1217565779,
+				"lat": 47.4920114,
+				"lon": 19.0567473,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "regional",
+					"name": "Centrál Grand Cafe & Bar 1887"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1217565783,
+				"lat": 47.4928073,
+				"lon": 19.0553856,
+				"tags": {
+					"name": "Lipóti Pékség",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1433059868,
+				"lat": 47.4895038,
+				"lon": 19.0627245,
+				"tags": {
+					"name": "Manna ABC",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1573205258,
+				"lat": 47.4901327,
+				"lon": 19.0625099,
+				"tags": {
+					"amenity": "cafe",
+					"name": "California Coffee"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1604729638,
+				"lat": 47.4829393,
+				"lon": 19.0532043,
+				"tags": {
+					"name": "Family Shop",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1656973087,
+				"lat": 47.4886113,
+				"lon": 19.0609722,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Monyó Café"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1661185101,
+				"lat": 47.4831729,
+				"lon": 19.0534316,
+				"tags": {
+					"amenity": "cafe",
+					"cuisine": "tapas",
+					"name": "Palack Tapas Bar"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1665722093,
+				"lat": 47.485531,
+				"lon": 19.0643552,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "american;asian",
+					"name": "Manga Cowboy"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1673257673,
+				"lat": 47.488371,
+				"lon": 19.0597284,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "soup",
+					"name": "Leves"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1758991234,
+				"lat": 47.4905633,
+				"lon": 19.059006,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Nama"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1853343421,
+				"lat": 47.4885751,
+				"lon": 19.0601033,
+				"tags": {
+					"name": "Manna ABC",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1972913985,
+				"lat": 47.4896156,
+				"lon": 19.0630718,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "burger",
+					"name": "smashy burger"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1987869924,
+				"lat": 47.4851369,
+				"lon": 19.0649739,
+				"tags": {
+					"name": "City Spar",
+					"shop": "supermarket"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2093914094,
+				"lat": 47.4936491,
+				"lon": 19.0600587,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "chinese;sushi",
+					"name": "Olive"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2248715438,
+				"lat": 47.4827239,
+				"lon": 19.0531202,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "arab",
+					"name": "Hummus Bár"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2253127033,
+				"lat": 47.4904845,
+				"lon": 19.0594593,
+				"tags": {
+					"amenity": "cafe",
+					"name": "em&me"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2296460060,
+				"lat": 47.486947,
+				"lon": 19.0633262,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "regional",
+					"name": "Vörös Postakocsi"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2296466496,
+				"lat": 47.4883162,
+				"lon": 19.0608504,
+				"tags": {
+					"name": "Tesco Expressz",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2296468282,
+				"lat": 47.4876236,
+				"lon": 19.0628117,
+				"tags": {
+					"name": "Zöldség-gyümölcs",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2303737452,
+				"lat": 47.4889169,
+				"lon": 19.0598729,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "vietnamese;thai",
+					"diet:vegetarian": "yes",
+					"name": "Pho Very Good"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2303740073,
+				"lat": 47.4889382,
+				"lon": 19.0542084,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "greek",
+					"name": "Taverna Dionysos"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2303755109,
+				"lat": 47.4898753,
+				"lon": 19.0558632,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "hungarian",
+					"name": "Verne"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2303779171,
+				"lat": 47.490391,
+				"lon": 19.0548952,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "regional",
+					"name": "Paul's Bistro"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2303787296,
+				"lat": 47.4879195,
+				"lon": 19.0579597,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "thai",
+					"name": "Bangkok Thai Restaurant"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2305069879,
+				"lat": 47.4887741,
+				"lon": 19.0544473,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "italian;pizza",
+					"name": "Trattoria Toscana"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2305124191,
+				"lat": 47.4893161,
+				"lon": 19.0537099,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "japanese;sushi",
+					"name": "Bambuszliget"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2305158321,
+				"lat": 47.4878439,
+				"lon": 19.0586863,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "steak_house",
+					"name": "Pampas Steakhouse"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2305172630,
+				"lat": 47.4892769,
+				"lon": 19.0558624,
+				"tags": {
+					"amenity": "cafe",
+					"cuisine": "teahouse",
+					"name": "1000 Tea",
+					"shop": "tea"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2305186955,
+				"lat": 47.4874955,
+				"lon": 19.0567541,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "breakfast;brunch;hungarian",
+					"diet:vegan": "yes",
+					"diet:vegetarian": "yes",
+					"name": "Cafe Brunch Budapest - Fővám tér"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2306125869,
+				"lat": 47.4918759,
+				"lon": 19.0555071,
+				"tags": {
+					"amenity": "cafe",
+					"cuisine": "teahouse",
+					"diet:vegan": "yes",
+					"diet:vegetarian": "yes",
+					"name": "Big Ben Teaház",
+					"shop": "tea"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2306127002,
+				"lat": 47.490978,
+				"lon": 19.0560875,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Bor La'Bor"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2306130377,
+				"lat": 47.4906993,
+				"lon": 19.0560005,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Fat Mo's"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2306149066,
+				"lat": 47.4890968,
+				"lon": 19.0559177,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "regional",
+					"name": "Fatál"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2306149376,
+				"lat": 47.4931699,
+				"lon": 19.0591879,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Játsz/Ma Társasjáték Kávézó"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2306160177,
+				"lat": 47.4915611,
+				"lon": 19.053798,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "balkan",
+					"name": "Grill Mánia"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2306162149,
+				"lat": 47.4923554,
+				"lon": 19.0550806,
+				"tags": {
+					"amenity": "restaurant",
+					"diet:vegan": "only",
+					"name": "Napfényes Étterem és Cukrászda",
+					"shop": "pastry"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325525671,
+				"lat": 47.4889715,
+				"lon": 19.0634475,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Agora"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325601469,
+				"lat": 47.4867233,
+				"lon": 19.0601705,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Market 1897"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325628254,
+				"lat": 47.4887865,
+				"lon": 19.0614614,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "tapas",
+					"name": "Pata Negra"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325655416,
+				"lat": 47.484763,
+				"lon": 19.0648462,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "hungarian;bistro",
+					"name": "Claro Bisztró"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325660035,
+				"lat": 47.4865246,
+				"lon": 19.0636302,
+				"tags": {
+					"amenity": "cafe",
+					"name": "iF"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325661377,
+				"lat": 47.4872351,
+				"lon": 19.0630816,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Il Sole"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325666654,
+				"lat": 47.4865877,
+				"lon": 19.063589,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Ukrainian Udvar"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325673617,
+				"lat": 47.4876585,
+				"lon": 19.0630853,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "hungarian",
+					"name": "Paprika Jancsi"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325688602,
+				"lat": 47.4878614,
+				"lon": 19.0626364,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "korean",
+					"name": "K-bunsik"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325702256,
+				"lat": 47.4861606,
+				"lon": 19.0639066,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "NDUS"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2385679998,
+				"lat": 47.4877356,
+				"lon": 19.0572391,
+				"tags": {
+					"amenity": "cafe",
+					"cuisine": "coffee_shop",
+					"name": "Starbucks"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2385680013,
+				"lat": 47.4889519,
+				"lon": 19.0563523,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "regional;pizza",
+					"name": "Rustico"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2385680020,
+				"lat": 47.4903433,
+				"lon": 19.0549403,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "italian;pizza",
+					"name": "Grappa"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2385680025,
+				"lat": 47.4905538,
+				"lon": 19.0550342,
+				"tags": {
+					"name": "Csemege-Delikát",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2387177386,
+				"lat": 47.4921273,
+				"lon": 19.0565792,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "hungarian",
+					"name": "Traditional Goulash & Langosh Bar by Bonnie"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2435100309,
+				"lat": 47.4908666,
+				"lon": 19.0591422,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Billy's Pub & Restaurant"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2439923434,
+				"lat": 47.4926834,
+				"lon": 19.0551835,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "turkish;kebab",
+					"diet:vegetarian": "yes",
+					"name": "Aberna Kebab"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2452317435,
+				"lat": 47.4886843,
+				"lon": 19.0634554,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Budapest Bakery & Cafe"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2452317439,
+				"lat": 47.4878281,
+				"lon": 19.0629617,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "PHỞ 18 - Phở & Sushi Bar"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2452317441,
+				"lat": 47.4884845,
+				"lon": 19.0625163,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "hungarian;burger",
+					"diet:vegetarian": "yes",
+					"name": "Púder Bárszínház"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2452317445,
+				"lat": 47.4884732,
+				"lon": 19.0638804,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "chinese",
+					"name": "365 Ramen"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2452317446,
+				"lat": 47.4875924,
+				"lon": 19.0631314,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "italian",
+					"name": "Trattoria Za-Za"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2452317448,
+				"lat": 47.4883287,
+				"lon": 19.0626194,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "burger",
+					"name": "fini'z"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2505211556,
+				"lat": 47.4879236,
+				"lon": 19.0608059,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "hungarian",
+					"name": "KicsiMama Konyhája"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2505211557,
+				"lat": 47.4880714,
+				"lon": 19.0623557,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "All you can eat Bento"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2505211561,
+				"lat": 47.4881375,
+				"lon": 19.0605489,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "pizza",
+					"name": "Pizza Roma"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2506438464,
+				"lat": 47.4885359,
+				"lon": 19.0621584,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Ráday Kis Csárda"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2506438543,
+				"lat": 47.4884316,
+				"lon": 19.0622347,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Mongol Konyha"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2506438573,
+				"lat": 47.487462,
+				"lon": 19.0629187,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "hungarian",
+					"name": "Pesti Vendéglő"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2506438583,
+				"lat": 47.4884793,
+				"lon": 19.0621985,
+				"tags": {
+					"amenity": "fast_food",
+					"name": "Cevap Grill"
+				}
+			}
+		],
+		"burger-king-corvin-plaza": [
+			{
+				"type": "node",
+				"id": 293229874,
+				"lat": 47.4892954,
+				"lon": 19.0708777,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "burger",
+					"name": "McDonald's"
+				}
+			},
+			{
+				"type": "node",
+				"id": 450681741,
+				"lat": 47.4905289,
+				"lon": 19.0701199,
+				"tags": {
+					"name": "GRoby",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 466174389,
+				"lat": 47.4815258,
+				"lon": 19.0745326,
+				"tags": {
+					"amenity": "cafe",
+					"cuisine": "coffee_shop",
+					"diet:vegetarian": "yes",
+					"name": "Piazza di Francesco"
+				}
+			},
+			{
+				"type": "node",
+				"id": 467628119,
+				"lat": 47.4818913,
+				"lon": 19.0737288,
+				"tags": {
+					"name": "Homes",
+					"shop": "supermarket"
+				}
+			},
+			{
+				"type": "node",
+				"id": 557671040,
+				"lat": 47.4826733,
+				"lon": 19.0698768,
+				"tags": {
+					"name": "Angyal Élelmiszer",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 557671090,
+				"lat": 47.481983,
+				"lon": 19.0722352,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Paletta Bisztró Budapest"
+				}
+			},
+			{
+				"type": "node",
+				"id": 557671128,
+				"lat": 47.481787,
+				"lon": 19.072172,
+				"tags": {
+					"name": "Mákos Panka",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 557686184,
+				"lat": 47.4824379,
+				"lon": 19.0711246,
+				"tags": {
+					"name": "Fornetti",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 560864836,
+				"lat": 47.4827503,
+				"lon": 19.0696797,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "japanese;sushi;thai",
+					"diet:vegan": "yes",
+					"diet:vegetarian": "yes",
+					"name": "Okiko Sushi Thai Bar"
+				}
+			},
+			{
+				"type": "node",
+				"id": 560864838,
+				"lat": 47.4825919,
+				"lon": 19.0700452,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "gyros",
+					"name": "Trapizzino"
+				}
+			},
+			{
+				"type": "node",
+				"id": 561309707,
+				"lat": 47.4821966,
+				"lon": 19.0711555,
+				"tags": {
+					"name": "Félegyházi Pékség",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 566364533,
+				"lat": 47.4804907,
+				"lon": 19.0715393,
+				"tags": {
+					"name": "Vegyes kereskedés Diszkont",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1215624247,
+				"lat": 47.4808532,
+				"lon": 19.0704743,
+				"tags": {
+					"name": "Mester Deli",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1586932813,
+				"lat": 47.48464,
+				"lon": 19.0772151,
+				"tags": {
+					"name": "Leonardo ABC",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1644977908,
+				"lat": 47.4862991,
+				"lon": 19.0704206,
+				"tags": {
+					"name": "CBA",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1763226794,
+				"lat": 47.48933,
+				"lon": 19.0772368,
+				"tags": {
+					"name": "Baross pékség",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1880698098,
+				"lat": 47.4868216,
+				"lon": 19.0765827,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "regional",
+					"name": "Dezső bá melegkonyhás söröző"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1918878877,
+				"lat": 47.4816899,
+				"lon": 19.0775839,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "pizza",
+					"name": "Salve"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1918883383,
+				"lat": 47.4803538,
+				"lon": 19.0711841,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "vietnamese",
+					"name": "Timi Pho Restaurant & coffee"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1919558730,
+				"lat": 47.4816539,
+				"lon": 19.0685483,
+				"tags": {
+					"name": "City Spar",
+					"shop": "supermarket"
+				}
+			},
+			{
+				"type": "node",
+				"id": 1974465550,
+				"lat": 47.4903147,
+				"lon": 19.0677368,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "regional",
+					"name": "Fiktív Pub"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2007318280,
+				"lat": 47.4888807,
+				"lon": 19.0708542,
+				"tags": {
+					"amenity": "fast_food",
+					"name": "Chicken Attack"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2017908402,
+				"lat": 47.4904883,
+				"lon": 19.0698732,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Ayasofya Doner"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2017908432,
+				"lat": 47.4904925,
+				"lon": 19.0699227,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "kebab",
+					"name": "Ayasofya Döner Török Étterem"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2080496967,
+				"lat": 47.4864367,
+				"lon": 19.0698974,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "italian",
+					"name": "Trattoria Venezia"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2199373156,
+				"lat": 47.483353,
+				"lon": 19.0701668,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "burger",
+					"name": "Marika néni kávézója"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2286253562,
+				"lat": 47.4817857,
+				"lon": 19.0734372,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Hinta Brunch"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2322910593,
+				"lat": 47.4885214,
+				"lon": 19.0702518,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "asian",
+					"name": "Mongolian Yurt"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2325705751,
+				"lat": 47.4828876,
+				"lon": 19.0778285,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Telepocak Étkezde"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2444299064,
+				"lat": 47.4812822,
+				"lon": 19.0772009,
+				"tags": {
+					"name": "Tesco Expressz",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2506438611,
+				"lat": 47.4892411,
+				"lon": 19.0717907,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "indian",
+					"name": "Tandoori Indiai Étterem"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2532621842,
+				"lat": 47.4852174,
+				"lon": 19.074406,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "10 minutes bistro & cafe"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2532630344,
+				"lat": 47.4857163,
+				"lon": 19.0747797,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "pizza",
+					"name": "Pizza Forte"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2532637861,
+				"lat": 47.4856834,
+				"lon": 19.0759159,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "hungarian;korean",
+					"name": "The Gangnam2"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2532680147,
+				"lat": 47.4860498,
+				"lon": 19.0751908,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "salad;pasta;soup",
+					"name": "Foodie"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2577471257,
+				"lat": 47.4833681,
+				"lon": 19.0683932,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Devbhoomi Indiai Étterem"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2688618031,
+				"lat": 47.4901855,
+				"lon": 19.0679707,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "italian;pizza",
+					"name": "Al dente"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2688618033,
+				"lat": 47.4905724,
+				"lon": 19.0705276,
+				"tags": {
+					"name": "Penny",
+					"shop": "supermarket"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2688618035,
+				"lat": 47.4902834,
+				"lon": 19.0675814,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Moto Pizza"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2766675181,
+				"lat": 47.483888,
+				"lon": 19.0689454,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Freddo"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2766675189,
+				"lat": 47.484491,
+				"lon": 19.0691778,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "pizza",
+					"name": "Napoletana Da Carlo"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2766675197,
+				"lat": 47.4845622,
+				"lon": 19.0692051,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "indian",
+					"name": "ZAIQA Restaurant"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2766675218,
+				"lat": 47.48515,
+				"lon": 19.0694308,
+				"tags": {
+					"amenity": "fast_food",
+					"name": "Pizza King Express"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2766675237,
+				"lat": 47.4848682,
+				"lon": 19.0693123,
+				"tags": {
+					"name": "Happy Mart",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2773490151,
+				"lat": 47.4834217,
+				"lon": 19.0682397,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "kebab",
+					"name": "Gaby Gyros"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2773490196,
+				"lat": 47.4832727,
+				"lon": 19.0680724,
+				"tags": {
+					"name": "Zöldség-Gyümölcs",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2819579301,
+				"lat": 47.4860311,
+				"lon": 19.0772584,
+				"tags": {
+					"name": "Lidl",
+					"shop": "supermarket"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2822517801,
+				"lat": 47.4861088,
+				"lon": 19.0706744,
+				"tags": {
+					"amenity": "cafe",
+					"cuisine": "tea;cake;sandwich;coffee_shop",
+					"name": "Cserpes Tejivó"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2835815409,
+				"lat": 47.4892215,
+				"lon": 19.0668737,
+				"tags": {
+					"name": "Baross 32 Csemege",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2835815415,
+				"lat": 47.4892121,
+				"lon": 19.0667967,
+				"tags": {
+					"name": "Lecsó vegyeskereskedés",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2847359814,
+				"lat": 47.4862442,
+				"lon": 19.0693448,
+				"tags": {
+					"name": "Lipóti Pékség",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2847359833,
+				"lat": 47.4892791,
+				"lon": 19.0689094,
+				"tags": {
+					"name": "Perzsa Piac",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2847359836,
+				"lat": 47.4892914,
+				"lon": 19.0694168,
+				"tags": {
+					"name": "L+R Élelmiszer",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2847359851,
+				"lat": 47.4892861,
+				"lon": 19.0691767,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Swaad Baross"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2847359889,
+				"lat": 47.486589,
+				"lon": 19.0685115,
+				"tags": {
+					"name": "Bég-Ker bolt élemiszer",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2936217814,
+				"lat": 47.4887718,
+				"lon": 19.0823121,
+				"tags": {
+					"cuisine": "turkish",
+					"name": "Turul Török Élelmiszer és Húsüzlet",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2971230020,
+				"lat": 47.4897012,
+				"lon": 19.0702832,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Kristály Cukrászda",
+					"shop": "pastry"
+				}
+			},
+			{
+				"type": "node",
+				"id": 2971230024,
+				"lat": 47.4900692,
+				"lon": 19.0702326,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "burger",
+					"name": "Donnie's Burgers & Fries"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3135833992,
+				"lat": 47.4918043,
+				"lon": 19.0704884,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "burger",
+					"name": "Retro Büfé"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3135833998,
+				"lat": 47.491881,
+				"lon": 19.0707322,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "vietnamese",
+					"name": "Pho'n'Go"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3139977930,
+				"lat": 47.4835248,
+				"lon": 19.0770769,
+				"tags": {
+					"name": "Kedvelt Élelmiszer",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3440459440,
+				"lat": 47.4802159,
+				"lon": 19.0760834,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "regional",
+					"name": "Emi kifőzde"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3444772643,
+				"lat": 47.4849283,
+				"lon": 19.0730908,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "korean",
+					"name": "The RYU Restaurant"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3444780888,
+				"lat": 47.4858341,
+				"lon": 19.0744195,
+				"tags": {
+					"name": "Lipóti Pékség",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3444792689,
+				"lat": 47.4856595,
+				"lon": 19.0772201,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "asian;vietnamese",
+					"name": "Madame Pho"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3457250589,
+				"lat": 47.4863626,
+				"lon": 19.0804115,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "chinese",
+					"name": "Maocai Restaurant"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3459019893,
+				"lat": 47.4877559,
+				"lon": 19.0688458,
+				"tags": {
+					"amenity": "fast_food",
+					"name": "Kínai büfé"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3474400497,
+				"lat": 47.482805,
+				"lon": 19.0790325,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "pizza",
+					"name": "Trio Pizza"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3566762853,
+				"lat": 47.4897302,
+				"lon": 19.0719896,
+				"tags": {
+					"name": "Lipóti Pékség",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3566762855,
+				"lat": 47.4897082,
+				"lon": 19.071833,
+				"tags": {
+					"name": "Silk Road Market",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3581176098,
+				"lat": 47.4896562,
+				"lon": 19.0768078,
+				"tags": {
+					"amenity": "fast_food",
+					"name": "Lumama kínai gyorsbüfé"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3581176712,
+				"lat": 47.4897282,
+				"lon": 19.0724975,
+				"tags": {
+					"name": "Élelmiszer Diszkont",
+					"shop": "convenience"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3581176859,
+				"lat": 47.4897337,
+				"lon": 19.0725814,
+				"tags": {
+					"name": "Fornetti",
+					"shop": "bakery"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3910967195,
+				"lat": 47.4817286,
+				"lon": 19.0775163,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "gyros",
+					"name": "Szorgos Jorgos Gyros"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3972356223,
+				"lat": 47.4898521,
+				"lon": 19.0783603,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Nem Adom Fel Cafe & Bar"
+				}
+			},
+			{
+				"type": "node",
+				"id": 3997435487,
+				"lat": 47.4838923,
+				"lon": 19.0724373,
+				"tags": {
+					"amenity": "cafe",
+					"name": "Trafik"
+				}
+			},
+			{
+				"type": "node",
+				"id": 4031139995,
+				"lat": 47.4860342,
+				"lon": 19.0759184,
+				"tags": {
+					"amenity": "restaurant",
+					"name": "Love. Meat. Tuning."
+				}
+			},
+			{
+				"type": "node",
+				"id": 4031139996,
+				"lat": 47.4856924,
+				"lon": 19.0755551,
+				"tags": {
+					"amenity": "restaurant",
+					"cuisine": "arab",
+					"diet:vegan": "yes",
+					"diet:vegetarian": "yes",
+					"name": "Hummus Bar"
+				}
+			},
+			{
+				"type": "node",
+				"id": 4031139999,
+				"lat": 47.4857052,
+				"lon": 19.0752617,
+				"tags": {
+					"amenity": "fast_food",
+					"cuisine": "chicken;sandwich;burger",
+					"name": "B B Chicken"
+				}
+			},
+			{
+				"type": "node",
+				"id": 4031152100,
+				"lat": 47.4860601,
+				"lon": 19.0732699,
+				"tags": {
+					"amenity": "cafe",
+					"cuisine": "coffee_shop",
+					"name": "Starbucks"
+				}
+			}
+		]
+	}
+}
