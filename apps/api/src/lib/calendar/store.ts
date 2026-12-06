@@ -109,7 +109,7 @@ export async function sourceWire(userId: string, id: string) {
  * row is locked first, so two syncs of the same source cannot interleave
  * and duplicate rows.
  */
-export async function replaceSourceEvents(
+export async function syncSourceEvents(
 	userId: string,
 	sourceId: string,
 	rows: EventRow[],
@@ -226,7 +226,7 @@ export async function syncDevice(
 	now = new Date(),
 ) {
 	const src = await deviceSource(userId, now);
-	await replaceSourceEvents(userId, src.id, toRows(events), {}, now);
+	await syncSourceEvents(userId, src.id, toRows(events), {}, now);
 	return (await sourceWire(userId, src.id)) as CalendarSource;
 }
 
@@ -301,7 +301,7 @@ export async function addLink(
 		.returning();
 	if (!row) throw new Error("calendar source insert failed");
 	try {
-		await replaceSourceEvents(userId, row.id, toRows(parsed.events), {}, now);
+		await syncSourceEvents(userId, row.id, toRows(parsed.events), {}, now);
 	} catch (e) {
 		await db.delete(calendarSources).where(eq(calendarSources.id, row.id));
 		throw e;
@@ -343,7 +343,7 @@ export function syncLink(
 				.where(eq(calendarSources.id, row.id));
 			return;
 		}
-		await replaceSourceEvents(
+		await syncSourceEvents(
 			userId,
 			row.id,
 			toRows(parsed.events),

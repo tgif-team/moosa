@@ -97,8 +97,28 @@ export function toRows(events: ImportedEvent[]): EventRow[] {
 
 export type StoredEventRow = EventRow & { id: string };
 
-const rowKey = (r: EventRow) =>
-	`${r.kind}|${r.startsAt.getTime()}|${r.endsAt.getTime()}|${r.title}`;
+/**
+ * Half an emoji (a lone surrogate), left when a long title is cut at
+ * `maxTitleLength`. Node's UTF-8 encoding turns it into U+FFFD on the way to
+ * the database, so the stored title has U+FFFD there.
+ */
+const LONE_SURROGATE =
+	/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * An event row as the database will hold it. Typed by EventRow's fields, so
+ * a field added to EventRow must be added here too, or the type-check fails.
+ */
+const rowKey = (r: EventRow) => {
+	const k: Record<keyof EventRow, string | number> = {
+		kind: r.kind,
+		startsAt: r.startsAt.getTime(),
+		endsAt: r.endsAt.getTime(),
+		title: r.title.replace(LONE_SURROGATE, "�"),
+	};
+	// The title last, so a "|" in it cannot blur the other fields.
+	return `${k.kind}|${k.startsAt}|${k.endsAt}|${k.title}`;
+};
 
 /**
  * What a sync must change (#276): a stored row whose kind, title and times

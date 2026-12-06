@@ -464,6 +464,30 @@ describe("source sync diff (#276)", () => {
 		);
 	});
 
+	test("an event that only ends later is replaced", () => {
+		const longer = row(
+			"Előadás",
+			"2026-12-07T08:00:00Z",
+			"2026-12-07T10:00:00Z",
+		);
+		assert.deepEqual(
+			diffEventRows(stored, [longer, birthday, examDeadline, examBlock]),
+			{ remove: ["a"], insert: [longer] },
+		);
+	});
+
+	test("a long title cut in the middle of an emoji keeps its row", () => {
+		// 199 letters + "😀" cut at 200 code units leaves half the emoji;
+		// Postgres stores that half as U+FFFD.
+		const sent = `${"a".repeat(199)}😀`.slice(0, 200);
+		const kept = `${"a".repeat(199)}�`;
+		const at = ["2026-12-07T08:00:00Z", "2026-12-07T09:00:00Z"] as const;
+		assert.deepEqual(
+			diffEventRows([{ id: "e", ...row(kept, ...at) }], [row(sent, ...at)]),
+			{ remove: [], insert: [] },
+		);
+	});
+
 	test("the kind is part of what must match", () => {
 		const asClass = { ...examDeadline, kind: "class" as const };
 		assert.deepEqual(diffEventRows([{ id: "c", ...examDeadline }], [asClass]), {
