@@ -110,6 +110,7 @@ type Card = {
 	title?: string;
 	detail?: string | null;
 	seq?: number;
+	asked?: number;
 	ok?: boolean;
 };
 type Reply = { json: Card; seq: number; ms: number };
@@ -344,11 +345,12 @@ async function main() {
 			const before = await a.probe();
 			const { seq, reply } = await ask(a.say);
 			actionTimes.push(turn(`A${i + 1}.`, a.say, reply).ms);
-			const card =
-				reply?.json.type === "proposal"
-					? reply
-					: reply &&
-						(await waitFor(seq, (c) => c.type === "proposal", Date.now(), 20));
+			const card = await waitFor(
+				seq,
+				(c) => c.type === "proposal" && c.asked === seq,
+				Date.now(),
+				120,
+			);
 			if (!card) return "no card";
 			console.log(
 				`card: ${card.json.title}${card.json.detail ? ` (${card.json.detail})` : ""}`,
