@@ -16,7 +16,7 @@ import {
 } from "@/components/ui";
 import { formatSigned } from "@/lib/balance";
 import { splitMoney } from "@/lib/display";
-import { useFeedDetail, useRecategorise } from "@/lib/feed";
+import { useFeedDetail, useRecategorise, useSeenItem } from "@/lib/feed";
 import { settled } from "@/lib/haptics";
 import { useMoosaContext } from "@/lib/moosa-context";
 import { dayTitle } from "@/lib/period-dates";
@@ -184,6 +184,7 @@ export function HeroTitle({
 }) {
 	return (
 		<View style={styles.heroTitle}>
+			{/* Its place is kept while loading, so the name never jumps. */}
 			{item ? (
 				<MerchantMark
 					logo={item.logo}
@@ -193,7 +194,9 @@ export function HeroTitle({
 					person={item.person}
 					size={48}
 				/>
-			) : null}
+			) : (
+				<View style={styles.markWait} />
+			)}
 			<Text
 				variant="title"
 				tone="onDark"
@@ -213,7 +216,8 @@ export function HeroTitle({
  */
 export function MoneyInDetail({ id }: { id: string }) {
 	const detail = useFeedDetail(id).data;
-	const item = detail?.item;
+	const seen = useSeenItem(id);
+	const item = detail?.item ?? seen;
 	const amount = item ? splitMoney(item.money) : null;
 	useMoosaContext(
 		item
@@ -265,6 +269,12 @@ const styles = StyleSheet.create({
 		marginBottom: space.sm,
 	},
 	titleText: { flex: 1 },
+	markWait: {
+		width: 48,
+		height: 48,
+		borderRadius: 24,
+		backgroundColor: "rgba(255,255,255,0.12)",
+	},
 	editor: { gap: space.md },
 	current: { flexDirection: "row", alignItems: "center", gap: space.md },
 	flex: { flex: 1, gap: 2 },

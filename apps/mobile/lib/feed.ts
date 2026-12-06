@@ -1,5 +1,5 @@
 // The Money feed (#267): months of the thread, search, one item's detail.
-import type { FeedFilter, Recategorise } from "@moosa/shared";
+import type { FeedFilter, FeedItem, Recategorise } from "@moosa/shared";
 import {
 	useInfiniteQuery,
 	useMutation,
@@ -24,6 +24,25 @@ function keepLogos<T extends { logos?: Record<string, string> }>(out: T): T {
 	for (const [domain, uri] of Object.entries(out.logos ?? {}))
 		icons.set(domain, uri);
 	return out;
+}
+
+type Days = { days?: { items: FeedItem[] }[] };
+
+/**
+ * The row the user just tapped, from a feed already loaded (#308): a detail
+ * screen draws its name and logo at once instead of after its own load.
+ */
+export function useSeenItem(id: string | undefined): FeedItem | undefined {
+	const qc = useQueryClient();
+	if (!id) return undefined;
+	for (const [, data] of qc.getQueriesData<Days & { pages?: Days[] }>({
+		queryKey: feedKey,
+	})) {
+		for (const page of data?.pages ?? [data ?? {}])
+			for (const day of page.days ?? [])
+				for (const item of day.items) if (item.id === id) return item;
+	}
+	return undefined;
 }
 
 /** A known shop's icon, ready to draw; null: initials. */
