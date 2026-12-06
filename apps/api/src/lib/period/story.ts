@@ -50,7 +50,8 @@ export function guardStory(
 ): string | null {
 	const text = raw?.trim().replace(/\s+/g, " ");
 	if (!text || text.length > STORY_MAX_CHARS) return null;
-	if ((text.match(/[.!?](\s|$)/g) ?? []).length > 1) return null;
+	if (text.includes("!")) return null;
+	if ((text.match(/[.?](\s|$)/g) ?? []).length > 1) return null;
 	if (inventedNumber(text, input) !== undefined) return null;
 	const lower = text.toLowerCase();
 	if (BANNED_WORDS.some((w) => new RegExp(`\\b${w}\\b`).test(lower)))

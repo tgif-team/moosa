@@ -34,7 +34,7 @@ import {
 	type PeriodIn,
 	type PeriodTx,
 } from "./compute";
-import { comparableSpans, weeksBefore } from "./dates";
+import { comparableSpans, earliest, weeksBefore } from "./dates";
 
 /** Day context is read for periods up to this long (a quarter). */
 export const CONTEXT_MAX_DAYS = 92;
@@ -230,12 +230,13 @@ export async function getPeriod(
 	opts: { from: string; to: string; unit: PeriodUnit; today: string },
 ): Promise<PeriodSummary> {
 	const { from, to, unit, today } = opts;
-	const through = to < today ? to : today;
+	const through = earliest(to, today);
 	const dataStart = await firstDay(userId);
-	const back = [
-		...comparableSpans(from, through, unit, dataStart),
-		...weeksBefore(from, dataStart),
-	].reduce((a, s) => (s.from < a ? s.from : a), from);
+	const back = earliest(
+		from,
+		...comparableSpans(from, through, unit, dataStart).map((s) => s.from),
+		...weeksBefore(from, dataStart).map((s) => s.from),
+	);
 	const [txs, ins, looks, days] = await Promise.all([
 		loadTxs(userId, back, to),
 		loadIns(userId, from, to),

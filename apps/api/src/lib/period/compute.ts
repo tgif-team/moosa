@@ -185,27 +185,33 @@ export function usualFor(
 	currency: string,
 ): Usual | null {
 	const { from, through, unit, dataStart } = input;
-	let spans: Span[] = comparableSpans(from, through, unit, dataStart);
+	const tally = (spans: Span[]) => {
+		const totals = spans.map(() => 0);
+		const cats = new Map<string, number[]>();
+		for (const t of everyday) {
+			if (t.currency !== currency) continue;
+			const i = spans.findIndex((s) => within(t.date, s));
+			if (i < 0) continue;
+			totals[i] = (totals[i] ?? 0) + t.amount;
+			const key = t.category ?? "other";
+			const row = cats.get(key) ?? spans.map(() => 0);
+			row[i] = (row[i] ?? 0) + t.amount;
+			cats.set(key, row);
+		}
+		// A stretch with nothing in it at all is a gap in the data, not a usual.
+		const active = totals.filter((x) => x > 0).length;
+		return { spans, totals, cats, active };
+	};
 	let basis: PeriodUsual["basis"] = "periods";
 	let scale = 1;
-	if (spans.length < USUAL_MIN_SAMPLES) {
-		spans = weeksBefore(from, dataStart);
+	let t = tally(comparableSpans(from, through, unit, dataStart));
+	if (t.active < USUAL_MIN_SAMPLES) {
+		t = tally(weeksBefore(from, dataStart));
 		basis = "weeks";
 		scale = (daysBetween(from, through) + 1) / 7;
-		if (spans.length < USUAL_MIN_SAMPLES) return null;
+		if (t.active < USUAL_MIN_SAMPLES) return null;
 	}
-	const totals = spans.map(() => 0);
-	const cats = new Map<string, number[]>();
-	for (const t of everyday) {
-		if (t.currency !== currency) continue;
-		const i = spans.findIndex((s) => within(t.date, s));
-		if (i < 0) continue;
-		totals[i] = (totals[i] ?? 0) + t.amount;
-		const key = t.category ?? "other";
-		const row = cats.get(key) ?? spans.map(() => 0);
-		row[i] = (row[i] ?? 0) + t.amount;
-		cats.set(key, row);
-	}
+	const { spans, totals, cats } = t;
 	const s = spread(totals.map((x) => x * scale));
 	return {
 		usual: {
@@ -231,6 +237,8 @@ function statusOf(
 	total: number,
 ): PeriodCategory["status"] {
 	const margin = Math.max(0.05 * Math.max(total, u.median), 1);
+	// Nothing on it in any earlier stretch: new, not "above".
+	if (u.high === 0 && spent > 0) return "new";
 	if (spent - u.high >= margin) return "above";
 	if (u.low - spent >= margin) return "below";
 	return "within";
@@ -573,11 +581,14 @@ export function whyLines(w: WhyInput): PeriodWhy {
 			diff: Number(c.usual?.low.amount) - Number(c.spent.amount),
 		}))
 		.sort((a, b) => b.diff - a.diff)[0];
+	const fresh = w.categories.find((c) => c.status === "new" && c.share >= 0.1);
 	let categories: string | null = null;
 	if (above) {
 		const ctx = contextWords(w.catTxs.get(above.c.category) ?? [], w.days);
 		categories = `${above.c.label} ran ${m(above.diff)} past your usual${ctx ? `, ${ctx}` : ""}.`;
-	} else if (below)
+	} else if (fresh)
+		categories = `${fresh.label} is new this time: ${m(Number(fresh.spent.amount))}, none in ${w.usual?.against ?? "the weeks before"}.`;
+	else if (below)
 		categories = `${below.c.label} came in ${m(below.diff)} under your usual.`;
 	else if (w.categories[0] && w.spent > 0) {
 		const top = w.categories[0];

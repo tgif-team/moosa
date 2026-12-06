@@ -193,7 +193,7 @@ test("a category is above, within or below its usual range", () => {
 	assert.equal(by.coffee?.share, 0.5);
 });
 
-test("a category with no history is above a usual of nothing", () => {
+test("a category with no history is new, not above", () => {
 	const s = run({
 		txs: [
 			...history({ groceries: 2000 }),
@@ -201,8 +201,17 @@ test("a category with no history is above a usual of nothing", () => {
 		],
 	});
 	const t = s.categories.find((c) => c.category === "transport");
-	assert.equal(t?.status, "above");
+	assert.equal(t?.status, "new");
 	assert.equal(t?.usual?.median.amount, "0.00");
+});
+
+test("stretches with no spending at all are a data gap, not a usual of nothing", () => {
+	const s = run({
+		dataStart: "2025-01-01",
+		txs: [tx("2026-12-01", 1000, { category: "transport" })],
+	});
+	assert.equal(s.usual, null);
+	assert.equal(s.categories[0]?.status, null);
 });
 
 test("too few comparable stretches fall back to scaled weeks", () => {

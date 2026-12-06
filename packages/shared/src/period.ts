@@ -92,7 +92,8 @@ export const periodCategorySchema = z.object({
 	share: z.number().min(0).max(1),
 	count: z.number().int().min(0),
 	usual: usualRangeSchema.nullable(),
-	status: z.enum(["above", "within", "below"]).nullable(),
+	/** "new": nothing on it in the stretches the usual is made of. */
+	status: z.enum(["above", "within", "below", "new"]).nullable(),
 });
 export type PeriodCategory = z.infer<typeof periodCategorySchema>;
 

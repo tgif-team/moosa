@@ -53,7 +53,7 @@ export function comparableSpans(
 			// A whole month against whole months; 1–6 December against 1–6 November.
 			const end =
 				through === lastOfMonth(through) ? full : addDays(start, length - 1);
-			push({ from: start, to: end < full ? end : full });
+			push({ from: start, to: earliest(end, full) });
 		}
 	} else if (length <= USUAL_CUSTOM_MAX_DAYS) {
 		for (let k = 1; k <= USUAL_CUSTOM_BACK; k++)
@@ -166,5 +166,9 @@ export function spread(values: number[]) {
 		high: quantile(s, 0.75),
 	};
 }
+
+/** The earlier of some dates (strings, so not Math.min). */
+export const earliest = (...dates: string[]): string =>
+	[...dates].sort()[0] as string;
 
 export const within = (date: string, s: Span) => date >= s.from && date <= s.to;
