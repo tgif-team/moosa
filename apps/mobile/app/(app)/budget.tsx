@@ -2,11 +2,10 @@ import { incomeLabel } from "@moosa/shared";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Sheet, SheetNote, SheetSave } from "@/components/connections/Sheet";
-import { paydayWords } from "@/components/money/BudgetCard";
 import { Field } from "@/components/onboarding/Field";
 import { Button, Loading, Text } from "@/components/ui";
 import { errorText, LATER } from "@/lib/connections-data";
-import { formatMoney } from "@/lib/display";
+import { formatMoney, paydayWords } from "@/lib/display";
 import { useBudget, useSetBudget } from "@/lib/money";
 import { space } from "@/lib/theme";
 
@@ -44,7 +43,7 @@ export default function BudgetScreen() {
 			title="Your monthly budget"
 			status={
 				budget?.monthly
-					? `${formatMoney(budget.monthly)} · ${yours ? "your figure" : "from your income"}`
+					? `${formatMoney(budget.monthly)}, ${yours ? "your figure" : "from your income"}`
 					: "Not set yet"
 			}
 			on={Boolean(budget?.monthly)}

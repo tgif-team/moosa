@@ -82,12 +82,12 @@ export function Breakdown({
 							) : null}
 						</View>
 						<Text variant="label" tone="muted">
-							{`${Math.round(c.share * 100)} % · ${c.count} ${c.count === 1 ? "purchase" : "purchases"}`}
+							{`${Math.round(c.share * 100)} %, ${c.count} ${c.count === 1 ? "purchase" : "purchases"}`}
 							{c.status && c.status !== "within" ? (
 								<Text
 									variant="label"
 									tone={over ? "default" : "muted"}
-								>{` · ${STATUS[c.status]}`}</Text>
+								>{`, ${STATUS[c.status]}`}</Text>
 							) : null}
 						</Text>
 					</View>

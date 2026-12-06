@@ -33,7 +33,7 @@ export default function Knows() {
 			"Moosa will stop using this and won't suggest it again.",
 			[
 				{ text: "Cancel", style: "cancel" },
-				{ text: "That's not me", onPress: () => takeBack.mutate(remove) },
+				{ text: "Stop using it", onPress: () => takeBack.mutate(remove) },
 			],
 		);
 	};

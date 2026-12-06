@@ -51,6 +51,7 @@ Real bank-notification reading (dropped from the plan, see decision 15), Health 
 | 15 | (Sat 5 Dec) The iOS notification and Shortcut route is not pursued in the hackathon: #6 and #39 are closed, the idea stays as L9 in [FEATURES_LATER.md](FEATURES_LATER.md). This replaces the spike in decision 3; the injector stays as a demo tool only. |
 | 16 | (Sat 5 Dec) The demo shows the bank connection as a short, separate step on its own account with the sandbox test bank, and says it is a test bank. The seeded persona stays the main story. Changed the same night (Márton): the test bank is our own, served by our server, instead of Enable Banking's sandbox. |
 | 17 | (Sun 6 Dec) Onboarding gets a "What do you do?" step right after the goal (account, goal, what you do, bank, calendar, location, done), because the owner asked for it. It uses the same chips and the same save as Settings' "What you do" (studying, working, your own), and saves them to the profile for later (nothing reads them yet); it can be skipped. |
+| 18 | (Sun 6 Dec) Goal words that say "less" ("kevesebb") make a spending limit; with a saving word (save, put aside, fund, spórol, félretesz) they make a saving goal. When the model still guesses saving for "less" words without one, Moosa asks one question instead of guessing, because a wrongly drafted saving goal goes silent (no score signal, no tracking). Decided in #230; the build was #248, now part of #262. |
 
 ## Judging criteria and how the MVP answers them
 
