@@ -1,6 +1,7 @@
 import type { TodayResponse } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
+import { PlanRow } from "@/components/days/PlanRow";
 import { untilWords } from "@/components/money/SafeToSpend";
 import { Group, GroupRow, ScoreBar } from "@/components/ui";
 import { formatSigned, useSafeToSpend } from "@/lib/balance";
@@ -93,6 +94,7 @@ export function TodayRows({
 					onPress={() => router.navigate(historyHref(review.date))}
 					chevron
 				/>
+				<PlanRow />
 			</Group>
 		</View>
 	);

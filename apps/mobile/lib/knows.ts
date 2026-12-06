@@ -8,6 +8,7 @@ const SECTIONS: { title: string; kinds: KnowsLine["kind"][] }[] = [
 	{ title: "You confirmed", kinds: ["habit"] },
 	{ title: "Your answers", kinds: ["pattern", "answers"] },
 	{ title: "People and money in", kinds: ["people", "group", "split"] },
+	{ title: "Your days", kinds: ["days"] },
 	{ title: "At checkout", kinds: ["pauses"] },
 	{ title: "Your usual", kinds: ["usual"] },
 ];

@@ -12,6 +12,7 @@ import { chat } from "./routes/chat";
 import { checkin } from "./routes/checkin";
 import { commitments } from "./routes/commitments";
 import { days } from "./routes/days";
+import { daysLearn } from "./routes/days-learn";
 import { deck } from "./routes/deck";
 import { demo } from "./routes/demo";
 import { feed } from "./routes/feed";
@@ -53,6 +54,7 @@ export const app = new Hono()
 	.route("/checkin", checkin)
 	.route("/commitments", commitments)
 	.route("/days", days)
+	.route("/days", daysLearn)
 	.route("/deck", deck)
 	.route("/demo", demo)
 	.route("/feed", feed)

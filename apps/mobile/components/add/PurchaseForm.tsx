@@ -18,6 +18,9 @@ import {
 	whatError,
 } from "@/lib/add";
 import { useAddPurchase } from "@/lib/add-data";
+import { purchaseTime } from "@/lib/days-data";
+import { dayName, shiftDate } from "@/lib/days-plan";
+import { localDate } from "@/lib/display";
 import { settled, tap } from "@/lib/haptics";
 import { CONTEXT_CHOICES, contextCopy } from "@/lib/purchase-context-copy";
 import { space, type } from "@/lib/theme";
@@ -31,18 +34,31 @@ const REVEAL_BELOW = 220;
  * like what it was. The amount field opens with the keyboard, so cash is two
  * taps from any tab plus typing. Mistakes show only after a tap on Add.
  */
-export function PurchaseForm({ onDone }: { onDone: () => void }) {
+export function PurchaseForm({
+	onDone,
+	date = null,
+}: {
+	onDone: () => void;
+	/** A day picked on Your days (#268): an older one fixes the date. */
+	date?: string | null;
+}) {
 	const add = useAddPurchase();
+	const today = localDate(new Date());
+	// Today and yesterday keep the pills; an older day is that day, no time.
+	const older = date !== null && date < shiftDate(today, -1) ? date : null;
 	const [digits, setDigits] = useState("");
 	const [what, setWhat] = useState("");
-	const [when, setWhen] = useState<When>("Now");
+	const [when, setWhen] = useState<When>(
+		date === shiftDate(today, -1) ? "Yesterday" : "Now",
+	);
 	const [kind, setKind] = useState<PurchaseContextKind | null>(null);
 	const [tried, setTried] = useState(false);
 
 	const submit = () => {
 		setTried(true);
-		const body = purchaseBody({ digits, what, when, kind }, new Date());
-		if (!body) return;
+		const draft = purchaseBody({ digits, what, when, kind }, new Date());
+		if (!draft) return;
+		const body = older ? { ...draft, ...purchaseTime(older, null) } : draft;
 		add.mutate(body, {
 			onSuccess: () => {
 				settled();
@@ -76,18 +92,25 @@ export function PurchaseForm({ onDone }: { onDone: () => void }) {
 				revealBelow={REVEAL_BELOW}
 				error={tried ? (whatError(what) ?? undefined) : undefined}
 			/>
-			<View style={styles.group}>
-				<Text variant="label">{addCopy.whenLabel}</Text>
-				<PillTabs
-					options={WHEN_OPTIONS}
-					value={when}
-					onChange={(w) => {
-						tap();
-						setWhen(w);
-					}}
-					onDark
-				/>
-			</View>
+			{older ? (
+				<View style={styles.group}>
+					<Text variant="label">{addCopy.whenLabel}</Text>
+					<Text variant="body">{dayName(older, today)}</Text>
+				</View>
+			) : (
+				<View style={styles.group}>
+					<Text variant="label">{addCopy.whenLabel}</Text>
+					<PillTabs
+						options={WHEN_OPTIONS}
+						value={when}
+						onChange={(w) => {
+							tap();
+							setWhen(w);
+						}}
+						onDark
+					/>
+				</View>
+			)}
 			<View style={styles.group}>
 				<Text variant="label">{addCopy.kindLabel}</Text>
 				<View
