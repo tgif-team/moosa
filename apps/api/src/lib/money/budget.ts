@@ -57,7 +57,9 @@ export async function budgetFor(
 	// "Not spending" (paying back, own money) is left out of the score like a
 	// bill, but it is not a bill: it must not lower the budget.
 	const summary = buildSummary(
-		purchases.filter((p) => p.category !== "transfer"),
+		purchases.filter(
+			(p) => p.category !== "transfer" && p.category !== "saved",
+		),
 		[],
 	);
 	const fixedCurrency = summary.currency;

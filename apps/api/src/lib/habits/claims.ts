@@ -193,7 +193,9 @@ export function checkClaim(raw: unknown, list: PurchaseList): ClaimResult {
 	);
 	const categories = new Set(
 		list.lines.flatMap((l) =>
-			l.category && l.category !== "other" ? [l.category] : [],
+			l.category && l.category !== "other" && l.category !== "dont_remember"
+				? [l.category]
+				: [],
 		),
 	);
 	const known = (f: ClaimFilter): ClaimFilter | string => {

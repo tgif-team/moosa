@@ -44,6 +44,13 @@ export const BRANDS: readonly [RegExp, string, string][] = [
 	[/\bMOL\b/i, "MOL", "transport"],
 	[/\bOMV\b/i, "OMV", "transport"],
 	[/\bSHELL\b/i, "Shell", "transport"],
+	[/REVOLUT ?TRADING/i, "Revolut Trading", "saved"],
+	[/TRADING ?212/i, "Trading 212", "saved"],
+	[/\bLIGHTYEAR\b/i, "Lightyear", "saved"],
+	[/INTERACTIVE ?BROKERS|\bIBKR\b/i, "Interactive Brokers", "saved"],
+	[/\bXTB\b/i, "XTB", "saved"],
+	[/\bETORO\b/i, "eToro", "saved"],
+	[/\bDEGIRO\b/i, "DEGIRO", "saved"],
 ];
 
 export function cleanMerchant(raw: string) {

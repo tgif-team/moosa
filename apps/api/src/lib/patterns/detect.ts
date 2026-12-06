@@ -260,7 +260,13 @@ export function detectPatterns(
 	const byCategory = new Map<string, Purchase[]>();
 	for (const p of purchases) {
 		const category = p.row.category;
-		if (!category || category === "other" || fixed.has(p.row.id)) continue;
+		if (
+			!category ||
+			category === "other" ||
+			category === "dont_remember" ||
+			fixed.has(p.row.id)
+		)
+			continue;
 		byCategory.set(category, [...(byCategory.get(category) ?? []), p]);
 	}
 

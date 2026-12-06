@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EbTransaction } from "../src/lib/bank/client";
 import { toIncomes, toPurchases } from "../src/lib/bank/map";
+import { savingDestination } from "../src/lib/categorise/savings";
 import {
 	keyOf,
 	looksLikePerson,
@@ -24,7 +25,7 @@ test("money in from others is kept, own movements and pending are not", () => {
 			remittance_information: ["Munkabér november"],
 		}),
 		entry({ debtor: { name: "Kovács Anna" } }),
-		entry({ remittance_information: ["Top-up from Revolut savings vault"] }),
+		entry({ remittance_information: ["Exchanged to EUR"] }),
 		entry({ debtor: { name: "Péntek Gábor" }, status: "PDNG" }),
 		entry({ credit_debit_indicator: "DBIT", creditor: { name: "Lidl" } }),
 		entry({
@@ -45,6 +46,25 @@ test("money in from others is kept, own movements and pending are not", () => {
 			],
 		],
 	);
+});
+
+test("money back from a vault is from_savings", () => {
+	const incomes = toIncomes([
+		entry({ remittance_information: ["Top-up from Revolut savings vault"] }),
+	]);
+	assert.deepEqual(
+		incomes.map((i) => i.category),
+		["from_savings"],
+	);
+});
+
+test("a vault destination has one key in both directions", () => {
+	assert.equal(
+		savingDestination("To pocket HUF Ski").key,
+		savingDestination("Pocket withdrawal HUF Ski").key,
+	);
+	assert.equal(savingDestination("To savings vault").name, "Savings vault");
+	assert.equal(savingDestination("To savings vault").key, "savingsvault");
 });
 
 test("a payment to a person is a purchase with the same key its income uses", () => {

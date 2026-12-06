@@ -17,6 +17,7 @@ const NOT_INCOME = new Set([
 	"refund",
 	"interest",
 	"own_account",
+	"from_savings",
 	"paid_back",
 	"gift",
 	"other_income",
