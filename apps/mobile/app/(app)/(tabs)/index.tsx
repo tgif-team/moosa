@@ -113,6 +113,8 @@ export default function Today() {
 	const yesterdayReady =
 		dayFrom(query.data, dateOf("Yesterday", today)) !== undefined;
 	const opened = useRef<string | null>(null);
+	// A demo reset forgets the day: the flow may open again in this session.
+	if (done === null && opened.current !== null) opened.current = null;
 	useFocusEffect(
 		useCallback(() => {
 			if (opened.current === today) return;

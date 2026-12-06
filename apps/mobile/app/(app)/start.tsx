@@ -347,7 +347,7 @@ function Today({ review, date }: { review: TodayResponse; date: string }) {
 					) : null}
 					{room && roomMoney ? (
 						<Stat
-							label={`${room.label}, room today`}
+							label={`${room.label.charAt(0).toUpperCase()}${room.label.slice(1)} room today`}
 							value={roomMoney.value}
 							unit={roomMoney.unit}
 							onDark
