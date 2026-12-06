@@ -11,20 +11,38 @@ export const AGENT_BUDGET_MS = 20_000;
 const TEMPERATURE = 0.6;
 const TOOL_OUTPUT_CHARS = 4000;
 const LIST_MARKER = /^\s*\d+[.)]\s/gm;
+const CLAIMED =
+	/\b(?:(?:is|are|has been|have been) now|now (?:is|are)|(?:has|have) been|I(?:'ve| have| will|'ll)(?: now)?)\s+(?:categori[sz]ed|categori[sz]e|filed|file|marked|mark|logged|log|saved|save|set|added|add|removed|remove|deleted|delete|updated|update|renamed|rename|changed|change)\b|^\s*(?:Added|Logged|Saved|Done|Removed|Deleted|Updated|Set)\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun|yester|to)day (?:is )?logged\b|(?<!\p{L})(?:beállítottam|kategorizáltam|besoroltam|hozzáadtam|rögzítettem|töröltem|elmentettem|átneveztem|megjelöltem|naplóztam)(?!\p{L})/imu;
+
+const TAP_CARD = /\btap\b[^.!?\n]*\bcards?\b|koppints[^.!?\n]*kártyá/iu;
+
+export function claimsChange(body: string): boolean {
+	return CLAIMED.test(body);
+}
+
+function retryLine(why: string): string {
+	if (why.startsWith("it mentions a card"))
+		return "Your reply was refused: it tells the user to tap a card, but you made no card in this turn. Call the write tool for the change they asked for now, or answer without mentioning a card.";
+	if (why.startsWith("it says a change is done"))
+		return "Your reply was refused: it says a change is done, but nothing changes until the user taps the card. If you have not called a write tool for it, call it now; then say in one short sentence what the card will do once they tap it.";
+	return `Your reply was refused: ${why}. Use only numbers written in the tool results or the user's message, exactly as written. If the tools found nothing, say you can't find it, with no numbers.`;
+}
 
 export const AGENT_RULES = [
 	"Answer the user's questions about their own money, purchases, goals and days, using the tools. Answer what was asked and nothing else.",
 	'Be as short as the question needs: one sentence for "how much at Wolt", a short list for "top categories".',
 	"Take every number from a tool result or the context, written exactly as there. Never add, subtract, average or work out percentages yourself.",
+	"When the tools find nothing for a shop, category or period, say plainly that you can't find it, with no amounts: never write 0 Ft for something that is not in the data.",
 	"Read before you change: look up the purchase or the spending first. Before proposing a limit goal, read spending for its category.",
-	"Propose a change only by calling a write tool. The user confirms it on a card, so never say a change is done, saved or removed.",
+	'Propose a change only by calling a write tool. The user confirms it on a card, so never say a change is done, added, logged, set or categorised: say in one short sentence what the card will do once they tap it, like "Tap the card to file Szimpla Kert under bars."',
+	"Propose only the change the user asks for in this message. Never propose a change from an earlier turn unless they ask for it again.",
 	"When a change is ambiguous, ask one short clarifying question.",
-	"A card already shown waits for the user's tap: never propose it again or repeat its text unless the user asks for that change again.",
+	"A card already shown waits for the user's tap: never propose it again or repeat its text unless the user asks for that change again. Mention only the cards you made in this turn.",
 	"Decide from the conversation whether the message continues the last topic or starts a new one. Never carry a period, shop or focus into a new topic.",
 	"A payment to a person is not a purchase unless the user said so.",
 	"Give no advice on investing, loans or financial products, and say so in your own words.",
 	"When the message is not about the user's money or days, answer with one friendly line that brings it back to them.",
-	"After answering, offer the obvious next step.",
+	'Put the obvious next step in suggestions, not in the answer. Never end the answer with an offer like "Want me to...?".',
 	"Reply in the user's language, given as language (en or hu). In Hungarian use the informal te.",
 	"Write dates in tool arguments as YYYY-MM-DD, worked out from today in the context.",
 	"Use light markdown only: **bold**, and lists with lines starting with - or 1. No tables, headings or emoji.",
@@ -134,7 +152,13 @@ export async function runAgent(
 			guardWhy(body.replace(LIST_MARKER, "- "), {
 				pack: ctx.pack,
 				tools: outputs,
-			}) ?? (asksUser(body) ? "it asks the user to share something" : null);
+				question: ctx.question,
+			}) ??
+			(asksUser(body) ? "it asks the user to share something" : null) ??
+			(claimsChange(body) ? "it says a change is done" : null) ??
+			(cards.length === 0 && TAP_CARD.test(body)
+				? "it mentions a card, but no card was made"
+				: null);
 		if (why === null)
 			return {
 				by: "model",
@@ -240,11 +264,7 @@ export async function runAgent(
 					content: serialise(out),
 				});
 			}
-			if (retry)
-				messages.push({
-					role: "user",
-					content: `Your reply was refused: ${retry}. Use only numbers written in the tool results, exactly as written.`,
-				});
+			if (retry) messages.push({ role: "user", content: retryLine(retry) });
 		}
 		return { by: "error", why: "no reply", steps, tools };
 	} catch (error) {

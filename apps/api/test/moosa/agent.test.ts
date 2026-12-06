@@ -7,6 +7,7 @@ import {
 	AGENT_BUDGET_MS,
 	AGENT_RULES,
 	ASK_MODEL,
+	claimsChange,
 	runAgent,
 } from "../../src/lib/moosa/agent";
 import type { AnyTool, ToolCtx } from "../../src/lib/moosa/tools/types";
@@ -143,7 +144,7 @@ test("invented number is retried then error", async () => {
 	assert.match(out.by === "error" ? out.why : "", /999/);
 	assert.equal(
 		lastUser(twice.calls[2]),
-		"Your reply was refused: number not in the facts: 999. Use only numbers written in the tool results, exactly as written.",
+		"Your reply was refused: number not in the facts: 999. Use only numbers written in the tool results or the user's message, exactly as written. If the tools found nothing, say you can't find it, with no numbers.",
 	);
 
 	const fixed = script([
@@ -203,7 +204,7 @@ test("round five forces reply", async () => {
 		read(),
 		read(),
 		read(),
-		reply("Done: 61200."),
+		reply("Spent: 61200."),
 	]);
 	const out = await run(chat);
 	assert.equal(out.by, "model");
@@ -396,4 +397,34 @@ test("an answer without open_deck carries no open", async () => {
 	const { chat } = script([reply("Hello.")]);
 	const out = await run(chat);
 	assert.ok(out.by === "model" && !("open" in out));
+});
+
+test("a reply that says a change is done is a claim", () => {
+	for (const body of [
+		"Everything at Szimpla Kert is now categorised as **bars**.",
+		"Added: **cash lunch · 3 500 Ft · yesterday**.",
+		"I'll now categorise all Szimpla Kert purchases.",
+		"Friday logged as rough.",
+		"Beállítottam a havi kereted.",
+		"Átneveztem a célod.",
+	])
+		assert.equal(claimsChange(body), true, body);
+	for (const body of [
+		"Tap the card to file Szimpla Kert under bars.",
+		"You spent **12 000 Ft** at Wolt this week.",
+		"I can't find Sarok Bisztro in your purchases.",
+		"Your budget is set at 200 000 Ft a month.",
+	])
+		assert.equal(claimsChange(body), false, body);
+});
+
+test("a reply that points at a card it never made is retried", async () => {
+	const { calls, chat } = script([
+		read(),
+		reply("Tap the card to file it as rent."),
+		reply("You spent 61200."),
+	]);
+	const out = await run(chat);
+	assert.equal(out.by, "model");
+	assert.match(lastUser(calls[2]) ?? "", /you made no card in this turn/);
 });
