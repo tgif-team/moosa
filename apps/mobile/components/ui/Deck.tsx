@@ -47,7 +47,7 @@ export type DeckProps<T> = {
 const SHOWN = 3;
 /** Each card under the top: this much smaller, this far lower. */
 const STEP_SCALE = 0.05;
-const STEP_DROP = 12;
+const STEP_DROP = 10;
 
 const settle = { dampingRatio: 0.85, duration: 380 } as const;
 
@@ -191,13 +191,16 @@ function Slot({
 }
 
 const styles = StyleSheet.create({
-	top: { zIndex: 2 },
+	// Scaled from the bottom edge, so each card under peeks out below by its
+	// drop, narrower on both sides.
+	top: { zIndex: 2, transformOrigin: "bottom" },
 	under: {
 		position: "absolute",
 		top: 0,
 		left: 0,
 		right: 0,
 		overflow: "hidden",
-		borderRadius: 18,
+		borderRadius: 30,
+		transformOrigin: "bottom",
 	},
 });

@@ -409,32 +409,42 @@ function Buttons({
 }) {
 	return (
 		<View style={styles.buttons}>
-			<PressScale
-				accessibilityRole="button"
-				accessibilityLabel={deckCopy.later}
-				onPress={onLater}
-				style={[styles.round, styles.roundLater]}
-			>
-				<Icon
-					name="arrow.uturn.left"
-					size={20}
-					weight="semibold"
-					color={colors.onDark}
-				/>
-			</PressScale>
-			<PressScale
-				accessibilityRole="button"
-				accessibilityLabel={canYes ? "Accept Moosa's guess" : deckCopy.pickOne}
-				onPress={onYes}
-				style={[styles.round, styles.roundYes]}
-			>
-				<Icon
-					name={canYes ? "checkmark" : "hand.tap"}
-					size={22}
-					weight="bold"
-					color={colors.ink}
-				/>
-			</PressScale>
+			<View style={styles.button}>
+				<PressScale
+					accessibilityRole="button"
+					accessibilityLabel={deckCopy.later}
+					onPress={onLater}
+					style={[styles.round, styles.roundLater]}
+				>
+					<Icon
+						name="arrow.left"
+						size={20}
+						weight="semibold"
+						color={colors.onDark}
+					/>
+				</PressScale>
+				<Text variant="label" tone="onDarkMuted" importantForAccessibility="no">
+					{deckCopy.later}
+				</Text>
+			</View>
+			<View style={styles.button}>
+				<PressScale
+					accessibilityRole="button"
+					accessibilityLabel={canYes ? deckCopy.accept : deckCopy.pickOne}
+					onPress={onYes}
+					style={[styles.round, styles.roundYes]}
+				>
+					<Icon
+						name={canYes ? "checkmark" : "hand.tap"}
+						size={22}
+						weight="bold"
+						color={colors.ink}
+					/>
+				</PressScale>
+				<Text variant="label" tone="onDarkMuted" importantForAccessibility="no">
+					{canYes ? deckCopy.accept : deckCopy.pickOne}
+				</Text>
+			</View>
 		</View>
 	);
 }
@@ -535,6 +545,7 @@ const styles = StyleSheet.create({
 		gap: space.huge,
 		paddingTop: space.lg,
 	},
+	button: { alignItems: "center", gap: space.sm },
 	round: {
 		width: 60,
 		height: 60,

@@ -177,6 +177,8 @@ export const deckCopy = {
 	yes: (label: string) => `Yes, ${label}`,
 	tapToAnswer: "Tap to answer",
 	pickOne: "Pick one",
+	/** The round button that accepts Moosa's guess. */
+	accept: "Moosa's right",
 	somethingElse: "Something else",
 	wordsPlaceholder: "Or in your words",
 	send: "Save",
