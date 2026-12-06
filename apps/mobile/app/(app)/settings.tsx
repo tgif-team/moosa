@@ -1,9 +1,11 @@
+import type { Href } from "expo-router";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { DeleteDataGroup } from "@/components/settings/DeleteDataGroup";
 import { PrivacyGroup } from "@/components/settings/PrivacyGroup";
 import { Avatar, GlassSheet, Group, GroupRow, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
+import { formatSigned, useBalance } from "@/lib/balance";
 import { showBank } from "@/lib/connections";
 import {
 	useBankConnections,
@@ -37,6 +39,7 @@ export default function Settings() {
 	const calendar = useCalendarSources();
 	const pause = useMoosPause();
 	const budget = useBudget();
+	const balance = useBalance();
 
 	const spending = onboarding.data?.typicalSpending ?? null;
 	const leftOver = onboarding.data?.leftOver ?? null;
@@ -60,6 +63,10 @@ export default function Settings() {
 		connectionsDetail(connection),
 	);
 
+	// #270: the live balance, set or changed from here as well as from Money.
+	const balanceDetailText = detailFor(balance, () =>
+		balance.data?.money ? formatSigned(balance.data.money) : "Not set yet",
+	);
 	const budgetDetailText = detailFor(budget, () =>
 		budget.data?.monthly ? formatMoney(budget.data.monthly) : "Not set yet",
 	);
@@ -103,6 +110,13 @@ export default function Settings() {
 							params: { section: "month" },
 						})
 					}
+				/>
+				<GroupRow
+					icon="creditcard"
+					title="Your balance"
+					detail={balanceDetailText}
+					chevron
+					onPress={() => router.push("/balance" as Href)}
 				/>
 				<GroupRow
 					icon="banknote"
