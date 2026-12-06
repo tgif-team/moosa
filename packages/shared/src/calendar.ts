@@ -21,6 +21,12 @@ export const CALENDAR_LIMITS = {
 	staleAfterHours: 6,
 } as const;
 
+export function cutChars(s: string, max: number): string {
+	return Array.from(s.slice(0, 2 * max))
+		.slice(0, max)
+		.join("");
+}
+
 const isoDateTime = z.iso.datetime({ offset: true });
 
 export const calendarSourceKindSchema = z.enum(["device", "link"]);

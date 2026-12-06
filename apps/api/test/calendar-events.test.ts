@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CALENDAR_LIMITS, deviceSyncSchema } from "@moosa/shared";
+import { CALENDAR_LIMITS, cutChars, deviceSyncSchema } from "@moosa/shared";
 import {
 	diffEventRows,
 	type EventRow,
@@ -535,5 +535,24 @@ describe("source sync diff (#276)", () => {
 			remove: ["a", "b", "c", "d"],
 			insert: [],
 		});
+	});
+});
+
+describe("cutChars (#279)", () => {
+	const a = (n: number) => "a".repeat(n);
+	test("an emoji at the limit stays whole", () => {
+		assert.equal(cutChars(`${a(199)}😀tail`, 200), `${a(199)}😀`);
+	});
+	test("an emoji past the limit is dropped whole, never halved", () => {
+		assert.equal(cutChars(`${a(200)}😀`, 200), a(200));
+	});
+	test("counts characters, not UTF-16 units", () => {
+		assert.equal(cutChars("😀".repeat(300), 200), "😀".repeat(200));
+	});
+	test("short titles are unchanged", () => {
+		assert.equal(cutChars("Előadás", 200), "Előadás");
+	});
+	test("a flag at the cut keeps its first half, never U+FFFD (accepted)", () => {
+		assert.equal(cutChars(`${a(199)}🇭🇺`, 200), `${a(199)}🇭`);
 	});
 });
