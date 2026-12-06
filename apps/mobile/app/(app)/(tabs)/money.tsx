@@ -2,6 +2,7 @@ import type { PeriodSummary } from "@moosa/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { TeachEntry } from "@/components/money/TeachEntry";
 import { Breakdown } from "@/components/period/Breakdown";
 import { PeriodBars } from "@/components/period/PeriodBars";
 import { DaysList, Friends, RowList } from "@/components/period/PeriodLists";
@@ -211,6 +212,7 @@ export default function MoneyScreen() {
 					/>
 				</View>
 			) : null}
+			<TeachEntry />
 			{query.isError && !s ? (
 				<ErrorState
 					message="This period didn't load. Try again?"
