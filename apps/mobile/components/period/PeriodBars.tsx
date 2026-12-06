@@ -158,7 +158,13 @@ const styles = StyleSheet.create({
 	},
 	col: { flex: 1, alignItems: "center", gap: 4 },
 	barArea: { alignItems: "center", justifyContent: "flex-end", width: "100%" },
-	amount: { marginBottom: 3, fontVariant: ["tabular-nums"] },
+	// Wider than a thin bar, centred over it: "18k" over one of 31 bars.
+	amount: {
+		marginBottom: 3,
+		width: 44,
+		textAlign: "center",
+		fontVariant: ["tabular-nums"],
+	},
 	bar: { width: "100%", maxWidth: 30, borderRadius: radius.sm / 2 },
 	plain: { backgroundColor: colors.text },
 	heavy: { backgroundColor: colors.violet },
@@ -169,7 +175,12 @@ const styles = StyleSheet.create({
 		borderColor: colors.line,
 		borderStyle: "dashed",
 	},
-	day: { height: 14, fontVariant: ["tabular-nums"] },
+	day: {
+		height: 14,
+		width: 28,
+		textAlign: "center",
+		fontVariant: ["tabular-nums"],
+	},
 	usual: {
 		position: "absolute",
 		left: 0,
