@@ -12,6 +12,10 @@ const ft = (n: number) => `${String(n).replace(/\B(?=(\d{3})+$)/g, " ")} Ft`;
 
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 
+/** #240: her savings pocket for the Japan trip, and its weekly transfers. */
+export const JAPAN_POCKET = "Japan pocket";
+const JAPAN_TRANSFERS = 7;
+
 type Feel = "rough" | "low" | "okay" | "good" | "great";
 type Kind = "planned" | "needed" | "rough_day" | "treat" | "impulse";
 
@@ -52,7 +56,21 @@ export function buildPersonaV2(now: Date = new Date()) {
 		category,
 		occurredAt: at(day(back), time),
 	});
+	// #240: 10 000 Ft to her Japan pocket on Mondays for seven weeks, so the
+	// saving goal shows real progress (70 000 of 300 000, on track).
+	const japan = Array.from({ length: JAPAN_TRANSFERS }, (_, i) =>
+		paid(
+			`japan-${i + 1}`,
+			JAPAN_POCKET,
+			"To JAPAN pocket",
+			10000,
+			backOf(1, 0) + 7 * i,
+			"07:30",
+			"saved",
+		),
+	);
 	const bankPurchases = [
+		...japan,
 		paid("rent-1", "Varga Máté", "Varga Máté", 45000, 39, "08:05", "rent"),
 		paid("rent-2", "Varga Máté", "Varga Máté", 45000, 9, "08:05", "rent"),
 		paid(

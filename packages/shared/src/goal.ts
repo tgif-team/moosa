@@ -7,6 +7,10 @@ const limit = z.object({
 	subject: z.string().min(1),
 	cap: moneySchema,
 	period: z.enum(["day", "week", "month"]),
+	// #240/#249: what the user usually spent per period when Moosa sized the
+	// limit, and the cut they asked for ("15 000 less a week"); both optional.
+	usual: moneySchema.optional(),
+	cut: moneySchema.optional(),
 });
 
 const swap = z.object({

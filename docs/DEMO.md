@@ -9,7 +9,7 @@ Names: the product is **Moosa**, the checkout feature is **Pause**, the Chrome e
 | What | State before we start |
 | --- | --- |
 | Simulator A | Signed out, on the welcome screen (the fresh account is made live, at 0:30). The demo bank CSV (`tools/demo-csv/revolut-demo.csv`) is already in the simulator's Files. Notifications already allowed for the app |
-| Simulator B | The demo persona account: reset to seed that morning, which also sets its one goal, **limit, delivery, 10 000 Ft a week** (#143). Today checked once after the reset, then reset again and left on Demo controls, so the count-up is still to come (see Before going on stage). Reduce Motion off |
+| Simulator B | The demo persona account: reset to seed that morning, which also sets its two goals, **limit, delivery, 6 500 Ft a week** (sized 15 % under her usual 7 500, #240) and **Japan trip, 300 000 Ft by 1 July** (70 000 saved in her Japan pocket, on track, #240). Today checked once after the reset, then reset again and left on Demo controls, so the count-up is still to come (see Before going on stage). Reduce Motion off |
 | Chrome | MoosPause loaded, signed in as the persona, demo mode **off**, a food delivery order open, one click before checkout (wolt.com). On a clothes or electronics shop the Pause does not ask about her goal |
 | API and database | Running locally. The app and MoosPause now default to the deployed server, so point them at the local one |
 
@@ -53,7 +53,7 @@ Why two accounts: the fresh one shows onboarding and the CSV head start. The per
 
 **Avoid on stage.** Still true on `main` (65eb850):
 
-- Renaming her goal on the Goals tab. It still rewrites the words the goal matcher reads (`PATCH /api/goals/:id` takes `originalWords`, see the #194 comment). Since #185 a canteen purchase no longer counts as delivery, so the harm is smaller, but do not rename it on stage.
+- Renaming her goal from Settings or the Sunday check-in (the Goals tab has no edit since #240; goals change through Moosa). It still rewrites the words the goal matcher reads (`PATCH /api/goals/:id` takes `originalWords`, see the #194 comment). Since #185 a canteen purchase no longer counts as delivery, so the harm is smaller, but do not rename it on stage.
 - A goal change from Ask Moosa. It no longer rewrites the goal's words (#194, `goalCards` in `apps/api/src/lib/moosa/act.ts`), but it moves her number until the next reset, like any rehearsed goal.
 
 No longer needed: "what did I spend on delivery last month?" was avoided for a wrong total. #197 fixed it: the range is worked out in code as the calendar month and the answer names it (`rangeFromWords`, `apps/api/test/moosa/lookup.test.ts`). The real Mistral run of it was not done (see Open points).
@@ -63,6 +63,8 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 ### Bank connection step (decided 5 Dec; in the app since #80)
 
 A short, separate step on its own account, not the persona's: in onboarding's bank step tap **Connect**, choose **Moosa Test Bank** (our own, no sign-in), come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." The app side and the bank code are on `main` and deployed (#80); real banks for allow-listed team accounts are merged too (#153), and #46 is closed (the live connection works on the deployed server, #152). Still to do: show the test bank on its own account in a rehearsal. Where the step goes in the three minutes (instead of the CSV at 0:55, or after the close) is to be settled in rehearsal. If the test bank run fails, the CSV step stays and the bank connection is mentioned only.
+
+**#240 seed note:** her delivery limit is now 6 500 Ft a week (sized from her usual, about 7 500), and the v2 seed adds seven 10 000 Ft transfers to her Japan pocket, so the Japan goal is tracked and on track (70 000 of 300 000). On the test clock (Sat 5 Dec) the v1 persona reads **32** instead of 34 and the v2 persona **31**, still red, Off rhythm, with the same four reasons ("Food delivery went over this week's limit (18 100 Ft of 6 500 Ft)"; `apps/api/test/review/persona-demo.test.ts`, `demo-seed-v2.test.ts`). Read the number off the screen after the reset.
 
 **#272 seed note:** since the long-Tuesday streak (#272), the one Tuesday without fast food is the oldest one, and the v1 persona's Sat 5 Dec reads **34** instead of 35 (same four reasons; `apps/api/test/review/persona-demo.test.ts`). The persona also has a second goal, "Japan trip next summer" (save toward, untracked in the score). Read the v2 number off the screen.
 
@@ -225,7 +227,7 @@ Numbers are from the v2 seed on Sun 6 Dec (local API, rules only): usual Burger 
 ## Before going on stage
 
 - [ ] Database schema pushed for everything merged (`pnpm db:push`); #145 adds `hard_day_decisions` and `gym_checkins`, #66 adds `checkins`
-- [ ] Reset the persona to seed on the demo morning, **after the last rehearsal** (hidden demo menu or `pnpm db:seed <email>`). Since #143 a reset gives the same state every time: the persona's purchases, calendar and workouts, exactly one goal (limit, delivery, 10 000 Ft a week; any other goal on the account is removed), and no Pause checks or reflections, purchase answers, Moosa messages (so the 2-a-day nudge limit starts again), noticed habits or cached reviews. Since the v2 seed (#291) it also replaces check-ins and the budget with the persona's, so yesterday's morning check-in card is back after every reset (the v1 seed keeps both). Rehearse the Pause on another account if you don't want to reset afterwards
+- [ ] Reset the persona to seed on the demo morning, **after the last rehearsal** (hidden demo menu or `pnpm db:seed <email>`). Since #143 a reset gives the same state every time: the persona's purchases, calendar and workouts, exactly two goals (limit, delivery, 6 500 Ft a week, and saving for the Japan trip; any other goal on the account is removed), and no Pause checks or reflections, purchase answers, Moosa messages (so the 2-a-day nudge limit starts again), noticed habits or cached reviews. Since the v2 seed (#291) it also replaces check-ins and the budget with the persona's, so yesterday's morning check-in card is back after every reset (the v1 seed keeps both). Rehearse the Pause on another account if you don't want to reset afterwards
 - [ ] The reset does not clear Moosa's chat on the phone: if rehearsal nudges or Ask Moosa messages still show, use "Clear conversation" on the Moosa screen
 - [ ] After the reset, open Today once on simulator B and wait for the score (with a Mistral key the first review waits for Mistral). Check it shows red with the delivery reason. Tap nothing on the day card or the check-in
 - [ ] Then, right before going on stage: long-press the profile avatar, **Reset to seed** again, and **stay on Demo controls**. The count-up plays once per day on a phone; the check above used it up, and this reset (from the demo menu, not `pnpm db:seed`) brings it back. Swipe back to Today at 1:25

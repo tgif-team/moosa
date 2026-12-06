@@ -12,6 +12,7 @@ export * from "./deck";
 export * from "./feed";
 export * from "./goal";
 export * from "./goal-chat";
+export * from "./goal-progress";
 export * from "./gym";
 export * from "./habits";
 export * from "./import";

@@ -20,3 +20,18 @@ export function useGoals() {
 		retry: 1,
 	});
 }
+
+/** #240: where each goal stands this period; refreshed with the goals. */
+export function useGoalProgress() {
+	const { data: session } = authClient.useSession();
+	const userId = session?.user.id;
+	return useQuery({
+		queryKey: [...goalsKey, "progress", userId],
+		queryFn: () => parseResponse(api.api.goals.progress.$get()),
+		enabled: userId !== undefined,
+		retry: 1,
+		// A purchase moves a goal: look again on every return to the tab.
+		staleTime: 0,
+		refetchOnMount: "always",
+	});
+}

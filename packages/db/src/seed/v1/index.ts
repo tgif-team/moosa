@@ -29,7 +29,7 @@ export function scoped(userId: string, id: string) {
 /**
  * Puts the user back to the demo persona, the same state on every run (#143):
  * transactions (with a gym membership, #145), calendar, workouts and exactly
- * two goals (limit, delivery, 10 000 Ft a week; save toward a Japan trip,
+ * two goals (limit, delivery, 6 500 Ft a week; save toward a Japan trip,
  * #272) come from the persona.
  * Everything a rehearsal leaves behind is cleared: scores and cached reviews,
  * found patterns (with their verdicts), gym answers, Pause checks and
@@ -39,6 +39,9 @@ export function scoped(userId: string, id: string) {
  * own goals are replaced, not kept: any other goal or cap changes the score.
  * Settings, onboarding answers and push tokens stay.
  */
+/** #240: how long ago the Japan goal was set. */
+export const JAPAN_WEEKS = 8;
+
 export async function seedUser(userId: string, now = new Date()) {
 	const persona = buildPersona(now);
 	// The gym membership rides along with the purchases (#145).
@@ -81,6 +84,9 @@ export async function seedUser(userId: string, now = new Date()) {
 			{
 				id: scoped(userId, "goal-japan"),
 				userId,
+				// #240: set eight weeks ago, so the weekly transfers to her
+				// Japan pocket (v2 seed) count toward it.
+				createdAt: new Date(now.getTime() - JAPAN_WEEKS * 7 * 86_400_000),
 				type: saveType,
 				originalWords: saveWords,
 				details: saveDetails,

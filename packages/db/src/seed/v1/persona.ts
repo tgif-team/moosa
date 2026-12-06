@@ -49,7 +49,9 @@ export const SEED_GOAL = {
 	type: "limit",
 	originalWords: "spend less on delivery",
 	subject: "delivery",
-	cap: { amount: "10000", currency: "HUF" },
+	// #240: sized from her spending, 15 % under her usual of about 7 500 Ft a
+	// week (the last four full weeks), as Moosa proposes it for "spend less".
+	cap: { amount: "6500", currency: "HUF" },
 	period: "week",
 } as const;
 
