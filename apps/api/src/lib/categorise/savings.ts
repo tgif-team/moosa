@@ -154,7 +154,9 @@ export async function loadSaving(userId: string): Promise<SavingWindow | null> {
 			where: (g, { eq }) => eq(g.userId, userId),
 		}),
 	]);
-	if (!connected.length) return null;
+	// Without a bank Moosa can't see savings, unless transfers to savings are
+	// already here (imported, or the demo persona's pocket, #240).
+	if (!connected.length && rows.length === 0) return null;
 	return {
 		moves: rows.map(({ key, day, cents, currency }) => ({
 			key,

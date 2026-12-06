@@ -1,8 +1,7 @@
-import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
-import { MoosaCard } from "@/components/goals/MoosaCard";
+import { StyleSheet, View } from "react-native";
+import { GoalsBucketSlot } from "@/components/goals/BucketSlot";
+import { GoalCard } from "@/components/goals/GoalCard";
 import { SafeToSpendHero } from "@/components/money/SafeToSpend";
-import { ChoiceEcho } from "@/components/nudges/ChoiceEcho";
 import { ProfileButton } from "@/components/settings/ProfileButton";
 import {
 	Card,
@@ -10,29 +9,41 @@ import {
 	Hero,
 	Icon,
 	Logo,
+	PressScale,
 	Screen,
 	Text,
 } from "@/components/ui";
-import { describeGoal } from "@/lib/display";
-import { useGoals } from "@/lib/goals";
-import { colors, HERO_HEIGHT, space } from "@/lib/theme";
+import { useGoalProgress, useGoals } from "@/lib/goals";
+import { openMoosa } from "@/lib/moosa-context";
+import { isoToday } from "@/lib/onboarding/goals";
+import { colors, HERO_HEIGHT, radius, space } from "@/lib/theme";
 
-// Your goals, read-only, under what's safe to spend each day (#270). The gear opens goal settings (change a goal's
-// details or remove one); the dark card under the list opens the goal chat,
-// where Moosa drafts a new goal or a swap from your own words.
+// Goals (#240): under what's safe to spend each day (#270), every goal as one
+// card that answers "am I on track, and what is moving it". Goals change only
+// by talking to Moosa: each card's "Adjust with Moosa" opens the one Moosa
+// with that goal in view. A trip's bucket (#269) sits in GoalsBucketSlot.
 
-const GEAR = 36;
+const ORDER = { limit: 0, swap: 1, save_toward: 2 } as const;
+
+const EXAMPLES = ["Spend less on food delivery", "Save for a trip by summer"];
 
 export default function Goals() {
-	const router = useRouter();
 	const goals = useGoals();
+	const progress = useGoalProgress();
 	// The shell only shows the tabs once goals have loaded, so the list is here
 	// from the first frame; a failed refresh keeps showing the last good list.
-	const list = goals.data ?? [];
+	// Limits first: they move every day; savings move slowly.
+	const list = [...(goals.data ?? [])].sort(
+		(a, b) => ORDER[a.type] - ORDER[b.type],
+	);
+	const byId = new Map((progress.data ?? []).map((p) => [p.id, p]));
+	const today = isoToday();
 
 	return (
 		<Screen
-			refresh={goals.refetch}
+			refresh={async () => {
+				await Promise.all([goals.refetch(), progress.refetch()]);
+			}}
 			hero={
 				<Hero height={Math.round(HERO_HEIGHT * 0.62)}>
 					<View style={styles.top}>
@@ -45,45 +56,68 @@ export default function Goals() {
 				</Hero>
 			}
 		>
-			{goals.isError ? (
+			{goals.isError || progress.isError ? (
 				<ErrorState
-					message="Your goals couldn't refresh. This is the last list Moosa has."
-					onRetry={() => goals.refetch()}
-					retrying={goals.isFetching}
+					message="Your goals couldn't refresh. This is the last Moosa has."
+					onRetry={() => {
+						goals.refetch();
+						progress.refetch();
+					}}
+					retrying={goals.isFetching || progress.isFetching}
 				/>
 			) : null}
-			<View style={styles.header}>
+			{list.length > 0 ? (
 				<Text variant="caption" tone="muted" accessibilityRole="header">
 					Your goals
 				</Text>
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Edit your goals"
-					// 36pt circle; reach 44pt without growing it.
-					hitSlop={4}
-					onPress={() => router.push("/goals-settings")}
-					style={({ pressed }) => [styles.gear, pressed && styles.pressed]}
-				>
-					<Icon name="gearshape" size={17} color={colors.text} />
-				</Pressable>
-			</View>
-			{list.map((goal) => {
-				const { kind, title } = describeGoal(goal);
-				return (
-					<Card key={goal.id} style={styles.goal}>
-						<Text variant="label">{kind}</Text>
-						<Text variant="amount">{title}</Text>
-						<Text variant="body" tone="muted">
-							{goal.originalWords}
-						</Text>
-						<ChoiceEcho goalId={goal.id} />
-					</Card>
-				);
-			})}
-			<View style={styles.chat}>
-				<MoosaCard />
-			</View>
+			) : null}
+			{list.map((goal) => (
+				<GoalCard
+					key={goal.id}
+					goal={goal}
+					progress={byId.get(goal.id)}
+					today={today}
+				/>
+			))}
+			{list.length === 0 ? <NoGoals /> : null}
+			<GoalsBucketSlot goals={list} />
 		</Screen>
+	);
+}
+
+// What a goal does for you, with two examples that open Moosa with the words.
+function NoGoals() {
+	return (
+		<Card style={styles.empty}>
+			<Text variant="title">A goal Moosa can help with</Text>
+			<Text variant="body" tone="muted">
+				Say what you'd like to change. Moosa sizes it from what you really
+				spend, then shows here each week whether you're on track and which
+				purchases moved it.
+			</Text>
+			{EXAMPLES.map((words) => (
+				<PressScale
+					key={words}
+					accessibilityRole="button"
+					accessibilityHint="Opens Moosa with these words."
+					onPress={() =>
+						openMoosa({ screen: "goals", label: "Your goals" }, words)
+					}
+					style={styles.example}
+				>
+					<Icon name="sparkles" size={14} color={colors.violet} />
+					<Text variant="amount" style={styles.flex}>
+						{words}
+					</Text>
+					<Icon
+						name="chevron.right"
+						size={11}
+						weight="semibold"
+						color={colors.textFaint}
+					/>
+				</PressScale>
+			))}
+		</Card>
 	);
 }
 
@@ -94,22 +128,15 @@ const styles = StyleSheet.create({
 		justifyContent: "space-between",
 	},
 	count: { marginTop: space.xxl, marginBottom: space.xs },
-	header: {
+	flex: { flex: 1 },
+	empty: { gap: space.md },
+	example: {
 		flexDirection: "row",
 		alignItems: "center",
-		justifyContent: "space-between",
+		gap: space.sm,
+		paddingHorizontal: space.md,
+		paddingVertical: space.md,
+		borderRadius: radius.sm,
+		backgroundColor: colors.bg,
 	},
-	gear: {
-		width: GEAR,
-		height: GEAR,
-		borderRadius: GEAR / 2,
-		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: colors.surface,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: colors.line,
-	},
-	pressed: { transform: [{ scale: 0.97 }] },
-	goal: { gap: space.xs },
-	chat: { marginTop: space.xl },
 });

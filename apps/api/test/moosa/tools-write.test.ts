@@ -628,3 +628,30 @@ test("goal_add for a limit the user already has becomes an update", async () => 
 	assert.ok(card.action.type === "goal_update");
 	assert.equal(card.action.goalId, ID.g1);
 });
+
+test("#240: goal_add sizes a limit from the user's spending, or asks for the usual", async () => {
+	const draft = {
+		type: "limit",
+		originalWords: "15000 less a week on delivery",
+		subject: "delivery",
+		cap: { amount: "15000", currency: "HUF" },
+		period: "week",
+	};
+	// No data for this user: Moosa asks once instead of guessing.
+	const asked = await call("goal_add", { draft }, ctxFor(draft.originalWords));
+	assert.ok("ask" in asked);
+	assert.match(asked.ask, /^I don't know your usual on food delivery yet/);
+	// The answer to that question is the usual: 50 000 − 15 000.
+	const ctx = {
+		...ctxFor("about 50 000"),
+		history: [
+			{ from: "user" as const, text: draft.originalWords },
+			{ from: "moosa" as const, text: asked.ask },
+		],
+	};
+	const card = cardOf(await call("goal_add", { draft }, ctx));
+	assert.ok(card.action.type === "goal_add");
+	assert.ok(card.action.goal.type === "limit");
+	assert.equal(card.action.goal.cap.amount, "35000");
+	assert.equal(card.action.goal.cut?.amount, "15000");
+});

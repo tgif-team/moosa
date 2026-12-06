@@ -4,6 +4,8 @@ import { createGoalSchema, goalInputSchema, idSchema } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
 import { draftGoals } from "../lib/goal-draft";
+import { goalProgress } from "../lib/goal-progress";
+import { sizeGoal } from "../lib/goal-size";
 import { addGoal, removeGoal, toWire, updateGoal } from "../lib/goals";
 
 const userId = async (headers: Headers) =>
@@ -32,7 +34,17 @@ export const goals = new Hono()
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		const { text } = c.req.valid("json");
-		return c.json(await draftGoals(text, localDate(new Date())));
+		return c.json(
+			await draftGoals(text, localDate(new Date()), [], (goal, usualSaid) =>
+				sizeGoal(me, goal, { usualSaid }),
+			),
+		);
+	})
+	// #240: where each goal stands this period, for the Goals tab.
+	.get("/progress", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		return c.json(await goalProgress(me));
 	})
 	.post("/", zValidator("json", createGoalSchema), async (c) => {
 		const me = await userId(c.req.raw.headers);
