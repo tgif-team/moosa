@@ -138,3 +138,22 @@ export const historySchema = z.object({
 	rows: z.array(historyRowSchema),
 });
 export type History = z.infer<typeof historySchema>;
+
+// "The first was a ride, the 1 Ft ones were just testing": words about
+// several payments to one person, split across them (#317).
+export const SPLIT_MAX = 12;
+
+export const splitWordsSchema = z.object({
+	ids: z.array(idSchema).min(1).max(SPLIT_MAX),
+	words: z.string().trim().min(1).max(PURPOSE_NOTE_MAX),
+});
+export type SplitWords = z.infer<typeof splitWordsSchema>;
+
+export const splitResultSchema = z.object({
+	/** False: Moosa couldn't read them (AI off or unsure); nothing was picked. */
+	ai: z.boolean(),
+	lines: z.array(
+		z.object({ id: idSchema, choice: sortChoiceSchema.nullable() }),
+	),
+});
+export type SplitResult = z.infer<typeof splitResultSchema>;

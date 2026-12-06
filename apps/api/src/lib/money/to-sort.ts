@@ -62,17 +62,40 @@ export function whyToSort(
 	return null;
 }
 
+/**
+ * "Just testing" (#317): a payment to a person that wasn't spending at all,
+ * the 1 Ft tries. Saved as "Not spending" with those words as its note.
+ */
+export const TESTING = "testing";
+export const TESTING_LABEL = "Just testing";
+
 /** The answers to offer, Moosa's suggestion first, no repeats. */
 export function choicesOf(
 	person: boolean,
 	suggestion: string | null,
 ): SortChoice[] {
 	const subject = person ? "person" : "shop";
-	const pool = choicesFor("out", subject);
+	const pool = [...choicesFor("out", subject), ...(person ? [TESTING] : [])];
 	const ids = [
 		...new Set([suggestion, ...pool].filter((x): x is string => !!x)),
 	];
-	return ids.map((id) => ({ id, label: optionLabel(id, "out", subject) }));
+	return ids.map((id) => ({
+		id,
+		label: id === TESTING ? TESTING_LABEL : optionLabel(id, "out", subject),
+	}));
+}
+
+/** What a picked answer saves: "Just testing" is "Not spending" with a note. */
+export function answerOf(
+	category: string | null | undefined,
+	note: string | null | undefined,
+): { category?: string | null; note?: string | null } {
+	if (category !== TESTING)
+		return {
+			...(category !== undefined && { category }),
+			...(note !== undefined && { note }),
+		};
+	return { category: "transfer", note: note ?? TESTING_LABEL };
 }
 
 /**

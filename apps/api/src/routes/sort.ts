@@ -11,6 +11,7 @@ import {
 	type PaymentGroup,
 	sortAllSchema,
 	sortSaveSchema,
+	splitWordsSchema,
 	toSortQuerySchema,
 } from "@moosa/shared";
 import { Hono } from "hono";
@@ -20,8 +21,9 @@ import { categoriseStored } from "../lib/categorise/resolve";
 import { historyFor } from "../lib/money/history";
 import { groupsFor } from "../lib/money/payment-reads";
 import { setPurpose } from "../lib/money/payments";
+import { splitWords } from "../lib/money/split-words";
 import { labelsOf, removeLabel, setLabel } from "../lib/money/store";
-import { toSortFor } from "../lib/money/to-sort";
+import { answerOf, TESTING, toSortFor } from "../lib/money/to-sort";
 import { refreshLater } from "../lib/moosa/refresh";
 import { periodError } from "../lib/period/load";
 import { todayIn } from "../lib/review/dates";
@@ -75,12 +77,24 @@ export const sort = new Hono()
 		);
 		return out ? c.json(out) : c.json({ error: "Not found" }, 404);
 	})
+	// Read the user's words about several payments; nothing is saved here.
+	.post("/split", zValidator("json", splitWordsSchema), async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const { ids, words } = c.req.valid("json");
+		const out = await splitWords(me, ids, words);
+		return out ? c.json(out) : c.json({ error: "Not found" }, 404);
+	})
 	.put("/:id", zValidator("json", sortSaveSchema), async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		const id = idSchema.safeParse(c.req.param("id")).data;
 		if (!id) return c.json({ error: "Not found" }, 404);
-		const set = await setPurpose(me, "out", id, c.req.valid("json"));
+		const body = c.req.valid("json");
+		const set = await setPurpose(me, "out", id, {
+			...answerOf(body.category, body.note),
+			...(body.group !== undefined && { group: body.group }),
+		});
 		if (!set.ok)
 			return set.reason === "not_found"
 				? c.json({ error: "Not found" }, 404)
@@ -99,7 +113,8 @@ export const sort = new Hono()
 		const id = idSchema.safeParse(c.req.param("id")).data;
 		const row = id ? await purchase(me, id) : null;
 		if (!row) return c.json({ error: "Not found" }, 404);
-		const { category } = c.req.valid("json");
+		const raw = c.req.valid("json").category;
+		const category = raw === TESTING ? "transfer" : raw;
 		if (category !== null && !OUT_CATEGORIES.includes(category))
 			return c.json({ error: "That answer doesn't fit." }, 400);
 		const key = keyOf(row);
