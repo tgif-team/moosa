@@ -1,5 +1,10 @@
 // Incomes, answers about people and the month's budget (#199).
-import type { Direction, TeachAnswer, TeachSubject } from "@moosa/shared";
+import type {
+	Direction,
+	QuestionAnswer,
+	TeachAnswer,
+	TeachSubject,
+} from "@moosa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
@@ -7,6 +12,7 @@ import { authClient } from "./auth-client";
 
 export { aidLines, savingGoalPick } from "./money-data";
 
+import { goalsKey } from "./goals";
 import { knowsKey } from "./knows";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
@@ -78,14 +84,26 @@ export function useSaving() {
 	});
 }
 
-function useMoneyChange<T, R>(fn: (input: T) => Promise<R>) {
+export function useMoneyQuestions() {
+	const userId = useUser();
+	return useQuery({
+		queryKey: [...moneyKey, "questions", userId],
+		queryFn: () => parseResponse(api.api.money.questions.$get()),
+		enabled: userId !== undefined,
+	});
+}
+
+function useMoneyChange<T, R>(
+	fn: (input: T) => Promise<R>,
+	extra: readonly (readonly string[])[] = [],
+) {
 	const client = useQueryClient();
 	return useMutation({
 		mutationFn: fn,
 		onSettled: () =>
 			Promise.all(
-				[moneyKey, reviewKey, transactionsKey, knowsKey].map((queryKey) =>
-					client.invalidateQueries({ queryKey }),
+				[moneyKey, reviewKey, transactionsKey, knowsKey, ...extra].map(
+					(queryKey) => client.invalidateQueries({ queryKey }),
 				),
 			),
 	});
@@ -133,6 +151,18 @@ export const useSnooze = () =>
 		),
 	);
 
+export const useAnswerQuestion = () =>
+	useMoneyChange(
+		({ id, answer }: { id: string } & QuestionAnswer) =>
+			parseResponse(
+				api.api.money.questions[":id"].$post({
+					param: { id },
+					json: { answer },
+				}),
+			),
+		[goalsKey],
+	);
+
 export const useSetBudget = () =>
 	useMoneyChange((amount: number | null) =>
 		parseResponse(api.api.money.budget.$put({ json: { amount } })),
@@ -162,6 +192,12 @@ export const moneyCopy = {
  * The "what was this?" card (#235). Voice: docs/DESIGN.md, calm and short.
  * Nothing here explains how the score works: that lives in its breakdown.
  */
+export const questionCopy = {
+	fine: "That's fine",
+	later: "Later",
+	failed: "That didn't save. Check your connection and try again.",
+} as const;
+
 export const teachCopy = {
 	captionShop: "What was this?",
 	captionPerson: "Who's this?",

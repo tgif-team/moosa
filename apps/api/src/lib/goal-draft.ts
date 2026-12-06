@@ -30,7 +30,7 @@ const [limitSchema, swapSchema, saveSchema] = createGoalSchema.options;
 const draftSchema = z.discriminatedUnion("type", [
 	limitSchema.extend({ period: z.enum(["day", "week", "month", "year"]) }),
 	swapSchema,
-	saveSchema.extend({
+	saveSchema.omit({ until: true }).extend({
 		every: z.enum(["week", "month"]).nullable().default(null),
 	}),
 ]);
@@ -243,17 +243,6 @@ export function checked(goal: Draft, said: string, today: string): Draft {
 const firstDue = (every: "week" | "month", today: string) =>
 	every === "week" ? addDays(today, 7) : monthsAfter(today, 1);
 
-const periodsUntil = (every: "week" | "month", today: string, by: string) => {
-	let n = 1;
-	while (
-		(every === "week"
-			? addDays(today, 7 * (n + 1))
-			: monthsAfter(today, n + 1)) <= by
-	)
-		n++;
-	return n;
-};
-
 export function regular(goal: Draft, today: string) {
 	if (goal.type !== "save_toward") return goal;
 	const { every, ...save } = goal;
@@ -261,8 +250,7 @@ export function regular(goal: Draft, today: string) {
 	if (!every || by < today) return save;
 	const first = firstDue(every, today);
 	if (by <= first) return { ...save, every, by: first };
-	const amount = Number(save.target.amount) * periodsUntil(every, today, by);
-	return { ...save, by, target: { ...save.target, amount: String(amount) } };
+	return { ...save, every, by: first, until: by };
 }
 
 export function weekly(
@@ -348,6 +336,29 @@ const lastDraft = (history: HistoryTurn[]): Draft[] =>
 		});
 		return parsed.success ? [parsed.data] : [];
 	});
+
+function keptEnd(
+	goal: CreateGoal,
+	text: string,
+	before: unknown[],
+): CreateGoal {
+	if (
+		goal.type !== "save_toward" ||
+		!goal.every ||
+		goal.until ||
+		DATE_WORDS.test(plain(text)) ||
+		saveTitle(text) !== "Save money"
+	)
+		return goal;
+	const until = before
+		.map(
+			(old) =>
+				saveSchema.safeParse({ originalWords: "-", ...Object(old) }).data,
+		)
+		.filter((old) => old?.every === goal.every)
+		.at(-1)?.until;
+	return until && until > goal.by ? { ...goal, until } : goal;
+}
 
 const historyTask = [
 	TASK,
@@ -450,12 +461,16 @@ export async function draftGoals(
 		...history.filter((t) => t.from === "user").map((t) => t.text),
 	].join(" ");
 	const drafted = completed(reply.goals, text, today).map((goal) =>
-		ahead(
-			weekly(
-				regular(checked(tweaked(goal, text, last), said, today), today),
-				text,
+		keptEnd(
+			ahead(
+				weekly(
+					regular(checked(tweaked(goal, text, last), said, today), today),
+					text,
+				),
+				today,
 			),
-			today,
+			text,
+			before,
 		),
 	);
 	const fresh = drafted.filter(

@@ -5,7 +5,7 @@ export { Button } from "./Button";
 export { Card } from "./Card";
 export { GlassSheet } from "./GlassSheet";
 export { Group, GroupRow, IconTile, RowAction } from "./Group";
-export { Hero } from "./Hero";
+export { Hero, type HeroScene } from "./Hero";
 export { Icon, type IconName } from "./Icon";
 export { ListRow } from "./ListRow";
 export {

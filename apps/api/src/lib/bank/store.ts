@@ -13,14 +13,14 @@ import {
 	transactions,
 } from "@moosa/db";
 import type { BankConnection } from "@moosa/shared";
-import { categoriseStored } from "../categorise/resolve";
+import { applyNames, categoriseStored } from "../categorise/resolve";
 import { fillSharedLater } from "../categorise/shared";
-import { merchantKey, tidyMerchant } from "../import/normalise";
+import { storedKeys } from "../import/dedupe";
+import { merchantKey } from "../import/normalise";
 import { localDay } from "../import/values";
 import { applyLabels, storeIncomes } from "../money/store";
 import { refreshLater } from "../moosa/refresh";
 import { announceRecentPurchases } from "../moosa/speak";
-import { cleanMerchant } from "../notification";
 import {
 	type BankClient,
 	BankFailure,
@@ -222,7 +222,7 @@ async function store(
 					!seen.has(k.refHash) &&
 					k.row.currency === p.currency &&
 					Math.round(Number(k.row.amount) * 100) === p.cents &&
-					merchantKey(k.row) === merchantKey(p) &&
+					storedKeys(k.row).has(merchantKey(p)) &&
 					daysApart(localDay(k.row.occurredAt), p.day) <= SETTLE_DAYS,
 			);
 			if (!was) {
@@ -257,19 +257,17 @@ async function store(
 				),
 			);
 		const spare = new Map<string, string[]>();
-		for (const o of others) {
-			const merchantName =
-				o.merchantName ??
-				cleanMerchant(o.merchantRaw).merchantName ??
-				tidyMerchant(o.merchantRaw);
-			const key = dayKey(
-				Math.round(Math.abs(Number(o.amount)) * 100),
-				o.currency,
-				merchantKey({ merchantName, merchantRaw: o.merchantRaw }),
-				localDay(o.occurredAt),
-			);
-			spare.set(key, [...(spare.get(key) ?? []), o.id]);
-		}
+		for (const o of others)
+			for (const merchant of storedKeys(o)) {
+				const key = dayKey(
+					Math.round(Math.abs(Number(o.amount)) * 100),
+					o.currency,
+					merchant,
+					localDay(o.occurredAt),
+				);
+				spare.set(key, [...(spare.get(key) ?? []), o.id]);
+			}
+		const taken = new Set<string>();
 
 		const links: (typeof bankEntries.$inferInsert)[] = [];
 		const fresh: BankPurchase[] = [];
@@ -277,8 +275,9 @@ async function store(
 		for (const p of added) {
 			const match = spare
 				.get(dayKey(p.cents, p.currency, merchantKey(p), p.day))
-				?.shift();
+				?.find((id) => !taken.has(id));
 			if (match) {
+				taken.add(match);
 				linked++;
 				links.push({
 					accountId,
@@ -447,6 +446,9 @@ export function syncConnection(
 			);
 			await categoriseStored(row.userId).catch(() =>
 				console.warn("[categorise] stored shops not categorised"),
+			);
+			await applyNames(row.userId).catch(() =>
+				console.warn("[categorise] stored shop names not applied"),
 			);
 		} catch (e) {
 			if (e instanceof BankFailure && e.code === "session_expired")

@@ -56,6 +56,12 @@ test("a purchase is shaped for the model without ids or private names", () => {
 	);
 });
 
+test("a split purchase carries the user's part and what was paid", () => {
+	const p = packPurchase(row({ amount: "2336.00", paid: "4671.00" }), TODAY);
+	assert.equal(p.amount, "2336.00");
+	assert.equal(p.paid, "4671.00");
+});
+
 test("a title always names something", () => {
 	assert.equal(purchaseTitle(row({}), TODAY), "Wolt · 4 890 Ft · yesterday");
 	assert.equal(

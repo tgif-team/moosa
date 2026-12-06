@@ -10,6 +10,7 @@ import {
 } from "@moosa/db";
 import type { ContextSnapshot, Goal } from "@moosa/shared";
 import { buildContext } from "../context";
+import { sharesOf, yourPart } from "../money/splits";
 import { LOOKBACK_DAYS, type Similar, similarDays } from "../patterns/similar";
 import { fineCategories } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
@@ -164,7 +165,7 @@ export async function loadNow(
 	const now = summarizeNow(
 		{
 			goals,
-			transactions: txRows.map((r) => ({
+			transactions: yourPart(txRows, await sharesOf(userId)).map((r) => ({
 				...r,
 				fixedCost: r.fixedCost ?? false,
 				dateOnly: r.dateOnly ?? false,

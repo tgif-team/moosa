@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { KnowsLine } from "@moosa/shared";
-import { KNOWS_LINKS, knowsDetail, knowsSections } from "../lib/knows";
+import {
+	KNOWS_LINKS,
+	knowsDetail,
+	knowsLink,
+	knowsSections,
+} from "../lib/knows";
 
 const line = (kind: KnowsLine["kind"], id: string): KnowsLine => ({
 	id,
@@ -64,4 +69,35 @@ test("a line's link names the screen it opens", () => {
 		pauses: { title: "Your pauses", href: "/pauses" },
 		patterns: { title: "Open Patterns", href: "/patterns" },
 	});
+});
+
+test("trips and learned splits sit under People and money in", () => {
+	const res = {
+		asking: [],
+		lines: [
+			line("people", "p"),
+			line("group", "group:g1"),
+			line("split", "split:0"),
+		],
+	};
+	assert.deepEqual(
+		knowsSections(res).map((s) => [s.title, s.lines.map((l) => l.id)]),
+		[["People and money in", ["p", "group:g1", "split:0"]]],
+	);
+});
+
+test("a group line opens its group screen", () => {
+	const id = "00000000-0000-4000-8000-000000000009";
+	assert.deepEqual(
+		knowsLink({ ...line("group", `group:${id}`), link: "group" }),
+		{
+			title: "See its payments",
+			href: `/group/${id}`,
+		},
+	);
+	assert.deepEqual(
+		knowsLink({ ...line("pauses", "x"), link: "pauses" }),
+		KNOWS_LINKS.pauses,
+	);
+	assert.equal(knowsLink(line("usual", "u")), null);
 });

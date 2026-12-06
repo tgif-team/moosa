@@ -1,4 +1,7 @@
 export const BRANDS: readonly [RegExp, string, string][] = [
+	[/FUSION BEFEKTET/i, "Burger King", "fast_food"],
+	[/ANTHROPIC|CLAUDE\.AI/i, "Claude (Anthropic)", "subscription"],
+	[/OPENAI|CHATGPT/i, "ChatGPT (OpenAI)", "subscription"],
 	[/\bBK\b|BURGER ?KING/i, "Burger King", "fast_food"],
 	[/MCDONALD/i, "McDonald's", "fast_food"],
 	[/\bKFC\b/i, "KFC", "fast_food"],

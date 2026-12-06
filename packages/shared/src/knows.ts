@@ -13,6 +13,8 @@ export const knowsLineSchema = z.object({
 		"usual",
 		"people",
 		"commitment",
+		"group",
+		"split",
 	]),
 	text: z.string().min(1).max(200),
 	evidence: z.string().max(120).nullable(),
@@ -30,7 +32,7 @@ export const knowsLineSchema = z.object({
 			}),
 		])
 		.nullable(),
-	link: z.enum(["pauses", "patterns"]).nullable(),
+	link: z.enum(["pauses", "patterns", "group"]).nullable(),
 });
 export type KnowsLine = z.infer<typeof knowsLineSchema>;
 

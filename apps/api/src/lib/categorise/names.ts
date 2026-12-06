@@ -1,5 +1,6 @@
 import { merchantKey } from "../import/normalise";
 import { brandAtWordStart } from "./brands";
+import type { SharedAnswer } from "./shared";
 
 type Named = { merchantName: string | null; merchantRaw: string };
 
@@ -25,5 +26,21 @@ export function isBusiness(row: Named, answered = false): boolean {
 	if (brandAtWordStart(row.merchantRaw)) return true;
 	return (answered ? LEGAL : BUSINESS).test(
 		fold(row.merchantName ?? row.merchantRaw),
+	);
+}
+
+export const payerName = (raw: string) =>
+	raw
+		.replace(
+			/^(?:payment|transfer|money|utalas)\s+(?:from|to|tol|fele)\s+/i,
+			"",
+		)
+		.trim() || raw;
+
+export function isPersonRow(row: Named, shared?: SharedAnswer): boolean {
+	if (isBusiness(row)) return false;
+	return (
+		looksLikePerson(payerName(row.merchantName ?? row.merchantRaw)) ||
+		shared?.person === true
 	);
 }
