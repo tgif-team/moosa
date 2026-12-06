@@ -191,6 +191,17 @@ test("a goal reads as one line", () => {
 		goalLine(save("100000", "2027-06-01")),
 		"Save 100 000 Ft by 1 June 2027",
 	);
+	assert.equal(
+		goalLine({
+			type: "save_toward",
+			originalWords: "car",
+			target: { amount: "15000", currency: "HUF" },
+			by: "2026-12-13",
+			every: "week",
+			until: "2027-06-30",
+		}),
+		"Save 15 000 Ft every week until 30 June 2027",
+	);
 });
 
 test("a draft about something the user already has a goal for changes it; otherwise it is added", () => {

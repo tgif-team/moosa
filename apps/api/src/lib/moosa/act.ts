@@ -47,8 +47,10 @@ export function goalLine(goal: CreateGoal): string {
 	if (goal.type === "swap")
 		return `${goal.situation.charAt(0).toUpperCase()}${goal.situation.slice(1)}: ${categoryWords(goal.prefer)} instead of ${categoryWords(goal.avoid)}`;
 	const money = formatMoney(Number(goal.target.amount), goal.target.currency);
-	if (goal.every) return `Save ${money} every ${goal.every}`;
-	return `Save ${money} by ${dateFmt.format(new Date(`${goal.by}T00:00:00Z`))}`;
+	const day = (date: string) => dateFmt.format(new Date(`${date}T00:00:00Z`));
+	if (goal.every)
+		return `Save ${money} every ${goal.every}${goal.until ? ` until ${day(goal.until)}` : ""}`;
+	return `Save ${money} by ${day(goal.by)}`;
 }
 
 export function targetFor(draft: CreateGoal, goals: Goal[]): Goal | null {

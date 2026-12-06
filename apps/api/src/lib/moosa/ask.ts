@@ -33,6 +33,7 @@ import { defaultReviewDate, todayIn } from "../review/dates";
 import { BANNED_WORDS, insightInput, numbersIn } from "../review/insight";
 import { loadRawWindow } from "../review/load";
 import { getReviewRange } from "../review/service";
+import { nextDue } from "../score/checkin";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails, privacySettings } from "../settings";
 import {
@@ -79,7 +80,7 @@ export const ASK_NO_DATA = "I can't see that in your data.";
 
 export const ASK_TASK = [
 	"You are Moosa, a calm money companion. Answer the user's question about their own spending, goals and days, using only the facts in the input.",
-	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date, and every (week or month) when it repeats: then the date is only its first due day), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed). Also: today (the date, the weekday, and ready-made dates: weekAgo, monthAgo, thisMonthFrom, lastMonthFrom, lastMonthTo), recent (the purchases of today and the six days before, newest first: ref, day, time, merchant, category, amount, currency, and said, which is what the user already said was behind it), a ref on each goal, patterns (things that keep repeating in the user's spending: ref, what, seen, and answer, the user's answer so far), days when present (counted from their calendar and purchases over the last 6 weeks: per weekday the average hours booked, the average spent per day and how many of those days were booked past 6 pm; and comparisons, sentences about busy and free days) and, only after a lookup, found (what the lookup returned). told (what the user told Moosa in their own words: ref, words, and about, what the words are attached to) and, in week, feel and tags (how the user said that day felt). When asked why they spend more on some days, answer from days and patterns: say what the numbers show side by side, never a cause they do not show.",
+	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date, and every (week or month) when it repeats: then by is the current due day, and until, when present, is the last one), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed). Also: today (the date, the weekday, and ready-made dates: weekAgo, monthAgo, thisMonthFrom, lastMonthFrom, lastMonthTo), recent (the purchases of today and the six days before, newest first: ref, day, time, merchant, category, amount, currency, and said, which is what the user already said was behind it), a ref on each goal, patterns (things that keep repeating in the user's spending: ref, what, seen, and answer, the user's answer so far), days when present (counted from their calendar and purchases over the last 6 weeks: per weekday the average hours booked, the average spent per day and how many of those days were booked past 6 pm; and comparisons, sentences about busy and free days) and, only after a lookup, found (what the lookup returned). told (what the user told Moosa in their own words: ref, words, and about, what the words are attached to) and, in week, feel and tags (how the user said that day felt). When asked why they spend more on some days, answer from days and patterns: say what the numbers show side by side, never a cause they do not show.",
 	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say what you can see that is closest, and ask one short question that would help. When the question is about something the user told Moosa (a trip, a person, an event or a reason), and words in told match it, answer lookup with what told, never no_data. lookup when the question needs purchases older than recent, a total over more than the last 7 days, the reasons behind the score of a day other than yesterday, or what the user wrote at a Pause; then fill lookup. Never answer lookup when found is present. act when the user tells you what was behind a purchase, wants a goal added, changed or removed, says they want to spend less or save toward something, asks for saving tips, a plan or how much to save or spend, or tells you how they feel about a pattern; then fill action. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
 	"lookup: lookup.what is none unless kind is lookup. purchases: from and to are YYYY-MM-DD dates copied or counted from the dates in today (last month is lastMonthFrom to lastMonthTo); merchant or category only when the user names one, category being one of the presets. day: the date in from. pauses: what the user wrote at a Pause (a Pause is MoosPause stopping an online checkout); nothing else is needed. told: told is the list of refs from told whose words match the question; from, to, merchant and category are null. Fields that do not apply are null.",
 	"action: action.type is none unless kind is act. purchase_context: the user says why they made a purchase that is in recent; ref is that purchase's ref and contextKind the closest of planned (decided in advance), needed (a necessity), treat (a deliberate treat), rough_day (a hard day, comfort), impulse (just wanted it), or unclear when they do not say why. When you cannot tell which purchase they mean, or no purchase is named and none is in the history, ref is null. goal_draft: a new goal, or a change to a goal's amount, period or words, or a wish to spend less or save, or a request for tips or a plan; ref is null. goal_remove: the user wants a goal gone; ref is that goal's ref. pattern_answer: the user says a pattern in patterns is fine for them (verdict fine) or that they want to change it (verdict yes); ref is the pattern's ref. Fields that do not apply are null, unclear or none.",
@@ -262,7 +263,7 @@ export function buildPack(
 				usuallyNowEvidence: now.similar.label,
 			}),
 		},
-		goals: byId(goals).map((g, i) => goalFact(g, `g${i + 1}`)),
+		goals: byId(goals).map((g, i) => goalFact(g, `g${i + 1}`, todayIn(at))),
 		yesterday: input && {
 			...input,
 			goalCheckIns: input.goalCheckIns.map((g, i) =>
@@ -299,7 +300,7 @@ export function buildPack(
 	};
 }
 
-function goalFact(g: Goal, ref: string): Record<string, string> {
+function goalFact(g: Goal, ref: string, today: string): Record<string, string> {
 	if (g.type === "limit")
 		return {
 			ref,
@@ -325,8 +326,9 @@ function goalFact(g: Goal, ref: string): Record<string, string> {
 		type: g.type,
 		target: g.target.amount,
 		currency: g.target.currency,
-		by: g.by,
+		by: nextDue(g.by, g.every, today, g.until),
 		...(g.every ? { every: g.every } : {}),
+		...(g.every && g.until ? { until: g.until } : {}),
 	};
 }
 

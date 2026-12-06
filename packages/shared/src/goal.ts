@@ -23,6 +23,7 @@ const saveToward = z.object({
 	target: moneySchema,
 	by: dateSchema,
 	every: z.enum(["week", "month"]).optional(),
+	until: dateSchema.optional(),
 });
 
 export const createGoalSchema = z.discriminatedUnion("type", [

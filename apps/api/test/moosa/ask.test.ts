@@ -961,6 +961,31 @@ test("the pack gives today's dates, recent purchases and goal refs in id order",
 	assert.deepEqual(bare.patterns, []);
 });
 
+test("#229: a repeating goal in the pack gives its current due day and its end", () => {
+	const car = {
+		id: "g1",
+		type: "save_toward",
+		originalWords: "Car fund",
+		target: { amount: "15000.00", currency: "HUF" },
+		by: "2026-11-10",
+		every: "week",
+		until: "2027-06-30",
+	} as unknown as Goal;
+	const shaped = buildPack(now, null, [], [], [car], {
+		at: new Date("2026-12-06T10:00:00+01:00"),
+	});
+	assert.deepEqual(shaped.goals[0], {
+		ref: "g1",
+		title: "Car fund",
+		type: "save_toward",
+		target: "15000.00",
+		currency: "HUF",
+		by: "2026-12-08",
+		every: "week",
+		until: "2027-06-30",
+	});
+});
+
 const WOLT_ID = "11111111-1111-4111-8111-111111111111";
 const withWolt = (): Awaited<ReturnType<AskDeps["loadPack"]>> => ({
 	pack: {

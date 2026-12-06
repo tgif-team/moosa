@@ -554,6 +554,42 @@ test("#229: a repeating saving goal renews every period", () => {
 	assert.equal(nextDue("2026-12-12", undefined, "2027-05-01"), "2026-12-12");
 });
 
+test("#229: a repeating goal stops renewing after until", () => {
+	assert.equal(
+		nextDue("2026-11-10", "week", "2026-12-06", "2026-11-24"),
+		"2026-11-24",
+	);
+	assert.equal(
+		nextDue("2026-11-10", "week", "2026-11-12", "2026-11-24"),
+		"2026-11-17",
+	);
+	assert.equal(nextDue("2026-11-10", "week", "2026-12-06"), "2026-12-08");
+	assert.equal(
+		nextDue("2026-12-12", undefined, "2027-05-01", "2026-12-01"),
+		"2026-12-12",
+	);
+	const [ended] = review(
+		scenario(typicalDay, {
+			goals: [
+				{
+					id: "00000000-0000-4000-9000-000000000010",
+					type: "save_toward",
+					originalWords: "car fund",
+					target: { amount: "15000", currency: "HUF" },
+					by: "2026-11-10",
+					every: "week",
+					until: "2026-11-24",
+				},
+			],
+		}),
+	).goalCheckIns;
+	assert.ok(ended?.type === "save_toward");
+	assert.deepEqual(
+		[ended.by, ended.until, ended.daysLeft],
+		["2026-11-24", "2026-11-24", 0],
+	);
+});
+
 test("day boundary is Budapest midnight, not UTC", () => {
 	const { b, add } = makeBuilder();
 	steadyHistory(add, HIST_FROM, "2026-11-29");

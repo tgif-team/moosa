@@ -785,6 +785,15 @@ const kept = (
 	},
 ];
 
+const carUntilJune = {
+	type: "save_toward",
+	originalWords: "Car fund",
+	target: { amount: "15000", currency: "HUF" },
+	by: "2026-12-12",
+	every: "week",
+	until: "2027-06-30",
+};
+
 test("#133: a regular saving amount keeps its purpose and rhythm on the card", async () => {
 	const cases: [unknown, unknown, boolean?][] = [
 		[
@@ -799,19 +808,17 @@ test("#133: a regular saving amount keeps its purpose and rhythm on the card", a
 			fund("week", "Weekly car fund", TODAY),
 			kept("Weekly car fund", "2026-12-12", "15000", "week"),
 		],
-		[
-			fund("week", "Car fund", "2027-06-30"),
-			kept("Car fund", "2027-06-30", "435000"),
-			true,
-		],
-		[
-			fund("week", "Car fund", "2026-06-30"),
-			kept("Car fund", "2027-06-30", "435000"),
-			true,
-		],
+		[fund("week", "Car fund", "2027-06-30"), [carUntilJune], true],
+		[fund("week", "Car fund", "2026-06-30"), [carUntilJune], true],
 		[
 			fund(null, "Summer trip", "2027-03-01"),
-			kept("Summer trip", "2027-03-01", "180000"),
+			[
+				{
+					...carUntilJune,
+					originalWords: "Summer trip",
+					until: "2027-03-01",
+				},
+			],
 			true,
 		],
 	];
