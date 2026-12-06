@@ -8,6 +8,7 @@ import { ErrorState, Loading } from "@/components/ui";
 import { useAccountDeletion } from "@/lib/account-deletion";
 import { api } from "@/lib/api";
 import { DOTWIRE_URL } from "@/lib/config";
+import { usePhoneCalendarResync } from "@/lib/connections-data";
 import { useGoals } from "@/lib/goals";
 import { useGymPushOpen } from "@/lib/gym";
 import { usePushRegistration } from "@/lib/moosa";
@@ -54,6 +55,7 @@ export default function AppLayout() {
 	usePushRegistration(anyGoals && !pending && !deletion.isPending);
 	useMoosaOpen(anyGoals && !pending && !deletion.isPending);
 	useGymPushOpen(anyGoals && !pending && !deletion.isPending);
+	usePhoneCalendarResync(anyGoals && !pending && !deletion.isPending);
 
 	if (pending) return <DeletionPending deletion={pending} />;
 
