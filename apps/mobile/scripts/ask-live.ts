@@ -64,12 +64,12 @@ const LIVE_QUESTIONS = [
 	"What did I spend on groceries last month?",
 	"How much did I spend on coffee in November?",
 	"What was my most expensive day in October?",
-	"Do I spend more on weekends than on weekdays?",
+	"How much did I spend at Sarok Bisztro?",
 	"How is my delivery goal going?",
 	"What did I buy at Lidl last week?",
 	"How much is left of my budget this month?",
 	"What patterns do you see in my spending?",
-	"What did I spend on the weekend before last?",
+	"What did I send to Dóra?",
 	"Hány forintot költöttem Wolton az utóbbi 30 napban?",
 ];
 
