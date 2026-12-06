@@ -1,9 +1,17 @@
-import { and, db, eq, inArray, isNull, transactions } from "@moosa/db";
+import {
+	and,
+	db,
+	eq,
+	inArray,
+	isNull,
+	merchantAnswers,
+	transactions,
+} from "@moosa/db";
 import { scrubDescription, tidyMerchant } from "../import/normalise";
 import { labelsOf } from "../money/store";
 import { brandAtWordStart } from "./brands";
 import { isPersonRow, keyOf, looksLikePerson } from "./names";
-import { sharedDetails } from "./shared";
+import { type SharedAnswer, sharedDetails } from "./shared";
 
 type Stored = { merchantName: string | null; merchantRaw: string };
 
@@ -102,14 +110,23 @@ export async function applyNames(userId: string): Promise<number> {
 		labelsOf(userId),
 	]);
 	const renames = new Map<string, string[]>();
+	const carried = new Map<string, SharedAnswer>();
 	for (const row of open) {
 		const key = keyOf(row);
 		if (labels.has(`out|${key}`) || labels.has(`in|${key}`)) continue;
 		const name =
 			brandAtWordStart(row.merchantRaw)?.merchantName ?? details.get(key)?.name;
-		if (name && name !== row.merchantName)
-			renames.set(name, [...(renames.get(name) ?? []), row.id]);
+		if (!name || name === row.merchantName) continue;
+		renames.set(name, [...(renames.get(name) ?? []), row.id]);
+		const old = details.get(key);
+		const next = keyOf({ merchantName: name, merchantRaw: row.merchantRaw });
+		if (old && next !== key && !carried.has(next)) carried.set(next, old);
 	}
+	if (carried.size)
+		await db
+			.insert(merchantAnswers)
+			.values([...carried].map(([key, answer]) => ({ key, ...answer })))
+			.onConflictDoNothing();
 	let changed = 0;
 	for (const [merchantName, ids] of renames) {
 		const done = await db
