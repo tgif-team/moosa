@@ -113,7 +113,9 @@ export function describeGoal(goal: CreateGoal): GoalText {
 		case "save_toward":
 			return {
 				kind: "Saving",
-				title: `${formatMoney(goal.target)} by ${formatDate(goal.by)}`,
+				title: goal.every
+					? `${formatMoney(goal.target)} every ${goal.every}`
+					: `${formatMoney(goal.target)} by ${formatDate(goal.by)}`,
 			};
 	}
 }
@@ -408,7 +410,9 @@ export function checkInCard(c: GoalCheckIn, dayLabel: string): CheckInCard {
 				status: { label: "Saving", tone: null },
 				headline: {
 					...splitMoney(c.target),
-					note: `by ${formatDate(c.by)}`,
+					note: c.every
+						? `this ${c.every}, by ${formatDate(c.by)}`
+						: `by ${formatDate(c.by)}`,
 				},
 				bar: null,
 				figures: [
