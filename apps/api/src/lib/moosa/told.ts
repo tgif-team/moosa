@@ -13,6 +13,7 @@ import { keyOf } from "../categorise/names";
 import { formatMoney } from "../money";
 import {
 	loadPurchasesByIds,
+	mainCurrency,
 	type PurchaseRow,
 	purchaseTitle,
 } from "./purchases";
@@ -67,19 +68,11 @@ export function toldLines(input: {
 				};
 			}
 			const rows = input.out.filter((r) => r.key === l.key);
-			const sums = new Map<string, { n: number; total: number }>();
-			for (const r of rows) {
-				const s = sums.get(r.currency) ?? { n: 0, total: 0 };
-				sums.set(r.currency, { n: s.n + 1, total: s.total + Number(r.amount) });
-			}
-			const [currency, main] = [...sums].sort((a, b) => b[1].n - a[1].n)[0] ?? [
-				"HUF",
-				{ total: 0 },
-			];
+			const { currency, total } = mainCurrency(rows);
 			return {
 				at: l.updatedAt,
 				words: l.note,
-				about: `payments to a friend (${rows.length}, ${formatMoney(main.total, currency)})`,
+				about: `payments to a friend (${rows.length}, ${formatMoney(Number(total), currency ?? "HUF")})`,
 				purchases: rows.map((r) => r.id),
 				moneyIn: [] as string[],
 			};

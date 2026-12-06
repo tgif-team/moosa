@@ -1439,13 +1439,14 @@ test("told words reach the model, a told lookup is run and answered", async () =
 		f.calls.asked.push(input);
 		return replies.shift() ?? null;
 	};
-	const body = await askMoosa(
+	const out = await answerFor(
 		"u1",
 		"How much were my skiing expenses?",
 		f.deps,
 		at,
 	);
-	assert.equal(body, "You spent 72 000 Ft on the ski trip.");
+	assert.equal(out.body, "You spent 72 000 Ft on the ski trip.");
+	assert.equal(out.reason, "answered");
 	assert.deepEqual(f.calls.asked[0].told, [line]);
 });
 

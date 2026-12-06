@@ -13,6 +13,7 @@ import {
 	dayLabel,
 	loadPurchases,
 	loadPurchasesByIds,
+	mainCurrency,
 	type PackPurchase,
 	type PurchaseRow,
 	packPurchase,
@@ -207,19 +208,6 @@ function packRows(
 
 const byNewest = (a: PurchaseRow, b: PurchaseRow) =>
 	b.occurredAt.getTime() - a.occurredAt.getTime();
-
-function mainCurrency(rows: { amount: string; currency: string }[]) {
-	const sums = new Map<string, { n: number; total: number }>();
-	for (const r of rows) {
-		const s = sums.get(r.currency) ?? { n: 0, total: 0 };
-		sums.set(r.currency, { n: s.n + 1, total: s.total + Number(r.amount) });
-	}
-	const [currency, main] = [...sums].sort((a, b) => b[1].n - a[1].n)[0] ?? [
-		null,
-		{ total: 0 },
-	];
-	return { currency, total: main.total.toFixed(2) };
-}
 
 async function purchasesFound(
 	userId: string,
