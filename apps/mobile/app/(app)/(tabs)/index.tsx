@@ -56,15 +56,8 @@ export default function Today() {
 	const review = dayFrom(query.data, dateOf(day, today));
 	const waited = useRef(false);
 	if (query.isPending && !review) waited.current = true;
-	// The spinner belongs to the pull only; a background refetch stays quiet.
-	const [pulled, setPulled] = useState(false);
-	const refresh = {
-		refreshing: pulled,
-		onRefresh: () => {
-			setPulled(true);
-			query.refetch().finally(() => setPulled(false));
-		},
-	};
+	// The pull's spinner shows until this refetch settles (Screen, #266).
+	const refresh = useCallback(() => query.refetch(), [query.refetch]);
 	// Coming back to the tab refetches, so a purchase that arrived meanwhile
 	// shows up. The first focus is the mount, which already fetches.
 	const { refetch } = query;
