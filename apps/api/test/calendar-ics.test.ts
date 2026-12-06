@@ -162,6 +162,15 @@ describe("ics basics", () => {
 		);
 	});
 
+	test("long titles are cut on whole characters (#279)", () => {
+		const [e] = parse(
+			cal(
+				`SUMMARY:${"a".repeat(199)}😀${"b".repeat(10)}\nDTSTART:20261201T080000Z\nDTEND:20261201T090000Z`,
+			),
+		);
+		assert.equal(e.title, `${"a".repeat(199)}😀`);
+	});
+
 	test("long titles are cut", () => {
 		const [e] = parse(
 			cal(

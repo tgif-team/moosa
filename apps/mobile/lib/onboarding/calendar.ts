@@ -4,7 +4,7 @@
 // The calendar API is being built on another branch (issue #40). These types
 // copy its agreed contract: replace them with @moosa/shared once #40 lands.
 
-import { CALENDAR_LIMITS } from "@moosa/shared";
+import { CALENDAR_LIMITS, cutChars } from "@moosa/shared";
 
 /** Replace with @moosa/shared once #40 lands. */
 export type DeviceEventInput = {
@@ -67,7 +67,9 @@ export function toDeviceEvents(
 		const end = iso(e.endDate);
 		if (!start || !end || end < start) continue;
 		out.push({
-			title: e.title?.trim().slice(0, 200) || "Busy",
+			title:
+				cutChars(e.title?.trim() ?? "", CALENDAR_LIMITS.maxTitleLength) ||
+				"Busy",
 			start,
 			end,
 			allDay: Boolean(e.allDay),

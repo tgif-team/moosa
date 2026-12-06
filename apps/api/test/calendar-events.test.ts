@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CALENDAR_LIMITS, deviceSyncSchema } from "@moosa/shared";
+import { CALENDAR_LIMITS, cutChars, deviceSyncSchema } from "@moosa/shared";
 import {
 	diffEventRows,
 	type EventRow,
@@ -9,7 +9,7 @@ import {
 	toRows,
 } from "../src/lib/calendar/events";
 import { parseIcs } from "../src/lib/calendar/ics";
-import { isStale } from "../src/lib/calendar/store";
+import { defaultLabel, isStale } from "../src/lib/calendar/store";
 import { buildContext } from "../src/lib/context";
 import { detectExceptionDays } from "../src/lib/review/exceptions";
 import {
@@ -476,8 +476,26 @@ describe("source sync diff (#276)", () => {
 		);
 	});
 
+	test("an emoji at the title limit is kept whole (#279)", () => {
+		const at = ["2026-12-01T08:00:00Z", "2026-12-01T09:00:00Z"] as const;
+		const sent = ev(`${"a".repeat(199)}😀tail`, ...at);
+		const want = `${"a".repeat(199)}😀`;
+		assert.equal(
+			deviceSyncSchema.parse({ events: [sent] }).events[0]?.title,
+			want,
+		);
+		assert.equal(fromDevice([sent], NOW)[0]?.title, want);
+	});
+
+	test("a link's own name is cut on whole characters (#279)", () => {
+		assert.equal(
+			defaultLabel("https://example.com/c.ics", `${"a".repeat(59)}📅 more`),
+			`${"a".repeat(59)}📅`,
+		);
+	});
+
 	test("a long title cut in the middle of an emoji keeps its row", () => {
-		// 199 letters + "😀" cut at 200 code units leaves half the emoji;
+		// A phone (or a row stored before #279) can hold half an emoji;
 		// Postgres stores that half as U+FFFD.
 		const sent = `${"a".repeat(199)}😀`.slice(0, 200);
 		const kept = `${"a".repeat(199)}�`;
@@ -535,5 +553,24 @@ describe("source sync diff (#276)", () => {
 			remove: ["a", "b", "c", "d"],
 			insert: [],
 		});
+	});
+});
+
+describe("cutChars (#279)", () => {
+	const a = (n: number) => "a".repeat(n);
+	test("an emoji at the limit stays whole", () => {
+		assert.equal(cutChars(`${a(199)}😀tail`, 200), `${a(199)}😀`);
+	});
+	test("an emoji past the limit is dropped whole, never halved", () => {
+		assert.equal(cutChars(`${a(200)}😀`, 200), a(200));
+	});
+	test("counts characters, not UTF-16 units", () => {
+		assert.equal(cutChars("😀".repeat(300), 200), "😀".repeat(200));
+	});
+	test("short titles are unchanged", () => {
+		assert.equal(cutChars("Előadás", 200), "Előadás");
+	});
+	test("a flag at the cut keeps its first half, never U+FFFD (accepted)", () => {
+		assert.equal(cutChars(`${a(199)}🇭🇺`, 200), `${a(199)}🇭`);
 	});
 });

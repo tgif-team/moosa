@@ -126,3 +126,14 @@ test("connected line: empty, one, many", () => {
 		"Connected: Phone calendar, 23 events",
 	);
 });
+
+test("a long phone title is cut on a whole character", () => {
+	const [event] = toDeviceEvents([
+		{
+			title: `${"a".repeat(199)}😀tail`,
+			startDate: "2026-12-02T17:00:00.000Z",
+			endDate: "2026-12-02T18:00:00.000Z",
+		},
+	]);
+	assert.equal(event?.title, `${"a".repeat(199)}😀`);
+});

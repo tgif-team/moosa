@@ -12,6 +12,8 @@ const { calendarEventKinds, calendarEvents, db, eq, inArray, sql, user } =
 const { addLink, listSources, syncDevice, syncLink } = await import(
 	"../src/lib/calendar/store"
 );
+const { deviceSyncSchema } = await import("@moosa/shared");
+const { fromDevice } = await import("../src/lib/calendar/events");
 const { dbDecisionStore } = await import("../src/lib/review/ai-decide");
 const { titleHash } = await import("../src/lib/review/exception-ai");
 
@@ -212,5 +214,29 @@ test("refreshing an unchanged calendar link keeps its rows", {
 	});
 	assert.ok(row);
 	await syncLink(me, row, fetcher, NOW, true);
+	assert.deepEqual(await rowIds(me), first);
+});
+
+test("a long title with an emoji at the cut is stored whole and keeps its row", {
+	skip,
+}, async () => {
+	const me = await freshUser();
+	const { events } = deviceSyncSchema.parse({
+		events: [
+			{
+				title: `${"a".repeat(199)}😀tail`,
+				start: "2026-12-07T08:00:00Z",
+				end: "2026-12-07T09:00:00Z",
+				allDay: false,
+			},
+		],
+	});
+	await syncDevice(me, fromDevice(events, NOW), NOW);
+	const first = await rowIds(me);
+	assert.deepEqual(
+		[...first.keys()],
+		[`${"a".repeat(199)}😀 class 2026-12-07T08:00:00.000Z`],
+	);
+	await syncDevice(me, fromDevice(events, NOW), NOW);
 	assert.deepEqual(await rowIds(me), first);
 });
