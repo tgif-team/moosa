@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { useCallback, useRef, useState } from "react";
@@ -14,6 +15,7 @@ import { TrainedToday } from "@/components/today/TrainedToday";
 import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen } from "@/components/ui";
 import { useCheckin } from "@/lib/checkin";
+import { commitmentsKey } from "@/lib/commitments";
 import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
 import { useWorkoutToday } from "@/lib/gym";
@@ -54,15 +56,17 @@ export default function Today() {
 	const review = dayFrom(query.data, dateOf(day, today));
 	const waited = useRef(false);
 	if (query.isPending && !review) waited.current = true;
-	// The spinner belongs to the pull only; a background refetch stays quiet.
-	const [pulled, setPulled] = useState(false);
-	const refresh = {
-		refreshing: pulled,
-		onRefresh: () => {
-			setPulled(true);
-			query.refetch().finally(() => setPulled(false));
-		},
-	};
+	// The pull refetches the day and Moosa's step state; its spinner shows
+	// until both settle (Screen, #266).
+	const client = useQueryClient();
+	const refresh = useCallback(
+		() =>
+			Promise.all([
+				query.refetch(),
+				client.refetchQueries({ queryKey: commitmentsKey, type: "active" }),
+			]),
+		[query.refetch, client],
+	);
 	// Coming back to the tab refetches, so a purchase that arrived meanwhile
 	// shows up. The first focus is the mount, which already fetches.
 	const { refetch } = query;
@@ -131,7 +135,11 @@ export default function Today() {
 					entering={waited.current ? fadeIn : undefined}
 					style={styles.rest}
 				>
-					<MoosaCard step={step} />
+					<MoosaCard
+						step={step}
+						date={isReviewDay(day) ? shown : null}
+						dayWord={isReviewDay(day) ? day : dayHeading(shown)}
+					/>
 					<TodayRows review={review} day={day} />
 				</Animated.View>
 			) : query.isPending ? (

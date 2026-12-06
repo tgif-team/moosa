@@ -4,6 +4,7 @@ import type { Href } from "expo-router";
 export const knowsKey = ["knows"] as const;
 
 const SECTIONS: { title: string; kinds: KnowsLine["kind"][] }[] = [
+	{ title: "What you said you'd try", kinds: ["commitment"] },
 	{ title: "You confirmed", kinds: ["habit"] },
 	{ title: "Your answers", kinds: ["pattern", "answers"] },
 	{ title: "People and money in", kinds: ["people", "group", "split"] },

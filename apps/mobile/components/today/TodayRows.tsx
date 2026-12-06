@@ -1,14 +1,11 @@
 import type { TodayResponse } from "@moosa/shared";
 import { useRouter } from "expo-router";
-import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated from "react-native-reanimated";
 import { PlanRow } from "@/components/days/PlanRow";
-import { Group, GroupRow, Icon, ScoreBar } from "@/components/ui";
+import { Group, GroupRow, ScoreBar } from "@/components/ui";
 import { biggestPull, checkInCard } from "@/lib/display";
 import { useBudget } from "@/lib/money";
-import { fadeIn } from "@/lib/motion";
-import { colors, space } from "@/lib/theme";
+import { space } from "@/lib/theme";
 import { pullLine } from "@/lib/today-copy";
 import {
 	goalsLine,
@@ -18,11 +15,10 @@ import {
 	moneyTitle,
 } from "@/lib/today-flow";
 import { type DaySelection, dayLabel } from "@/lib/week";
-import { Contributors } from "./Contributors";
 
 /**
  * Under Moosa's line (#237): three quiet rows for whoever wants more.
- * What shaped it opens the breakdown in place; the goals row opens Goals;
+ * What shaped it opens the score sheet (#266); the goals row opens Goals;
  * the day's money opens the money history. One line each, no figures
  * that need explaining.
  */
@@ -34,7 +30,6 @@ export function TodayRows({
 	day: DaySelection;
 }) {
 	const router = useRouter();
-	const [shaped, setShaped] = useState(false);
 	const label = dayLabel(day);
 	const pull = biggestPull(review.contributors);
 	const lead = leadGoal(review.goalCheckIns);
@@ -43,27 +38,16 @@ export function TodayRows({
 	const month = monthLeft(budget);
 	return (
 		<View style={styles.rows}>
-			{review.contributors.length > 0 ? (
-				<>
-					<Group>
-						<GroupRow
-							title="What shaped it"
-							detail={pull ? pullLine(pull.key, pull.direction) : undefined}
-							onPress={() => setShaped((open) => !open)}
-							accessibilityLabel={`What shaped the score, ${shaped ? "open" : "closed"}`}
-							trailing={<ChevronTurn open={shaped} />}
-						/>
-					</Group>
-					{shaped ? (
-						<Animated.View entering={fadeIn}>
-							<Contributors
-								contributors={review.contributors}
-								tier={review.tier}
-								day={day}
-							/>
-						</Animated.View>
-					) : null}
-				</>
+			{review.score !== null && review.contributors.length > 0 ? (
+				<Group>
+					<GroupRow
+						title="What shaped it"
+						detail={pull ? pullLine(pull.key, pull.direction) : undefined}
+						// #266: the same sheet as the big number, one place for the why.
+						onPress={() => router.push({ pathname: "/score", params: { day } })}
+						chevron
+					/>
+				</Group>
 			) : null}
 			<Group>
 				{lead ? (
@@ -125,21 +109,7 @@ function monthLeft(
 	};
 }
 
-function ChevronTurn({ open }: { open: boolean }) {
-	return (
-		<View style={open ? styles.turned : null}>
-			<Icon
-				name="chevron.right"
-				size={13}
-				weight="semibold"
-				color={colors.textFaint}
-			/>
-		</View>
-	);
-}
-
 const styles = StyleSheet.create({
 	rows: { gap: space.rowGap },
 	bar: { width: 56, marginRight: space.sm },
-	turned: { transform: [{ rotate: "90deg" }] },
 });

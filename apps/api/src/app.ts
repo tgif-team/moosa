@@ -5,9 +5,11 @@ import { dotwire } from "./dotwire";
 import { refreshBankOnOpen } from "./lib/bank/refresh";
 import { account } from "./routes/account";
 import { bank } from "./routes/bank";
+import { breakdown } from "./routes/breakdown";
 import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
 import { checkin } from "./routes/checkin";
+import { commitments } from "./routes/commitments";
 import { days } from "./routes/days";
 import { daysLearn } from "./routes/days-learn";
 import { deck } from "./routes/deck";
@@ -43,8 +45,10 @@ export const app = new Hono()
 	.route("/account", account)
 	.route("/calendar", calendar)
 	.route("/bank", bank)
+	.route("/breakdown", breakdown)
 	.route("/chat", chat)
 	.route("/checkin", checkin)
+	.route("/commitments", commitments)
 	.route("/days", days)
 	.route("/days", daysLearn)
 	.route("/deck", deck)

@@ -3,7 +3,15 @@ import { calibratedScore, calibrationFor } from "./calibrate";
 import { goalCheckIns, todaysRoom } from "./checkin";
 import { rawDay } from "./composite";
 import { prepare } from "./days";
-import { insightDay, learningInsight, placeholderInsight } from "./insight";
+import {
+	insightDay,
+	insightStep,
+	learningInsight,
+	placeholderInsight,
+} from "./insight";
+
+export type { InsightStep } from "./insight";
+
 import { stageFor } from "./stage";
 import type { ScoreInput } from "./types";
 
@@ -94,5 +102,28 @@ export function explainScore(input: ScoreInput) {
 	return {
 		raw: rawDay(p, input.date),
 		calibration: calibrationFor(p, input.date),
+	};
+}
+
+/** The engine's "Try tomorrow" step for `input.date`, with what it is about (#266). */
+export function dailyStep(input: ScoreInput) {
+	const review = computeDailyReview(input);
+	if (review.score === null) return null;
+	const p = prepare(input);
+	return insightStep(
+		review.contributors,
+		insightDay(p.days.get(input.date), review.goalCheckIns, p.currency),
+	);
+}
+
+/** A day's everyday purchases and its parts, for checking a step against it (#266). */
+export function dayFacts(input: ScoreInput) {
+	const review = computeDailyReview(input);
+	const p = prepare(input);
+	return {
+		currency: p.currency,
+		purchases: insightDay(p.days.get(input.date), [], p.currency).purchases,
+		contributors: review.contributors,
+		scored: review.score !== null,
 	};
 }
