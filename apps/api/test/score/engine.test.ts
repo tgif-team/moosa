@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dailyReviewSchema, tierForScore } from "@moosa/shared";
+import { nextDue } from "../../src/lib/score/checkin";
 import { PAUSE_LEFT_POINTS } from "../../src/lib/score/constants";
 import {
 	computeDailyReview,
@@ -446,6 +447,30 @@ test("save-toward goals get a check-in but no daily signal", () => {
 	assert.equal(c.daysLeft, 62); // 1 Dec to 31 Jan
 	assert.equal(c.perDayNeeded.amount, "1000");
 	assert.equal(r.contributors.find((x) => x.key === "goals")?.value, null);
+});
+
+test("#229: a repeating saving goal renews every period", () => {
+	const goal = (every: "week" | "month", by: string, n: number) => ({
+		id: `00000000-0000-4000-9000-00000000001${n}`,
+		type: "save_toward" as const,
+		originalWords: "car fund",
+		target: { amount: "15000", currency: "HUF" },
+		by,
+		every,
+	});
+	const r = review(
+		scenario(typicalDay, {
+			goals: [goal("week", "2026-11-10", 0), goal("month", "2026-01-31", 1)],
+		}),
+	);
+	const [week, month] = r.goalCheckIns;
+	assert.ok(week?.type === "save_toward" && month?.type === "save_toward");
+	assert.deepEqual(
+		[week.by, week.every, week.daysLeft],
+		["2026-12-01", "week", 1],
+	);
+	assert.deepEqual([month.by, month.daysLeft], ["2026-12-31", 31]);
+	assert.equal(nextDue("2026-12-12", undefined, "2027-05-01"), "2026-12-12");
 });
 
 test("day boundary is Budapest midnight, not UTC", () => {
