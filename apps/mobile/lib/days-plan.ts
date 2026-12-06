@@ -130,15 +130,56 @@ export function itemTime(item: Pick<PlanItem, "startMin" | "endMin">): string {
 	return `${clockOf(item.startMin)}–${clockOf(item.endMin ?? item.startMin)}`;
 }
 
+/** An item's time in the plan's narrow column: the start, and how long under it. */
+export function itemClock(item: Pick<PlanItem, "startMin" | "endMin">): {
+	start: string;
+	length: string | null;
+} {
+	const whole = itemTime(item);
+	if (item.startMin === null || whole === "All day")
+		return { start: whole, length: null };
+	const min = Math.max(0, (item.endMin ?? item.startMin) - item.startMin);
+	if (!min) return { start: clockOf(item.startMin), length: null };
+	// Halves, as people say it: 3 h 10 min reads "3 h".
+	const length = min < 60 ? `${min} min` : hoursLabel(Math.round(min / 30) / 2);
+	return { start: clockOf(item.startMin), length };
+}
+
+const hoursLabel = (h: number) => `${Math.floor(h)}${h % 1 ? "½" : ""} h`;
+
+/** Within this much of the plan reads "As planned". */
+const NEAR = 100;
+
+/** How a real figure went against a planned one, in a few words. */
+export function outcomeWords(planned: Money, real: Money): string {
+	const diff = amount(real) - amount(planned);
+	if (Math.abs(diff) < NEAR) return "As planned";
+	const money = formatMoney({
+		amount: String(Math.abs(diff)),
+		currency: real.currency,
+	});
+	return diff < 0 ? `${money} under` : `${money} over`;
+}
+
 /** Past days: how the item went against its plan, in a few words. */
 export function itemOutcome(item: PlanItem): string | null {
-	if (!item.actual) return null;
-	const planned = amount(item.expected);
-	const real = amount(item.actual);
-	if (real === planned) return "As planned";
-	if (real < planned)
-		return `${formatMoney({ amount: String(planned - real), currency: item.actual.currency })} under`;
-	return `${formatMoney({ amount: String(real - planned), currency: item.actual.currency })} over`;
+	return item.actual ? outcomeWords(item.expected, item.actual) : null;
+}
+
+/**
+ * Past days: what was spent outside the items (the day's total less what
+ * was spent around them), to set against the plan's rest.
+ */
+export function restActual(plan: DayPlan): Money | null {
+	if (!plan.spent) return null;
+	const items = plan.items.reduce(
+		(sum, i) => sum + (i.actual ? amount(i.actual) : 0),
+		0,
+	);
+	return {
+		amount: String(Math.max(0, amount(plan.spent) - items)),
+		currency: plan.spent.currency,
+	};
 }
 
 /** The day's spending against its plan: "1 200 Ft under the plan". */

@@ -69,6 +69,8 @@ test("the days kind fits the shared schema; nothing added means no line", () => 
 		summary: null,
 		people: [],
 		budget: null,
+		groups: [],
+		pairs: [],
 		days: { today: TODAY, added },
 	};
 	knowsResponseSchema.parse(buildKnows(empty));

@@ -17,9 +17,12 @@ import {
 } from "@/lib/days-data";
 import {
 	dayInSentence,
+	itemClock,
 	itemOutcome,
 	itemTime,
+	outcomeWords,
 	planOutcome,
+	restActual,
 	roomLine,
 	roomShare,
 	unitsShown,
@@ -29,7 +32,7 @@ import { formatMoney, splitMoney } from "@/lib/display";
 import { settled, tap } from "@/lib/haptics";
 import { colors, radius, space } from "@/lib/theme";
 
-const TIME_COL = 76;
+const TIME_COL = 58;
 
 export type DayPlanCardProps = {
 	plan: DayPlan;
@@ -53,6 +56,7 @@ export function DayPlanCard({ plan, today, goalWords }: DayPlanCardProps) {
 	const total = splitMoney(past && plan.spent ? plan.spent : plan.expected);
 	const share = roomShare(plan);
 	const outcome = past ? planOutcome(plan) : null;
+	const rest = past ? restActual(plan) : null;
 
 	function edit(item: PlanItem) {
 		if (past) return;
@@ -142,21 +146,21 @@ export function DayPlanCard({ plan, today, goalWords }: DayPlanCardProps) {
 						onPress={() => edit(item)}
 						style={({ pressed }) => [styles.item, pressed && styles.pressed]}
 					>
-						<Text variant="label" tone="faint" style={styles.time}>
-							{itemTime(item)}
-						</Text>
-						<View style={styles.itemWords}>
-							<View style={styles.itemTitle}>
-								<Text variant="body" numberOfLines={1} style={styles.flex}>
-									{item.title}
+						<View style={styles.time}>
+							<Text variant="label" style={styles.clock}>
+								{itemClock(item).start}
+							</Text>
+							{itemClock(item).length ? (
+								<Text variant="label" tone="faint">
+									{itemClock(item).length}
 								</Text>
-								{item.source === "you" ? (
-									<Text variant="label" tone="faint">
-										Added by you
-									</Text>
-								) : null}
-							</View>
-							<Text variant="label" tone="muted" numberOfLines={2}>
+							) : null}
+						</View>
+						<View style={styles.itemWords}>
+							<Text variant="body" numberOfLines={2}>
+								{item.title}
+							</Text>
+							<Text variant="label" tone="muted" numberOfLines={3}>
 								{past
 									? (itemOutcome(item) ?? item.estimate.line)
 									: item.estimate.line}
@@ -171,6 +175,11 @@ export function DayPlanCard({ plan, today, goalWords }: DayPlanCardProps) {
 										/>
 									))}
 								</View>
+							) : null}
+							{item.source === "you" ? (
+								<Text variant="label" tone="faint">
+									Added by you
+								</Text>
 							) : null}
 						</View>
 						<View style={styles.amounts}>
@@ -190,17 +199,28 @@ export function DayPlanCard({ plan, today, goalWords }: DayPlanCardProps) {
 					</Pressable>
 				))}
 				<View style={styles.item}>
-					<Text variant="label" tone="faint" style={styles.time}>
-						The rest
-					</Text>
+					<View style={styles.time}>
+						<Text variant="label" style={styles.clock}>
+							The rest
+						</Text>
+					</View>
 					<View style={styles.itemWords}>
 						<Text variant="body">Everyday spending</Text>
 						<Text variant="label" tone="muted">
-							What a usual day costs you outside these.
+							{past && rest
+								? outcomeWords(plan.rest, rest)
+								: "What a usual day costs you outside these."}
 						</Text>
 					</View>
 					<View style={styles.amounts}>
-						<Text variant="amount">{formatMoney(plan.rest)}</Text>
+						<Text variant="amount">
+							{formatMoney(past && rest ? rest : plan.rest)}
+						</Text>
+						{past && rest ? (
+							<Text variant="label" tone="faint">
+								plan {formatMoney(plan.rest)}
+							</Text>
+						) : null}
 					</View>
 				</View>
 			</View>
@@ -326,9 +346,9 @@ const styles = StyleSheet.create({
 		borderRadius: radius.sm,
 	},
 	pressed: { opacity: 0.6 },
-	time: { width: TIME_COL, paddingTop: 2, fontVariant: ["tabular-nums"] },
+	time: { width: TIME_COL, paddingTop: 2, gap: 2 },
+	clock: { fontVariant: ["tabular-nums"] },
 	itemWords: { flex: 1, gap: 2 },
-	itemTitle: { flexDirection: "row", alignItems: "baseline", gap: space.sm },
 	tags: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, marginTop: 4 },
 	amounts: { alignItems: "flex-end", gap: 2 },
 	goals: { gap: space.xs },

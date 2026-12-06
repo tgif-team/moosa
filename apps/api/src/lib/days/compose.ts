@@ -195,6 +195,12 @@ export function compose(input: {
 	}
 	for (const e of dayEvents) if (!held.has(e.id ?? "")) items.push(live(e));
 
+	// Each purchase counts for one item only: the one it happened during,
+	// else the nearest whose window holds it. Overlapping windows (a lunch
+	// between two classes) would otherwise count it twice.
+	if (past)
+		assignActuals(items, spendIn(h, date, -BEFORE_MIN, 2 * DAY_MIN), currency);
+
 	// All-day first, then by time, spends with no time last.
 	const rank = (i: PlanItem) =>
 		i.startMin !== null ? 1 : i.eventId !== null ? 0 : 2;
@@ -267,4 +273,44 @@ export function summaryOf(c: Composed) {
 		items: c.plan.items.length,
 		expected: c.plan.expected,
 	};
+}
+
+const DAY_MIN = 1440;
+
+/** How far a minute is from an item's own time; 0 inside it. */
+const distance = (min: number, start: number, end: number) =>
+	min < start ? start - min : min > end ? min - end : 0;
+
+/**
+ * Sets each timed item's `actual` from `spends`, giving every purchase to
+ * exactly one item: the nearest one whose window (BEFORE_MIN before to
+ * AFTER_MIN after) holds it, the earlier item on a tie.
+ */
+export function assignActuals(
+	items: PlanItem[],
+	spends: Spend[],
+	currency: string,
+): void {
+	const timed = items.filter(
+		(i) => i.actual !== null && i.startMin !== null && i.endMin !== null,
+	);
+	const sums = new Map<PlanItem, number>(timed.map((i) => [i, 0]));
+	for (const sp of spends) {
+		if (sp.minutes === null) continue;
+		const m = sp.minutes;
+		let best: PlanItem | null = null;
+		let bestD = Number.POSITIVE_INFINITY;
+		for (const i of timed) {
+			const start = i.startMin as number;
+			const end = i.endMin as number;
+			if (m < start - BEFORE_MIN || m > end + AFTER_MIN) continue;
+			const d = distance(m, start, end);
+			if (d < bestD) {
+				best = i;
+				bestD = d;
+			}
+		}
+		if (best) sums.set(best, (sums.get(best) ?? 0) + sp.amount);
+	}
+	for (const [i, sum] of sums) i.actual = money(sum, currency);
 }

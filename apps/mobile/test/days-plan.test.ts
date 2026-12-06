@@ -7,11 +7,13 @@ import {
 	dayName,
 	defaultStart,
 	eventDates,
+	itemClock,
 	itemOutcome,
 	itemTime,
 	planBars,
 	planOutcome,
 	planRow,
+	restActual,
 	roomLine,
 	roomShare,
 	START_TIMES,
@@ -144,6 +146,7 @@ test("itemTime says the hours, all day or any time", () => {
 test("itemOutcome and planOutcome read plan against actual", () => {
 	assert.equal(itemOutcome(item()), null);
 	assert.equal(itemOutcome(item({ actual: huf(8000) })), "As planned");
+	assert.equal(itemOutcome(item({ actual: huf(7990) })), "As planned");
 	assert.equal(sp(itemOutcome(item({ actual: huf(6500) }))), "1 500 Ft under");
 	assert.equal(sp(itemOutcome(item({ actual: huf(9000) }))), "1 000 Ft over");
 	assert.equal(planOutcome(plan({ set: false, spent: huf(1) })), null);
@@ -189,4 +192,32 @@ test("planRow shows today's plan by day and tomorrow's from the evening", () => 
 	assert.equal(set.title, "Tomorrow's plan");
 	const empty = planRow({ hour: 9, today: null, tomorrow: null });
 	assert.equal(empty.title, "Plan tomorrow");
+});
+
+test("itemClock puts the start over how long", () => {
+	assert.deepEqual(itemClock(item()), { start: "19:00", length: "2 h" });
+	assert.deepEqual(itemClock(item({ startMin: 540, endMin: 630 })), {
+		start: "09:00",
+		length: "1½ h",
+	});
+	assert.equal(itemClock(item({ startMin: 590, endMin: 780 })).length, "3 h");
+	assert.deepEqual(
+		itemClock(item({ startMin: 540, endMin: 585 })).length,
+		"45 min",
+	);
+	assert.deepEqual(itemClock(item({ startMin: null, endMin: null })), {
+		start: "Any time",
+		length: null,
+	});
+});
+
+test("restActual is the day's spending outside the items", () => {
+	const p = plan({
+		when: "past",
+		set: true,
+		spent: huf(10020),
+		items: [item({ actual: huf(2740) }), item({ id: "i2", actual: huf(1790) })],
+	});
+	assert.deepEqual(restActual(p), huf(5490));
+	assert.equal(restActual(plan()), null);
 });
