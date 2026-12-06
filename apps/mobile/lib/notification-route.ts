@@ -49,6 +49,10 @@ export function notificationRoute(data: unknown): NotificationRoute | null {
  * Pattern pushes and nudges stay silent: Today already shows their card.
  */
 export function showsInForeground(data: unknown): boolean {
+	// #272: the planned local nudges (lib/nudge-notifications.ts) always show,
+	// so the demo can stay in the app while the phone buzzes.
+	if ((data as { source?: unknown } | null)?.source === "moosa-nudge")
+		return true;
 	const type = parse(data)?.type;
 	return type === "purchase" || type === "gym-week";
 }

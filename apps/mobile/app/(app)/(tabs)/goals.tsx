@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { MoosaCard } from "@/components/goals/MoosaCard";
 import { SafeToSpendHero } from "@/components/money/SafeToSpend";
+import { ChoiceEcho } from "@/components/nudges/ChoiceEcho";
 import { ProfileButton } from "@/components/settings/ProfileButton";
 import {
 	Card,
@@ -75,6 +76,7 @@ export default function Goals() {
 						<Text variant="body" tone="muted">
 							{goal.originalWords}
 						</Text>
+						<ChoiceEcho goalId={goal.id} />
 					</Card>
 				);
 			})}
