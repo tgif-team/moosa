@@ -145,9 +145,9 @@ export default function Settings() {
 					onPress={() => router.push("/knows")}
 				/>
 				<GroupRow
-					icon="pause.circle"
-					title="Your pauses"
-					detail="What you told MoosPause before a purchase"
+					tile={{ name: "pause.circle", on: true }}
+					title="MoosPause"
+					detail="What you told it before a purchase"
 					chevron
 					onPress={() => router.push("/pauses")}
 				/>
