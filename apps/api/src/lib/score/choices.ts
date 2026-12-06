@@ -19,6 +19,7 @@ import {
 	type Prepared,
 	type Purchase,
 } from "./days";
+import { merchantWords } from "./insight";
 import type { ContributorResult } from "./types-internal";
 import { clamp, sum } from "./util";
 
@@ -152,7 +153,9 @@ export function consciousChoices(
 	const lead = [...events].sort(
 		(a, b) => Math.abs(b.points) - Math.abs(a.points),
 	)[0];
-	const more = events.length > 1 ? ` (+${events.length - 1} more)` : "";
+	const others = events.length - 1;
+	const more =
+		others > 0 ? `, and ${others} more choice${others === 1 ? "" : "s"}` : "";
 	const value = Math.min(
 		Math.max(scoreOf(events) ?? NEUTRAL, floor ?? 0),
 		ceiling ?? 100,
@@ -166,10 +169,28 @@ export function consciousChoices(
 }
 
 const SAID_PLANNED_WORDS: Partial<Record<PurchaseContextKind, string>> = {
-	planned: "Planned",
-	needed: "Needed",
-	treat: "A treat on purpose:",
+	planned: "planned",
+	needed: "needed",
 };
+
+/**
+ * A purchase in words, always with the shop (#266): "fast food at KFC
+ * (2 490 Ft)", or "purchase at KFC (1 Ft)" when it has no category, so a
+ * reason never reads "Late-night a purchase".
+ */
+function purchaseWords(x: Purchase, currency: string) {
+	const at = `at ${merchantWords(x.t)} (${formatMoney(x.amount, currency)})`;
+	const what = x.category ? categoryWords(x.category) : null;
+	return {
+		/** "fast food at KFC (…)" or "a purchase at KFC (…)". */
+		plain: what ? `${what} ${at}` : `a purchase ${at}`,
+		/** With a leading adjective: "Late-night fast food …", "A late-night purchase …". */
+		with: (adjective: string) =>
+			what
+				? `${adjective[0].toUpperCase()}${adjective.slice(1)} ${what} ${at}`
+				: `${/^[aeiou]/i.test(adjective) ? "An" : "A"} ${adjective} purchase ${at}`,
+	};
+}
 
 /**
  * One unpaused purchase's points, from code only (#65; the AI never sets
@@ -184,16 +205,17 @@ function purchaseEvents(
 	x: Purchase,
 	said: PurchaseContextKind | null,
 ): Event[] {
-	const amount = formatMoney(x.amount, p.currency);
-	const what = `${pretty(x.category)} (${amount})`;
+	const words = purchaseWords(x, p.currency);
 	const planned = said !== null && PLANNED_KINDS.includes(said);
 	if (planned)
 		return [
 			{
 				points: PLANNED_PURCHASE_POINTS,
 				reason: x.fine
-					? `Fine for you (${x.fine}): ${what}`
-					: `${SAID_PLANNED_WORDS[said] ?? "Planned"} ${what}`,
+					? `Fine for you (${x.fine}): ${words.plain}`
+					: said === "treat"
+						? `A treat on purpose: ${words.plain}`
+						: words.with(SAID_PLANNED_WORDS[said] ?? "planned"),
 				ids: [x.t.id],
 			},
 		];
@@ -208,7 +230,7 @@ function purchaseEvents(
 	if (offGoalIds.has(x.t.id))
 		events.push({
 			points: OFF_GOAL_IMPULSE_POINTS * factor,
-			reason: `Unplanned ${what} against a goal${tail}`,
+			reason: `${words.with("unplanned")} against a goal${tail}`,
 			ids: [x.t.id],
 		});
 	const impulse =
@@ -216,7 +238,7 @@ function purchaseEvents(
 	if (x.night && impulse && !day.exception)
 		events.push({
 			points: LATE_NIGHT_IMPULSE_POINTS * factor,
-			reason: `Late-night ${what}${tail}`,
+			reason: `${words.with("late-night")}${tail}`,
 			ids: [x.t.id],
 		});
 	return events;

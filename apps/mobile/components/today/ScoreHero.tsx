@@ -1,5 +1,5 @@
 import type { TodayResponse } from "@moosa/shared";
-import { useIsFocused } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { css } from "react-native-reanimated";
@@ -8,13 +8,14 @@ import {
 	BigNumber,
 	Hero,
 	PillTabs,
+	PressScale,
 	RollingNumber,
 	ScoreBar,
 	Tag,
 	Text,
 } from "@/components/ui";
 import { learningFraction, scoreFraction, tierTone } from "@/lib/display";
-import { settled } from "@/lib/haptics";
+import { settled, tap } from "@/lib/haptics";
 import { cssEaseOut, timing } from "@/lib/motion";
 import { contextCopy } from "@/lib/purchase-context-copy";
 import { revealDue } from "@/lib/reveal";
@@ -168,6 +169,7 @@ function Scored({
 	why?: string | null;
 }) {
 	const inFront = useIsFocused();
+	const router = useRouter();
 	const moment = { selection: day, date: review.date, revealed };
 	const due = revealDue({ ...moment, inFront });
 	// A reveal that is owed while another screen covers Today waits at 0. So
@@ -211,28 +213,42 @@ function Scored({
 			>
 				{tier.label}
 			</Text>
-			<View style={[styles.score, styles.scoreRow]}>
-				<View style={styles.number}>
-					<RollingNumber
-						key={play}
-						value={shown}
-						unit="/100"
-						countFrom={countFrom}
-						unfinished={provisional}
-						onDark
+			{/* #266: the number and its bar open how the day scored. */}
+			<PressScale
+				accessibilityRole="button"
+				accessibilityLabel={`Score ${score} of 100, ${tier.label}`}
+				accessibilityHint="Opens how the score came together"
+				onPress={() => {
+					tap();
+					router.push({ pathname: "/score", params: { day } });
+				}}
+			>
+				<View style={[styles.score, styles.scoreRow]}>
+					<View style={styles.number}>
+						<RollingNumber
+							key={play}
+							value={shown}
+							unit="/100"
+							countFrom={countFrom}
+							unfinished={provisional}
+							onDark
+						/>
+					</View>
+					<ScoreTag
+						provisional={provisional}
+						early={review.stage === "early"}
 					/>
 				</View>
-				<ScoreTag provisional={provisional} early={review.stage === "early"} />
-			</View>
-			<ScoreBar
-				key={play}
-				value={scoreFraction(shown)}
-				tone={tierTone(tier.key)}
-				animated
-				countFrom={countFrom}
-				onDark
-				accessibilityLabel="Score"
-			/>
+				<ScoreBar
+					key={play}
+					value={scoreFraction(shown)}
+					tone={tierTone(tier.key)}
+					animated
+					countFrom={countFrom}
+					onDark
+					accessibilityLabel="Score"
+				/>
+			</PressScale>
 			<Why text={why} />
 		</>
 	);

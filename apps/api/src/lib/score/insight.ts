@@ -103,27 +103,64 @@ function whySentence(
 	}
 	const ids = new Set(top.c.transactionIds);
 	const behind = purchases.filter((x) => ids.has(x.id)).map((x) => x.name);
-	const names = namesList(behind.filter((n) => !top.c.reason.includes(n)));
-	return names ? `${top.c.reason}, at ${names}.` : `${top.c.reason}.`;
+	// "…, and 2 more choices" counts what the names below then show.
+	const reason = top.c.reason.replace(/, and \d+ more choices?$/, "");
+	const names = namesList(behind.filter((n) => !reason.includes(n)));
+	if (!names) return `${reason}.`;
+	// A reason that already names a shop gets the others as "plus".
+	return / at [^,]+\(/.test(reason)
+		? `${reason}, plus ${names}.`
+		: `${reason}, at ${names}.`;
 }
+
+/**
+ * The step in "Try tomorrow:", with what it is about (#266), so a step the
+ * user ticks can be checked against the next day: did KFC wait, did the
+ * fast food stay under 3 000 Ft.
+ */
+export type InsightStep = {
+	text: string;
+	/** The part of the score the step is about. */
+	contributor: ContributorKey;
+} & (
+	| { kind: "wait"; merchant: string }
+	| { kind: "decide_before"; merchant: string; hour: number }
+	| { kind: "plan_morning"; merchant: string }
+	| { kind: "under"; subject: string; amount: number }
+	| { kind: "day_off"; subject: string }
+	| { kind: "swap"; avoid: string; prefer: string }
+);
 
 /** A limit goal's step: what today can hold and stay on pace. */
 function limitStep(
 	c: Extract<GoalCheckIn, { type: "limit" }>,
 	currency: string,
-): string | null {
+): InsightStep | null {
 	const subject = subjectWords(c.subject);
 	const room = Number(c.todayRoom.amount);
 	const per = { day: 1, week: 7, month: 30 }[c.period];
 	const daily = Number(c.cap.amount) / per;
 	// Next to nothing left: a figure like "under 3 Ft" is no step at all.
 	if (room < Math.max(1, daily * 0.1))
-		return c.subject === "other" ? null : `give ${subject} a day off.`;
-	return `keep ${subject} under ${formatMoney(room, currency)} and the ${c.period} stays on pace.`;
+		return c.subject === "other"
+			? null
+			: {
+					kind: "day_off",
+					subject: c.subject,
+					contributor: "goals",
+					text: `give ${subject} a day off.`,
+				};
+	return {
+		kind: "under",
+		subject: c.subject,
+		amount: room,
+		contributor: "goals",
+		text: `keep ${subject} under ${formatMoney(room, currency)} and the ${c.period} stays on pace.`,
+	};
 }
 
 /** A step from the user's own goals: the tightest limit, else a swap. */
-function goalStep(day: InsightDay): string | null {
+function goalStep(day: InsightDay): InsightStep | null {
 	const order = { over_cap: 0, over_pace: 1, on_pace: 2, under_pace: 3 };
 	const limits = day.checkIns
 		.filter((c) => c.type === "limit")
@@ -133,23 +170,65 @@ function goalStep(day: InsightDay): string | null {
 		if (step) return step;
 	}
 	const swap = day.checkIns.find((c) => c.type === "swap");
-	if (swap) return `when ${swap.avoid} comes up, go for ${swap.prefer}.`;
+	if (swap)
+		return {
+			kind: "swap",
+			avoid: swap.avoid,
+			prefer: swap.prefer,
+			contributor: "goals",
+			text: `when ${swap.avoid} comes up, go for ${swap.prefer}.`,
+		};
 	return null;
 }
 
 /** The step for what pulled the day down most, when it names something real. */
-function pullStep(key: ContributorKey, ids: Set<string>, day: InsightDay) {
+function pullStep(
+	key: ContributorKey,
+	ids: Set<string>,
+	day: InsightDay,
+): InsightStep | null {
 	const behind = day.purchases.filter((x) => ids.has(x.id));
 	const lead = behind[0];
 	if (key === "goals") return goalStep(day);
 	if (!lead) return null;
-	if (key === "conscious_choices")
-		return behind.some((x) => x.night)
-			? `if ${behind.find((x) => x.night)?.name} is on your mind, decide before 22:00.`
-			: `if ${lead.name} is on the cards, plan it in the morning.`;
+	if (key === "conscious_choices") {
+		const night = behind.find((x) => x.night);
+		return night
+			? {
+					kind: "decide_before",
+					merchant: night.name,
+					hour: 22,
+					contributor: key,
+					text: `if ${night.name} is on your mind, decide before 22:00.`,
+				}
+			: {
+					kind: "plan_morning",
+					merchant: lead.name,
+					contributor: key,
+					text: `if ${lead.name} is on the cards, plan it in the morning.`,
+				};
+	}
 	if (key === "spending_rhythm")
-		return `let one purchase like ${lead.name} wait a day.`;
+		return {
+			kind: "wait",
+			merchant: lead.name,
+			contributor: key,
+			text: `let one purchase like ${lead.name} wait a day.`,
+		};
 	return null;
+}
+
+/** The engine's step for the day, or null when there is nothing specific to try. */
+export function insightStep(
+	contributors: ScoreContributorDetail[],
+	day: InsightDay,
+): InsightStep | null {
+	const [top] = ranked(contributors);
+	const down = top && top.impact <= -1;
+	return (
+		(down ? pullStep(top.c.key, new Set(top.c.transactionIds), day) : null) ??
+		goalStep(day)
+	);
 }
 
 /**
@@ -162,11 +241,8 @@ export function placeholderInsight(
 ): string {
 	const [top] = ranked(contributors);
 	const why = whySentence(top, day);
-	const down = top && top.impact <= -1;
-	const step =
-		(down ? pullStep(top.c.key, new Set(top.c.transactionIds), day) : null) ??
-		goalStep(day);
-	return step ? `${why} Try tomorrow: ${step}` : why;
+	const step = insightStep(contributors, day);
+	return step ? `${why} Try tomorrow: ${step.text}` : why;
 }
 
 export function learningInsight(l: LearningProgress): string {

@@ -197,6 +197,9 @@ test("a fine pattern's purchase scores as a treat and says why", () => {
 		explainScore(fine).raw.contributors.find(
 			(c) => c.key === "conscious_choices",
 		)?.reason ?? "";
-	assert.match(reason, /^Fine for you \(gym days\): fast food \(4 500 Ft\)/);
+	assert.match(
+		reason,
+		/^Fine for you \(gym days\): fast food at Burger King \(4 500 Ft\)/,
+	);
 	assert.deepEqual(askAboutFor(fine), []);
 });

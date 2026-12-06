@@ -12,6 +12,7 @@ export const knowsLineSchema = z.object({
 		"pauses",
 		"usual",
 		"people",
+		"commitment",
 		"group",
 		"split",
 	]),
