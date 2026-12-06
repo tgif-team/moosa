@@ -17,6 +17,7 @@ import {
 	type Pattern,
 	type PlannedNotification,
 } from "@moosa/shared";
+import { looksLikePerson } from "../categorise/names";
 import { formatMoney } from "../money";
 import {
 	localDay,
@@ -162,9 +163,14 @@ export type NudgeWindow = {
 	places: (Alternative & { saves: Money; place: Place })[];
 };
 
-/** The usual place's own name, or the category's. */
+/**
+ * The usual place's own name, or the category's. A shop name that reads like
+ * a person's is never said (#199): not on the lock screen, not to the AI.
+ */
 export const usualName = (p: Pattern) =>
-	p.shop ?? categoryLabel(p.category).toLowerCase();
+	p.shop && !looksLikePerson(p.shop)
+		? p.shop
+		: categoryLabel(p.category).toLowerCase();
 
 /** The places for one window, best first; [] when none is cheaper. */
 export function placesFor(

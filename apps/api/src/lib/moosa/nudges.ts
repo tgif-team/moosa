@@ -219,7 +219,7 @@ const routeUrl = (from: { lat: number; lng: number } | null, to: Place) => {
 };
 
 export function patternTitle(p: Pattern): string {
-	const who = p.shop ?? usualName(p);
+	const who = usualName(p);
 	return `${who.charAt(0).toUpperCase()}${who.slice(1)} on ${p.situation.label}`;
 }
 

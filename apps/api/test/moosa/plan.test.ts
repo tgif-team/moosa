@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import type { Goal, Pattern } from "@moosa/shared";
 import type { Place } from "../../src/lib/moosa/alternatives";
+import { fittingNearby } from "../../src/lib/moosa/osm";
 import {
 	conflictingGoal,
 	goalShort,
@@ -10,6 +11,7 @@ import {
 	type PlanPurchase,
 	placesFor,
 	planNudges,
+	usualName,
 } from "../../src/lib/moosa/plan";
 
 const huf = (amount: string) => ({ amount, currency: "HUF" });
@@ -401,4 +403,40 @@ describe("conflictingGoal", () => {
 		assert.equal(conflictingGoal(pattern(), [delivery]), null);
 		assert.equal(conflictingGoal(pattern(), []), null);
 	});
+});
+
+// #199: a "shop" that reads like a person's name never reaches the lock
+// screen or the AI; the category is said instead.
+test("a person's name as the shop is never said", async () => {
+	const named = pattern({ shop: "Kovács Anna" });
+	const [n] = planNudges(input({ patterns: [named] }));
+	assert.ok(n);
+	assert.ok(!`${n.title} ${n.body}`.includes("Kovács"), n.title);
+	assert.match(n.title, /^Before fast food today\?$/i);
+	const sent: unknown[] = [];
+	await fittingNearby(
+		[
+			{
+				id: "node/1",
+				name: "Bakery",
+				kind: "bakery",
+				cuisine: [],
+				vegetarian: false,
+				lat: 47.4877,
+				lng: 19.0583,
+			},
+		],
+		{ lat: 47.4875, lng: 19.0581 },
+		{
+			usual: usualName(named),
+			goalWords: "mask test goal",
+			exclude: [],
+			ask: (async (o: { input: unknown }) => {
+				sent.push(o.input);
+				return null;
+			}) as never,
+		},
+	);
+	assert.ok(sent.length > 0);
+	assert.ok(!JSON.stringify(sent).includes("Kovács"));
 });
