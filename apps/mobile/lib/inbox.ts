@@ -2,6 +2,7 @@ import {
 	inboxRefreshSchema,
 	isGoalAction,
 	MOOSA_PROPOSAL_TTL_MS,
+	MOOSA_SENDER_ID,
 	type MoosaActionType,
 	type MoosaAnswerReason,
 	type MoosaResult,
@@ -182,7 +183,7 @@ export function resultFor(
 	seq: number,
 ): MoosaResult | null {
 	for (const m of messages) {
-		if (m.senderId !== "moosa") continue;
+		if (m.senderId !== MOOSA_SENDER_ID) continue;
 		const card = parseMoosaCard(m.content);
 		if (card?.type === "result" && card.seq === seq) return card;
 	}
