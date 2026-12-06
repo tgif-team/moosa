@@ -13,7 +13,7 @@ import {
 	transactions,
 } from "@moosa/db";
 import type { BankConnection } from "@moosa/shared";
-import { categoriseStored } from "../categorise/resolve";
+import { applyNames, categoriseStored } from "../categorise/resolve";
 import { fillSharedLater } from "../categorise/shared";
 import { merchantKey, tidyMerchant } from "../import/normalise";
 import { localDay } from "../import/values";
@@ -447,6 +447,9 @@ export function syncConnection(
 			);
 			await categoriseStored(row.userId).catch(() =>
 				console.warn("[categorise] stored shops not categorised"),
+			);
+			await applyNames(row.userId).catch(() =>
+				console.warn("[categorise] stored shop names not applied"),
 			);
 		} catch (e) {
 			if (e instanceof BankFailure && e.code === "session_expired")

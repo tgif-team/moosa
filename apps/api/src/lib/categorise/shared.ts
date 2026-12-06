@@ -15,7 +15,7 @@ import { aiUsesPurchaseDetails } from "../settings";
 import { brandAtWordStart } from "./brands";
 import { isBusiness, keyOf, looksLikePerson } from "./names";
 import { askNames } from "./naming";
-import { categoriseStored } from "./resolve";
+import { applyNames, categoriseStored } from "./resolve";
 
 export const SHARED_CONFIDENCE = 0.6;
 export const SHARED_PER_RUN = 100;
@@ -217,6 +217,7 @@ async function fill(
 				});
 		}
 		changed += await categoriseStored(userId);
+		changed += await applyNames(userId);
 		return changed;
 	} catch {
 		console.warn("[categorise] shared answers not filled");

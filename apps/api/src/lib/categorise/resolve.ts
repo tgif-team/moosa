@@ -1,4 +1,5 @@
 import { and, db, eq, inArray, isNull, transactions } from "@moosa/db";
+import { scrubDescription, tidyMerchant } from "../import/normalise";
 import { labelsOf } from "../money/store";
 import { brandAtWordStart } from "./brands";
 import { isPersonRow, keyOf, looksLikePerson } from "./names";
@@ -66,6 +67,55 @@ export async function categoriseStored(userId: string): Promise<number> {
 			.update(transactions)
 			.set({ category })
 			.where(and(inArray(transactions.id, ids), isNull(transactions.category)))
+			.returning({ id: transactions.id });
+		changed += done.length;
+	}
+	return changed;
+}
+
+export async function applyNames(userId: string): Promise<number> {
+	const rows = await db
+		.select({
+			id: transactions.id,
+			merchantName: transactions.merchantName,
+			merchantRaw: transactions.merchantRaw,
+			category: transactions.category,
+		})
+		.from(transactions)
+		.where(
+			and(
+				eq(transactions.userId, userId),
+				inArray(transactions.source, ["bank", "import"]),
+			),
+		);
+	const open = rows.filter(
+		(row) =>
+			(row.merchantName === null ||
+				row.merchantName === tidyMerchant(row.merchantRaw) ||
+				row.merchantName === tidyMerchant(scrubDescription(row.merchantRaw))) &&
+			row.category !== "saved" &&
+			row.category !== "transfer" &&
+			!isPersonRow(row),
+	);
+	const [details, labels] = await Promise.all([
+		sharedDetails([...new Set(open.map(keyOf))]),
+		labelsOf(userId),
+	]);
+	const renames = new Map<string, string[]>();
+	for (const row of open) {
+		const key = keyOf(row);
+		if (labels.has(`out|${key}`) || labels.has(`in|${key}`)) continue;
+		const name =
+			brandAtWordStart(row.merchantRaw)?.merchantName ?? details.get(key)?.name;
+		if (name && name !== row.merchantName)
+			renames.set(name, [...(renames.get(name) ?? []), row.id]);
+	}
+	let changed = 0;
+	for (const [merchantName, ids] of renames) {
+		const done = await db
+			.update(transactions)
+			.set({ merchantName })
+			.where(inArray(transactions.id, ids))
 			.returning({ id: transactions.id });
 		changed += done.length;
 	}
