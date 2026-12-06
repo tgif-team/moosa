@@ -74,7 +74,7 @@ import {
 	templateAnswer,
 } from "./report";
 import { loadReportData } from "./report-load";
-import { loadTold, type ToldLine, type ToldLink } from "./told";
+import { loadTold, type ToldLine, type ToldLink, toldRefsFor } from "./told";
 
 export const ASK_LIMIT = 8;
 /** #224 D10: the strongest Mistral model writes the answer. */
@@ -1062,6 +1062,19 @@ export async function answerFor(
 	};
 	let input: Record<string, unknown> = base;
 	let drafted = await d.ask(input);
+	// #253: a question that matches what the user told Moosa reads it.
+	const toldRefs = toldRefsFor(question, pack.told ?? []);
+	if (
+		drafted &&
+		toldRefs.length > 0 &&
+		(drafted.kind === "no_data" ||
+			(drafted.kind === "lookup" && drafted.lookup.what !== "told"))
+	)
+		drafted = {
+			...drafted,
+			kind: "lookup",
+			lookup: { ...NO_LOOKUP, what: "told", told: toldRefs },
+		};
 	let allowed: unknown = { pack, report };
 	if (drafted?.kind === "lookup" && drafted.lookup.what !== "none") {
 		const asked = drafted.lookup;

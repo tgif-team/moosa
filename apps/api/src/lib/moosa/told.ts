@@ -29,6 +29,31 @@ export type ToldLine = { ref: string; words: string; about: string };
 type Money = { id: string; key: string; amount: string; currency: string };
 export type Told = { lines: ToldLine[]; links: Map<string, ToldLink> };
 
+const STOPWORDS = new Set(
+	"my the a an of for to in on at and or how much many what were was is are did do i me past last couple months month weeks week days day spend spent expenses cost costs money total az egy es hogy mennyi volt".split(
+		" ",
+	),
+);
+
+const meaningful = (text: string) =>
+	text
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/\p{M}/gu, "")
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter((w) => w.length >= 3 && !STOPWORDS.has(w));
+
+export function toldRefsFor(question: string, lines: ToldLine[]): string[] {
+	const asked = meaningful(question);
+	return lines
+		.filter((l) =>
+			meaningful(l.words).some((w) =>
+				asked.some((q) => w.startsWith(q) || q.startsWith(w)),
+			),
+		)
+		.map((l) => l.ref);
+}
+
 export function toldLines(input: {
 	notes: {
 		transactionId: string;
