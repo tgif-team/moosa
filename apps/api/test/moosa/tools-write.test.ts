@@ -9,7 +9,11 @@ import {
 	whichPurchase,
 } from "../../src/lib/moosa/act";
 import { type AskPack, type AskRefs, NO_REFS } from "../../src/lib/moosa/ask";
-import { type ChangeDeps, MONEY_IN_NONE } from "../../src/lib/moosa/change";
+import {
+	type ChangeDeps,
+	MONEY_IN_NONE,
+	REMOVE_CASH_ONLY,
+} from "../../src/lib/moosa/change";
 import { type PurchaseRow, recentFor } from "../../src/lib/moosa/purchases";
 import type { ToolCtx, WriteResult } from "../../src/lib/moosa/tools/types";
 import { writeTools } from "../../src/lib/moosa/tools/write";
@@ -156,6 +160,7 @@ test("every tool is a write tool with a schema the model can read", () => {
 			"open_deck",
 			"goal_remove",
 			"purchase_add",
+			"purchase_remove",
 			"split",
 			"money_in_set",
 			"trip_rename",
@@ -197,6 +202,59 @@ test("categorise_shop refuses a purchase the user named only by its category wor
 	const args = { purchase: "p2", category: "bars" };
 	assert.ok("card" in (await call("categorise", args, ctx)));
 	assert.ok("ask" in (await call("categorise_shop", args, ctx)));
+});
+
+test("a shop's name finds the payment when the ref is missing or a guess", async () => {
+	const ctx = ctxFor("put everything from Uber under transport");
+	for (const args of [
+		{ shop: "Uber", category: "transport" },
+		{ purchase: "p19", shop: "uber", category: "transport" },
+		{ purchase: "p1", shop: "Uber", category: "transport" },
+	]) {
+		const card = cardOf(await call("categorise_shop", args, ctx));
+		assert.equal(card.title, "Everything at Uber");
+		assert.deepEqual(card.action, {
+			type: "rule_set",
+			like: { side: "out", id: ID.uber },
+			category: "transport",
+			note: null,
+		});
+	}
+	const one = cardOf(
+		await call(
+			"categorise",
+			{ shop: "Uber", category: "restaurant" },
+			ctxFor("my last Uber was a restaurant"),
+		),
+	);
+	assert.equal(one.action.type === "payment_set" && one.action.id, ID.uber);
+	assert.ok(
+		"ask" in
+			(await call("categorise_shop", { shop: "Lidl", category: "bars" }, ctx)),
+	);
+});
+
+test("purchase_remove makes a card for a cash purchase and says no for a bank one", async () => {
+	const ctx = ctxFor("remove my last Uber purchase");
+	const uber = RECENT.filter((r) => r.id === ID.uber);
+	assert.deepEqual(
+		await call("purchase_remove", { shop: "Uber" }, ctx, {
+			purchasesByIds: async () => uber,
+		}),
+		{ ask: REMOVE_CASH_ONLY },
+	);
+	const card = cardOf(
+		await call("purchase_remove", { purchase: "p2" }, ctx, {
+			purchasesByIds: async () =>
+				uber.map((r) => ({ ...r, source: "manual" }) as PurchaseRow),
+		}),
+	);
+	assert.deepEqual(card.action, {
+		type: "purchase_remove",
+		transactionId: ID.uber,
+	});
+	assert.equal(card.confirm, "Remove it");
+	assert.ok("ask" in (await call("purchase_remove", { shop: "KFC" }, ctx)));
 });
 
 test("amount not in words is refused", async () => {

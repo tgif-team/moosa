@@ -32,6 +32,9 @@ import type { ToolCtx, WriteResult, WriteTool } from "./types";
 const ref = z.string().min(1).max(20);
 const amount = z.union([z.number(), z.string().max(40)]);
 const category = z.enum(OUT_CATEGORIES as [string, ...string[]]);
+const shop = z.string().min(1).max(60);
+const WHERE =
+	"Say which payment with shop, the shop's name as the user said it (the latest payment there), or with purchase, a ref of a payment the user named. Never guess a ref.";
 
 const NONE: ChangeReply["changes"][number] = {
 	what: "undo",
@@ -80,25 +83,27 @@ export function writeTools(
 	return [
 		tool(
 			"categorise",
-			'Proposes changing what one payment was (its category key), like "my last Spotify charge was entertainment"; the user confirms it with a tap. purchase is the ref of that payment: one whose shop, amount or day the user named, never a guess.',
-			z.object({ purchase: ref, category }),
+			`Proposes changing what one payment was (its category key), like "my last Spotify charge was entertainment"; the user confirms it with a tap. ${WHERE}`,
+			z.object({ purchase: ref.nullish(), shop: shop.nullish(), category }),
 			(a, ctx) =>
 				change(ctx, {
 					...NONE,
 					what: "payment",
-					ref: a.purchase,
+					ref: a.purchase ?? null,
+					merchant: a.shop ?? null,
 					category: a.category,
 				}),
 		),
 		tool(
 			"categorise_shop",
-			"Proposes filing every past and future payment at the same shop or person under one category key, only when the user says everything, all or always there; the user confirms it with a tap. purchase is a ref of a payment at that very shop: when the context lists none, find one with purchases first.",
-			z.object({ purchase: ref, category }),
+			"Proposes filing every past and future payment at the same shop or person under one category key, only when the user says everything, all or always there; the user confirms it with a tap. Give shop, the shop's name as the user said it; or purchase, a ref of a payment at that very shop. Never guess a ref.",
+			z.object({ purchase: ref.nullish(), shop: shop.nullish(), category }),
 			(a, ctx) =>
 				change(ctx, {
 					...NONE,
 					what: "everything_at",
-					ref: a.purchase,
+					ref: a.purchase ?? null,
+					merchant: a.shop ?? null,
 					category: a.category,
 				}),
 		),
@@ -190,6 +195,18 @@ export function writeTools(
 					merchant: a.merchant,
 					category: a.category ?? null,
 					date: a.date ?? null,
+				}),
+		),
+		tool(
+			"purchase_remove",
+			`Proposes removing one cash purchase the user added by hand, when they want it deleted or removed; the user confirms it with a tap. A payment that came from the bank can't be removed: the tool then answers with ask, and you pass that on. ${WHERE}`,
+			z.object({ purchase: ref.nullish(), shop: shop.nullish() }),
+			(a, ctx) =>
+				change(ctx, {
+					...NONE,
+					what: "remove",
+					ref: a.purchase ?? null,
+					merchant: a.shop ?? null,
 				}),
 		),
 		tool(

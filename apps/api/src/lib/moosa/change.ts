@@ -60,6 +60,8 @@ export const MONEY_IN_NONE =
 	"I can't find that money in. How much was it, and when?";
 export const NOTHING_TO_UNDO = "There's nothing I can undo right now.";
 export const LABEL_NOT_PERSON = "That payment went to a shop, not a person.";
+export const REMOVE_CASH_ONLY =
+	"I can only remove a cash purchase you added yourself. That one came from your bank, so it stays. I can change its category instead.";
 
 export type ChangeReply = {
 	changes: {
@@ -69,6 +71,7 @@ export type ChangeReply = {
 			| "split"
 			| "money_in"
 			| "add"
+			| "remove"
 			| "checkin"
 			| "budget"
 			| "group_rename"
@@ -392,6 +395,20 @@ async function grounded(
 			);
 		return twin ? null : { c, id: entry.id, title: entry.title };
 	};
+	const sells = (p: Candidate, shop: string) => {
+		const m = p.merchant ? fold(p.merchant) : "";
+		return m.length >= 3 && (m.includes(shop) || shop.includes(m));
+	};
+	const hitFor = async (
+		change: { ref: string | null; merchant: string | null },
+		byShop = false,
+	) => {
+		const shop = fold(change.merchant ?? "").trim();
+		const hit = await pick(change.ref, byShop);
+		if (!shop || (hit && sells(hit.c, shop))) return hit;
+		const there = found.purchases.find((p) => sells(p, shop));
+		return there ? pick(there.ref, byShop) : hit;
+	};
 	const groupOf = (name: string | null) => {
 		const g = name?.trim();
 		if (!g) return null;
@@ -408,7 +425,7 @@ async function grounded(
 	const cardFor = async (change: Change): Promise<MoosaCard | Line | null> => {
 		switch (change.what) {
 			case "payment": {
-				const hit = await pick(change.ref);
+				const hit = await hitFor(change);
 				if (!hit) return which;
 				const { category } = change;
 				const group = groupOf(change.group);
@@ -462,7 +479,7 @@ async function grounded(
 				};
 			}
 			case "everything_at": {
-				const hit = await pick(change.ref, true);
+				const hit = await hitFor(change, true);
 				if (!hit) return which;
 				const { category } = change;
 				if (!category || !OUT_CATEGORIES.includes(category)) return null;
@@ -596,6 +613,20 @@ async function grounded(
 						category,
 						date,
 					},
+				};
+			}
+			case "remove": {
+				const hit = await hitFor(change);
+				if (!hit) return which;
+				const [row] = await d.purchasesByIds(userId, [hit.id]).catch(() => []);
+				if ((row as { source?: string } | undefined)?.source !== "manual")
+					return { line: REMOVE_CASH_ONLY, reason: "answered" };
+				return {
+					body: "Remove this purchase?",
+					title: hit.title,
+					detail: "A cash purchase you added",
+					confirm: "Remove it",
+					action: { type: "purchase_remove", transactionId: hit.id },
 				};
 			}
 			case "checkin": {
