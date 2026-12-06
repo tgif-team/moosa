@@ -46,7 +46,11 @@ export const PERSON_OUT_CATEGORIES = [
 
 /** The user's own words about a shop, a person or a payment in (#235). */
 export const NOTE_MAX = 280;
-export const ASK_MAX = 3;
+/**
+ * #265: the question deck holds every unanswered question from the last
+ * 90 days (`ASK_DAYS` in the API), at most this many, biggest first.
+ */
+export const ASK_MAX = 50;
 
 export const directionSchema = z.enum(["in", "out"]);
 export type Direction = z.infer<typeof directionSchema>;
@@ -82,6 +86,13 @@ export const counterpartyAskSchema = z.object({
 	total: moneySchema,
 	lastAt: dateTimeSchema,
 	guess: categoryGuessSchema.nullable(),
+	/**
+	 * #265: every payment the question covers, newest first, so a merged
+	 * card can list them (date, time, amount). Optional for older payloads.
+	 */
+	payments: z
+		.array(z.object({ occurredAt: dateTimeSchema, amount: moneySchema }))
+		.optional(),
 });
 export type CounterpartyAsk = z.infer<typeof counterpartyAskSchema>;
 

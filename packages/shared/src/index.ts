@@ -5,6 +5,7 @@ export * from "./checkin";
 export * from "./common";
 export * from "./context";
 export * from "./days";
+export * from "./deck";
 export * from "./goal";
 export * from "./goal-chat";
 export * from "./gym";
