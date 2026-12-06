@@ -33,6 +33,7 @@ import {
 } from "@/lib/period-dates";
 import { useToSort } from "@/lib/sort";
 import { inTile, sortCopy, tileBadges } from "@/lib/sort-core";
+import { useReceipts } from "@/lib/sort-receipts";
 import { colors, radius, space } from "@/lib/theme";
 
 type PanelKey = "where" | "in" | "friends";
@@ -161,7 +162,7 @@ function Where({
 	// #317: what is still to sort, and how many were filed in this visit.
 	const toSort = useToSort(period).data;
 	const waiting = toSort?.items ?? [];
-	const [done, setDone] = useState(0);
+	const done = useReceipts().done;
 	const badges = tileBadges(waiting);
 	const firstHere = tile ? inTile(waiting, tile) : [];
 	const waitingIds = new Set(waiting.map((i) => i.id));
@@ -238,11 +239,7 @@ function Where({
 					<Text variant="title" tone="onDark">
 						{sortCopy.section}
 					</Text>
-					<ToSortList
-						items={waiting}
-						today={today}
-						onSorted={(n) => setDone((d) => Math.max(0, d + n))}
-					/>
+					<ToSortList items={waiting} today={today} />
 				</View>
 			) : cat ? (
 				<View style={styles.detail}>
@@ -261,11 +258,7 @@ function Where({
 							{sortCopy.badge(firstHere.length)}
 						</Text>
 					) : null}
-					<ToSortList
-						items={firstHere}
-						today={today}
-						onSorted={(n) => setDone((d) => Math.max(0, d + n))}
-					/>
+					<ToSortList items={firstHere} today={today} />
 					<Trend period={period} category={cat.category} today={today} />
 					{items.length > 0 && firstHere.length > 0 ? (
 						<Text variant="caption" tone="onDarkMuted">
@@ -274,7 +267,13 @@ function Where({
 					) : null}
 					{search.isPending ? <Loading delay={300} /> : <Rows items={items} />}
 				</View>
-			) : null}
+			) : (
+				// Nothing open (a tile emptied by sorting closes): the last
+				// receipts, with their Undo, stay in sight here.
+				<View style={styles.detail}>
+					<ToSortList items={[]} today={today} />
+				</View>
+			)}
 		</>
 	);
 }
