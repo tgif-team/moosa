@@ -885,6 +885,18 @@ test("#229: a tweak keeps a regular saving goal's end date", async () => {
 	assert.deepEqual(result.goals, [
 		{ ...carUntilJune, target: { amount: "20000", currency: "HUF" } },
 	]);
+	modelReplies({
+		goals: [
+			{
+				...fund("week", "New bike"),
+				target: { amount: "12000", currency: "HUF" },
+			},
+		],
+		followUp: null,
+	});
+	const bike = await draftGoals("also 12000 a week for a bike", TODAY, earlier);
+	assert.ok("goals" in bike);
+	assert.deepEqual(bike.goals, kept("New bike", "2026-12-12", "12000", "week"));
 });
 
 test("#133: model off, a weekly saving amount keeps its purpose and rhythm", async () => {

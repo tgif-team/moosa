@@ -346,7 +346,8 @@ function keptEnd(
 		goal.type !== "save_toward" ||
 		!goal.every ||
 		goal.until ||
-		DATE_WORDS.test(plain(text))
+		DATE_WORDS.test(plain(text)) ||
+		saveTitle(text) !== "Save money"
 	)
 		return goal;
 	const until = before
