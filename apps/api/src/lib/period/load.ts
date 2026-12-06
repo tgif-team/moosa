@@ -19,7 +19,7 @@ import {
 	type PeriodUnit,
 	type PurchaseContextKind,
 } from "@moosa/shared";
-import { FIXED_CATEGORIES } from "../import/normalise";
+import { FIXED_CATEGORIES, fold } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
 import { keyOf, labelsOf, looksLikePerson } from "../money/store";
 import type { StoredData } from "../patterns/store";
@@ -27,6 +27,7 @@ import { DAY_LOAD_WINDOW_DAYS, HARD_DAY_ASK_AT } from "../score/constants";
 import { dayLoad } from "../score/day-load";
 import { dayReason, hardEnough } from "../score/hard-day";
 import { addDays, daysBetween } from "../score/util";
+import { sortShops } from "./categorise";
 import {
 	type ComputeInput,
 	computePeriod,
@@ -108,15 +109,32 @@ async function loadTxs(
 				date,
 				time: r.dateOnly ? null : localTime(r.occurredAt).slice(0, 5),
 				fixed: (r.fixedCost ?? false) || FIXED_CATEGORIES.has(r.category ?? ""),
+				// Someone the user said who they are, or an unknown bank payee
+				// with a person's name. Statement rows name shops too loosely
+				// ("Espresso Embassy") for the name alone to say "a person".
 				person:
 					bank &&
 					(labels.has(`out|${key}`) ||
-						(r.category === null && looksLikePerson(name))),
+						(r.source === "bank" &&
+							r.category === null &&
+							looksLikePerson(name))),
 				key,
 			};
 		})
 		.filter((t) => t.date >= from && t.date <= to);
 }
+
+/** "Payment From Nagy Anna" → "Nagy Anna": the statement's words, not the name. */
+export const payerName = (raw: string) =>
+	raw
+		.replace(
+			/^(?:payment|transfer|money|utalas)\s+(?:from|to|tol|fele)\s+/i,
+			"",
+		)
+		.trim() || raw;
+
+/** The same person's key on both sides: letters and digits, no accents. */
+export const nameKey = (name: string) => fold(name).replace(/[^a-z0-9]/g, "");
 
 async function loadIns(
 	userId: string,
@@ -132,18 +150,22 @@ async function loadIns(
 			),
 	});
 	return rows
-		.map((r) => ({
-			id: r.id,
-			amount: Number(r.amount),
-			currency: r.currency,
-			payer: r.payerName,
-			key: r.payerKey,
-			category: r.category,
-			occurredAt: r.occurredAt,
-			date: localDay(r.occurredAt),
-			time: localTime(r.occurredAt).slice(0, 5),
-			person: r.payerName !== null && looksLikePerson(r.payerName),
-		}))
+		.map((r) => {
+			const payer = r.payerName === null ? null : payerName(r.payerName);
+			return {
+				id: r.id,
+				amount: Number(r.amount),
+				currency: r.currency,
+				payer,
+				nameKey: payer ? nameKey(payer) : r.payerKey,
+				key: r.payerKey,
+				category: r.category,
+				occurredAt: r.occurredAt,
+				date: localDay(r.occurredAt),
+				time: localTime(r.occurredAt).slice(0, 5),
+				person: payer !== null && looksLikePerson(payer),
+			};
+		})
 		.filter((i) => i.date >= from && i.date <= to);
 }
 
@@ -225,6 +247,42 @@ async function loadDays(
 	return out;
 }
 
+/**
+ * Shops with no category get one before the counting (`categorise.ts`),
+ * saved on their purchases so every screen agrees from then on.
+ */
+async function sortUnsorted(
+	txs: PeriodTx[],
+	deps: { sort?: typeof sortShops } = {},
+) {
+	const shops = new Map<string, { name: string; ids: string[] }>();
+	for (const t of txs) {
+		if (t.category !== null || t.person || t.fixed) continue;
+		const s = shops.get(t.key) ?? { name: t.title, ids: [] };
+		s.ids.push(t.id);
+		shops.set(t.key, s);
+	}
+	if (shops.size === 0) return;
+	const sorted = await (deps.sort ?? sortShops)(
+		[...shops].map(([key, s]) => ({ key, name: s.name })),
+	).catch(() => new Map<string, string>());
+	for (const [key, category] of sorted) {
+		const ids = shops.get(key)?.ids ?? [];
+		if (ids.length === 0) continue;
+		await db
+			.update(transactions)
+			.set({ category })
+			.where(
+				and(
+					inArray(transactions.id, ids),
+					sql`${transactions.category} is null`,
+				),
+			);
+		for (const t of txs)
+			if (t.key === key && t.category === null) t.category = category;
+	}
+}
+
 export async function getPeriod(
 	userId: string,
 	opts: { from: string; to: string; unit: PeriodUnit; today: string },
@@ -243,6 +301,7 @@ export async function getPeriod(
 		loadLooks(userId),
 		loadDays(userId, from, through),
 	]);
+	await sortUnsorted(txs);
 	const said = await loadSaid(
 		userId,
 		txs.filter((t) => t.date >= from).map((t) => t.id),

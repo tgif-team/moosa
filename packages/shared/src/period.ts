@@ -167,7 +167,10 @@ export const periodSummarySchema = z.object({
 	}),
 	moneyIn: z.object({
 		rows: z.array(periodRowSchema),
-		bySource: z.array(z.object({ label: z.string(), money: moneySchema })),
+		/** What it was ("Salary or wages"), or who sent it when that's unknown. */
+		bySource: z.array(
+			z.object({ label: z.string(), money: moneySchema, payer: z.boolean() }),
+		),
 	}),
 	friends: z.object({
 		sent: moneySchema,

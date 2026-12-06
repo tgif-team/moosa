@@ -53,7 +53,10 @@ export type PeriodIn = {
 	amount: number;
 	currency: string;
 	payer: string | null;
+	/** The key "Who's this?" answers are stored under. */
 	key: string;
+	/** The payer's name as a key, to match a friend paid and paid back. */
+	nameKey: string;
 	category: string | null;
 	occurredAt: Date;
 	date: string;
@@ -374,14 +377,21 @@ export function computePeriod(input: ComputeInput): PeriodSummary {
 	const unanswered = everyday.filter((t) => !said.has(t.id)).length;
 
 	// Money in.
-	const sources = new Map<string, number>();
+	// By what it is when known ("Salary or wages"), else by who sent it.
+	const sources = new Map<string, { n: number; payer: boolean }>();
 	for (const i of mine(realIn)) {
-		const label = i.category ? incomeLabel(i.category) : "Not sorted yet";
-		sources.set(label, (sources.get(label) ?? 0) + i.amount);
+		const payer = !i.category;
+		const label = i.category ? incomeLabel(i.category) : (i.payer ?? "Someone");
+		const s = sources.get(label) ?? { n: 0, payer };
+		sources.set(label, { n: s.n + i.amount, payer });
 	}
 	const bySource = [...sources]
-		.sort((a, b) => b[1] - a[1])
-		.map(([label, n]) => ({ label, money: money(n, currency) }));
+		.sort((a, b) => b[1].n - a[1].n)
+		.map(([label, x]) => ({
+			label,
+			money: money(x.n, currency),
+			payer: x.payer,
+		}));
 
 	// Friends: paid to people, and paid back by them (D8).
 	const people = new Map<
@@ -396,9 +406,16 @@ export function computePeriod(input: ComputeInput): PeriodSummary {
 	for (const t of mine(inPeriod))
 		if (t.person && !BILLS.has(t.category ?? ""))
 			person(t.key, t.title).sent += t.amount;
+	// Back: what the user called "paid back", or an unsorted payment from
+	// someone they paid in this same stretch (a split settled).
+	const paid = new Set(inPeriod.filter((t) => t.person).map((t) => t.key));
 	for (const i of mine(realIn))
-		if (BACK.has(i.category ?? "") || (i.category === null && i.person))
-			person(i.key, i.payer ?? "Someone").back += i.amount;
+		if (
+			BACK.has(i.category ?? "") ||
+			(i.category === null && i.person && paid.has(i.nameKey))
+		)
+			person(i.person ? i.nameKey : i.key, i.payer ?? "Someone").back +=
+				i.amount;
 	const sent = sumOf([...people.values()], (p) => p.sent);
 	const back = sumOf([...people.values()], (p) => p.back);
 	const friendsPeople: PeriodPerson[] = [...people]
@@ -466,7 +483,9 @@ export function computePeriod(input: ComputeInput): PeriodSummary {
 		sent,
 		back,
 		days,
+		said,
 		from,
+		to,
 		through,
 	});
 
@@ -519,17 +538,39 @@ type WhyInput = {
 	impulseTx: PeriodTx[];
 	impulseTotal: number;
 	unanswered: number;
-	bySource: { label: string; money: Money }[];
+	bySource: { label: string; money: Money; payer: boolean }[];
 	sent: number;
 	back: number;
 	days: ComputeInput["days"];
+	said: ComputeInput["said"];
 	from: string;
+	to: string;
 	through: string;
 };
 
 /** Days that differ from the usual enough to say so: 10 % and 1 000 Ft. */
 const meaningful = (diff: number, base: number) =>
 	Math.abs(diff) >= Math.max(0.1 * base, 1000);
+
+/**
+ * ", mostly IKEA (41 990 Ft, planned)" when one purchase is most of a
+ * category's jump. Never a person's name.
+ */
+function mostly(txs: PeriodTx[], total: number, w: WhyInput): string | null {
+	const top = [...txs].sort((a, b) => b.amount - a.amount)[0];
+	if (!top || top.person || total <= 0 || top.amount / total < 0.4) return null;
+	const said = w.said.get(top.id);
+	const note = said ? `, ${SAID_SHORT[said]}` : "";
+	return `, mostly ${top.title} (${fmt(top.amount, w.currency)}${note})`;
+}
+
+const SAID_SHORT: Record<PurchaseContextKind, string> = {
+	planned: "planned",
+	needed: "needed",
+	treat: "a treat",
+	impulse: "an impulse",
+	rough_day: "a rough day",
+};
 
 export function whyLines(w: WhyInput): PeriodWhy {
 	const m = (n: number) => fmt(n, w.currency);
@@ -538,7 +579,10 @@ export function whyLines(w: WhyInput): PeriodWhy {
 	const perDay = new Map<string, number>();
 	for (const t of w.everyday)
 		perDay.set(t.date, (perDay.get(t.date) ?? 0) + t.amount);
-	const known = [...w.days.values()].filter((d) => d.date <= w.through);
+	// A period still running leaves today out: its spending isn't in yet.
+	const known = [...w.days.values()].filter((d) =>
+		w.through < w.to ? d.date < w.through : d.date <= w.through,
+	);
 	const heavyDays = known.filter((d) => d.heavy);
 	const lightDays = known.filter((d) => !d.heavy);
 	let days: string | null = null;
@@ -584,8 +628,10 @@ export function whyLines(w: WhyInput): PeriodWhy {
 	const fresh = w.categories.find((c) => c.status === "new" && c.share >= 0.1);
 	let categories: string | null = null;
 	if (above) {
-		const ctx = contextWords(w.catTxs.get(above.c.category) ?? [], w.days);
-		categories = `${above.c.label} ran ${m(above.diff)} past your usual${ctx ? `, ${ctx}` : ""}.`;
+		const txs = w.catTxs.get(above.c.category) ?? [];
+		const ctx = contextWords(txs, w.days);
+		const lead = mostly(txs, Number(above.c.spent.amount), w);
+		categories = `${above.c.label} ran ${m(above.diff)} past your usual${lead ?? (ctx ? `, ${ctx}` : "")}.`;
 	} else if (fresh)
 		categories = `${fresh.label} is new this time: ${m(Number(fresh.spent.amount))}, none in ${w.usual?.against ?? "the weeks before"}.`;
 	else if (below)
@@ -604,16 +650,23 @@ export function whyLines(w: WhyInput): PeriodWhy {
 			? `${plural(w.impulseTx.length, "unplanned buy")} for ${m(w.impulseTotal)}: ${ctx}.`
 			: `${plural(w.impulseTx.length, "unplanned buy")} for ${m(w.impulseTotal)}, ${Math.round((w.impulseTotal / Math.max(w.spent, 1)) * 100)} % of what you spent.`;
 	} else if (w.unanswered > 0)
-		impulse = `Nothing marked as impulse. ${plural(w.unanswered, "purchase")} still ${w.unanswered === 1 ? "has" : "have"} no answer.`;
+		impulse =
+			"Nothing you marked as impulse, and nothing that fits one of your patterns.";
 
 	// Money in.
 	const total = sumOf(w.bySource, (s) => Number(s.money.amount));
 	const first = w.bySource[0];
+	const what = (x: { label: string; payer: boolean }) =>
+		/^from /i.test(x.label)
+			? `from ${x.label.slice(5).toLowerCase()}`
+			: x.payer
+				? `from ${x.label}`
+				: `as ${x.label.toLowerCase()}`;
 	const moneyIn =
 		first && total > 0
 			? w.bySource.length === 1
-				? `All of it was ${first.label.toLowerCase()}.`
-				: `Most came as ${first.label.toLowerCase()}: ${m(Number(first.money.amount))} of ${m(total)}.`
+				? `All of it came ${what(first)}.`
+				: `The most came ${what(first)}: ${m(Number(first.money.amount))} of ${m(total)}.`
 			: null;
 
 	// Friends.
