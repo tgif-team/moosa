@@ -63,7 +63,7 @@ export function roomConfirmDeps(
 		messageAt: async (userId, seq) => {
 			const { messages } = await (await client()).getMessages(roomId, {
 				asUserId: userId,
-				beforeSeq: seq + 1,
+				afterSeq: seq - 1,
 				limit: 1,
 			});
 			return messages.find((m) => m.seq === seq) ?? null;
