@@ -83,7 +83,10 @@ export type RefreshKey =
 	| "patterns"
 	| "money"
 	| "knows"
-	| "checkin";
+	| "checkin"
+	| "days"
+	| "trips"
+	| "commitments";
 
 /**
  * Refreshes what a confirmed card changes even if the user has left Ask
@@ -235,6 +238,15 @@ const TOUCHED: Record<MoosaActionType, RefreshKey[]> = {
 	group_set: ["money", "knows"],
 	checkin_set: ["checkin", "review"],
 	budget_set: ["money", "knows"],
+	event_add: ["days", "review"],
+	event_remove: ["days", "review"],
+	step_said: ["commitments", "review"],
+	balance_set: ["money"],
+	trip_add: ["trips", "days"],
+	trip_remove: ["trips", "days", "goals"],
+	trip_bucket: ["trips", "goals", "money"],
+	trip_line: ["trips", "goals"],
+	trip_match: ["trips", "money"],
 };
 
 export function touchedBy(action: MoosaActionType | null): RefreshKey[] {

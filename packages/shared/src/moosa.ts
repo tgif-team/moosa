@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { checkinFeelSchema, checkinTagSchema } from "./checkin";
 import { dateSchema, dateTimeSchema, idSchema, moneySchema } from "./common";
+import { DAY_EVENT_TITLE_MAX } from "./days";
 import { type CreateGoal, createGoalSchema } from "./goal";
 import { paymentSideSchema } from "./payments";
 import { purchaseContextKindSchema } from "./purchase-context";
+import { TRIP_AMOUNT_MAX, TRIP_TITLE_MAX, tripLineKeySchema } from "./trips";
 
 export const MOOSA_SENDER_ID = "moosa";
 
@@ -112,6 +114,15 @@ export const MOOSA_ACTION_TYPES = [
 	"purchase_add",
 	"purchase_remove",
 	"budget_set",
+	"event_add",
+	"event_remove",
+	"step_said",
+	"balance_set",
+	"trip_add",
+	"trip_remove",
+	"trip_bucket",
+	"trip_line",
+	"trip_match",
 ] as const;
 
 export type MoosaActionType = (typeof MOOSA_ACTION_TYPES)[number];
@@ -196,6 +207,54 @@ export const moosaActionSchema = z.discriminatedUnion("type", [
 		type: z.literal("budget_set"),
 		amount: z.number().int().positive().max(100_000_000).nullable(),
 		currency: z.string().length(3),
+	}),
+	z.object({
+		type: z.literal("event_add"),
+		date: dateSchema,
+		title: z.string().trim().min(1).max(DAY_EVENT_TITLE_MAX),
+		startMin: z.number().int().min(0).max(1439).nullable(),
+		endMin: z.number().int().min(1).max(2880).nullable(),
+	}),
+	z.object({ type: z.literal("event_remove"), eventId: idSchema }),
+	z.object({
+		type: z.literal("step_said"),
+		id: idSchema,
+		said: z.enum(["yes", "not_this_time"]).nullable(),
+	}),
+	z.object({
+		type: z.literal("balance_set"),
+		amount: z
+			.number()
+			.finite()
+			.min(-100_000_000)
+			.max(10_000_000_000)
+			.nullable(),
+		currency: z.string().length(3),
+		anchorId: idSchema.optional(),
+	}),
+	z.object({
+		type: z.literal("trip_add"),
+		title: z.string().trim().min(1).max(TRIP_TITLE_MAX),
+		from: dateSchema,
+		to: dateSchema,
+	}),
+	z.object({ type: z.literal("trip_remove"), tripId: idSchema }),
+	z.object({
+		type: z.literal("trip_bucket"),
+		tripId: idSchema,
+		on: z.boolean(),
+	}),
+	z.object({
+		type: z.literal("trip_line"),
+		tripId: idSchema,
+		line: tripLineKeySchema,
+		amount: z.number().int().min(0).max(TRIP_AMOUNT_MAX),
+	}),
+	z.object({
+		type: z.literal("trip_match"),
+		tripId: idSchema,
+		transactionId: idSchema,
+		answer: z.enum(["in", "out"]).nullable(),
 	}),
 ]);
 

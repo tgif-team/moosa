@@ -12,6 +12,11 @@ import type { ChangeDeps } from "../../src/lib/moosa/change";
 import { type LookupDeps, runLookup } from "../../src/lib/moosa/lookup";
 import { type PurchaseRow, recentFor } from "../../src/lib/moosa/purchases";
 import type { ReportData, ReportRow } from "../../src/lib/moosa/report";
+import {
+	type MoreDeps,
+	moreReadTools,
+	moreWriteTools,
+} from "../../src/lib/moosa/tools/more";
 import { readTools } from "../../src/lib/moosa/tools/read";
 import type { ToolCtx } from "../../src/lib/moosa/tools/types";
 import { writeTools } from "../../src/lib/moosa/tools/write";
@@ -411,3 +416,132 @@ test("a money in card and its picker keep the amount and the payer away from the
 	assert.equal(two.calls.length, 1);
 	assertClean(JSON.stringify(everything(two.calls)));
 });
+
+const TRIP_ID = "99999999-9999-4999-8999-999999999999";
+const tripSummary = {
+	id: TRIP_ID,
+	title: "Skiing with Szabo Peter",
+	kind: "ski",
+	from: "2027-02-14",
+	to: "2027-02-16",
+	days: 3,
+	nights: 2,
+	currency: "HUF",
+	phase: "ahead",
+	daysAway: 70,
+	forecast: 86000,
+	spent: 0,
+	bucket: null,
+};
+const moreDeps = {
+	steps: async () => [],
+	balance: async () => ({
+		balance: { amount: "184200", currency: "HUF" },
+		from: "the bank",
+		asOf: today,
+	}),
+	safe: async () => null,
+	plan: async () => ({
+		date: "2026-12-08",
+		when: "ahead",
+		set: false,
+		items: [
+			{
+				id: "event:1",
+				eventId: "1",
+				title: "Lunch with Kovacs Bela",
+				startMin: 720,
+				endMin: 780,
+				source: "calendar",
+				expected: { amount: "4000", currency: "HUF" },
+				yours: false,
+				goalIds: [],
+				actual: null,
+			},
+		],
+		rest: { amount: "3000", currency: "HUF" },
+		expected: { amount: "7000", currency: "HUF" },
+		room: null,
+		goals: [],
+		suggestion: null,
+		intentions: [],
+		spent: null,
+		conclusion: null,
+		told: [{ id: TRIP_ID, words: "secret words note" }],
+	}),
+	trips: async () => [tripSummary],
+	trip: async () => ({
+		...tripSummary,
+		lines: [],
+		month: null,
+		bucketOffer: { perDay: 1300 },
+		purchases: [{ id: ID.gaspar, title: "GASPAR ANNA", amount: 5000 }],
+		asks: [],
+		actual: null,
+		learned: null,
+	}),
+	people: async () => ["GASPAR ANNA", "Kovacs Bela", "Szabo Peter"],
+} as unknown as MoreDeps;
+
+for (const calendar of [true, false]) {
+	test(`the calendar, plan, balance and trip tools send no person's name, calendar ${calendar ? "on" : "off"}`, async () => {
+		const calls: ChatMessage[][] = [];
+		const rounds = [
+			round(
+				call("calendar", { from: "2026-12-07", to: "2026-12-13" }),
+				call("day_plan", { date: "2026-12-08" }),
+				call("balance"),
+				call("steps"),
+				call("trips"),
+				call("trips", { trip: "skiing" }),
+			),
+			round(call("start_bucket", { trip: "skiing" })),
+			round(call("reply", { body: "That is the picture.", suggestions: [] })),
+		];
+		const chat = (async (opts: Opts) => {
+			calls.push(structuredClone(opts.messages));
+			const next = rounds.shift();
+			if (!next) throw new Error("unexpected chat call");
+			return next;
+		}) as typeof chatWithTools;
+		const ctx = ctxOf(CLEAN, calendar);
+		const outcome = await runAgent(
+			{
+				ctx,
+				tools: [
+					...readTools({
+						events: async () => [
+							{
+								kind: "class",
+								title: "Dentist with Gaspar Anna",
+								startsAt: new Date("2026-12-08T09:00:00Z"),
+								endsAt: new Date("2026-12-08T10:00:00Z"),
+							},
+						],
+						people: async () => ["GASPAR ANNA"],
+					}),
+					...moreReadTools(moreDeps),
+					...moreWriteTools(moreDeps),
+				],
+				context: { today },
+			},
+			{ chat },
+		);
+		assert.equal(outcome.by, "model", JSON.stringify(outcome));
+		assert.equal(outcome.cards.length, 1);
+		const text = JSON.stringify(everything(calls));
+		for (const p of [
+			/gaspar/i,
+			/\banna\b/i,
+			/kovacs/i,
+			/\bbela\b/i,
+			/szabo/i,
+			/peter/i,
+			/secret words note/,
+		])
+			assert.ok(!p.test(text), `${p} in ${text}`);
+		assert.equal(/with someone/.test(text), true);
+		assert.equal(text.includes("Lunch with someone"), calendar);
+		assert.equal(/Dentist|someone at/.test(text), calendar);
+	});
+}
