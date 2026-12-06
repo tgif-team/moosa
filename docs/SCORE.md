@@ -164,6 +164,10 @@ Context can only soften: Conscious choices never ends up lower than the day with
 
 When more than one answer exists for a purchase, the order is: your own answer, then a pattern marked "Fine for me", then any guess Moosa makes by itself (#183). So a purchase a "Fine for me" pattern covers never shows Moosa's "Rough day", and Moosa's hard-day guess does not change which purchases a pattern covers.
 
+## Payments to people and guessed categories (#264)
+
+A payment to a person is category "transfer" until the user says what it was. "transfer" is left out of the score, the totals and Moosa. A category the AI is not sure about (low confidence) counts as filled, so it takes part in the score, but the app shows it as Moosa's guess until the user confirms or changes it.
+
 ## Day load (#145)
 
 How demanding a day was for **this** user, measured against their own recent days, never against a fixed line ("7 booked hours", "after 18:00"): someone who always works until 19:00 has a normal day when they work until 19:00. `dayLoad` in `apps/api/src/lib/score/day-load.ts` is pure and tested. It is Moosa's one idea of a hard day: the hard-day purchases and the care patterns below both read it (`hardEnough` and `hardDayKinds` in `score/hard-day.ts`), and nothing else does.

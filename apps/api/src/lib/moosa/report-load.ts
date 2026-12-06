@@ -10,7 +10,11 @@ import {
 	transactions,
 	workouts,
 } from "@moosa/db";
-import { categoryWords, type PurchaseContextKind } from "@moosa/shared";
+import {
+	categoryWords,
+	type PurchaseContextKind,
+	saysNotKnown,
+} from "@moosa/shared";
 import { dayFeels } from "../checkin";
 import { shopName } from "../habits/claims";
 import { FIXED_CATEGORIES } from "../import/normalise";
@@ -24,9 +28,9 @@ import { addDays } from "../score/util";
 import type { DayFacts, ReportData, ReportRow } from "./report";
 
 /** A label is the user's words; one that holds a long number is left out. */
-function labelWords(note: string | null | undefined): string | null {
+export function labelWords(note: string | null | undefined): string | null {
 	const n = note?.replace(/\s+/g, " ").trim();
-	if (!n || /\d{5,}/.test(n)) return null;
+	if (!n || /\d{5,}/.test(n) || saysNotKnown(n)) return null;
 	return n.length > 60 ? `${n.slice(0, 57)}…` : n;
 }
 

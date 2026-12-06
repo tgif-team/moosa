@@ -14,6 +14,7 @@ import {
 	goalOf,
 	goalOptionId,
 	incomeLabel,
+	saysNotKnown,
 	TEACH_SHOWN_MAX,
 	type TeachAnswer,
 	type TeachAsk,
@@ -21,7 +22,11 @@ import {
 	type TeachSaved,
 	type TeachSubject,
 } from "@moosa/shared";
+import { isPersonRow } from "../categorise/names";
+import { writeAskQuestions } from "../categorise/questions";
+import { type SharedAnswer, sharedDetails } from "../categorise/shared";
 import { type Answer, decide, type Question } from "../decide";
+import type { SeamDeps } from "../llm-seam";
 import { getUserGoals } from "../pause/goals";
 import { REVIEW_TIME_ZONE } from "../review/load";
 import { localParts } from "../score/util";
@@ -33,7 +38,6 @@ import {
 	guessOfKey,
 	keyOf,
 	labelsOf,
-	looksLikePerson,
 	setLabel,
 } from "./store";
 
@@ -98,8 +102,10 @@ const IN_COMPANY_CHOICES = [
 /** What words alone are filed as when nothing fits. */
 export const FALLBACK = { in: "other_income", out: "other" } as const;
 
-export function subjectOf(name: string): TeachSubject {
-	return looksLikePerson(name) ? "person" : "shop";
+export function subjectOf(name: string, shared?: SharedAnswer): TeachSubject {
+	return isPersonRow({ merchantName: name, merchantRaw: name }, shared)
+		? "person"
+		: "shop";
 }
 
 export function choicesFor(direction: Direction, subject: TeachSubject) {
@@ -338,7 +344,7 @@ const MISS: Answer = {
 const probs = (a: Answer | undefined) =>
 	a?.type === "choice" && a.choice ? a.probabilities : null;
 
-export type TeachDeps = {
+export type TeachDeps = SeamDeps & {
 	decide?: typeof decide;
 	aiOn?: (userId: string) => Promise<boolean>;
 };
@@ -481,7 +487,8 @@ export async function teachAsk(
 	},
 	deps: TeachDeps = {},
 ): Promise<TeachAsk> {
-	const subject = subjectOf(ask.name);
+	const shared = await sharedDetails([ask.key]).catch(() => null);
+	const subject = subjectOf(ask.name, shared?.get(ask.key));
 	const base = {
 		direction: ask.direction,
 		subject,
@@ -512,6 +519,7 @@ export async function teachAsk(
 		}),
 		saved: ctx.saved,
 		hint: ctx.hint ?? null,
+		question: null,
 	};
 }
 
@@ -635,7 +643,16 @@ export async function teachAsksFor(
 	const hints = asks.some((a) => a.direction === "in")
 		? await hintsOf(userId, ctx, now)
 		: new Map<string, string>();
-	return Promise.all(asks.map((a) => enrich(userId, ctx, a, hints, deps)));
+	const taught = await Promise.all(
+		asks.map((a) => enrich(userId, ctx, a, hints, deps)),
+	);
+	const questions = await writeAskQuestions(userId, taught, deps).catch(
+		() => new Map<string, string>(),
+	);
+	return taught.map((a) => ({
+		...a,
+		question: questions.get(`${a.direction}|${a.key}`) ?? null,
+	}));
 }
 
 /**
@@ -718,7 +735,13 @@ export async function saveAnswer(
 	const { direction } = answer;
 	const ask = await teachOne(userId, key, direction, deps);
 	if (!ask) return { ok: false, status: 404, error: "Unknown person" };
-	const note = answer.note?.trim() || null;
+	let note = answer.note?.trim() || null;
+	if (answer.category === undefined && saysNotKnown(note)) {
+		if (direction === "in")
+			return { ok: true, saved: { changed: 0, filed: null } };
+		answer = { ...answer, category: "dont_remember" };
+		note = null;
+	}
 	const goals = (await goalsFor(userId)).filter(
 		(g) => g.type !== "save_toward",
 	);

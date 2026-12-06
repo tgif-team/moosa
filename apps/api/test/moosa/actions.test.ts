@@ -164,7 +164,7 @@ test("payment_set: apply, then its undo, leaves the state as before", {
 	const undone = await apply(ME, applied.undo, null);
 	assert.ok(undone.ok);
 	assert.deepEqual(await stateOf(ME, action), before);
-	assert.deepEqual(await categoriesOf([A1]), [null]);
+	assert.deepEqual(await categoriesOf([A1]), ["transfer"]);
 });
 
 test("payment_set on someone else's payment changes nothing", {

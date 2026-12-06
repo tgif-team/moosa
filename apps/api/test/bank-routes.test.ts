@@ -793,6 +793,62 @@ async function connected(app: App, fake: ReturnType<typeof fakeBank>["fake"]) {
 	return row;
 }
 
+test("a renamed shop still links its statement row and keeps its pending entry", {
+	skip,
+}, async () => {
+	const { fake, fetcher } = fakeBank();
+	const raw = "ODDSHOP XYZ BT";
+	await db.insert(transactions).values({
+		userId: ME,
+		amount: "3000",
+		currency: "HUF",
+		merchantRaw: raw,
+		merchantName: "Odd Shop",
+		category: null,
+		occurredAt: new Date(`${daysAgo(2)}T10:00:00Z`),
+		source: "import",
+	});
+	const entry = (ref: string, amount: string, status: string, day: string) => ({
+		entry_reference: ref,
+		transaction_amount: { amount, currency: "HUF" },
+		credit_debit_indicator: "DBIT",
+		status,
+		booking_date: day,
+		creditor: { name: raw },
+	});
+	fake.entries = [
+		entry("s1", "3000", "BOOK", daysAgo(2)),
+		entry("p1", "5000", "PDNG", daysAgo(1)),
+	];
+	const app = router(sandbox, fetcher);
+	const res = await complete(app, await connect(app, fake));
+	const body = (await res.json()) as BankCompleteResponse;
+	assert.equal(body.linked, 1);
+	assert.equal(body.imported, 1);
+	const held = await db.query.transactions.findFirst({
+		where: (t, { and, eq }) => and(eq(t.userId, ME), eq(t.amount, "5000")),
+	});
+	assert.ok(held);
+	await db
+		.update(transactions)
+		.set({ merchantName: "Odd Shop" })
+		.where(eq(transactions.id, held.id));
+	fake.entries = [
+		entry("s1", "3000", "BOOK", daysAgo(2)),
+		entry("b1", "5000", "BOOK", daysAgo(1)),
+	];
+	const id = body.connection?.id as string;
+	const sync = await app.request(`/connections/${id}/sync`, { method: "POST" });
+	assert.equal(sync.status, 200);
+	const rows = await db.query.transactions.findMany({
+		where: (t, { eq }) => eq(t.userId, ME),
+	});
+	assert.equal(rows.length, 2);
+	assert.equal(rows.find((t) => Number(t.amount) === 5000)?.id, held.id);
+	await removeConnections(app);
+	await db.delete(transactions).where(eq(transactions.userId, ME));
+});
+
 test("complete: a first fetch that breaks still connects, with a warning", {
 	skip,
 }, async () => {

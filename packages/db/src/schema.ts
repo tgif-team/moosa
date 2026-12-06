@@ -19,6 +19,7 @@ export * from "./tables/posts";
 export * from "./tables/profile";
 export * from "./tables/purchase-check";
 export * from "./tables/purchase-context";
+export * from "./tables/questions";
 export * from "./tables/review-cache";
 export * from "./tables/scores";
 export * from "./tables/settings";
