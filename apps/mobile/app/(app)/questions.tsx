@@ -34,6 +34,7 @@ import {
 	later,
 	position,
 	type Ring,
+	remember,
 	restore,
 	shownOrder,
 	syncRing,
@@ -85,13 +86,14 @@ export default function Questions() {
 	const splitWords = useSplitWords();
 	const removeContext = useRemoveContext();
 
-	// Every item ever seen, so a card stays drawable after a refetch drops it.
-	const known = useRef(new Map<string, DeckItem>());
-	for (const item of items) known.current.set(item.id, item);
 	const [ring, setRing] = useState<Ring>(EMPTY_RING);
 	const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
 	const [sorted, setSorted] = useState(0);
 	const [open, setOpen] = useState<string | null>(null);
+	// Every item ever seen, so a card stays drawable after a refetch drops it;
+	// the open card keeps its copy from when it opened (#317).
+	const known = useRef(new Map<string, DeckItem>());
+	remember(known.current, items, open);
 	const [typing, setTyping] = useState(false);
 	const [returning, setReturning] = useState<{
 		key: string;

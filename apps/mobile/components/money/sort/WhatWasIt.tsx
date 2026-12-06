@@ -498,6 +498,7 @@ const styles = StyleSheet.create({
 		minHeight: 52,
 		justifyContent: "center",
 		paddingHorizontal: space.md,
+		paddingVertical: space.sm,
 		borderBottomWidth: StyleSheet.hairlineWidth,
 		borderBottomColor: colors.line,
 	},

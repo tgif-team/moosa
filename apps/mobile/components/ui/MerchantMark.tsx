@@ -18,6 +18,7 @@ export function MerchantMark({
 	kind,
 	person,
 	size = 42,
+	onDark = false,
 }: {
 	logo: string | null;
 	initials: string;
@@ -25,11 +26,16 @@ export function MerchantMark({
 	kind: "in" | "out";
 	person: boolean;
 	size?: number;
+	/** On a dark hero: a person's initials draw white on a light wash. */
+	onDark?: boolean;
 }) {
 	const [failed, setFailed] = useState(false);
 	const uri = logoFor(logo);
 	const look = categoryLook(category, kind);
 	const tint = person ? colors.textMuted : look.color;
+	const light = person && onDark;
+	const ink = light ? colors.onDark : tint;
+	const fill = light ? "rgba(255,255,255,0.18)" : wash(tint, 0.16);
 	const round = { width: size, height: size, borderRadius: size / 2 };
 	return (
 		<View style={round}>
@@ -44,11 +50,9 @@ export function MerchantMark({
 					/>
 				</View>
 			) : (
-				<View
-					style={[styles.center, round, { backgroundColor: wash(tint, 0.16) }]}
-				>
+				<View style={[styles.center, round, { backgroundColor: fill }]}>
 					<Text
-						style={[styles.initials, { color: tint, fontSize: size * 0.36 }]}
+						style={[styles.initials, { color: ink, fontSize: size * 0.36 }]}
 					>
 						{initials}
 					</Text>

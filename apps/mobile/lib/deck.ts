@@ -148,6 +148,21 @@ export function later(ring: Ring): Ring {
 	return { ...ring, cursor: (ring.cursor + 1) % ring.ids.length };
 }
 
+/**
+ * Remembers every item seen, so a card stays drawable after a refetch drops
+ * it. The held card (the one open for answers) keeps the copy from when it
+ * opened: answering one payment of a merged card refetches, and the fresh
+ * copy has fewer payments and a smaller total (#317).
+ */
+export function remember(
+	known: Map<string, DeckItem>,
+	fresh: readonly DeckItem[],
+	held: string | null,
+): void {
+	for (const item of fresh)
+		if (item.id !== held || !known.has(item.id)) known.set(item.id, item);
+}
+
 /** The top card is answered: out of the deck. */
 export function answered(ring: Ring): Ring {
 	if (ring.ids.length === 0) return ring;
