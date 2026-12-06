@@ -2,7 +2,6 @@ import type { Href } from "expo-router";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { DeleteDataGroup } from "@/components/settings/DeleteDataGroup";
-import { NotificationsGroup } from "@/components/settings/NotificationsGroup";
 import { Avatar, GlassSheet, Group, GroupRow, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 import { formatSigned, useBalance } from "@/lib/balance";
@@ -164,7 +163,15 @@ export default function Settings() {
 				/>
 			</Group>
 
-			<NotificationsGroup />
+			<Group>
+				<GroupRow
+					icon="bell"
+					title="Notifications"
+					detail="Purchases, heads-ups and the gym question"
+					chevron
+					onPress={() => router.push("/notifications" as Href)}
+				/>
+			</Group>
 
 			<Group>
 				<GroupRow
