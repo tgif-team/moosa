@@ -609,7 +609,7 @@
 		},
 		{
 			"id": "leves-vamhaz-korut",
-			"name": "LEVES.",
+			"name": "Leves",
 			"merchantNames": ["Leves Pont", "Levespont"],
 			"address": "Vámház krt. 14, 1056 Budapest",
 			"kind": "fast_food",

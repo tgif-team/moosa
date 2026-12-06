@@ -69,7 +69,12 @@ export const SEED_SAVE_GOAL = {
  * #272: the long-Tuesday fast food is always the same Burger King, so the
  * pattern reads at shop level ("Burger King, Tuesdays around 17:25").
  */
-const TUESDAY_BURGER = ["BK 0423 BUDAPEST", "Burger King"] as const;
+const TUESDAY_BURGER: Merchant = [
+	"BK 0423 BUDAPEST",
+	"Burger King",
+	3290,
+	3690,
+];
 
 const DAYS = 42;
 const TIME_ZONE = "Europe/Budapest";
@@ -312,13 +317,9 @@ export function buildPersona(now: Date = new Date()) {
 			buy("coffee", around(7), "other");
 			if (longDays === 1) buy("groceries", around(18), "home");
 			else {
-				// The same draw as before #272, so every amount stays the same.
-				const [, , min, max] = pick(MERCHANTS.fast_food);
-				buy("fast_food", `17:2${int(0, 9)}`, "other", [
-					...TUESDAY_BURGER,
-					min,
-					max,
-				]);
+				// Drawn and dropped, so the rest of the day's draws stay the same.
+				pick(MERCHANTS.fast_food);
+				buy("fast_food", `17:2${int(0, 9)}`, "other", TUESDAY_BURGER);
 			}
 		} else if (weekend) {
 			if (chance(0.6)) buy("groceries", around(11), "home");

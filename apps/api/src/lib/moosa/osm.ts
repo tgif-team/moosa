@@ -18,11 +18,16 @@ import { distanceMetres, type Position } from "./alternatives";
 import snapshot from "./osm-snapshot.json" with { type: "json" };
 
 export const OSM_ATTRIBUTION = "Places nearby: © OpenStreetMap contributors";
-export const OVERPASS_URL =
-	process.env.OVERPASS_URL ?? "https://overpass.private.coffee/api/interpreter";
+/** Tried in order; both are public instances listed on the OSM wiki. */
+export const OVERPASS_URLS = process.env.OVERPASS_URL
+	? [process.env.OVERPASS_URL]
+	: [
+			"https://overpass.private.coffee/api/interpreter",
+			"https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+		];
 const USER_AGENT = "Moosa/0.1 (hackathon app; nudges near a shop)";
 const RADIUS_M = 700;
-const TIMEOUT_MS = 2500;
+const TIMEOUT_MS = 4000;
 const CACHE_MS = 24 * 3_600_000;
 const METRES_PER_MINUTE = 80;
 const STREET_FACTOR = 1.3;
@@ -92,26 +97,46 @@ export async function placesAround(
 	const now = deps.now ?? Date.now();
 	const hit = cache.get(key);
 	if (hit && now - hit.at < CACHE_MS) return hit.places;
-	try {
-		const res = await (deps.fetch ?? fetch)(OVERPASS_URL, {
-			method: "POST",
-			headers: {
-				"User-Agent": USER_AGENT,
-				"Content-Type": "application/x-www-form-urlencoded",
-			},
-			body: `data=${encodeURIComponent(overpassQuery(at))}`,
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-		});
-		if (!res.ok) throw new Error(`overpass ${res.status}`);
-		const json = (await res.json()) as { elements?: Element[] };
-		const places = parseElements(json.elements ?? []);
-		if (!places.length) throw new Error("overpass empty");
-		cache.set(key, { at: now, places });
-		return places;
-	} catch {
-		const saved = (snapshot as { spots: Record<string, Element[]> }).spots[key];
-		return saved ? parseElements(saved) : [];
+	const saved = (snapshot as unknown as { spots: Record<string, Element[]> })
+		.spots[key];
+	const live = fetchLive(key, at, now, deps.fetch ?? fetch);
+	// A saved spot answers at once (the card never waits on a busy public
+	// server); the live answer refreshes the cache for next time.
+	if (saved) {
+		void live;
+		return parseElements(saved);
 	}
+	return (await live) ?? [];
+}
+
+async function fetchLive(
+	key: string,
+	at: Position,
+	now: number,
+	fetcher: Fetcher,
+): Promise<OsmPlace[] | null> {
+	for (const url of OVERPASS_URLS) {
+		try {
+			const res = await fetcher(url, {
+				method: "POST",
+				headers: {
+					"User-Agent": USER_AGENT,
+					"Content-Type": "application/x-www-form-urlencoded",
+				},
+				body: `data=${encodeURIComponent(overpassQuery(at))}`,
+				signal: AbortSignal.timeout(TIMEOUT_MS),
+			});
+			if (!res.ok) continue;
+			const json = (await res.json()) as { elements?: Element[] };
+			const places = parseElements(json.elements ?? []);
+			if (!places.length) continue;
+			cache.set(key, { at: now, places });
+			return places;
+		} catch {
+			// An instance down or slow: try the next one.
+		}
+	}
+	return null;
 }
 
 export const walkMinutes = (from: Position, to: Position) =>
@@ -130,8 +155,6 @@ const LIGHT = new Set([
 	"juice",
 	"sandwich",
 	"bagel",
-	"hungarian",
-	"regional",
 ]);
 const HEAVY = new Set([
 	"burger",
@@ -149,15 +172,13 @@ const HEAVY = new Set([
 export function ruleFit(p: OsmPlace): string | null {
 	if (p.cuisine.some((c) => HEAVY.has(c))) return null;
 	if (p.kind === "supermarket" || p.kind === "convenience")
-		return "Ready meals and sandwiches, usually the cheapest bite";
+		return "Sandwiches and ready meals, the cheapest quick bite";
 	if (p.kind === "bakery")
-		return "A filled pastry or sandwich, usually under 1 500 Ft";
+		return "A filled pastry or a sandwich, quick and cheap";
 	if (p.vegetarian || p.cuisine.some((c) => LIGHT.has(c)))
 		return p.cuisine.includes("soup")
-			? "Soup is quick, filling and cheaper than a menu"
-			: "Lighter plates, a proper meal after a long day";
-	if (p.kind === "cafe") return null;
-	if (p.kind === "restaurant" && p.cuisine.length) return null;
+			? "Soup: quick, filling, cheaper than a menu"
+			: "Lighter plates, a proper sit-down meal";
 	return null;
 }
 
