@@ -20,6 +20,16 @@ export const CONTEXT_WINDOW_DAYS = 2;
 
 export const CHAT_CONTEXT_WINDOW_DAYS = 7;
 
+/** "Teach me later" (the deck, Money): any purchase up to this old (matches the Money period cap). */
+export const LATER_CONTEXT_WINDOW_DAYS = 92;
+
+export const LATER_CONTEXT_CLOSED_MESSAGE =
+	"That purchase is too old to add context to.";
+
+/** A day settles once the day after it has fully passed (see review/settle.ts). */
+export const dayIsSettled = (day: string, now: Date) =>
+	todayIn(now) > addDays(day, 1);
+
 export const CONTEXT_CLOSED_MESSAGE =
 	"This purchase has settled. You can add context to purchases from today and yesterday.";
 

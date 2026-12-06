@@ -30,7 +30,8 @@ import { ownCategoryIds, restoreOrigins, saveOrigins } from "./origins";
 import { detectStreams } from "./recurring";
 
 export const SNOOZE_DAYS = 3;
-const ASK_DAYS = 60;
+/** #265: the deck asks about anything unanswered from the last 90 days. */
+export const ASK_DAYS = 90;
 const DAY_MS = 86_400_000;
 
 type LabelRow = typeof counterpartyLabels.$inferSelect;
@@ -363,9 +364,10 @@ type Group = {
 	cents: number;
 	currency: string;
 	lastAt: Date;
+	payments: { at: Date; cents: number }[];
 };
 
-/** Pure: the people to ask about, biggest amount first. */
+/** Pure: the people to ask about, biggest amount first, each with its payments. */
 export function pickAsks(
 	rows: {
 		key: string;
@@ -392,6 +394,7 @@ export function pickAsks(
 		if (g) {
 			g.count++;
 			g.cents += cents;
+			g.payments.push({ at: r.occurredAt, cents });
 			if (r.occurredAt > g.lastAt) g.lastAt = r.occurredAt;
 		} else
 			groups.set(id, {
@@ -402,6 +405,7 @@ export function pickAsks(
 				cents,
 				currency: r.currency,
 				lastAt: r.occurredAt,
+				payments: [{ at: r.occurredAt, cents }],
 			});
 	}
 	const seen = new Set<string>();
@@ -424,6 +428,12 @@ export function pickAsks(
 			total: { amount: (g.cents / 100).toFixed(2), currency: g.currency },
 			lastAt: g.lastAt.toISOString(),
 			guess: null,
+			payments: g.payments
+				.sort((a, b) => b.at.getTime() - a.at.getTime())
+				.map((p) => ({
+					occurredAt: p.at.toISOString(),
+					amount: { amount: (p.cents / 100).toFixed(2), currency: g.currency },
+				})),
 		}));
 }
 

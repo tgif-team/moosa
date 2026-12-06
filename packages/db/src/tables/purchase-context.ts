@@ -1,4 +1,11 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+	boolean,
+	index,
+	pgTable,
+	text,
+	timestamp,
+	uuid,
+} from "drizzle-orm/pg-core";
 import { user } from "../auth-schema";
 import { transactions } from "./transactions";
 
@@ -24,8 +31,20 @@ export const purchaseContext = pgTable(
 		kind: text("kind", {
 			enum: ["planned", "needed", "rough_day", "treat", "impulse"],
 		}),
+		/**
+		 * True once the answer was saved after its day settled. A late answer
+		 * teaches (patterns, Money, Ask Moosa) but never moves the day's score:
+		 * scoring reads `scoredKind` instead of `kind` for late rows.
+		 */
+		late: boolean("late").notNull().default(false),
+		/** The kind that counted when the day settled (null: none did). */
+		scoredKind: text("scored_kind", {
+			enum: ["planned", "needed", "rough_day", "treat", "impulse"],
+		}),
 		note: text("note"),
-		source: text("source", { enum: ["card", "transaction", "chat"] }).notNull(),
+		source: text("source", {
+			enum: ["card", "transaction", "chat", "later"],
+		}).notNull(),
 		decidedBy: text("decided_by", { enum: ["user", "ai"] }).notNull(),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.defaultNow()
