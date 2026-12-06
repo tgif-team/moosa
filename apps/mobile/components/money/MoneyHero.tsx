@@ -14,6 +14,7 @@ import {
 	Text,
 } from "@/components/ui";
 import { splitSigned } from "@/lib/balance";
+import { sourceLine } from "@/lib/balance-words";
 import { splitMoney } from "@/lib/display";
 import { useReduceMotion } from "@/lib/motion";
 import { dayTitle } from "@/lib/period-dates";
@@ -24,27 +25,7 @@ export type UnitLabel = (typeof UNITS)[number];
 
 type Bar = PeriodSummary["bars"][number];
 
-const TIME = new Intl.DateTimeFormat("en-GB", {
-	hour: "2-digit",
-	minute: "2-digit",
-	timeZone: "Europe/Budapest",
-});
-const DAY = new Intl.DateTimeFormat("en-GB", {
-	day: "numeric",
-	month: "short",
-	timeZone: "Europe/Budapest",
-});
-
-/** Where the balance comes from, in a few words. */
-export function sourceLine(b: Balance, now = new Date()): string {
-	if (!b.asOf) return "";
-	const at = new Date(b.asOf);
-	const sameDay = DAY.format(at) === DAY.format(now);
-	const when = sameDay ? TIME.format(at) : DAY.format(at);
-	return b.source === "bank"
-		? `From your bank, ${when}`
-		: `Counted from what you told Moosa, ${when}`;
-}
+export { sourceLine } from "@/lib/balance-words";
 
 // The top of Money (#267): the big title, the live balance (#270) as the one
 // dominant number, then this period: ‹ › to step, in and out, and its days.
