@@ -6,6 +6,7 @@ import {
 	directionSchema,
 	idSchema,
 	moneyInQuerySchema,
+	questionAnswerSchema,
 	setBudgetSchema,
 	setSavingGoalSchema,
 	teachAnswerSchema,
@@ -13,6 +14,10 @@ import {
 import { Hono } from "hono";
 import { auth } from "../auth";
 import { memoryAids } from "../lib/categorise/aids";
+import {
+	answerMoneyQuestion,
+	moneyQuestionsFor,
+} from "../lib/categorise/questions";
 import { categoriseStored } from "../lib/categorise/resolve";
 import { savingDestinations, setSavingGoal } from "../lib/categorise/savings";
 import { budgetFor, setBudget } from "../lib/money/budget";
@@ -65,6 +70,24 @@ export const money = new Hono()
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		return c.json(await teachAsksFor(me));
 	})
+	.get("/questions", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		return c.json(await moneyQuestionsFor(me));
+	})
+	.post(
+		"/questions/:id",
+		zValidator("json", questionAnswerSchema),
+		async (c) => {
+			const me = await userId(c.req.raw.headers);
+			if (!me) return c.json({ error: "Unauthorized" }, 401);
+			const { answer } = c.req.valid("json");
+			const result = await answerMoneyQuestion(me, c.req.param("id"), answer);
+			if (!result.ok) return c.json({ error: result.error }, result.status);
+			if (answer === "accept") refreshLater(me);
+			return c.json(result);
+		},
+	)
 	// #235: one shop, person or payer's card, answered or not.
 	.get("/teach/:direction/:key", async (c) => {
 		const me = await userId(c.req.raw.headers);

@@ -6,8 +6,22 @@ import type { StructuredClient } from "../src/lib/llm-seam";
 
 process.env.DATABASE_URL ??=
 	"postgres://postgres:postgres@localhost:5433/moosa";
-const { db, eq, moneyQuestions, sql, user } = await import("@moosa/db");
-const { writeAskQuestions } = await import("../src/lib/categorise/questions");
+const {
+	and,
+	db,
+	eq,
+	inArray,
+	merchantAnswers,
+	moneyQuestions,
+	sql,
+	transactions,
+	user,
+} = await import("@moosa/db");
+const { answerMoneyQuestion, moneyQuestionsFor, writeAskQuestions } =
+	await import("../src/lib/categorise/questions");
+const { keyOf } = await import("../src/lib/categorise/names");
+const { addGoal } = await import("../src/lib/goals");
+const { getUserGoals } = await import("../src/lib/pause/goals");
 
 const online = await db.execute(sql`select 1`).then(
 	() => true,
@@ -24,8 +38,72 @@ before(async () => {
 		.values({ id: ME, name: "Questions test", email: `${ME}@example.test` });
 });
 
+const TAG = randomUUID().slice(0, 8);
+const LETTERS = TAG.replace(/\d/g, (d) => "ghijklmnop"[Number(d)] ?? "g");
+const CLAUDE = `Claude (Anthropic) ${TAG}`;
+const CHATGPT = `ChatGPT ${TAG}`;
+const BURGER = `Burger Place ${TAG} KFT`;
+const PERSON = `Kovács ${LETTERS.charAt(0).toUpperCase()}${LETTERS.slice(1)}`;
+const NOW = new Date("2026-12-06T12:00:00.000Z");
+const DAY = 86_400_000;
+const at = (days: number) => new Date(NOW.getTime() + days * DAY);
+const GROUP_ID = "group:ai-tools|2026-12";
+const KEYS = [CLAUDE, CHATGPT, BURGER, PERSON].map((n) =>
+	keyOf({ merchantName: n, merchantRaw: n }),
+);
+
+before(async () => {
+	if (!online) return;
+	const row = (
+		name: string,
+		amount: string,
+		days: number,
+		category: string | null,
+	) => ({
+		userId: ME,
+		amount,
+		currency: "HUF",
+		merchantRaw: name,
+		merchantName: name,
+		category,
+		occurredAt: at(days),
+		source: "bank" as const,
+	});
+	await db
+		.insert(transactions)
+		.values([
+			row(CLAUDE, "7000", -3, "subscription"),
+			row(CLAUDE, "7000", -20, "subscription"),
+			row(CHATGPT, "7000", -5, "subscription"),
+			row(BURGER, "2000", -2, "eating_out"),
+			row(PERSON, "140000", -4, null),
+		]);
+	const kinds = [
+		[CLAUDE, "AI tools"],
+		[CHATGPT, "AI tools"],
+		[BURGER, "Fast food"],
+		[PERSON, "AI tools"],
+	] as const;
+	await db
+		.insert(merchantAnswers)
+		.values(
+			kinds.map(([name, kind], i) => ({
+				key: KEYS[i] as string,
+				category: null,
+				confidence: 0,
+				name: name === PERSON ? null : name,
+				kind,
+				person: name === PERSON,
+			})),
+		)
+		.onConflictDoNothing();
+});
+
 after(async () => {
-	if (online) await db.delete(user).where(eq(user.id, ME));
+	if (online) {
+		await db.delete(user).where(eq(user.id, ME));
+		await db.delete(merchantAnswers).where(inArray(merchantAnswers.key, KEYS));
+	}
 	await (db.$client as { end: () => Promise<void> }).end();
 });
 
@@ -160,4 +238,192 @@ test("long, empty or number-filled questions are dropped", {
 		stored.some((r) => r.id.startsWith("ask:out|long")),
 		false,
 	);
+});
+
+type Offer = Record<string, unknown>;
+const limitOffer: Offer = {
+	type: "limit",
+	subject: "AI tools",
+	capAmount: 15000,
+	period: "month",
+	words: "Keep AI tools under 15 000 Ft a month",
+};
+
+const groupFake = (offer: Offer) => {
+	const inputs: Record<string, unknown>[] = [];
+	const client = (async (opts: { input: Record<string, unknown> }) => {
+		inputs.push(opts.input);
+		const ids = (opts.input.groups as { id: string }[]).map((g) => g.id);
+		return {
+			groups: ids.map((id) => ({
+				id,
+				question:
+					"You're paying for AI tools every month. Using them for yourself or building something? Want a monthly limit?",
+				offer,
+			})),
+		};
+	}) as unknown as StructuredClient;
+	return { inputs, client };
+};
+
+const forgetGroups = () =>
+	db
+		.delete(moneyQuestions)
+		.where(
+			and(
+				eq(moneyQuestions.userId, ME),
+				sql`${moneyQuestions.id} like 'group:%'`,
+			),
+		);
+
+const statusOf = async (id: string) =>
+	(
+		await db.query.moneyQuestions.findFirst({
+			where: (q, { and, eq }) => and(eq(q.userId, ME), eq(q.id, id)),
+		})
+	)?.status;
+
+test("an invalid offer leaves the question with no offer", {
+	skip,
+}, async () => {
+	const { client } = groupFake({ ...limitOffer, capAmount: -5 });
+	const out = await moneyQuestionsFor(ME, NOW, { ...on, client });
+	assert.equal(out.length, 1);
+	assert.equal(out[0]?.offer, null);
+	assert.equal(out[0]?.offerLabel, null);
+	await forgetGroups();
+});
+
+test("groups purchases by meaning without people, then reuses the text", {
+	skip,
+}, async () => {
+	const { inputs, client } = groupFake(limitOffer);
+	const out = await moneyQuestionsFor(ME, NOW, { ...on, client });
+	assert.equal(inputs.length, 1);
+	const sent = JSON.stringify(inputs[0]);
+	assert.equal(sent.includes("Kovács"), false);
+	assert.equal(sent.includes(LETTERS.slice(1)), false);
+	const groups = inputs[0]?.groups as Record<string, unknown>[];
+	assert.equal(groups.length, 1);
+	assert.equal(groups[0]?.monthly, true);
+	assert.equal(groups[0]?.total, "21 000 Ft");
+	assert.equal(out.length, 1);
+	const q = out[0];
+	assert.equal(q?.id, GROUP_ID);
+	assert.equal(q?.title, "AI tools");
+	assert.equal(q?.count, 3);
+	assert.deepEqual(q?.total, { amount: "21000", currency: "HUF" });
+	assert.ok(q?.names.includes(CLAUDE));
+	assert.ok(q?.names.includes(CHATGPT));
+	assert.equal(q?.offer?.type, "limit");
+	assert.match(q?.offerLabel ?? "", /^Keep AI tools under 15 000 Ft a month$/);
+
+	const again = groupFake(limitOffer);
+	const cached = await moneyQuestionsFor(ME, NOW, {
+		...on,
+		client: again.client,
+	});
+	assert.equal(again.inputs.length, 0);
+	assert.deepEqual(cached, out);
+});
+
+test("AI off sends nothing and returns only stored questions", {
+	skip,
+}, async () => {
+	const { inputs, client } = groupFake(limitOffer);
+	const off = { client, isLive: () => true, aiOn: async () => false };
+	assert.equal((await moneyQuestionsFor(ME, NOW, off)).length, 1);
+	await forgetGroups();
+	assert.deepEqual(await moneyQuestionsFor(ME, NOW, off), []);
+	assert.equal(inputs.length, 0);
+});
+
+test("later hides the group for a week", { skip }, async () => {
+	const { client } = groupFake(limitOffer);
+	await moneyQuestionsFor(ME, NOW, { ...on, client });
+	assert.deepEqual(await answerMoneyQuestion(ME, GROUP_ID, "later", NOW), {
+		ok: true,
+	});
+	assert.deepEqual(await moneyQuestionsFor(ME, at(6), { ...on, client }), []);
+	const back = await moneyQuestionsFor(ME, at(8), { ...on, client });
+	assert.deepEqual(
+		back.map((q) => q.id),
+		[GROUP_ID],
+	);
+});
+
+test("unknown, empty and full answers are refused", { skip }, async () => {
+	const unknown = await answerMoneyQuestion(
+		ME,
+		"group:nope|2026-12",
+		"fine",
+		NOW,
+	);
+	assert.equal(!unknown.ok && unknown.status, 404);
+	await db
+		.update(moneyQuestions)
+		.set({ offer: null })
+		.where(and(eq(moneyQuestions.userId, ME), eq(moneyQuestions.id, GROUP_ID)));
+	assert.deepEqual(await answerMoneyQuestion(ME, GROUP_ID, "accept", NOW), {
+		ok: false,
+		status: 400,
+		error: "Nothing to set up.",
+	});
+	await forgetGroups();
+	const { client } = groupFake(limitOffer);
+	await moneyQuestionsFor(ME, NOW, { ...on, client });
+	const goal = {
+		type: "swap" as const,
+		originalWords: "Tea instead of energy drinks",
+		situation: "afternoon",
+		avoid: "energy drinks",
+		prefer: "tea",
+	};
+	for (let i = 0; i < 3; i++) await addGoal(ME, goal);
+	assert.deepEqual(await answerMoneyQuestion(ME, GROUP_ID, "accept", NOW), {
+		ok: false,
+		status: 409,
+		error: "You already have 3 goals.",
+	});
+	assert.equal(await statusOf(GROUP_ID), "open");
+	await db.execute(sql`delete from goals where user_id = ${ME}`);
+});
+
+test("accept sets up the goal and the group stops asking this month", {
+	skip,
+}, async () => {
+	const { client } = groupFake(limitOffer);
+	assert.deepEqual(await answerMoneyQuestion(ME, GROUP_ID, "accept", NOW), {
+		ok: true,
+	});
+	const goals = await getUserGoals(ME);
+	assert.equal(goals.length, 1);
+	assert.equal(goals[0]?.type, "limit");
+	assert.equal(await statusOf(GROUP_ID), "accepted");
+	assert.deepEqual(await moneyQuestionsFor(ME, at(1), { ...on, client }), []);
+});
+
+test("fine stops asking about the meaning in later months too", {
+	skip,
+}, async () => {
+	await db.insert(transactions).values({
+		userId: ME,
+		amount: "15000",
+		currency: "HUF",
+		merchantRaw: CLAUDE,
+		merchantName: CLAUDE,
+		category: "subscription",
+		occurredAt: at(33),
+		source: "bank",
+	});
+	const { client } = groupFake(limitOffer);
+	const next = await moneyQuestionsFor(ME, at(35), { ...on, client });
+	assert.deepEqual(
+		next.map((q) => q.id),
+		["group:ai-tools|2027-01"],
+	);
+	assert.deepEqual(await answerMoneyQuestion(ME, GROUP_ID, "fine", NOW), {
+		ok: true,
+	});
+	assert.deepEqual(await moneyQuestionsFor(ME, at(35), { ...on, client }), []);
 });
