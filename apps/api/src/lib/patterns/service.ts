@@ -90,7 +90,10 @@ export function fingerprint(raw: RawWindow, today: string): string {
 	const sorted = Object.fromEntries(
 		Object.entries(raw).map(([name, rows]) => [
 			name,
-			(rows as unknown[]).map((r) => JSON.stringify(r)).sort(),
+			// Not every field is a list (`saving` is an object or null).
+			Array.isArray(rows)
+				? rows.map((r) => JSON.stringify(r)).sort()
+				: JSON.stringify(rows ?? null),
 		]),
 	);
 	return sha([PATTERNS_VERSION, today, sorted]);
