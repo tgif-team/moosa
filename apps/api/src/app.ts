@@ -15,6 +15,7 @@ import { gym } from "./routes/gym";
 import { habits } from "./routes/habits";
 import { importer } from "./routes/import";
 import { money } from "./routes/money";
+import { moosaLine } from "./routes/moosa-line";
 import { moosaSuggestions } from "./routes/moosa-suggestions";
 import { moospause } from "./routes/moospause";
 import { onboarding } from "./routes/onboarding";
@@ -49,6 +50,7 @@ export const app = new Hono()
 	.route("/import", importer)
 	.route("/onboarding", onboarding)
 	.route("/moosa", moosaOpen)
+	.route("/moosa-line", moosaLine)
 	.route("/moosa", moosaSuggestions)
 	.route("/money", money)
 	.route("/patterns", patterns)

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui";
 import {
 	categoryLabel,
+	formatMoney,
 	momentChips,
 	momentLine,
 	purchaseWhen,
@@ -25,6 +26,7 @@ import {
 	splitMoney,
 } from "@/lib/display";
 import { moneyCopy, useCounterpartyOf, useTeach } from "@/lib/money";
+import { useMoosaContext } from "@/lib/moosa-context";
 import { contextCopy } from "@/lib/purchase-context-copy";
 import { HERO_HEIGHT, space } from "@/lib/theme";
 import { isNotFound, usePauseFor, useTransaction } from "@/lib/transactions";
@@ -54,6 +56,16 @@ export default function TransactionDetail() {
 	const source = purchase ? sourceLabel(purchase.source) : null;
 	// With nothing to show, a tall hero would look like a loaded screen.
 	const failed = !purchase && query.isError;
+	// Moosa, opened from here, is about this purchase (#236).
+	useMoosaContext(
+		purchase
+			? {
+					screen: "purchase",
+					label: `${purchase.merchantName ?? purchase.merchantRaw} · ${formatMoney(purchase.money)}`,
+					transactionId: purchase.id,
+				}
+			: null,
+	);
 
 	return (
 		<Screen

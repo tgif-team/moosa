@@ -1,12 +1,18 @@
 import { zValidator } from "@hono/zod-validator";
-import { db, localDate, transactions as table } from "@moosa/db";
 import {
+	db,
+	localDate,
+	transactions as table,
+	transactionFlags,
+} from "@moosa/db";
+import {
+	createManualPurchaseSchema,
 	idSchema,
 	injectNotificationSchema,
 	type Transaction,
 	transactionQuerySchema,
 } from "@moosa/shared";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
 import { keyOf } from "../lib/categorise/names";
 import { sharedAnswers } from "../lib/categorise/shared";
@@ -14,12 +20,19 @@ import { buildContext } from "../lib/context";
 import { dateOnlyIds } from "../lib/date-only";
 import { refreshLater } from "../lib/moosa/refresh";
 import { speakLater } from "../lib/moosa/speak";
-import { notificationCategory, parseNotification } from "../lib/notification";
+import {
+	cleanMerchant,
+	notificationCategory,
+	parseNotification,
+} from "../lib/notification";
 import {
 	CHAT_CONTEXT_WINDOW_DAYS,
 	contextOpen,
 } from "../lib/purchase-context/rules";
-import { getPurchaseContext } from "../lib/purchase-context/service";
+import {
+	getPurchaseContext,
+	savePurchaseContext,
+} from "../lib/purchase-context/service";
 import { aiUsesPurchaseDetails } from "../lib/settings";
 
 type Row = typeof table.$inferSelect;
@@ -36,6 +49,16 @@ const toWire = (row: Row): Transaction => ({
 
 const userId = async (headers: Headers) =>
 	(await auth.api.getSession({ headers }))?.user.id;
+
+// Signed out is 401 before the body is looked at.
+const requireUser: MiddlewareHandler<{
+	Variables: { userId: string };
+}> = async (c, next) => {
+	const me = await userId(c.req.raw.headers);
+	if (!me) return c.json({ error: "Unauthorized" }, 401);
+	c.set("userId", me);
+	await next();
+};
 
 const allFor = (id: string) =>
 	db.query.transactions.findMany({
@@ -115,4 +138,62 @@ export const transactions = new Hono()
 		speakLater(me, { type: "purchase", transactionId: row.id });
 		refreshLater(me);
 		return c.json(toWire(row as Row), 201);
-	});
+	})
+	/**
+	 * #236: a purchase the bank didn't send (cash, or one it missed), added
+	 * from the "+" sheet. The user's words stay its title (no brand name over
+	 * them); the category comes the way an injected notification's does. A
+	 * `kind` given with it is saved as the purchase's context (#65), so Moosa
+	 * doesn't then ask what it was.
+	 */
+	.post(
+		"/",
+		requireUser,
+		zValidator("json", createManualPurchaseSchema, (r, c) => {
+			if (!r.success)
+				return c.json(
+					{
+						error:
+							r.error.issues[0]?.message ??
+							"Send an amount, a few words and when it was.",
+					},
+					400,
+				);
+		}),
+		async (c) => {
+			const me = c.get("userId");
+			const { amount, currency, what, occurredAt, dateOnly, kind } =
+				c.req.valid("json");
+			const category = await notificationCategory(
+				{ merchantRaw: what, category: cleanMerchant(what).category },
+				() => aiUsesPurchaseDetails(me),
+			);
+			const row = await db.transaction(async (tx) => {
+				const [inserted] = await tx
+					.insert(table)
+					.values({
+						userId: me,
+						amount,
+						currency,
+						merchantRaw: what,
+						merchantName: null,
+						category,
+						occurredAt: new Date(occurredAt),
+						source: "manual",
+					})
+					.returning();
+				if (dateOnly)
+					await tx
+						.insert(transactionFlags)
+						.values({ transactionId: (inserted as Row).id, dateOnly: true });
+				return inserted as Row;
+			});
+			const answered = kind
+				? (await savePurchaseContext(me, row.id, { kind }, "transaction")).ok
+				: false;
+			if (!answered)
+				speakLater(me, { type: "purchase", transactionId: row.id });
+			refreshLater(me);
+			return c.json(toWire(row), 201);
+		},
+	);

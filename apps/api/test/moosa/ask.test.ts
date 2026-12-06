@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	askEnvelope,
 	type DailyReview,
 	type Goal,
 	MOOSA_QUESTION_MAX,
@@ -38,6 +39,7 @@ import {
 	shortAmounts,
 	suggestionsFor,
 	todayPending,
+	type ViewedRow,
 } from "../../src/lib/moosa/ask";
 import { runLookup } from "../../src/lib/moosa/lookup";
 import type { NowContext } from "../../src/lib/moosa/now";
@@ -1445,6 +1447,184 @@ test("calendar switch off: no calendar facts in the pack", () => {
 		assert.equal(key in off.now, false, key);
 	assert.equal(off.now.weekday, now.context.weekday);
 	assert.equal("longDay" in buildPack(now, null, [], []).now, true);
+});
+
+const viewingAt = (over: Record<string, unknown> = {}) =>
+	askEnvelope("was this planned?", {
+		screen: "purchase",
+		label: "Wolt \u00b7 9 999 Ft",
+		...over,
+	});
+
+test("an ask envelope reaches the model as its text, and history never shows JSON", async () => {
+	const env = viewingAt();
+	const thread = [
+		mine(
+			3,
+			60_000,
+			askEnvelope("why so much?", { screen: "today", label: "Today" }),
+		),
+		moosa(4, 30_000, "Delivery went over."),
+	];
+	assert.deepEqual(recentHistory(thread, "u1", at), [
+		{ from: "user", text: "why so much?" },
+		{ from: "moosa", text: "Delivery went over." },
+	]);
+	const { calls, deps } = fakes({ thread: async () => thread });
+	await askMoosa("u1", env, deps, at, 5);
+	assert.equal(calls.asked[0].question, "was this planned?");
+	assert.deepEqual(calls.asked[0].viewing, {
+		screen: "purchase",
+		label: "Wolt \u00b7 9 999 Ft",
+	});
+	assert.equal(recentQuestions([mine(1, 0, env)], "u1", at), 1);
+});
+
+test("the length gate reads the text, not the envelope", async () => {
+	const { deps } = fakes();
+	const short = askEnvelope(`why${"?".repeat(250)}`, {
+		screen: "week",
+		label: "x".repeat(80),
+		date: "2026-11-30",
+	});
+	assert.ok(short.length > MOOSA_QUESTION_MAX);
+	assert.match((await askMoosa("u1", short, deps, at)) ?? "", /4 890/);
+	const long = askEnvelope("a".repeat(MOOSA_QUESTION_MAX + 1), {
+		screen: "today",
+		label: "Today",
+	});
+	assert.equal(await askMoosa("u1", long, fakes().deps, at), ASK_TOO_LONG);
+});
+
+test("a viewed purchase in recent keeps its ref and the date passes through", async () => {
+	let looked = 0;
+	const { calls, deps } = fakes({
+		loadPack: async () => withWolt(),
+		findPurchase: async () => {
+			looked++;
+			return null;
+		},
+	});
+	await askMoosa(
+		"u1",
+		viewingAt({ transactionId: WOLT_ID, date: "2026-12-04" }),
+		deps,
+		at,
+	);
+	assert.equal(looked, 0);
+	assert.deepEqual(calls.asked[0].viewing, {
+		screen: "purchase",
+		label: "Wolt \u00b7 9 999 Ft",
+		purchase: "p2",
+		date: "2026-12-04",
+	});
+});
+
+const OTHER_ID = "22222222-2222-4222-8222-222222222222";
+
+test("a transaction that isn't the user's is ignored", async () => {
+	const asked: [string, string][] = [];
+	const { calls, deps } = fakes({
+		loadPack: async () => withWolt(),
+		findPurchase: async (u, id) => {
+			asked.push([u, id]);
+			return null;
+		},
+	});
+	await askMoosa("u1", viewingAt({ transactionId: OTHER_ID }), deps, at);
+	assert.deepEqual(asked, [["u1", OTHER_ID]]);
+	assert.deepEqual(calls.asked[0].viewing, {
+		screen: "purchase",
+		label: "Wolt \u00b7 9 999 Ft",
+	});
+	assert.equal((calls.asked[0].recent as unknown[]).length, 1);
+});
+
+const older: ViewedRow = {
+	id: OTHER_ID,
+	amount: "12500.00",
+	currency: "HUF",
+	merchantRaw: "IKEA BUDAORS",
+	merchantName: "IKEA",
+	category: "home",
+	occurredAt: new Date("2026-11-20T15:30:00.000Z"),
+	fixedCost: false,
+	dateOnly: false,
+	source: "bank",
+	said: null,
+} as unknown as ViewedRow;
+
+test("a viewed purchase outside recent is loaded from the user's rows and can be acted on", async () => {
+	const { calls, deps } = fakes({
+		loadPack: async () => withWolt(),
+		findPurchase: async () => ({
+			...older,
+			occurredAt: new Date("2026-12-03T15:30:00.000Z"),
+		}),
+		ask: async (input) => {
+			calls.asked.push(input);
+			return actReply({
+				type: "purchase_context",
+				ref: "v2",
+				contextKind: "planned",
+			});
+		},
+	});
+	const out = await askMoosa(
+		"u1",
+		viewingAt({ transactionId: OTHER_ID }),
+		deps,
+		at,
+		9,
+	);
+	const input = calls.asked[0];
+	assert.equal((input.viewing as { purchase?: string }).purchase, "v2");
+	const added = (input.recent as { ref: string; amount: string }[]).at(-1);
+	assert.deepEqual([added?.ref, added?.amount], ["v2", "12500.00"]);
+	assert.equal(out, "Save this?");
+	const card = moosaProposalSchema.parse(JSON.parse(calls.sent[0] ?? ""));
+	assert.equal(card.action.type, "purchase_context");
+	assert.equal(
+		card.action.type === "purchase_context" && card.action.transactionId,
+		OTHER_ID,
+	);
+});
+
+test("an older viewed purchase is settled, and its amount is a fact but the label's is not", async () => {
+	const { deps } = fakes({
+		loadPack: async () => withWolt(),
+		findPurchase: async () => older,
+		ask: async () =>
+			actReply({ type: "purchase_context", ref: "v2", contextKind: "planned" }),
+	});
+	assert.notEqual(
+		await askMoosa("u1", viewingAt({ transactionId: OTHER_ID }), deps, at),
+		"Save this?",
+	);
+	const say = (body: string) =>
+		fakes({
+			loadPack: async () => withWolt(),
+			findPurchase: async () => older,
+			ask: async () => ({
+				kind: "answer" as const,
+				body,
+				lookup: NO_LOOKUP,
+				action: NO_ACTION,
+			}),
+		}).deps;
+	assert.equal(
+		await askMoosa(
+			"u1",
+			viewingAt({ transactionId: OTHER_ID }),
+			say("IKEA was 12 500 Ft."),
+			at,
+		),
+		"IKEA was 12 500 Ft.",
+	);
+	assert.equal(
+		await askMoosa("u1", viewingAt(), say("Wolt was 9 999 Ft."), at),
+		ASK_FALLBACK,
+	);
 });
 
 test("told words reach the model, a told lookup is run and answered", async () => {

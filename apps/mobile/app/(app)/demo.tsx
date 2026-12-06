@@ -65,6 +65,7 @@ export default function DemoControls() {
 	return (
 		<Screen
 			tabBar={false}
+			dock={false}
 			hero={
 				<Hero height={HERO_HEIGHT * 0.45}>
 					<BackButton onDark />

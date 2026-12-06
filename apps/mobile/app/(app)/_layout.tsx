@@ -86,14 +86,12 @@ export default function AppLayout() {
 					<Stack.Screen name="(tabs)" />
 					<Stack.Screen name="transaction/[id]" />
 					<Stack.Screen name="pauses" />
-					<Stack.Screen name="moosa" />
 					<Stack.Screen name="demo" />
 					<Stack.Screen name="settings" options={sheetOptions} />
 					<Stack.Screen name="connections" options={sheetOptions} />
 					<Stack.Screen name="connection/[source]" options={sheetOptions} />
 					<Stack.Screen name="profile/[section]" options={sheetOptions} />
-					<Stack.Screen name="goals-chat" options={sheetOptions} />
-					<Stack.Screen name="goal-swap" options={sheetOptions} />
+					<Stack.Screen name="moosa" options={sheetOptions} />
 					<Stack.Screen name="goals-settings" options={sheetOptions} />
 					<Stack.Screen name="pattern-goal" options={sheetOptions} />
 					<Stack.Screen name="week" options={sheetOptions} />
@@ -101,6 +99,7 @@ export default function AppLayout() {
 					<Stack.Screen name="budget" options={sheetOptions} />
 					<Stack.Screen name="contributor/[key]" options={sheetOptions} />
 					<Stack.Screen name="gym-week" options={sheetOptions} />
+					<Stack.Screen name="add" options={sheetOptions} />
 					<Stack.Screen name="teach" options={sheetOptions} />
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>

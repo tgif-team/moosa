@@ -12,6 +12,7 @@ import {
 	Section,
 	Text,
 } from "@/components/ui";
+import { useMoosaContext } from "@/lib/moosa-context";
 import { groupByDay, pauseCount } from "@/lib/pause-history";
 import { usePauses } from "@/lib/pauses";
 import { HERO_HEIGHT, space } from "@/lib/theme";
@@ -43,6 +44,7 @@ export default function Pauses() {
 			: null;
 	// With nothing to show, a tall hero would look like a loaded screen.
 	const short = !count && !query.isPending;
+	useMoosaContext({ screen: "pauses", label: "Your pauses" });
 
 	return (
 		<Screen

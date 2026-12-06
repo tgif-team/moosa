@@ -1,4 +1,3 @@
-import { GOAL_CHAT_MAX } from "@moosa/shared";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Icon } from "@/components/ui";
 import { SPARK } from "@/components/ui/glass";
@@ -6,19 +5,24 @@ import { colors, radius, space, type } from "@/lib/theme";
 
 const SEND = 36;
 
-// The goals chat's input, pinned under the conversation on dark glass: what
-// you'd like to change, and a round send button that only lights up, in the
-// same lilac to peach as your messages, with something to send.
+// Moosa's input, pinned under the conversation on dark glass, above the
+// keyboard: it grows with what you type (up to five lines, then scrolls), and
+// a round send button only lights up, in the same lilac to peach as your
+// messages, with something to send.
 export function ChatComposer({
 	value,
 	onChange,
 	onSend,
 	busy,
+	placeholder,
+	maxLength,
 }: {
 	value: string;
 	onChange: (text: string) => void;
 	onSend: () => void;
 	busy: boolean;
+	placeholder: string;
+	maxLength: number;
 }) {
 	const canSend = value.trim().length > 0 && !busy;
 	return (
@@ -26,14 +30,14 @@ export function ChatComposer({
 			<TextInput
 				value={value}
 				onChangeText={onChange}
-				placeholder="Tell Moosa what you'd like to change"
+				placeholder={placeholder}
 				placeholderTextColor={colors.onDarkFaint}
 				selectionColor={colors.onDark}
 				cursorColor={colors.onDark}
 				keyboardAppearance="dark"
 				accessibilityLabel="Message to Moosa"
 				multiline
-				maxLength={GOAL_CHAT_MAX}
+				maxLength={maxLength}
 				style={styles.input}
 			/>
 			<Pressable

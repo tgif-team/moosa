@@ -180,7 +180,9 @@ export function proposalsFor(
 			if (
 				!purchase ||
 				!packed ||
-				!purchaseNamed(packed, ctx.pack.recent, ctx.question, ctx.history)
+				// #236: the purchase open on screen is named by "this".
+				(ctx.pack.viewing?.purchase !== action.ref &&
+					!purchaseNamed(packed, ctx.pack.recent, ctx.question, ctx.history))
 			)
 				return {
 					line: whichPurchase(ctx.pack.recent),
