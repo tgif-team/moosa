@@ -6,6 +6,7 @@ import { goals } from "../tables/goals";
 import { gymCheckins } from "../tables/gym";
 import { noticedHabits } from "../tables/habits";
 import { moosaMessages } from "../tables/moosa";
+import { nudgeChoices } from "../tables/nudge-choices";
 import { patternRuns, patterns } from "../tables/patterns";
 import { importRuns } from "../tables/profile";
 import { purchaseChecks, purchaseReflections } from "../tables/purchase-check";
@@ -55,6 +56,7 @@ export async function seedUser(userId: string, now = new Date()) {
 			patterns,
 			patternRuns,
 			gymCheckins,
+			nudgeChoices,
 		]) {
 			await tx.delete(table).where(eq(table.userId, userId));
 		}

@@ -1,12 +1,17 @@
 import { zValidator } from "@hono/zod-validator";
 import { seedUser } from "@moosa/db";
-import { demoGymSchema, demoNudgeSchema } from "@moosa/shared";
+import {
+	demoGymSchema,
+	demoNudgeNowSchema,
+	demoNudgeSchema,
+} from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
 import { gymPush } from "../lib/gym/schedule";
 import { membershipOf, resetWeekForDemo } from "../lib/gym/store";
 import { currentWeek } from "../lib/gym/week";
 import { demoMoment } from "../lib/moosa/demo-moment";
+import { demoNudge } from "../lib/moosa/nudges";
 import { pushToUser } from "../lib/moosa/push";
 import { speak } from "../lib/moosa/speak";
 import { addDays } from "../lib/score/util";
@@ -34,6 +39,15 @@ export const demo = new Hono()
 				{ at, force, position: body.position },
 			),
 		);
+	})
+	// #272 "Play Tuesday": the next pattern window's nudge, for the phone to
+	// schedule as a local notification in a few seconds.
+	.post("/nudge-now", zValidator("json", demoNudgeNowSchema), async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const { inSeconds } = c.req.valid("json");
+		const notification = await demoNudge(session.user.id, inSeconds);
+		return c.json({ notification });
 	})
 	// The weekly gym question (#145) now, without waiting for Sunday 19:00.
 	// It skips the clock and the daily nudge limit, like `force` above, but

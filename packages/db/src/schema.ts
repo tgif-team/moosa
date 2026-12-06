@@ -12,6 +12,7 @@ export * from "./tables/gym";
 export * from "./tables/habits";
 export * from "./tables/money";
 export * from "./tables/moosa";
+export * from "./tables/nudge-choices";
 export * from "./tables/onboarding";
 export * from "./tables/patterns";
 export * from "./tables/payments";

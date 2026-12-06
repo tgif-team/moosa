@@ -18,6 +18,7 @@ import { money } from "./routes/money";
 import { moosaLine } from "./routes/moosa-line";
 import { moosaSuggestions } from "./routes/moosa-suggestions";
 import { moospause } from "./routes/moospause";
+import { nudges } from "./routes/nudges";
 import { onboarding } from "./routes/onboarding";
 import { moosaOpen } from "./routes/open";
 import { patterns } from "./routes/patterns";
@@ -54,6 +55,7 @@ export const app = new Hono()
 	.route("/moosa-line", moosaLine)
 	.route("/moosa", moosaSuggestions)
 	.route("/money", money)
+	.route("/nudges", nudges)
 	.route("/patterns", patterns)
 	.route("/period", period)
 	.route("/profile", profile)
