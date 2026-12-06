@@ -1,5 +1,12 @@
 import { TRIP_DAYS_MAX, TRIP_TITLE_MAX } from "@moosa/shared";
-import { useState } from "react";
+import {
+	type ComponentRef,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Chip } from "@/components/onboarding/Chip";
 import { Field } from "@/components/onboarding/Field";
@@ -54,6 +61,56 @@ function daysOf(month: string, today: string): string[] {
 
 /** "Fri 15": the month is already picked above. */
 const dayLabel = (date: string) => shortDay(date).replace(/ \S+$/, "");
+
+/**
+ * A horizontal row of chips that keeps the selected one in view: on open, and
+ * whenever the selection changes. Each chip's x is measured as it lays out.
+ */
+function ChipRow({
+	selected,
+	items,
+	...rest
+}: {
+	selected: string;
+	items: { key: string; chip: ReactNode }[];
+	accessibilityLabel: string;
+}) {
+	const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+	const xs = useRef(new Map<string, number>());
+	const reveal = useCallback(
+		(animated: boolean) => {
+			const x = xs.current.get(selected);
+			if (x !== undefined)
+				ref.current?.scrollTo({ x: Math.max(0, x - space.xl), animated });
+		},
+		[selected],
+	);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the selection moves
+	useEffect(() => reveal(true), [selected, reveal]);
+	return (
+		<ScrollView
+			ref={ref}
+			horizontal
+			showsHorizontalScrollIndicator={false}
+			contentContainerStyle={styles.row}
+			accessibilityRole="radiogroup"
+			keyboardShouldPersistTaps="handled"
+			{...rest}
+		>
+			{items.map((it) => (
+				<View
+					key={it.key}
+					onLayout={(e) => {
+						xs.current.set(it.key, e.nativeEvent.layout.x);
+						if (it.key === selected) reveal(false);
+					}}
+				>
+					{it.chip}
+				</View>
+			))}
+		</ScrollView>
+	);
+}
 
 /**
  * A trip or a few days away (#269): where, and from when to when. Moosa
@@ -111,72 +168,63 @@ export function TripForm({ onDone }: { onDone: (id: string) => void }) {
 
 			<View style={styles.group}>
 				<Text variant="label">{tripCopy.from}</Text>
-				<ScrollView
-					horizontal
-					showsHorizontalScrollIndicator={false}
-					contentContainerStyle={styles.row}
-					accessibilityRole="radiogroup"
+				<ChipRow
 					accessibilityLabel="Month"
-					keyboardShouldPersistTaps="handled"
-				>
-					{monthsFrom(today).map((m) => (
-						<Chip
-							key={m}
-							role="radio"
-							label={monthName(m, today)}
-							selected={m === month}
-							onPress={() => {
-								tap();
-								setMonth(m);
-							}}
-						/>
-					))}
-				</ScrollView>
-				<ScrollView
+					selected={month}
+					items={monthsFrom(today).map((m) => ({
+						key: m,
+						chip: (
+							<Chip
+								role="radio"
+								label={monthName(m, today)}
+								selected={m === month}
+								onPress={() => {
+									tap();
+									setMonth(m);
+								}}
+							/>
+						),
+					}))}
+				/>
+				<ChipRow
 					key={month}
-					horizontal
-					showsHorizontalScrollIndicator={false}
-					contentContainerStyle={styles.row}
-					accessibilityRole="radiogroup"
 					accessibilityLabel="First day"
-					keyboardShouldPersistTaps="handled"
-				>
-					{daysOf(month, today).map((d) => (
-						<Chip
-							key={d}
-							role="radio"
-							label={dayLabel(d)}
-							selected={d === from}
-							onPress={() => pickFrom(d)}
-						/>
-					))}
-				</ScrollView>
+					selected={from}
+					items={daysOf(month, today).map((d) => ({
+						key: d,
+						chip: (
+							<Chip
+								role="radio"
+								label={dayLabel(d)}
+								selected={d === from}
+								onPress={() => pickFrom(d)}
+							/>
+						),
+					}))}
+				/>
 			</View>
 
 			<View style={styles.group}>
 				<Text variant="label">{tripCopy.to}</Text>
-				<ScrollView
+				<ChipRow
 					key={from}
-					horizontal
-					showsHorizontalScrollIndicator={false}
-					contentContainerStyle={styles.row}
-					accessibilityRole="radiogroup"
 					accessibilityLabel="Last day"
-					keyboardShouldPersistTaps="handled"
-				>
-					{toDays.map((d) => (
-						<Chip
-							key={d}
-							role="radio"
-							label={d === from ? "Same day" : shortDay(d)}
-							selected={d === to}
-							onPress={() => {
-								tap();
-								setTo(d);
-							}}
-						/>
-					))}
-				</ScrollView>
+					selected={to}
+					items={toDays.map((d) => ({
+						key: d,
+						chip: (
+							<Chip
+								role="radio"
+								label={d === from ? "Same day" : shortDay(d)}
+								selected={d === to}
+								onPress={() => {
+									tap();
+									setTo(d);
+								}}
+							/>
+						),
+					}))}
+				/>
 				<Text variant="label" tone="muted">
 					{`${tripDates(from, to)} · ${dayCount(daysBetween(from, to) + 1)}`}
 				</Text>
