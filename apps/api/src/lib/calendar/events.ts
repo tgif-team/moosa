@@ -95,6 +95,34 @@ export function toRows(events: ImportedEvent[]): EventRow[] {
 	return rows;
 }
 
+export type StoredEventRow = EventRow & { id: string };
+
+const rowKey = (r: EventRow) =>
+	`${r.kind}|${r.startsAt.getTime()}|${r.endsAt.getTime()}|${r.title}`;
+
+/**
+ * What a sync must change (#276): a stored row whose kind, title and times
+ * all match an incoming row stays, with its id, so answers keyed by event id
+ * (the AI's exception kinds) still point at it. Only rows that went away are
+ * removed and only new ones inserted. Identical events are matched one to
+ * one, so a calendar holding the same event twice keeps two rows.
+ */
+export function diffEventRows(
+	stored: StoredEventRow[],
+	incoming: EventRow[],
+): { remove: string[]; insert: EventRow[] } {
+	const unmatched = new Map<string, string[]>();
+	for (const s of stored) {
+		const ids = unmatched.get(rowKey(s));
+		if (ids) ids.push(s.id);
+		else unmatched.set(rowKey(s), [s.id]);
+	}
+	const insert: EventRow[] = [];
+	for (const r of incoming)
+		if (!unmatched.get(rowKey(r))?.shift()) insert.push(r);
+	return { remove: [...unmatched.values()].flat(), insert };
+}
+
 /** [now − 120 days, now + 60 days]. */
 export function syncWindow(now: Date) {
 	return {

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CALENDAR_LIMITS, deviceSyncSchema } from "@moosa/shared";
 import {
+	diffEventRows,
+	type EventRow,
 	fromDevice,
 	isDeadlineTitle,
 	toRows,
@@ -374,5 +376,140 @@ describe("a parsed link feeds the same mapping", () => {
 			toRows(r.events).map((x) => x.kind),
 			["deadline"],
 		);
+	});
+});
+
+describe("source sync diff (#276)", () => {
+	const row = (
+		title: string,
+		start: string,
+		end: string,
+		kind: EventRow["kind"] = "class",
+	): EventRow => ({
+		kind,
+		title,
+		startsAt: new Date(start),
+		endsAt: new Date(end),
+	});
+	const lecture = row(
+		"Előadás",
+		"2026-12-07T08:00:00Z",
+		"2026-12-07T09:30:00Z",
+	);
+	const birthday = row(
+		"Anna birthday",
+		"2026-12-09T23:00:00Z",
+		"2026-12-10T23:00:00Z",
+		"all_day",
+	);
+	const examDeadline = row(
+		"Statisztika vizsga",
+		"2026-12-08T09:00:00Z",
+		"2026-12-08T09:00:00Z",
+		"deadline",
+	);
+	const examBlock = row(
+		"Statisztika vizsga",
+		"2026-12-08T09:00:00Z",
+		"2026-12-08T11:00:00Z",
+	);
+	const stored = [
+		{ id: "a", ...lecture },
+		{ id: "b", ...birthday },
+		{ id: "c", ...examDeadline },
+		{ id: "d", ...examBlock },
+	];
+
+	test("the same events in another order change nothing", () => {
+		assert.deepEqual(
+			diffEventRows(stored, [examBlock, birthday, examDeadline, lecture]),
+			{ remove: [], insert: [] },
+		);
+	});
+
+	test("equal times from separate Date objects count as the same event", () => {
+		const copy = row(
+			"Előadás",
+			"2026-12-07T08:00:00.000Z",
+			"2026-12-07T09:30:00.000Z",
+		);
+		assert.deepEqual(diffEventRows([{ id: "a", ...lecture }], [copy]), {
+			remove: [],
+			insert: [],
+		});
+	});
+
+	test("a moved event is replaced, the rest keep their rows", () => {
+		const moved = row(
+			"Előadás",
+			"2026-12-07T10:00:00Z",
+			"2026-12-07T11:30:00Z",
+		);
+		assert.deepEqual(
+			diffEventRows(stored, [moved, birthday, examDeadline, examBlock]),
+			{ remove: ["a"], insert: [moved] },
+		);
+	});
+
+	test("a renamed event is replaced", () => {
+		const renamed = row(
+			"Anna 21st",
+			"2026-12-09T23:00:00Z",
+			"2026-12-10T23:00:00Z",
+			"all_day",
+		);
+		assert.deepEqual(
+			diffEventRows(stored, [lecture, renamed, examDeadline, examBlock]),
+			{ remove: ["b"], insert: [renamed] },
+		);
+	});
+
+	test("the kind is part of what must match", () => {
+		const asClass = { ...examDeadline, kind: "class" as const };
+		assert.deepEqual(diffEventRows([{ id: "c", ...examDeadline }], [asClass]), {
+			remove: ["c"],
+			insert: [asClass],
+		});
+	});
+
+	test("a deleted event is removed, a new one inserted", () => {
+		const added = row(
+			"Fogorvos",
+			"2026-12-11T13:00:00Z",
+			"2026-12-11T13:30:00Z",
+		);
+		assert.deepEqual(
+			diffEventRows(stored, [lecture, examDeadline, examBlock, added]),
+			{ remove: ["b"], insert: [added] },
+		);
+	});
+
+	test("identical events are counted, not merged", () => {
+		const twice = [
+			{ id: "x", ...lecture },
+			{ id: "y", ...lecture },
+		];
+		assert.deepEqual(diffEventRows(twice, [lecture]), {
+			remove: ["y"],
+			insert: [],
+		});
+		assert.deepEqual(diffEventRows(twice, [lecture, lecture, lecture]), {
+			remove: [],
+			insert: [lecture],
+		});
+	});
+
+	test("nothing stored (a demo reset deleted the rows) inserts everything", () => {
+		assert.deepEqual(diffEventRows([], [lecture, birthday]), {
+			remove: [],
+			insert: [lecture, birthday],
+		});
+	});
+
+	test("an empty calendar removes every stored row", () => {
+		assert.deepEqual(diffEventRows(stored, []), {
+			remove: ["a", "b", "c", "d"],
+			insert: [],
+		});
 	});
 });
