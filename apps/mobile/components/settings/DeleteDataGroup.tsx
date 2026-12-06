@@ -42,6 +42,7 @@ export function DeleteDataGroup() {
 				title={copy.row}
 				detail={copy.rowDetail}
 				onPress={confirm}
+				danger
 				busy={request.isPending}
 			/>
 		</Group>
