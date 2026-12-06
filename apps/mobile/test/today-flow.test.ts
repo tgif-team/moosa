@@ -19,7 +19,6 @@ const ft = (amount: string): Money => ({ amount, currency: "HUF" });
 function state(on: Partial<TaskState>): TaskState {
 	return {
 		day: false,
-		who: false,
 		checkin: false,
 		week: false,
 		trained: false,
@@ -80,19 +79,19 @@ test("pending tasks keep the fixed order and drop the false ones", () => {
 	assert.deepEqual(pendingTasks(state({})), []);
 	assert.deepEqual(
 		pendingTasks(
-			state({ trained: true, day: true, checkin: true, who: true, week: true }),
+			state({ trained: true, day: true, checkin: true, week: true }),
 		),
-		["day", "who", "checkin", "week", "trained"],
+		["day", "checkin", "week", "trained"],
 	);
-	assert.deepEqual(pendingTasks(state({ trained: true, who: true })), [
-		"who",
+	assert.deepEqual(pendingTasks(state({ trained: true, checkin: true })), [
+		"checkin",
 		"trained",
 	]);
 });
 
 test("the current task is the first pending one", () => {
 	const never = () => false;
-	assert.equal(currentTask(["who", "week"], null, never), "who");
+	assert.equal(currentTask(["checkin", "week"], null, never), "checkin");
 	assert.equal(currentTask([], null, never), null);
 });
 
@@ -105,14 +104,14 @@ test("a held task stays while it is pending", () => {
 
 test("a held task that is no longer pending stays while it holds", () => {
 	const holds = (key: TaskKey) => key === "day";
-	assert.equal(currentTask(["who"], "day", holds), "day");
+	assert.equal(currentTask(["checkin"], "day", holds), "day");
 	assert.equal(currentTask([], "day", holds), "day");
 });
 
 test("a held task moves on once it stops holding", () => {
 	assert.equal(
-		currentTask(["who", "week"], "day", () => false),
-		"who",
+		currentTask(["checkin", "week"], "day", () => false),
+		"checkin",
 	);
 	assert.equal(
 		currentTask([], "day", () => false),

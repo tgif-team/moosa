@@ -140,7 +140,7 @@ const row = (
 	occurredAt: new Date(`${day}T12:00:00Z`),
 });
 
-test("asks are grouped per person, biggest first, at most three", () => {
+test("asks are grouped per person, biggest first, at most the max", () => {
 	const asks = pickAsks(
 		[
 			row("anna", "4000", "2026-12-01"),
@@ -152,6 +152,7 @@ test("asks are grouped per person, biggest first, at most three", () => {
 		],
 		new Map(),
 		NOW,
+		3,
 	);
 	assert.deepEqual(
 		asks.map((a) => [a.key, a.direction, a.count, a.total.amount]),
@@ -162,6 +163,49 @@ test("asks are grouped per person, biggest first, at most three", () => {
 		],
 	);
 	assert.equal(asks[1]?.lastAt, "2026-12-03T12:00:00.000Z");
+});
+
+test("a merged ask lists every payment in it, newest first (#265)", () => {
+	const [anna] = pickAsks(
+		[row("anna", "-4000", "2026-12-01"), row("anna", "-6000", "2026-12-03")],
+		new Map(),
+		NOW,
+	);
+	assert.deepEqual(anna?.payments, [
+		{
+			occurredAt: "2026-12-03T12:00:00.000Z",
+			amount: { amount: "6000.00", currency: "HUF" },
+		},
+		{
+			occurredAt: "2026-12-01T12:00:00.000Z",
+			amount: { amount: "4000.00", currency: "HUF" },
+		},
+	]);
+});
+
+test("the deck reaches 90 days back and holds up to 50 asks (#265)", () => {
+	const many = Array.from({ length: 60 }, (_, i) =>
+		row(`shop${i}`, String(1000 + i), "2026-12-01"),
+	);
+	const asks = pickAsks(
+		[
+			...many,
+			row("autumn", "500", "2026-09-10"),
+			row("summer", "500", "2026-08-30"),
+		],
+		new Map(),
+		NOW,
+	);
+	assert.equal(asks.length, 50);
+	const few = pickAsks(
+		[row("autumn", "500", "2026-09-10"), row("summer", "500", "2026-08-30")],
+		new Map(),
+		NOW,
+	);
+	assert.deepEqual(
+		few.map((a) => a.key),
+		["autumn"],
+	);
 });
 
 test("answered and snoozed people are not asked, old payments are ignored", () => {
