@@ -1,6 +1,6 @@
 # Notifications: where Moosa needs them and how to build them
 
-Checked on `main` 78c8d25, Sun 6 Dec 2026. From reading the code and docs; nothing was run on a phone and the server's `push_tokens` table was not looked at.
+Checked on `main` bba0a54, Sun 6 Dec 2026. From reading the code and docs; nothing was run on a phone and the server's `push_tokens` table was not looked at.
 
 ## 1. What exists
 
