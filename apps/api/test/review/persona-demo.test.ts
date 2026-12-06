@@ -85,6 +85,6 @@ test("demo: the demanding Monday (30 Nov) softens the delivery after it", async 
 	const r = await review("2026-11-30");
 	assert.equal(
 		reasonOf(r, "conscious_choices"),
-		"Unplanned food delivery (4 600 Ft) against a goal, softened for a demanding day: Booked until 19:30, 6½ hours later than you usually finish; 8 hours booked, more than on 4 of your last 4 Mondays (usually 3 hours)",
+		"Unplanned food delivery at Foodora (4 600 Ft) against a goal, softened for a demanding day: Booked until 19:30, 6½ hours later than you usually finish; 8 hours booked, more than on 4 of your last 4 Mondays (usually 3 hours)",
 	);
 });

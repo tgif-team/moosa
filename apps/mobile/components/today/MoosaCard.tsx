@@ -1,9 +1,21 @@
 import { useRouter } from "expo-router";
-import { type ReactNode, useEffect, useReducer, useRef } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useReducer,
+	useRef,
+	useState,
+} from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Card, Icon, Logo, PressScale, Text } from "@/components/ui";
 import { RevealText } from "@/components/ui/RevealText";
+import {
+	useAnswerStep,
+	useCommitmentState,
+	useFollowupActions,
+} from "@/lib/commitments";
 import { formatMoney } from "@/lib/display";
 import { relativeTime, useInboxId, useMoosaInbox } from "@/lib/moosa";
 import { moosaCardStep, NEW_CARD } from "@/lib/moosa-card";
@@ -11,6 +23,12 @@ import { openMoosa } from "@/lib/moosa-context";
 import { fadeIn, timing } from "@/lib/motion";
 import { colors, radius, space } from "@/lib/theme";
 import { isFresh } from "@/lib/today-flow";
+import {
+	CommittedLine,
+	FollowupCard,
+	StepCard,
+	type StepPhase,
+} from "./StepCard";
 
 function Inbox({ inbox, fallback }: { inbox: string; fallback: ReactNode }) {
 	const router = useRouter();
@@ -110,46 +128,84 @@ function Inbox({ inbox, fallback }: { inbox: string; fallback: ReactNode }) {
 }
 
 /**
- * Moosa's one line on Today (#237): a fresh message from Moosa (a nudge
- * with its alternative, or something it noticed) when there is one, else
- * the day's step. With neither there is nothing: Moosa never fills the
- * place with a line that would fit anyone.
+ * Moosa's one line on Today (#237, #266). First the follow-up on a step
+ * the user ticked for this day; then a fresh message from Moosa (a nudge
+ * with its alternative, or something it noticed); else the day's step, to
+ * answer with "I'll try it" or "Not for me". With none there is nothing:
+ * Moosa never fills the place with a line that would fit anyone.
  */
 export function MoosaCard({
 	step,
+	date,
+	dayWord,
 }: {
 	step: { label: string; text: string } | null;
+	/** The reviewed day on screen; null for an older day (no step, no loop). */
+	date: string | null;
+	/** "Yesterday", "Today", or the day's name. */
+	dayWord: string;
 }) {
 	const inbox = useInboxId().data;
-	const fallback = step ? <MoosaStep step={step} /> : null;
-	return inbox ? <Inbox inbox={inbox} fallback={fallback} /> : fallback;
-}
-
-function MoosaStep({ step }: { step: { label: string; text: string } }) {
-	return (
-		<Card
-			variant="highlight"
-			style={styles.card}
-			accessible
-			accessibilityLabel={`Moosa, ${step.label.toLowerCase()}: ${step.text}`}
-		>
-			<View style={styles.header}>
-				<Logo variant="mark" size={20} />
-				<Text variant="label" style={styles.label}>
-					Moosa, {step.label.toLowerCase()}
-				</Text>
-			</View>
-			<Text variant="body" style={styles.step}>
-				{step.text}
-			</Text>
-		</Card>
-	);
+	const state = useCommitmentState(date ?? undefined);
+	const answer = useAnswerStep(date ?? undefined);
+	const { said, close } = useFollowupActions(date ?? undefined);
+	// The card plays its answer out before what replaces it comes. The run
+	// lives here: the card remounts when it moves out of the inbox fallback.
+	const [phase, setPhase] = useState<StepPhase>("ask");
+	const acting = phase !== "ask";
+	const done = useCallback(() => setPhase("ask"), []);
+	const followup = state.data?.followup ?? null;
+	if (followup)
+		return (
+			<FollowupCard
+				key={followup.id}
+				followup={followup}
+				dayWord={dayWord}
+				onSaid={(v) => said.mutate({ id: followup.id, said: v })}
+				onClose={() => close.mutate(followup.id)}
+			/>
+		);
+	let own: ReactNode = null;
+	if (step && date && (state.isSuccess || state.isError)) {
+		const answered = state.data?.answer ?? null;
+		if (acting || (answered === null && !state.data?.skip))
+			own = (
+				<StepCard
+					label={step.label}
+					text={step.text}
+					phase={phase}
+					onPhase={setPhase}
+					onTry={() => {
+						answer.mutate({ answer: "try", sourceDate: date, text: step.text });
+					}}
+					onDecline={(reason) => {
+						answer.mutate({
+							answer: "not_for_me",
+							sourceDate: date,
+							text: step.text,
+							...(reason && { reason }),
+						});
+					}}
+					onDone={done}
+				/>
+			);
+		else if (answered === "try")
+			own = (
+				<CommittedLine
+					when={step.label
+						.replace(/^For /, "")
+						.replace(/^./, (c) => c.toUpperCase())}
+					text={step.text}
+				/>
+			);
+	}
+	if (acting) return own;
+	return inbox ? <Inbox inbox={inbox} fallback={own} /> : own;
 }
 
 const styles = StyleSheet.create({
 	card: { gap: space.sm },
 	gone: { opacity: 0 },
-	step: { fontSize: 16, lineHeight: 22, fontWeight: "500" },
 	header: { flexDirection: "row", alignItems: "center", gap: space.sm },
 	label: { flex: 1 },
 	dismiss: {

@@ -43,7 +43,9 @@ export function dayFit(p: Prepared, day: DayData): ContributorResult {
 		return {
 			key,
 			value: null,
-			reason: day.features ? "A regular day" : "No context for the day",
+			reason: day.features
+				? "Counts only on long, deadline or workout days, so it sat this regular day out."
+				: "Counts once Moosa can see your calendar or workouts, so it sat this day out.",
 			transactionIds: [],
 		};
 
