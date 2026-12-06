@@ -151,8 +151,8 @@ export default function ContributorPanel() {
 	);
 }
 
-// The same tag and subtitle as a row in Today's Purchases list
-// (components/today/Timeline.tsx), so a purchase looks the same in both.
+// The same tag and subtitle a purchase gets in the day timeline
+// (components/days/DayTimeline.tsx), so a purchase looks the same in both.
 function goalTags(checkIns: TodayResponse["goalCheckIns"]) {
 	const tags = new Map<string, string>();
 	for (const c of checkIns) {
