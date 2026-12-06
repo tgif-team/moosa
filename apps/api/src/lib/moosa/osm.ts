@@ -183,8 +183,8 @@ export function ruleFit(p: OsmPlace): string | null {
 }
 
 const FIT_TASK = [
-	"For each nearby food place, say whether it fits the user's goal better than their usual purchase, judging only from its OpenStreetMap tags (kind, cuisine, vegetarian) and the goal words.",
-	"fit: true only if it is plausibly cheaper or a more proper meal than the usual. line: at most 60 characters, English, no prices or numbers, no comments on health, calories, weight or bodies.",
+	"For each nearby food place, say whether it fits the user's goal better than a quick fast-food meal, judging only from its OpenStreetMap tags (kind, cuisine, vegetarian) and the goal words.",
+	"fit: true only if it is plausibly cheaper or a more proper meal than fast food. line: at most 60 characters, English, no prices or numbers, no comments on health, calories, weight or bodies.",
 ].join("\n");
 
 const fitCache = new Map<string, string | null>();
@@ -198,7 +198,6 @@ export async function fittingNearby(
 	places: OsmPlace[],
 	from: Position,
 	opts: {
-		usual: string;
 		goalWords: string | null;
 		exclude: string[];
 		max?: number;
@@ -225,7 +224,8 @@ export async function fittingNearby(
 		const answer = await (opts.ask ?? askOrNull)({
 			task: FIT_TASK,
 			input: {
-				usual: opts.usual,
+				// Nothing about the user's purchases goes to the model: only the
+				// places' public tags and the goal's words (docs/CONSENT.md).
 				goalWords: opts.goalWords,
 				places: unknown.map((x) => ({
 					id: x.p.id,

@@ -1,6 +1,6 @@
 # Moosa demo (draft)
 
-Owner: Márton (#18). Scope follows [MVP.md](MVP.md), the score follows [SCORE.md](SCORE.md). Patterns (the Patterns tab, #68) and Moosa's nudges (#57, #58, with nearby places from #77) are both on `main` now, but they are **not** in this script: decided by Péter on 5 Dec, the live three minutes stay as they are, and patterns or a nudge are shown only if asked in Q&A. Ask Moosa's cards and the profile page "What Moosa knows about you" (#196) are an optional beat after the script, not yet decided (see Optional beat 2).
+Owner: Márton (#18). Scope follows [MVP.md](MVP.md), the score follows [SCORE.md](SCORE.md). The nudge before the decision (#272) has its own 60-second beat, "The nudge beat" below, made to slot into [DEMO_FLOW.md](DEMO_FLOW.md). Ask Moosa's cards and the profile page "What Moosa knows about you" (#196) are an optional beat after the script, not yet decided (see Optional beat 2).
 
 Names: the product is **Moosa**, the checkout feature is **Pause**, the Chrome extension that delivers it is **MoosPause**.
 
@@ -64,6 +64,8 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 
 A short, separate step on its own account, not the persona's: in onboarding's bank step tap **Connect**, choose **Moosa Test Bank** (our own, no sign-in), come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." The app side and the bank code are on `main` and deployed (#80); real banks for allow-listed team accounts are merged too (#153), and #46 is closed (the live connection works on the deployed server, #152). Still to do: show the test bank on its own account in a rehearsal. Where the step goes in the three minutes (instead of the CSV at 0:55, or after the close) is to be settled in rehearsal. If the test bank run fails, the CSV step stays and the bank connection is mentioned only.
 
+**#272 seed note:** since the long-Tuesday streak (#272), the one Tuesday without fast food is the oldest one, and the v1 persona's Sat 5 Dec reads **34** instead of 35 (same four reasons; `apps/api/test/review/persona-demo.test.ts`). The persona also has a second goal, "Japan trip next summer" (save toward, untracked in the score). Read the v2 number off the screen.
+
 **What the persona shows on Sun 6 Dec** (computed on the merged code with #143 and #145: the reset persona with its one goal, as if on Sun 6 Dec 08:00, rules only, no Mistral key and no `DECISION_API_KEY`; was 33 before the #145 seed): **35, red, Off rhythm**. Goals 25 (18 100 of 10 000 Ft this week), spending rhythm 60 (16 130 Ft, close to a usual Saturday), conscious choices 32 (unplanned delivery, 6 220 Ft), day fit 45 (deadline coming, 1.6× similar days). The deadline's delivery is not softened: it belongs to her deadline habit. The reset sets the goal this needs: with a weekly cap of 18 100 Ft or more, or no goal, the day is yellow (49–52). The number changes with the demo date, with a Mistral key (AI goal matching and exception days, #65), with `DECISION_API_KEY` (the hard-day decision, #145), and if the seed or score code changes. A Pause or a goal rehearsed on the persona also moves it until the next reset. "Fine for me" on her deadline pattern (Patterns tab) does **not** lift this day: she is over the weekly delivery limit, and since #182's cap a "Fine for me" purchase counts as a treat only while the week stays within the goal's limit, so Sat 5 Dec stays **35, red, Off rhythm** (before the cap it read 49, yellow). With the weekly cap raised to 30 000 Ft the same tap gives **54, yellow, Steady** (goals 62, choices 66: "Fine for you (deadline days): food delivery (6 220 Ft)"). Measured on the real API, rules only, on `feat/182-fine-cap`.
 
 **Measured again on `main` a2e1bdf** (Sat 5 Dec, about 23:00; real routes and real sign-up on a throwaway database, clock set to Sun 6 Dec 08:00, no Mistral or decision key):
@@ -119,6 +121,36 @@ What the v2 seed adds (#291; `packages/db/src/seed/v2`, the default for **Reset 
 - **Check-ins:** 12 of the 14 days before yesterday have a feeling and tags. Yesterday has none.
 - **Late answers:** a cinema and a canteen purchase are answered after their day settled (they teach, they don't score).
 - **The question deck** has about 10 cards: 4 "Who's this?", 5 older purchases and yesterday's Wolt.
+
+## The nudge beat (#272, 60 s)
+
+Moosa steps in **before** the decision. Built to slot into [DEMO_FLOW.md](DEMO_FLOW.md) in place of its 1:15 friends beat (the first one that flow cuts), or to run on its own in Q&A. One phone (Expo Go), the persona after a reset. It needs no AI key and no `DECISION_API_KEY`: every line on screen comes from rules, `places.json` and a saved OpenStreetMap snapshot. **Not rehearsed on a phone yet**: Péter's two device rehearsals are open (see Open points).
+
+| Time | Screen | Do | Say |
+| --- | --- | --- | --- |
+| 0:00 | Your days | Scroll to the card "Burger King on long Tuesdays", "Around 17:24, 5 weeks in a row", the dots, "Tue: I'll check in at 16:39" | "Moosa noticed this on its own: Burger King on long Tuesdays, five weeks in a row. She never told it." |
+| 0:10 | Demo controls | Long-press the avatar, **Demo controls**, **Play Tuesday 16:40**. Lock the phone (or stay: the banner shows in the app too) | "Let's jump to next Tuesday, 45 minutes before." |
+| 0:20 | Lock screen | It buzzes in about 10 s: "Before Burger King today?", "Leves, 3 min walk, 1 890 Ft / Tesco Expressz Kálvin tér, 4 min walk, 1 199 Ft / Either keeps 1 460 Ft for your Japan trip." | "Before the decision, not after. Two real places a few minutes from where she usually buys, and what it means for her own goal." |
+| 0:30 | Place card | Long-press the notification, **Show me**. Map with Burger King and Leves, "1 460 Ft", "toward your Japan trip", "About 6 300 Ft a month if Tuesdays go this way". Tap **I'll go here** | "No guilt, no blocking. A better option, and the choice is hers." |
+| 0:45 | Demo controls, then Today | **Pay at Leves** (a bank notification for 1 890 Ft), swipe back to Today: "You picked Leves, 1 460 Ft back toward your Japan trip." (also under the goal on Goals) | "And it shows up where it matters: her goal." |
+| 0:55 | | | "If she says 'It's fine', Moosa learns that too and never asks about this one again." |
+
+Numbers are from the v2 seed on Sun 6 Dec (local API, rules only): usual Burger King 3 350 Ft, Leves 1 890 Ft, kept 1 460 Ft. They follow the demo date; read them off the screen.
+
+**Before going on stage (nudge):**
+
+- [ ] Expo Go has notifications allowed, and in iOS Settings, Notifications, Expo Go, **Show Previews: Always**. Otherwise a locked Face ID phone shows only "Notification". Focus / Do Not Disturb off
+- [ ] Reset to seed, then open Your days once (it stores the patterns the nudge needs)
+- [ ] One "Play Tuesday" run after the reset, then reset again: "I'll go here" and "It's fine" stay saved until the next reset, and "It's fine" stops this nudge for good
+- [ ] The first time, the Your days card asks "Turn on" before iOS asks for notifications: tap it in rehearsal, not on stage
+
+**If it goes wrong:**
+
+| What | Do |
+| --- | --- |
+| No buzz after 15 s | Demo controls shows why under the button: notifications off (Settings) or "Nothing to nudge about" (reset, open Your days, play again). Fall back to opening the card from the Your days pattern card: it is the same screen |
+| Buzz but no buttons | Long-press the notification (buttons only show expanded). Tapping it opens the same card |
+| "Also nearby" empty | Fine: the two named places carry the beat. It is filled from a saved OpenStreetMap snapshot when the live servers are busy |
 
 ## Fallback path
 

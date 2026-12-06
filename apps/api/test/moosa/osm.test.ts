@@ -185,7 +185,6 @@ describe("fittingNearby", () => {
 	const bakery = (id: string, name: string, m: number) =>
 		place({ id, name, kind: "bakery", ...north(m) });
 	const opts = {
-		usual: "Burger King",
 		goalWords: null,
 		exclude: [] as string[],
 	};

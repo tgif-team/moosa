@@ -429,7 +429,6 @@ test("a person's name as the shop is never said", async () => {
 		],
 		{ lat: 47.4875, lng: 19.0581 },
 		{
-			usual: usualName(named),
 			goalWords: "mask test goal",
 			exclude: [],
 			ask: (async (o: { input: unknown }) => {

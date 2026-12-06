@@ -268,7 +268,6 @@ export async function cardFor(
 				await (deps.nearby ?? placesAround)(spot.id, spot),
 				spot,
 				{
-					usual,
 					goalWords: goal?.originalWords ?? null,
 					exclude: [pattern.shop ?? "", ...places.map((p) => p.name)].filter(
 						Boolean,
