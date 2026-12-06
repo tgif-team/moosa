@@ -212,6 +212,10 @@ test("a saving goal's line starts with what it is for (#227)", () => {
 		"Saving for a car: 100 000 Ft by 1 June 2027",
 	);
 	assert.equal(
+		goalLine(save("100000", "2027-06-01", "Savings for Lisbon")),
+		"Savings for Lisbon: 100 000 Ft by 1 June 2027",
+	);
+	assert.equal(
 		goalLine(save("300000", "2027-06-01", "Lisszaboni út")),
 		"Lisszaboni út: save 300 000 Ft by 1 June 2027",
 	);

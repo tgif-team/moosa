@@ -60,7 +60,7 @@ export function goalLine(goal: CreateGoal): string {
 	);
 	if (!purpose) return `Save ${amount}`;
 	const head = `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}`;
-	return /^sav(e|ing)\b/i.test(purpose)
+	return /^sav(e|ings?)\b/i.test(purpose)
 		? `${head}: ${amount}`
 		: `${head}: save ${amount}`;
 }
