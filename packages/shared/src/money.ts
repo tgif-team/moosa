@@ -26,6 +26,7 @@ export const INCOME_LABELS: Readonly<Record<string, string>> = {
 	interest: "Interest",
 	student_loan: "Student loan",
 	benefit: "State benefit",
+	from_savings: "From your savings",
 };
 
 /** The answers offered for a payment out to someone, in this order. */
@@ -36,11 +37,15 @@ export const PERSON_OUT_CATEGORIES = [
 	"shopping",
 	"entertainment",
 	"transport",
+	"fitness",
+	"health",
+	"saved",
 	"transfer",
 	"other",
 ] as const;
 
-export const NOTE_MAX = 80;
+/** The user's own words about a shop, a person or a payment in (#235). */
+export const NOTE_MAX = 280;
 export const ASK_MAX = 3;
 
 export const directionSchema = z.enum(["in", "out"]);
@@ -62,6 +67,12 @@ export type MoneyInItem = z.infer<typeof moneyInItemSchema>;
 
 export const moneyInQuerySchema = z.object({ date: dateSchema });
 
+export const categoryGuessSchema = z.object({
+	category: z.string().min(1),
+	why: z.string().min(1),
+});
+export type CategoryGuess = z.infer<typeof categoryGuessSchema>;
+
 /** Someone Moosa doesn't know yet, with their payments in one direction. */
 export const counterpartyAskSchema = z.object({
 	key: counterpartyKeySchema,
@@ -70,6 +81,7 @@ export const counterpartyAskSchema = z.object({
 	count: z.number().int().positive(),
 	total: moneySchema,
 	lastAt: dateTimeSchema,
+	guess: categoryGuessSchema.nullable(),
 });
 export type CounterpartyAsk = z.infer<typeof counterpartyAskSchema>;
 
@@ -77,6 +89,8 @@ export const counterpartyLabelSchema = z.object({
 	direction: directionSchema,
 	category: z.string().min(1).max(40),
 	note: z.string().trim().max(NOTE_MAX).nullable(),
+	/** #235: the goal the user said this shop's purchases serve. */
+	goalId: idSchema.nullable().optional(),
 });
 export type CounterpartyLabel = z.infer<typeof counterpartyLabelSchema>;
 
@@ -87,8 +101,49 @@ export const counterpartyOfSchema = z.object({
 	label: counterpartyLabelSchema.nullable(),
 	/** True when no answer was given and no rule knew it. */
 	unknown: z.boolean(),
+	guess: categoryGuessSchema.nullable(),
 });
 export type CounterpartyOf = z.infer<typeof counterpartyOfSchema>;
+
+export const memoryAidSchema = z.object({
+	id: idSchema,
+	occurredAt: dateTimeSchema,
+	dateOnly: z.boolean(),
+	amount: moneySchema,
+	place: z.string().nullable(),
+	events: z.array(
+		z.object({
+			title: z.string(),
+			startsAt: dateTimeSchema,
+			endsAt: dateTimeSchema,
+		}),
+	),
+	nearby: z.array(
+		z.object({
+			merchant: z.string().nullable(),
+			occurredAt: dateTimeSchema,
+			dateOnly: z.boolean(),
+			amount: moneySchema,
+		}),
+	),
+});
+export type MemoryAid = z.infer<typeof memoryAidSchema>;
+
+export const memoryAidsSchema = z.object({
+	purchases: z.array(memoryAidSchema),
+});
+export type MemoryAids = z.infer<typeof memoryAidsSchema>;
+
+export const savingDestinationSchema = z.object({
+	key: counterpartyKeySchema,
+	name: z.string(),
+	saved: moneySchema,
+	goalId: idSchema.nullable(),
+	ask: z.boolean(),
+});
+export type SavingDestination = z.infer<typeof savingDestinationSchema>;
+
+export const setSavingGoalSchema = z.object({ goalId: idSchema.nullable() });
 
 export const directionQuerySchema = z.object({ direction: directionSchema });
 

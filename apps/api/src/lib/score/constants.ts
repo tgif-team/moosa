@@ -79,6 +79,7 @@ export const IMPULSE_CATEGORIES = [
 	"shopping",
 	"entertainment",
 	"other",
+	"dont_remember",
 ];
 /** A Pause reflection links to a purchase on the same day when the totals are this close. */
 export const REFLECTION_AMOUNT_TOLERANCE = 0.15;

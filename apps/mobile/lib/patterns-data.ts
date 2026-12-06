@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { daysKey } from "./days-data";
 import { goalsKey } from "./goals";
 import { knowsKey } from "./knows";
 import { reviewKey } from "./review";
@@ -72,6 +73,7 @@ export function usePatternVerdict() {
 		onSettled: () => {
 			void queryClient.invalidateQueries({ queryKey: reviewKey });
 			void queryClient.invalidateQueries({ queryKey: knowsKey });
+			void queryClient.invalidateQueries({ queryKey: daysKey });
 			return queryClient.invalidateQueries({ queryKey: patternsKey });
 		},
 	});

@@ -24,9 +24,6 @@ function goalTags(checkIns: TodayResponse["goalCheckIns"]) {
 }
 
 function subtitle(item: Item, chips: number): string {
-	// #199: a bank payment Moosa can't place yet, often to a person.
-	if (item.source === "bank" && item.category === null)
-		return moneyCopy.timelineUnknown;
 	// The row is one line that ends in an ellipsis, so the merchant survives
 	// and the chips go first; they are capped to what usually fits.
 	const facts = contextChips(item.context).slice(0, chips);
@@ -61,7 +58,11 @@ export function Timeline({
 	return (
 		<>
 			{[...timeline].reverse().map((item) => {
-				const tag = rowTag(item, tags.get(item.id));
+				// #199, #235: a bank payment Moosa can't place yet opens its card.
+				const unknown = item.source === "bank" && item.category === null;
+				const tag = unknown
+					? { label: moneyCopy.rowAsk, variant: "soft" as const }
+					: rowTag(item, tags.get(item.id));
 				const row = (
 					<ListRow
 						key={item.id}
@@ -69,10 +70,15 @@ export function Timeline({
 						subtitle={subtitle(item, tag ? 1 : 2)}
 						money={item.money}
 						onPress={() =>
-							router.push({
-								pathname: "/transaction/[id]",
-								params: { id: item.id },
-							})
+							unknown
+								? router.push({
+										pathname: "/teach",
+										params: { transactionId: item.id },
+									})
+								: router.push({
+										pathname: "/transaction/[id]",
+										params: { id: item.id },
+									})
 						}
 						trailing={
 							tag ? <Tag label={tag.label} variant={tag.variant} /> : undefined

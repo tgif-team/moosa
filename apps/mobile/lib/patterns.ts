@@ -1,10 +1,10 @@
 import {
-	categoryLabel,
 	categoryWords,
 	type Goal,
 	type Money,
 	type Pattern,
 	type PatternEvidenceDay,
+	patternTitle,
 } from "@moosa/shared";
 import { splitMoney, sumMoney } from "./display";
 
@@ -22,20 +22,8 @@ export const DAYS_SHOWN = 2;
  */
 export type PatternState = "open" | "covered";
 
-function situationWords(situation: Pattern["situation"]): string {
-	if (situation.kind === "time_of_day" && situation.timeOfDay)
-		return situation.timeOfDay === "night"
-			? "at night"
-			: `in the ${situation.timeOfDay}`;
-	return `on ${situation.label}`;
-}
-
 /** "Fast food on long Tuesdays": the spending, then when it keeps happening. */
-export function patternTitle(
-	p: Pick<Pattern, "situation" | "category">,
-): string {
-	return `${categoryLabel(p.category)} ${situationWords(p.situation)}`;
-}
+export { patternTitle };
 
 /**
  * The kind of situation, as a short line above the name (#96), so switching
@@ -58,6 +46,12 @@ export function patternKind(situation: Pattern["situation"]): string {
 			return "Time of day";
 		case "long_since_food":
 			return "Long gaps without food";
+		case "late_day":
+			return "Late days";
+		case "before_deadline":
+			return "Before a deadline";
+		case "after_workout":
+			return "After training";
 	}
 }
 

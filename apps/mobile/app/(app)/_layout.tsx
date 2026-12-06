@@ -100,6 +100,7 @@ export default function AppLayout() {
 					<Stack.Screen name="contributor/[key]" options={sheetOptions} />
 					<Stack.Screen name="gym-week" options={sheetOptions} />
 					<Stack.Screen name="add" options={sheetOptions} />
+					<Stack.Screen name="teach" options={sheetOptions} />
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />

@@ -1,10 +1,13 @@
 import { useRouter } from "expo-router";
+import { StyleSheet, View } from "react-native";
+import { Gift } from "@/components/connections/Gift";
 import {
 	ErrorState,
 	GlassSheet,
 	Group,
 	GroupRow,
 	Loading,
+	Section,
 	Text,
 } from "@/components/ui";
 import {
@@ -20,6 +23,8 @@ import {
 	useHistory,
 	useMoosPause,
 } from "@/lib/connections-data";
+import { useSourceGifts } from "@/lib/days-data";
+import { space } from "@/lib/theme";
 
 // Connections (#53), a full glass page over Settings: what Moosa is connected to.
 // Each row opens its own layer with the details and actions.
@@ -29,9 +34,15 @@ export default function Connections() {
 	const calendar = useCalendarSources();
 	const history = useHistory();
 	const pause = useMoosPause();
+	const gifts = useSourceGifts();
 
 	const reload = () =>
-		Promise.all([bank.refetch(), calendar.refetch(), history.refetch()]);
+		Promise.all([
+			bank.refetch(),
+			calendar.refetch(),
+			history.refetch(),
+			gifts.refetch(),
+		]);
 
 	// The bank is optional: if it fails to load, its row is left out rather
 	// than blocking the rest.
@@ -92,6 +103,23 @@ export default function Connections() {
 					/>
 				</Group>
 			)}
+			{/* #239: what each connection gave, so none feels taken for nothing.
+			    The bank shows only where its row does. */}
+			{ready && gifts.data ? (
+				<Section title="What they gave you">
+					<View style={styles.gifts}>
+						{gifts.data.sources
+							.filter((g) => g.source !== "bank" || bankShown)
+							.map((g) => (
+								<Gift key={g.source} gift={g} />
+							))}
+					</View>
+				</Section>
+			) : null}
 		</GlassSheet>
 	);
 }
+
+const styles = StyleSheet.create({
+	gifts: { gap: space.lg },
+});

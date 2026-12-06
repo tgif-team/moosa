@@ -9,6 +9,7 @@ import {
 	moosaProposalSchema,
 } from "@moosa/shared";
 import type { Answer } from "../../src/lib/decide";
+import { maskPeople } from "../../src/lib/money/store";
 import { ASK_WHICH_KIND } from "../../src/lib/moosa/act";
 import {
 	ASK_AI_OFF,
@@ -1585,5 +1586,129 @@ test("an older viewed purchase is settled, and its amount is a fact but the labe
 	assert.equal(
 		await askMoosa("u1", viewingAt(), say("Wolt was 9 999 Ft."), at),
 		ASK_FALLBACK,
+	);
+});
+
+test("told words reach the model, a told lookup is run and answered", async () => {
+	const line = {
+		ref: "w1",
+		words: "my half of the skiing trip",
+		about: "payments to a friend (3, 72 000 Ft)",
+	};
+	const withTold = buildPack(now, review, week, [], [], {
+		at,
+		recent: [],
+		patterns: [],
+		told: [line],
+	});
+	assert.deepEqual(withTold.told, [line]);
+	const replies: AskReply[] = [
+		{
+			kind: "lookup",
+			body: "",
+			lookup: { ...NO_LOOKUP, what: "told", told: ["w1"] },
+			action: NO_ACTION,
+		},
+		answerReply("You spent 72 000 Ft on the ski trip."),
+	];
+	const f = fakes({
+		loadPack: async () => ({ pack: withTold, refs: NO_REFS }),
+		lookup: async () => ({ what: "told", count: 3, total: "72000.00" }),
+	});
+	f.deps.ask = async (input) => {
+		f.calls.asked.push(input);
+		return replies.shift() ?? null;
+	};
+	const out = await answerFor(
+		"u1",
+		"How much were my skiing expenses?",
+		f.deps,
+		at,
+	);
+	assert.equal(out.body, "You spent 72 000 Ft on the ski trip.");
+	assert.equal(out.reason, "answered");
+	assert.deepEqual(f.calls.asked[0].told, [line]);
+});
+
+test("no payee name reaches the model input", async () => {
+	const [masked] = maskPeople(
+		[
+			{
+				source: "bank",
+				category: null,
+				merchantName: "Kovács Anna",
+				merchantRaw: "Kovács Anna",
+			},
+		],
+		new Map([["kovacsanna", "my half of the skiing trip"]]),
+	);
+	const labelled = buildPack(now, review, week, [], [], {
+		at,
+		recent: [
+			{
+				ref: "p1",
+				day: "today",
+				time: null,
+				merchant: masked?.merchantName ?? null,
+				category: null,
+				amount: "24000.00",
+				currency: "HUF",
+			},
+		],
+		patterns: [],
+		told: [
+			{
+				ref: "w1",
+				words: "my half of the skiing trip",
+				about: "payments to a friend (1, 24 000 Ft)",
+			},
+		],
+	});
+	const f = fakes({
+		loadPack: async () => ({ pack: labelled, refs: NO_REFS }),
+	});
+	await askMoosa("u1", "How much were my skiing expenses?", f.deps, at);
+	const input = JSON.stringify(f.calls.asked[0]);
+	assert.ok(!/Kovács|Anna/.test(input));
+	assert.match(input, /my half of the skiing trip/);
+});
+
+test("a no_data body that asks a question passes through", async () => {
+	const body =
+		"I can see your transport total, not the trip. Which payments were for it?";
+	const f = fakes({
+		ask: async () => ({
+			kind: "no_data",
+			body,
+			lookup: NO_LOOKUP,
+			action: NO_ACTION,
+		}),
+	});
+	assert.equal(await askMoosa("u1", "What about the trip?", f.deps, at), body);
+});
+
+test("your days reach the pack only with the calendar switch on (#239)", () => {
+	const days = {
+		weekdays: [
+			{
+				weekday: "Tuesday",
+				days: 6,
+				bookedHours: 8,
+				spent: "6200",
+				currency: "HUF",
+				bookedPast6pm: 5,
+			},
+		],
+		comparisons: ["On free days you spend 1.5× as much as on busy days."],
+	};
+	const more = { at: new Date(now.at), recent: [], patterns: [], days };
+	assert.deepEqual(buildPack(now, null, [], [], [], more).days, days);
+	assert.equal(
+		"days" in buildPack(now, null, [], [], [], { ...more, calendar: false }),
+		false,
+	);
+	assert.equal(
+		"days" in buildPack(now, null, [], [], [], { ...more, days: null }),
+		false,
 	);
 });

@@ -109,7 +109,8 @@ export function findFacts(
 	// One weekday that holds a category, e.g. delivery on Sundays.
 	const byCategory = new Map<string, HabitRow[]>();
 	for (const t of flexible) {
-		if (!t.category || t.category === "other") continue;
+		if (!t.category || t.category === "other" || t.category === "dont_remember")
+			continue;
 		byCategory.set(t.category, [...(byCategory.get(t.category) ?? []), t]);
 	}
 	for (const [category, list] of byCategory) {
@@ -138,7 +139,9 @@ export function findFacts(
 	}
 
 	// Where the everyday money goes, and what comes back every week.
-	const named = summary.topCategories.filter((c) => c.category !== "other");
+	const named = summary.topCategories.filter(
+		(c) => c.category !== "other" && c.category !== "dont_remember",
+	);
 	const top = named[0];
 	if (top && top.share >= 0.25)
 		facts.push({

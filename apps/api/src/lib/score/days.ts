@@ -67,6 +67,7 @@ export type Prepared = {
 	days: Map<string, DayData>;
 	/** First local day with any data, or null. */
 	firstDataDate: string | null;
+	saving: ScoreInput["saving"];
 };
 
 /** Kinds that count as a planned purchase (#65). */
@@ -237,6 +238,7 @@ export function prepare(input: ScoreInput): Prepared {
 		goals: input.goals,
 		days,
 		firstDataDate,
+		saving: input.saving,
 	};
 }
 
