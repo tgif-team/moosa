@@ -283,7 +283,7 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 	}> = {
 		kind: "read",
 		name: "purchases",
-		description: `Lists the user's individual purchases in a period, newest first, at most ${MAX_ROWS} with the count and sum of all that matched. Dates are YYYY-MM-DD; filter by shop, category (one of ${categories}, or transfer), min and max amount, timeOfDay, label or uncategorised.`,
+		description: `Lists the user's individual purchases in a period, newest first, at most ${MAX_ROWS} with the count and sum of all that matched. Dates are YYYY-MM-DD; filter by shop, category (one of ${categories}, or transfer), min and max amount, timeOfDay, label or uncategorised. Bills (rent, subscriptions, transfers) are listed only when you give their shop or category.`,
 		args: z.object({
 			from: z.string(),
 			to: z.string(),
@@ -322,7 +322,9 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 			)
 				.filter(
 					(r) =>
-						(a.category ? r.category === a.category : !r.fixedCost) &&
+						(a.category
+							? r.category === a.category
+							: Boolean(shop) || !r.fixedCost) &&
 						(!a.uncategorised || r.category === null) &&
 						(!shop || byShop(r) || viaName(r.id)) &&
 						(a.min === undefined || Number(r.amount) >= a.min) &&

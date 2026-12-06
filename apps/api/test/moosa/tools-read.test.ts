@@ -300,6 +300,10 @@ test("transfers are left out unless asked", async () => {
 		((await run({ ...range, category: "rent" })) as { count: number }).count,
 		1,
 	);
+	assert.equal(
+		((await run({ ...range, shop: "landlord" })) as { count: number }).count,
+		1,
+	);
 });
 
 test("unknown shop or category is an empty result", async () => {
