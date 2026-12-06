@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { BudgetCard } from "@/components/money/BudgetCard";
 import { MoneyIn } from "@/components/money/MoneyIn";
+import { SavingFor } from "@/components/money/SavingFor";
 import { WhoIsThis } from "@/components/money/WhoIsThis";
 import { PausesLink } from "@/components/pauses/PausesLink";
 import { AskMoosaLink } from "@/components/today/AskMoosaLink";
@@ -147,6 +148,7 @@ export default function Today() {
 			<MoosaCard />
 			<BudgetCard />
 			<WhoIsThis />
+			<SavingFor />
 			{review ? (
 				<Animated.View
 					entering={waited.current ? fadeIn : undefined}

@@ -68,3 +68,21 @@ export function aidLines(aid: MemoryAid) {
 				: null,
 	};
 }
+
+const wordsOf = (text: string) =>
+	text
+		.normalize("NFD")
+		.replace(/\p{M}/gu, "")
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter((w) => w.length >= 3);
+
+export function savingGoalPick(
+	name: string,
+	goals: { id: string; label: string }[],
+): string | null {
+	const mine = new Set(wordsOf(name));
+	return (
+		goals.find((g) => wordsOf(g.label).some((w) => mine.has(w)))?.id ?? null
+	);
+}

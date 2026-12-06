@@ -402,24 +402,37 @@ export function checkInCard(c: GoalCheckIn, dayLabel: string): CheckInCard {
 						: [],
 			};
 		}
-		case "save_toward":
+		case "save_toward": {
+			const by = c.every
+				? `this ${c.every}, by ${formatDate(c.by)}`
+				: `by ${formatDate(c.by)}`;
 			return {
 				kind: "save_toward",
 				title,
-				// Progress is not tracked yet, so the card states the plan only.
-				status: { label: "Saving", tone: null },
-				headline: {
-					...splitMoney(c.target),
-					note: c.every
-						? `this ${c.every}, by ${formatDate(c.by)}`
-						: `by ${formatDate(c.by)}`,
-				},
-				bar: null,
+				status: c.saved
+					? c.status === "on_track"
+						? { label: "On track", tone: "good" }
+						: { label: "Behind", tone: "okay" }
+					: { label: "Saving", tone: null },
+				headline: c.saved
+					? {
+							...splitMoney(c.saved),
+							note: `of ${formatMoney(c.target)}${c.every ? `, this ${c.every}` : `, by ${formatDate(c.by)}`}`,
+						}
+					: { ...splitMoney(c.target), note: by },
+				bar: c.saved
+					? {
+							lead: 0,
+							value: share(Number(c.saved.amount) / Number(c.target.amount)),
+							rest: false,
+						}
+					: null,
 				figures: [
 					moneyFigure("A day to get there", c.perDayNeeded),
 					{ label: "Days left", value: String(c.daysLeft), unit: "" },
 				],
 			};
+		}
 	}
 }
 

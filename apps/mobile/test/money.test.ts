@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MemoryAid } from "@moosa/shared";
-import { aidLines, choicesFor } from "../lib/money-data";
+import { aidLines, choicesFor, savingGoalPick } from "../lib/money-data";
 
 test("the guessed category comes first and appears once", () => {
 	const list = choicesFor("out", { category: "bars", why: "x" });
@@ -74,4 +74,13 @@ test("calendar and that-day lines appear only with data", () => {
 		full.thatDay?.replaceAll("\u00a0", " "),
 		"That day: Wolt 4 200 Ft, Bolt 1 900 Ft",
 	);
+});
+
+test("a saving goes to the goal that shares a whole word with it", () => {
+	const goals = [
+		{ id: "a", label: "Ski trip in February" },
+		{ id: "b", label: "New laptop" },
+	];
+	assert.equal(savingGoalPick("Ski", goals), "a");
+	assert.equal(savingGoalPick("Savings vault", goals), null);
 });

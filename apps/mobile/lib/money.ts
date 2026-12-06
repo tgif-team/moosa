@@ -5,7 +5,7 @@ import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
 
-export { aidLines, choicesFor } from "./money-data";
+export { aidLines, choicesFor, savingGoalPick } from "./money-data";
 
 import { knowsKey } from "./knows";
 import { reviewKey } from "./review";
@@ -69,6 +69,15 @@ export function useBudget() {
 	});
 }
 
+export function useSaving() {
+	const userId = useUser();
+	return useQuery({
+		queryKey: [...moneyKey, "saving", userId],
+		queryFn: () => parseResponse(api.api.money.saving.$get()),
+		enabled: userId !== undefined,
+	});
+}
+
 function useMoneyChange<T>(fn: (input: T) => Promise<unknown>) {
 	const client = useQueryClient();
 	return useMutation({
@@ -102,7 +111,16 @@ export const useSetBudget = () =>
 		parseResponse(api.api.money.budget.$put({ json: { amount } })),
 	);
 
+export const useSetSavingGoal = () =>
+	useMoneyChange(({ key, goalId }: { key: string; goalId: string | null }) =>
+		parseResponse(
+			api.api.money.saving[":key"].$put({ param: { key }, json: { goalId } }),
+		),
+	);
+
 export const moneyCopy = {
+	savingFor: (name: string) => `Which goal is your ${name} for?`,
+	notForAGoal: "Not for a goal",
 	askTitle: "Who's this?",
 	askBody: "Moosa doesn't know these yet. Tell it once and it remembers.",
 	outCount: (n: number) => `${n} ${n === 1 ? "payment" : "payments"} to them`,
