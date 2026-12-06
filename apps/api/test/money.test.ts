@@ -53,9 +53,39 @@ test("money back from a vault is from_savings", () => {
 		entry({ remittance_information: ["Top-up from Revolut savings vault"] }),
 	]);
 	assert.deepEqual(
-		incomes.map((i) => i.category),
-		["from_savings"],
+		incomes.map((i) => [i.category, i.payerName, i.payerKey]),
+		[["from_savings", "Savings vault", "savingsvault"]],
 	);
+});
+
+test("broker destinations match the stored purchase key", () => {
+	for (const text of ["TRADING 212", "IBKR"]) {
+		const [p] = toPurchases([
+			entry({ credit_debit_indicator: "DBIT", creditor: { name: text } }),
+		]);
+		assert.ok(p);
+		assert.equal(p.category, "saved");
+		assert.equal(savingDestination(text).key, keyOf(p));
+	}
+});
+
+test("a counterparty's name never reaches a saved row", () => {
+	const memo = (m: string, dir: "DBIT" | "CRDT") =>
+		entry({
+			credit_debit_indicator: dir,
+			debtor: { name: "Kovács Anna" },
+			creditor: { name: "Kovács Anna" },
+			remittance_information: [m],
+		});
+	const [p] = toPurchases([memo("To pocket HUF Ski", "DBIT")]);
+	const [i] = toIncomes([memo("Pocket withdrawal HUF Ski", "CRDT")]);
+	assert.ok(p && i);
+	assert.deepEqual(
+		[p.merchantName, i.payerName, p.category, i.category],
+		["Ski", "Ski", "saved", "from_savings"],
+	);
+	assert.equal(keyOf(p), i.payerKey);
+	assert.doesNotMatch(JSON.stringify([p, i]), /Kov|Anna/);
 });
 
 test("a vault destination has one key in both directions", () => {

@@ -177,7 +177,9 @@ export function toIncomes(entries: EbTransaction[]): BankIncome[] {
 		const memo = (t.remittance_information ?? []).join(" ").trim();
 		const text = fold(`${name ?? ""} ${memo}`);
 		const saving = isSaving(text)
-			? savingDestination(`${name ?? ""} ${memo}`)
+			? savingDestination(
+					[name ?? "", memo].filter((t) => isSaving(fold(t))).join(" "),
+				)
 			: null;
 		if (!saving && OWN_MOVEMENT.test(text)) return [];
 		const payerName = saving
