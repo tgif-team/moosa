@@ -1,6 +1,6 @@
 import type { SortChoice, ToSortItem } from "@moosa/shared";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
 	FadeIn,
@@ -20,6 +20,7 @@ import {
 	sortCopy,
 	whyLine,
 } from "@/lib/sort-core";
+import { receiptStore, useReceipts } from "@/lib/sort-receipts";
 import { colors, radius, space } from "@/lib/theme";
 import { SortChips } from "./SortChips";
 
@@ -56,37 +57,12 @@ export function ToSortList({
 	const reduced = useReduceMotion();
 	const save = useSaveSort();
 	const all = useSortAll();
-	const [receipts, setReceipts] = useState<Map<string, Receipt>>(new Map());
-	const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-	useEffect(
-		() => () => {
-			for (const t of timers.current.values()) clearTimeout(t);
-		},
-		[],
-	);
-
-	const drop = (id: string, ms = RECEIPT_MS) => {
-		const old = timers.current.get(id);
-		if (old) clearTimeout(old);
-		timers.current.set(
-			id,
-			setTimeout(() => {
-				timers.current.delete(id);
-				setReceipts((r) => {
-					const next = new Map(r);
-					next.delete(id);
-					return next;
-				});
-			}, ms),
-		);
-	};
-	const put = (id: string, r: Receipt | null) =>
-		setReceipts((m) => {
-			const next = new Map(m);
-			if (r) next.set(id, r);
-			else next.delete(id);
-			return next;
-		});
+	// Receipts live outside the component, so a tile closing or the sheet
+	// refetching never takes the Undo away.
+	const receipts = useReceipts().receipts as ReadonlyMap<string, Receipt>;
+	const drop = (id: string, ms = RECEIPT_MS) => receiptStore.dropAfter(id, ms);
+	const put = (id: string, r: Receipt | null) => receiptStore.put(id, r);
+	onSorted ??= (n) => receiptStore.count(n);
 
 	// mutateAsync, not mutate: each row's save resolves on its own, however
 	// fast the taps come.
@@ -109,8 +85,7 @@ export function ToSortList({
 	};
 
 	const undo = (r: Receipt) => {
-		const t = timers.current.get(r.item.id);
-		if (t) clearTimeout(t);
+		receiptStore.cancelDrop(r.item.id);
 		put(r.item.id, null);
 		onSorted?.(-1);
 		if (r.all) all.mutateAsync({ id: r.item.id, category: r.all.before });

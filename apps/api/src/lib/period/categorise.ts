@@ -16,6 +16,9 @@ export const SHOP_WORDS: [RegExp, string][] = [
 		/\b(wolt|foodora|foodpanda|netpincer|bolt food|uber ?eats|kiszallitas|delivery)\b/,
 		"delivery",
 	],
+	// Bolt the ride app (#317): a name that starts with it, or its own
+	// statement words. "bolt" alone is Hungarian for a shop ("Okos Bolt Kft").
+	[/^bolt\b|\bbolt eu\b|\bbolt operations\b/, "transport"],
 	[
 		/\b(bar|pub|kert|kocsma|sorozo|borozo|brewery|beer|instant|fogas|cocktail|club|klub)\b/,
 		"bars",
@@ -37,7 +40,7 @@ export const SHOP_WORDS: [RegExp, string][] = [
 		"groceries",
 	],
 	[
-		/\b(bkk|mav|volan|bolt|uber|taxi|fotaxi|mol bubi|bubi|lime|tier|parking|parkolas|benzin|mol|omv|shell|petrol|ryanair|wizz|flixbus)\b/,
+		/\b(bkk|mav|volan|uber|taxi|fotaxi|mol bubi|bubi|lime|tier|parking|parkolas|benzin|mol|omv|shell|petrol|ryanair|wizz|flixbus)\b/,
 		"transport",
 	],
 	[
