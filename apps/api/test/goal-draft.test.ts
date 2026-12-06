@@ -860,6 +860,33 @@ test("#133: a regular saving goal is not sent again, and a tweak keeps its rhyth
 	);
 });
 
+test("#229: a tweak keeps a regular saving goal's end date", async () => {
+	const earlier = [
+		user("15000 a week for car maintenance until June"),
+		moosa(
+			JSON.stringify([
+				{
+					type: "save_toward",
+					target: { amount: "15000", currency: "HUF" },
+					by: "2026-12-12",
+					every: "week",
+					until: "2027-06-30",
+				},
+			]),
+		),
+	];
+	modelReplies({ goals: [fund("week", "Car fund")], followUp: null });
+	assert.deepEqual(await draftGoals("thanks", TODAY, earlier), {
+		followUp: STILL_THERE,
+	});
+	modelReplies({ goals: [fund("week", "Car fund")], followUp: null });
+	const result = await draftGoals("make it 20000", TODAY, earlier);
+	assert.ok("goals" in result);
+	assert.deepEqual(result.goals, [
+		{ ...carUntilJune, target: { amount: "20000", currency: "HUF" } },
+	]);
+});
+
 test("#133: model off, a weekly saving amount keeps its purpose and rhythm", async () => {
 	assert.deepEqual(
 		await goalsFor("save 15000 a week for car maintenance"),

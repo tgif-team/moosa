@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dailyReviewSchema, tierForScore } from "@moosa/shared";
+import { savingFor } from "../../src/lib/categorise/savings";
 import { nextDue } from "../../src/lib/score/checkin";
 import { PAUSE_LEFT_POINTS } from "../../src/lib/score/constants";
 import {
@@ -587,6 +588,38 @@ test("#229: a repeating goal stops renewing after until", () => {
 	assert.deepEqual(
 		[ended.by, ended.until, ended.daysLeft],
 		["2026-11-24", "2026-11-24", 0],
+	);
+});
+
+test("#229: an ended goal keeps its last period's saving and status", () => {
+	const goal = {
+		id: "00000000-0000-4000-9000-000000000010",
+		type: "save_toward" as const,
+		originalWords: "car fund",
+		target: { amount: "15000", currency: "HUF" },
+		by: "2026-11-10",
+		every: "week" as const,
+		until: "2026-11-24",
+	};
+	const saving = savingFor(
+		[goal],
+		{
+			moves: [
+				{ key: "vault", day: "2026-11-20", cents: 1_500_000, currency: "HUF" },
+			],
+			goalOf: new Map(),
+			startOf: new Map(),
+		},
+		addDays(D, 1),
+	);
+	assert.equal(saving[goal.id]?.from, "2026-11-18");
+	const [ended] = review(
+		scenario(typicalDay, { goals: [goal], saving }),
+	).goalCheckIns;
+	assert.ok(ended?.type === "save_toward");
+	assert.deepEqual(
+		[ended.status, ended.saved?.amount, ended.daysLeft],
+		["on_track", "15000.00", 0],
 	);
 });
 

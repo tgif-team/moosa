@@ -337,6 +337,28 @@ const lastDraft = (history: HistoryTurn[]): Draft[] =>
 		return parsed.success ? [parsed.data] : [];
 	});
 
+function keptEnd(
+	goal: CreateGoal,
+	text: string,
+	before: unknown[],
+): CreateGoal {
+	if (
+		goal.type !== "save_toward" ||
+		!goal.every ||
+		goal.until ||
+		DATE_WORDS.test(plain(text))
+	)
+		return goal;
+	const until = before
+		.map(
+			(old) =>
+				saveSchema.safeParse({ originalWords: "-", ...Object(old) }).data,
+		)
+		.filter((old) => old?.every === goal.every)
+		.at(-1)?.until;
+	return until && until > goal.by ? { ...goal, until } : goal;
+}
+
 const historyTask = [
 	TASK,
 	"earlier holds the last few messages of this conversation, oldest first: what the user wrote and what you answered (your drafted goals as JSON, or your question). Use it only to understand what text refers to. Never repeat an earlier goal that text does not change. If text asks for no new goal and no change (for example “thanks” or “ok”), return no goals and one short friendly reply in followUp.",
@@ -438,12 +460,16 @@ export async function draftGoals(
 		...history.filter((t) => t.from === "user").map((t) => t.text),
 	].join(" ");
 	const drafted = completed(reply.goals, text, today).map((goal) =>
-		ahead(
-			weekly(
-				regular(checked(tweaked(goal, text, last), said, today), today),
-				text,
+		keptEnd(
+			ahead(
+				weekly(
+					regular(checked(tweaked(goal, text, last), said, today), today),
+					text,
+				),
+				today,
 			),
-			today,
+			text,
+			before,
 		),
 	);
 	const fresh = drafted.filter(
