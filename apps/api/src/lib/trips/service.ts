@@ -10,7 +10,10 @@ import {
 	db,
 	eq,
 	goals,
+	inArray,
+	or,
 	paymentGroups,
+	paymentPurposes,
 	sql,
 	transactionFlags,
 	transactions,
@@ -93,6 +96,8 @@ async function purchasesAround(
 	from: string,
 	to: string,
 	currency: string,
+	/** Purchases said to be part of the trip: loaded at any date. */
+	alsoIds: readonly string[] = [],
 ): Promise<Purchase[]> {
 	const lo = new Date(`${addDaysTo(from, -61)}T00:00:00Z`);
 	const hi = new Date(`${addDaysTo(to, 2)}T00:00:00Z`);
@@ -115,8 +120,13 @@ async function purchasesAround(
 		.where(
 			and(
 				eq(transactions.userId, userId),
-				sql`${transactions.occurredAt} >= ${lo}`,
-				sql`${transactions.occurredAt} <= ${hi}`,
+				or(
+					and(
+						sql`${transactions.occurredAt} >= ${lo}`,
+						sql`${transactions.occurredAt} <= ${hi}`,
+					),
+					alsoIds.length ? inArray(transactions.id, [...alsoIds]) : undefined,
+				),
 			),
 		);
 	const notes = await ownNotes(userId);
@@ -134,23 +144,51 @@ async function purchasesAround(
 		}));
 }
 
-async function answersOf(tripId: string): Promise<Map<string, "in" | "out">> {
-	const rows = await db
-		.select({ tx: tripMatches.transactionId, answer: tripMatches.answer })
-		.from(tripMatches)
-		.where(eq(tripMatches.tripId, tripId));
-	return new Map(rows.map((r) => [r.tx, r.answer]));
+/**
+ * The user's answers for this trip. A purchase they put in the trip's
+ * payment group (#234), at any date, counts as "in" unless they said
+ * "Not the trip" here.
+ */
+async function answersOf(row: Row): Promise<Map<string, "in" | "out">> {
+	const [rows, grouped] = await Promise.all([
+		db
+			.select({ tx: tripMatches.transactionId, answer: tripMatches.answer })
+			.from(tripMatches)
+			.where(eq(tripMatches.tripId, row.id)),
+		row.groupId
+			? db
+					.select({ tx: paymentPurposes.transactionId })
+					.from(paymentPurposes)
+					.where(
+						and(
+							eq(paymentPurposes.userId, row.userId),
+							eq(paymentPurposes.groupId, row.groupId),
+						),
+					)
+			: Promise.resolve([]),
+	]);
+	const answers = new Map<string, "in" | "out">();
+	for (const g of grouped) if (g.tx) answers.set(g.tx, "in");
+	for (const r of rows) answers.set(r.tx, r.answer);
+	return answers;
 }
 
 async function matchedOf(
 	row: Row,
 ): Promise<{ purchases: Matched[]; asks: Matched[] }> {
 	const lines = linesOf(row);
-	const [purchases, answers, others] = await Promise.all([
-		purchasesAround(row.userId, row.from, row.to, row.currency),
-		answersOf(row.id),
+	const [answers, others] = await Promise.all([
+		answersOf(row),
 		otherTrips(row),
 	]);
+	const said = [...answers].flatMap(([id, a]) => (a === "in" ? [id] : []));
+	const purchases = await purchasesAround(
+		row.userId,
+		row.from,
+		row.to,
+		row.currency,
+		said,
+	);
 	return matchTrip({
 		from: row.from,
 		to: row.to,
@@ -164,7 +202,7 @@ async function matchedOf(
 
 /** The user's other trips, so a booking for one is never asked about for another. */
 async function otherTrips(row: Row) {
-	const [spans, taken] = await Promise.all([
+	const [spans, taken, grouped] = await Promise.all([
 		db
 			.select({ from: trips.from, to: trips.to })
 			.from(trips)
@@ -179,8 +217,20 @@ async function otherTrips(row: Row) {
 					sql`${tripMatches.tripId} <> ${row.id}`,
 				),
 			),
+		// Purchases in another trip's payment group (#234).
+		db
+			.select({ tx: paymentPurposes.transactionId })
+			.from(paymentPurposes)
+			.innerJoin(trips, eq(trips.groupId, paymentPurposes.groupId))
+			.where(
+				and(
+					eq(paymentPurposes.userId, row.userId),
+					sql`${trips.id} <> ${row.id}`,
+				),
+			),
 	]);
-	return { spans, taken: new Set(taken.map((t) => t.tx)) };
+	const ids = [...taken, ...grouped].flatMap((t) => (t.tx ? [t.tx] : []));
+	return { spans, taken: new Set(ids) };
 }
 
 /** What the bucket's goal counts: the user's put-asides plus savings moves for it. */

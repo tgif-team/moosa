@@ -194,3 +194,38 @@ test("routes: someone else's trip is not found, bad dates are refused", {
 	});
 	assert.equal(bad.status, 400);
 });
+
+test("a payment put in the trip's group counts at any date (#234 picker)", {
+	skip,
+}, async () => {
+	const { setPurpose } = await import("../../src/lib/money/payments");
+	const { transactions } = await import("@moosa/db");
+	const [ski] = await svc.listTrips(ME, now);
+	const id = ski?.id as string;
+	const [prepaid] = await db
+		.insert(transactions)
+		.values({
+			userId: ME,
+			amount: "24000.00",
+			currency: "HUF",
+			merchantRaw: "BOOKING.COM",
+			merchantName: "Booking.com",
+			category: "other",
+			occurredAt: new Date("2026-12-03T10:00:00Z"),
+			source: "bank",
+		})
+		.returning({ id: transactions.id });
+	const tx = prepaid?.id as string;
+	await setPurpose(ME, "out", tx, { group: "Skiing in Jasná" });
+	const trip = await svc.readTrip(ME, id, now);
+	const linked = trip.purchases.find((p) => p.id === tx);
+	assert.equal(linked?.line, "stay");
+	assert.equal(linked?.auto, false);
+	assert.ok(!trip.asks.some((p) => p.id === tx));
+	const out = await svc.answerMatch(ME, id, tx, "out", now);
+	assert.ok(!out.purchases.some((p) => p.id === tx));
+	const purpose = await db.query.paymentPurposes.findFirst({
+		where: eq(paymentPurposes.transactionId, tx),
+	});
+	assert.equal(purpose?.groupId ?? null, null, "taken out of the group too");
+});
