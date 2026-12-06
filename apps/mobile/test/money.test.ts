@@ -17,10 +17,11 @@ test("a date-only aid shows no time, a timed one does", () => {
 	const dateOnly = aidLines({ ...aid, dateOnly: true });
 	assert.equal(
 		dateOnly.when.replaceAll("\u00a0", " "),
-		"Sat 28 Nov · 2 800 Ft · Budapest VII",
+		"Sat 28 Nov, 2 800 Ft, Budapest VII",
 	);
 	assert.doesNotMatch(dateOnly.when, /\d\d:\d\d/);
-	assert.match(aidLines(aid).when, /^Sat 28 Nov, 23:40 · /);
+	assert.match(aidLines(aid).when, /^Sat 28 Nov, 23:40, /);
+	assert.ok(!aidLines(aid).when.includes("·"), "no middle dots");
 });
 
 test("calendar and that-day lines appear only with data", () => {
@@ -53,7 +54,7 @@ test("calendar and that-day lines appear only with data", () => {
 	});
 	assert.equal(
 		full.when.replaceAll("\u00a0", " "),
-		"Sat 28 Nov, 23:40 · 2 800 Ft",
+		"Sat 28 Nov, 23:40, 2 800 Ft",
 	);
 	assert.equal(full.calendar, 'In your calendar: "Dinner" (19:00–)');
 	assert.equal(

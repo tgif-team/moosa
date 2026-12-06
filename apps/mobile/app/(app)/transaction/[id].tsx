@@ -61,7 +61,7 @@ export default function TransactionDetail() {
 		purchase
 			? {
 					screen: "purchase",
-					label: `${purchase.merchantName ?? purchase.merchantRaw} · ${formatMoney(purchase.money)}`,
+					label: `${purchase.merchantName ?? purchase.merchantRaw}, ${formatMoney(purchase.money)}`,
 					transactionId: purchase.id,
 				}
 			: null,
