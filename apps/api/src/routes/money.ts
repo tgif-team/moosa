@@ -10,6 +10,7 @@ import {
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
+import { memoryAids } from "../lib/categorise/aids";
 import { categoriseStored } from "../lib/categorise/resolve";
 import { budgetFor, setBudget } from "../lib/money/budget";
 import {
@@ -55,6 +56,13 @@ export const money = new Hono()
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		return c.json(await asksFor(me));
+	})
+	.get("/aids/:key", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const key = parseKey(c.req.param("key"));
+		if (!key) return c.json({ error: "Unknown person" }, 404);
+		return c.json(await memoryAids(me, key));
 	})
 	.get("/of/:transactionId", async (c) => {
 		const me = await userId(c.req.raw.headers);
