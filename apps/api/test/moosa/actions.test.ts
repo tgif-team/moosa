@@ -272,6 +272,55 @@ test("rule_set: apply, then its undo, leaves the state as before", {
 	]);
 });
 
+test("rule_set with empty category keeps the words", { skip }, async () => {
+	const words = {
+		type: "rule_set",
+		like: { side: "out", id: A1 },
+		category: "",
+		note: "Bence is my brother",
+	} as const;
+	const applied = await apply(ME, words, null);
+	assert.ok(applied.ok && applied.undo);
+	assert.equal(applied.body, "Done. I'll remember that.");
+	const label = await labelOf(keyOfA);
+	assert.equal(label?.category, null);
+	assert.equal(label?.note, "Bence is my brother");
+	await apply(ME, applied.undo, null);
+	assert.equal(await labelOf(keyOfA), undefined);
+});
+
+test("rule_set with empty category: its undo restores the earlier label", {
+	skip,
+}, async () => {
+	await apply(
+		ME,
+		{
+			type: "rule_set",
+			like: { side: "out", id: A1 },
+			category: "gift",
+			note: "birthday money",
+		},
+		null,
+	);
+	const applied = await apply(
+		ME,
+		{
+			type: "rule_set",
+			like: { side: "out", id: A1 },
+			category: "",
+			note: "Bence is my brother",
+		},
+		null,
+	);
+	assert.ok(applied.ok && applied.undo);
+	assert.equal((await labelOf(keyOfA))?.category, null);
+	await apply(ME, applied.undo, null);
+	const label = await labelOf(keyOfA);
+	assert.equal(label?.category, "gift");
+	assert.equal(label?.note, "birthday money");
+	assert.deepEqual(await categoriesOf([A1, A2, A3]), ["gift", "gift", "gift"]);
+});
+
 test("a person's own category offers no rule, and a rule after it still hides them", {
 	skip,
 }, async () => {

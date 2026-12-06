@@ -638,6 +638,7 @@ export async function applyAction(
 			if (!key) return fail(PURCHASE_GONE);
 			if (
 				action.category !== null &&
+				action.category !== "" &&
 				!(side === "out" ? OUT_CATEGORIES : IN_CATEGORIES).includes(
 					action.category,
 				)
@@ -671,7 +672,10 @@ export async function applyAction(
 			});
 			return {
 				ok: true,
-				body: `Done. ${n} ${n === 1 ? "payment" : "payments"} changed, and new ones will follow.`,
+				body:
+					action.category === ""
+						? "Done. I'll remember that."
+						: `Done. ${n} ${n === 1 ? "payment" : "payments"} changed, and new ones will follow.`,
 				undo,
 			};
 		}

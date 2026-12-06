@@ -1,0 +1,377 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type Goal, moosaProposalSchema } from "@moosa/shared";
+import { z } from "zod";
+import {
+	ASK_GOALS_FULL,
+	ASK_WHICH_GOAL,
+	WHICH_MONEY_IN,
+	whichPurchase,
+} from "../../src/lib/moosa/act";
+import { type AskPack, type AskRefs, NO_REFS } from "../../src/lib/moosa/ask";
+import { type ChangeDeps, MONEY_IN_NONE } from "../../src/lib/moosa/change";
+import { type PurchaseRow, recentFor } from "../../src/lib/moosa/purchases";
+import type { ToolCtx, WriteResult } from "../../src/lib/moosa/tools/types";
+import { writeTools } from "../../src/lib/moosa/tools/write";
+
+const at = new Date("2026-12-06T12:00:00.000Z");
+const uuid = (n: number) =>
+	`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const ID = {
+	bar: uuid(1),
+	uber: uuid(2),
+	friend: uuid(3),
+	rent: uuid(4),
+	in1: uuid(5),
+	in2: uuid(6),
+	g1: uuid(7),
+	g2: uuid(8),
+	g3: uuid(9),
+};
+
+const row = (
+	id: string,
+	merchant: string,
+	amount: string,
+	category: string | null,
+	time: string,
+) =>
+	({
+		id,
+		merchantName: merchant,
+		merchantRaw: merchant,
+		amount,
+		currency: "HUF",
+		category,
+		occurredAt: new Date(time),
+		fixedCost: false,
+		dateOnly: false,
+		source: "bank",
+	}) as PurchaseRow;
+
+const RECENT = [
+	row(ID.bar, "Cooltour Bar", "4500.00", "restaurant", "2026-12-05T21:00:00Z"),
+	row(ID.uber, "Uber", "4671.00", "transport", "2026-12-04T13:00:00Z"),
+	row(ID.friend, "a friend", "6000.00", null, "2026-12-03T10:00:00Z"),
+];
+const RENT = row(
+	ID.rent,
+	"a friend",
+	"140000.00",
+	"transfer",
+	"2026-11-01T10:00:00Z",
+);
+
+const goal = (id: string, words: string): Goal => ({
+	id,
+	type: "save_toward",
+	originalWords: words,
+	target: { amount: "100000.00", currency: "HUF" },
+	by: "2027-06-01",
+});
+
+function ctxFor(
+	question: string,
+	more: { pack?: Partial<AskPack>; refs?: Partial<AskRefs> } = {},
+): ToolCtx {
+	const { recent, purchases } = recentFor(RECENT, new Map(), "2026-12-06");
+	return {
+		userId: "u1",
+		at,
+		today: "2026-12-06",
+		lang: "en",
+		calendar: true,
+		question,
+		history: [],
+		pack: {
+			now: { spentToday: { amount: "0.00", currency: "HUF" } },
+			today: { date: "2026-12-06", weekday: "Sunday" },
+			recent,
+			goals: [],
+			patterns: [],
+			...more.pack,
+		} as unknown as AskPack,
+		refs: { ...NO_REFS, purchases, ...more.refs },
+	};
+}
+
+const salary = {
+	id: ID.in1,
+	amount: "50000.00",
+	currency: "HUF",
+	occurredAt: new Date("2026-12-01T09:00:00Z"),
+	payerName: "Szabo Peter",
+};
+
+const fakes = (over: Partial<ChangeDeps> = {}): Partial<ChangeDeps> => ({
+	ask: async () => {
+		throw new Error("write tools never call the model");
+	},
+	purchases: async () => RECENT,
+	purchasesByIds: async (_u, ids) => [RENT].filter((r) => ids.includes(r.id)),
+	realNames: async () => new Map([[ID.friend, "Kovacs Bence"]]),
+	moneyIn: async () => [salary],
+	keyCount: async () => 3,
+	offers: async () => [],
+	groups: async () => [],
+	thread: async () => [],
+	state: async () => null,
+	shopLike: async (_u, id) => id !== ID.friend,
+	...over,
+});
+
+async function call(
+	name: string,
+	args: unknown,
+	ctx: ToolCtx,
+	over: Partial<ChangeDeps> = {},
+): Promise<WriteResult> {
+	const tool = writeTools(fakes(over)).find((t) => t.name === name);
+	assert.ok(tool, name);
+	const parsed = tool.args.safeParse(args);
+	assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
+	return tool.card(parsed.data, ctx);
+}
+
+const cardOf = (r: WriteResult) => {
+	assert.ok("card" in r, JSON.stringify(r));
+	assert.ok(
+		moosaProposalSchema.safeParse({ type: "proposal", asked: 1, ...r.card })
+			.success,
+		JSON.stringify(r.card),
+	);
+	return r.card;
+};
+
+test("every tool is a write tool with a schema the model can read", () => {
+	const tools = writeTools();
+	assert.deepEqual(
+		tools.map((t) => t.name),
+		[
+			"categorise",
+			"categorise_shop",
+			"label_person",
+			"file_under_trip",
+			"purchase_context",
+			"goal_add",
+			"goal_update",
+			"goal_remove",
+			"purchase_add",
+			"split",
+			"money_in_set",
+			"trip_rename",
+			"checkin",
+			"budget",
+			"pattern_answer",
+			"undo_last",
+		],
+	);
+	for (const t of tools) {
+		assert.equal(t.kind, "write");
+		assert.ok(t.description.length > 20, t.name);
+		assert.equal(z.toJSONSchema(t.args).type, "object", t.name);
+	}
+});
+
+test("categorise_shop makes a rule card", async () => {
+	const ctx = ctxFor(
+		"cooltour bar is going out, categorise everything from there as one",
+	);
+	const card = cardOf(
+		await call("categorise_shop", { purchase: "p1", category: "bars" }, ctx),
+	);
+	assert.deepEqual(card.action, {
+		type: "rule_set",
+		like: { side: "out", id: ID.bar },
+		category: "bars",
+		note: null,
+	});
+	assert.equal(card.title, "Everything at Cooltour Bar");
+	const invented = await call(
+		"categorise_shop",
+		{ purchase: "p1", category: "going_out" },
+		ctx,
+	);
+	assert.ok("ask" in invented);
+	assert.equal(invented.ask.includes("going_out"), false);
+});
+
+test("amount not in words is refused", async () => {
+	const args = {
+		amount: 3500,
+		merchant: "lunch",
+		date: "2026-12-05",
+	};
+	const refused = await call(
+		"purchase_add",
+		args,
+		ctxFor("add a cash lunch yesterday"),
+	);
+	assert.ok("ask" in refused);
+	const card = cardOf(
+		await call(
+			"purchase_add",
+			args,
+			ctxFor("add a 3,5 ezer cash lunch yesterday"),
+		),
+	);
+	assert.deepEqual(card.action, {
+		type: "purchase_add",
+		amount: { amount: "3500.00", currency: "HUF" },
+		merchant: "lunch",
+		category: null,
+		date: "2026-12-05",
+	});
+});
+
+test("goal_update targets the named goal", async () => {
+	const goals = new Map([
+		["g1", goal(ID.g1, "Save for a bike")],
+		["g2", goal(ID.g2, "Save for Japan")],
+	]);
+	const ctx = ctxFor("make the Japan goal 200 000 by June", {
+		refs: { goals },
+	});
+	const draft = {
+		type: "save_toward",
+		originalWords: "make the Japan goal 200 000 by June",
+		target: { amount: "200000.00", currency: "HUF" },
+		by: "2027-06-01",
+	};
+	const card = cardOf(await call("goal_update", { goal: "g2", draft }, ctx));
+	assert.equal(card.action.type, "goal_update");
+	assert.ok(card.action.type === "goal_update");
+	assert.equal(card.action.goalId, ID.g2);
+	assert.equal(card.action.goal.originalWords, "Save for Japan");
+	assert.match(card.detail ?? "", /^replaces: /);
+	assert.deepEqual(await call("goal_update", { goal: "g9", draft }, ctx), {
+		ask: ASK_WHICH_GOAL,
+	});
+	const added = cardOf(await call("goal_add", { draft }, ctx));
+	assert.equal(added.action.type, "goal_add");
+	goals.set("g3", goal(ID.g3, "Save for a laptop"));
+	assert.deepEqual(await call("goal_add", { draft }, ctx), {
+		ask: ASK_GOALS_FULL,
+	});
+});
+
+test("money in several matches is a picker", async () => {
+	const older = {
+		...salary,
+		id: ID.in2,
+		occurredAt: new Date("2026-11-03T09:00:00Z"),
+	};
+	const r = await call(
+		"money_in_set",
+		{ category: "salary" },
+		ctxFor("That 50 000 was my salary"),
+		{ moneyIn: async () => [older, salary] },
+	);
+	assert.deepEqual(r, {
+		picker: `${WHICH_MONEY_IN} 50 000 Ft on 1 Dec or 50 000 Ft on 3 Nov?`,
+	});
+	const one = cardOf(
+		await call(
+			"money_in_set",
+			{ category: "salary" },
+			ctxFor("That 50 000 was my salary"),
+		),
+	);
+	assert.deepEqual(one.action, {
+		type: "payment_set",
+		side: "in",
+		id: ID.in1,
+		category: "salary",
+	});
+});
+
+test("money in no match is an ask", async () => {
+	assert.deepEqual(
+		await call(
+			"money_in_set",
+			{ category: "salary" },
+			ctxFor("That 70 000 was my salary"),
+		),
+		{ ask: MONEY_IN_NONE },
+	);
+});
+
+test("read tool ref is a candidate when named", async () => {
+	const refs = {
+		purchases: new Map([
+			...ctxFor("").refs.purchases,
+			["r1", { id: ID.rent, title: "a friend · 140 000 Ft · Sun 1 Nov" }],
+		]),
+	};
+	const ctx = ctxFor("that 140 000 transfer was rent", { refs });
+	const card = cardOf(
+		await call("categorise", { purchase: "r1", category: "rent" }, ctx),
+	);
+	assert.deepEqual(card.action, {
+		type: "payment_set",
+		side: "out",
+		id: ID.rent,
+		category: "rent",
+		note: "that 140 000 transfer was rent",
+	});
+	const unnamed = await call(
+		"categorise",
+		{ purchase: "r1", category: "rent" },
+		ctxFor("that one was rent", { refs }),
+	);
+	assert.ok("ask" in unnamed);
+	const { pack } = ctxFor("");
+	assert.deepEqual(
+		await call("categorise", { purchase: "r7", category: "rent" }, ctx),
+		{ ask: whichPurchase(pack.recent) },
+	);
+});
+
+test("viewing purchase is pointed at", async () => {
+	const viewing = { pack: { viewing: { screen: "purchase", purchase: "p2" } } };
+	const card = cardOf(
+		await call(
+			"categorise",
+			{ purchase: "p2", category: "groceries" },
+			ctxFor("Change this one to groceries", viewing as never),
+		),
+	);
+	assert.ok(card.action.type === "payment_set");
+	assert.equal(card.action.id, ID.uber);
+	const notOpen = await call(
+		"categorise",
+		{ purchase: "p2", category: "groceries" },
+		ctxFor("Change this one to groceries"),
+	);
+	assert.ok("ask" in notOpen);
+});
+
+test("label_person makes a words-only rule", async () => {
+	const question = "Bence is my brother, he pays me back later";
+	const card = cardOf(
+		await call(
+			"label_person",
+			{ purchase: "p3", words: "my brother" },
+			ctxFor(question),
+		),
+	);
+	assert.deepEqual(card.action, {
+		type: "rule_set",
+		like: { side: "out", id: ID.friend },
+		category: "",
+		note: question,
+	});
+	assert.equal(JSON.stringify(card).toLowerCase().includes("kovacs"), false);
+	const shop = await call(
+		"label_person",
+		{ purchase: "p1", words: "my favourite bar" },
+		ctxFor("Cooltour Bar is my favourite bar"),
+	);
+	assert.ok("ask" in shop);
+	const unheard = await call(
+		"label_person",
+		{ purchase: "p3", words: "landlord" },
+		ctxFor(question),
+	);
+	assert.ok("ask" in unheard);
+});

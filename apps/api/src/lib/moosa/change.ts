@@ -48,11 +48,13 @@ import {
 	fetchThread,
 	guardAnswer,
 	type HistoryTurn,
+	shortAmounts,
 } from "./ask";
 import { LOOKUP_BACK_DAYS } from "./lookup";
 import {
 	dayLabel,
 	loadPurchases,
+	loadPurchasesByIds,
 	type PackPurchase,
 	type PurchaseRow,
 	packPurchase,
@@ -64,6 +66,7 @@ export const CHANGE_SAME = "That one is already saved like that.";
 export const MONEY_IN_NONE =
 	"I can't find that money in. How much was it, and when?";
 export const NOTHING_TO_UNDO = "There's nothing I can undo right now.";
+export const LABEL_NOT_PERSON = "That payment went to a shop, not a person.";
 
 export const changeSchema = z.object({
 	changes: z
@@ -96,7 +99,9 @@ export const changeSchema = z.object({
 });
 
 export type ChangeReply = z.infer<typeof changeSchema>;
-type Change = ChangeReply["changes"][number];
+export type Change =
+	| ChangeReply["changes"][number]
+	| { what: "label"; ref: string | null; words: string };
 
 export const CHANGE_TASK = [
 	"You help a money companion change the user's own records. Read what the user wants changed and return it as changes. You only point: the app fills in every amount and checks everything.",
@@ -122,6 +127,7 @@ export type Candidate = PackPurchase & {
 export type ChangeDeps = {
 	ask: (input: Record<string, unknown>) => Promise<ChangeReply | null>;
 	purchases: typeof loadPurchases;
+	purchasesByIds: typeof loadPurchasesByIds;
 	realNames: (
 		userId: string,
 		from: string,
@@ -201,6 +207,7 @@ const defaults: ChangeDeps = {
 			model: ASK_MODEL,
 		}),
 	purchases: loadPurchases,
+	purchasesByIds: loadPurchasesByIds,
 	realNames,
 	moneyIn: moneyInSince,
 	keyCount,
@@ -324,7 +331,18 @@ export async function candidatesFor(
 	};
 }
 
-type Line = { line: string; reason: "clarify" | "answered" };
+type Line = { line: string; reason: "clarify" | "answered"; picker?: true };
+
+type ChangeCtx = {
+	userId: string;
+	question: string;
+	history: HistoryTurn[];
+	pack: AskPack;
+	refs: AskRefs;
+	at: Date;
+};
+
+type Found = Awaited<ReturnType<typeof candidatesFor>>;
 
 const shortDay = new Intl.DateTimeFormat("en-GB", {
 	timeZone: "UTC",
@@ -340,19 +358,11 @@ const orList = (items: string[]) =>
 const isDay = (s: string) => dateSchema.safeParse(s).success;
 
 export async function changeFor(
-	ctx: {
-		userId: string;
-		question: string;
-		history: HistoryTurn[];
-		pack: AskPack;
-		refs: AskRefs;
-		at: Date;
-	},
+	ctx: ChangeCtx,
 	deps: Partial<ChangeDeps> = {},
 ): Promise<Acted> {
 	const d = { ...defaults, ...deps };
 	const { userId, question, history, pack, at } = ctx;
-	const today = todayIn(at);
 	const found = await candidatesFor(userId, question, pack, ctx.refs, at, d);
 	const reply = await d.ask({
 		question,
@@ -363,8 +373,56 @@ export async function changeFor(
 		categories: OUT_CATEGORIES,
 	});
 	if (!reply) return { line: ASK_FALLBACK, reason: "unavailable" };
+	const acted = await grounded(ctx, found, reply.changes, d);
+	if (acted && "cards" in acted) return acted;
+	if (acted) return { line: acted.line, reason: acted.reason };
+	const asked = reply.followUp?.trim();
+	if (
+		asked &&
+		guardAnswer(asked, {
+			pack: factsOf(pack),
+			question,
+			history,
+			purchases: found.purchases,
+		}) &&
+		!asksUser(asked)
+	)
+		return { line: asked, reason: "clarify" };
+	return { line: CHANGE_WHAT, reason: "clarify" };
+}
+
+export async function cardsForChanges(
+	ctx: ChangeCtx,
+	changes: Change[],
+	deps: Partial<ChangeDeps> = {},
+): Promise<Acted> {
+	const d = { ...defaults, ...deps };
+	const found = await candidatesFor(
+		ctx.userId,
+		ctx.question,
+		ctx.pack,
+		ctx.refs,
+		ctx.at,
+		d,
+	);
+	return (
+		(await grounded(ctx, found, changes, d)) ?? {
+			line: CHANGE_WHAT,
+			reason: "clarify",
+		}
+	);
+}
+
+async function grounded(
+	ctx: ChangeCtx,
+	found: Found,
+	changes: Change[],
+	d: ChangeDeps,
+): Promise<{ cards: MoosaCard[] } | Line | null> {
+	const { userId, question, history, pack, at } = ctx;
+	const today = todayIn(at);
 	const heard = heardIn(question);
-	const numbers = numbersIn(question);
+	const numbers = [...numbersIn(question), ...shortAmounts(question)];
 	const stated = (s: string | null) => {
 		const n = s === null ? undefined : numbersIn(s)[0];
 		return n !== undefined && numbers.includes(n) ? Number(n) : null;
@@ -378,16 +436,26 @@ export async function changeFor(
 	const points = (p: Candidate) =>
 		purchaseNamed(p, pack.recent, question, history);
 	const which: Line = { line: whichPurchase(pack.recent), reason: "clarify" };
-	const pick = (ref: string | null) => {
-		const c = found.purchases.find((p) => p.ref === ref);
+	const fromRefs = async (
+		ref: string,
+		id: string,
+	): Promise<Candidate | undefined> => {
+		const [row] = await d.purchasesByIds(userId, [id]).catch(() => []);
+		return row && { ref, ...packPurchase(friendly(row), today) };
+	};
+	const pick = async (ref: string | null) => {
 		const entry = ref ? found.refs.purchases.get(ref) : undefined;
-		if (!c || !entry || !(c.viewing || points(c))) return null;
+		if (!ref || !entry) return null;
+		const c =
+			found.purchases.find((p) => p.ref === ref) ??
+			(await fromRefs(ref, entry.id));
+		if (!c || !(c.viewing || points(c))) return null;
 		const twin =
 			!c.viewing &&
 			!heard.amount(c) &&
 			found.purchases.some(
 				(o) =>
-					o.ref !== c.ref &&
+					found.refs.purchases.get(o.ref)?.id !== entry.id &&
 					o.merchant === c.merchant &&
 					o.day === c.day &&
 					points(o),
@@ -398,7 +466,7 @@ export async function changeFor(
 		const g = name?.trim();
 		if (!g) return null;
 		const known = found.groups.find(
-			(x) => x.name.toLowerCase() === g.toLowerCase(),
+			(x) => x.ref === g || x.name.toLowerCase() === g.toLowerCase(),
 		);
 		if (known) return known.name;
 		return g.length <= GROUP_NAME_MAX &&
@@ -410,7 +478,7 @@ export async function changeFor(
 	const cardFor = async (change: Change): Promise<MoosaCard | Line | null> => {
 		switch (change.what) {
 			case "payment": {
-				const hit = pick(change.ref);
+				const hit = await pick(change.ref);
 				if (!hit) return which;
 				const { category } = change;
 				const group = groupOf(change.group);
@@ -464,7 +532,7 @@ export async function changeFor(
 				};
 			}
 			case "everything_at": {
-				const hit = pick(change.ref);
+				const hit = await pick(change.ref);
 				if (!hit) return which;
 				const { category } = change;
 				if (!category || !OUT_CATEGORIES.includes(category)) return null;
@@ -488,7 +556,7 @@ export async function changeFor(
 				};
 			}
 			case "split": {
-				const hit = pick(change.ref);
+				const hit = await pick(change.ref);
 				if (!hit) return which;
 				const paid = Number(hit.c.paid ?? hit.c.amount);
 				const [offer] = await d.offers(userId, at, { transactionId: hit.id });
@@ -552,6 +620,7 @@ export async function changeFor(
 								),
 						)}?`,
 						reason: "clarify",
+						picker: true,
 					};
 				return {
 					body: "Save this?",
@@ -626,7 +695,11 @@ export async function changeFor(
 				};
 			}
 			case "group_rename": {
-				const group = found.groups.find((g) => g.ref === change.ref);
+				const group = found.groups.find(
+					(g) =>
+						g.ref === change.ref ||
+						g.name.toLowerCase() === change.ref?.trim().toLowerCase(),
+				);
 				const name = change.group?.trim();
 				if (
 					!group ||
@@ -641,6 +714,26 @@ export async function changeFor(
 					detail: `Renamed to ${name}`,
 					confirm: "Rename it",
 					action: { type: "group_set", groupId: group.id, name },
+				};
+			}
+			case "label": {
+				const hit = await pick(change.ref);
+				if (!hit) return which;
+				if (!heard.word(change.words)) return null;
+				if (await d.shopLike(userId, hit.id))
+					return { line: LABEL_NOT_PERSON, reason: "clarify" };
+				const note = question.slice(0, 280);
+				return {
+					body: "Remember this?",
+					title: "Every payment to this person",
+					detail: note,
+					confirm: "Remember it",
+					action: {
+						type: "rule_set",
+						like: { side: "out", id: hit.id },
+						category: "",
+						note,
+					},
 				};
 			}
 			case "undo": {
@@ -682,24 +775,11 @@ export async function changeFor(
 
 	const cards: MoosaCard[] = [];
 	let line: Line | null = null;
-	for (const change of reply.changes) {
+	for (const change of changes) {
 		const made = await cardFor(change);
 		if (made && "line" in made) line ??= made;
 		else if (made) cards.push(made);
 	}
 	if (cards.length > 0) return { cards };
-	if (line) return line;
-	const asked = reply.followUp?.trim();
-	if (
-		asked &&
-		guardAnswer(asked, {
-			pack: factsOf(pack),
-			question,
-			history,
-			purchases: found.purchases,
-		}) &&
-		!asksUser(asked)
-	)
-		return { line: asked, reason: "clarify" };
-	return { line: CHANGE_WHAT, reason: "clarify" };
+	return line;
 }
