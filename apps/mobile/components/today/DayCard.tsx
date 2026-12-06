@@ -104,6 +104,8 @@ const ROW_GAP = space.rowGap;
 export type DayCardProps = {
 	review: TodayResponse;
 	day: ReviewDay;
+	/** #237: the run has ended and closed, so Today can show the next task. */
+	onIdle?: () => void;
 };
 
 /**
@@ -119,7 +121,7 @@ export type DayCardProps = {
  * refetch that removes that purchase from the review changes nothing here.
  * "Settled" is only what this card saw happen in this visit.
  */
-export function DayCard({ review, day }: DayCardProps) {
+export function DayCard({ review, day, onIdle }: DayCardProps) {
 	const reduced = useReduceMotion();
 	const save = useSaveContext();
 	const [run, dispatch] = useReducer(runStep, NEW_RUN);
@@ -225,7 +227,7 @@ export function DayCard({ review, day }: DayCardProps) {
 		);
 	};
 
-	if (now.side === "none") return null;
+	if (now.side === "none") return <Idle onIdle={onIdle} />;
 
 	const swapIn = reduced ? FADE_IN : TRAVEL_IN;
 	const swapOut = reduced ? FADE_OUT : TRAVEL_OUT;
@@ -509,3 +511,11 @@ const styles = StyleSheet.create({
 	given: { flexDirection: "row", alignItems: "center", gap: space.sm },
 	settled: { gap: space.md, justifyContent: "center" },
 });
+
+/** Nothing to ask: tells Today once, so the next task can take the place. */
+function Idle({ onIdle }: { onIdle?: () => void }) {
+	useEffect(() => {
+		onIdle?.();
+	}, [onIdle]);
+	return null;
+}
