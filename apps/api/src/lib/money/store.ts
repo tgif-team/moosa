@@ -13,6 +13,7 @@ import {
 } from "@moosa/db";
 import {
 	ASK_MAX,
+	type CategoryGuess,
 	type CounterpartyAsk,
 	type CounterpartyLabel,
 	type CounterpartyOf,
@@ -20,7 +21,9 @@ import {
 	type MoneyInItem,
 } from "@moosa/shared";
 import type { BankIncome } from "../bank/map";
-import { merchantKey } from "../import/normalise";
+import { guessFor, savingGuess } from "../categorise/guess";
+import { isBusiness, keyOf, looksLikePerson } from "../categorise/names";
+import { history } from "../import/history";
 import { localDay } from "../import/values";
 import { detectStreams } from "./recurring";
 
@@ -33,38 +36,8 @@ type Labels = Map<string, LabelRow>;
 
 const labelId = (key: string, direction: Direction) => `${direction}|${key}`;
 
-/** The key of a stored purchase, as the bank import and the labels use it. */
-export const keyOf = (row: {
-	merchantName: string | null;
-	merchantRaw: string;
-}) => merchantKey(row).slice(0, 80) || "unknown";
+export { keyOf, looksLikePerson } from "../categorise/names";
 
-// Words that make a payee a business, not a person.
-const BUSINESS =
-	/\b(kft|zrt|nyrt|bt|kkt|ltd|gmbh|inc|llc|plc|sa|ag|shop|store|market|bolt|aruhaz|etterem|bisztro|cafe|kave|kavezo|bar|pub|pizza|burger|bakery|pekseg|hotel|szalon|studio|sport|center|centrum|patika|gyogyszertar|benzinkut|egyetem|university|alapitvany|egyesulet|bank|posta|mav|bkk|volan)\b/;
-
-/**
- * A payee name that reads like a person's: two or three plain words, no
- * digits or symbols, no business word. "Kovács Anna" is one, "HELL ENERGY
- * SHOP 4411" and "Lidl" are not. Errs towards hiding.
- */
-export function looksLikePerson(name: string): boolean {
-	const words = name.trim().split(/\s+/);
-	if (words.length < 2 || words.length > 3) return false;
-	if (!words.every((w) => /^[\p{L}][\p{L}'-]*$/u.test(w))) return false;
-	const folded = name
-		.normalize("NFD")
-		.replace(/[\u0300-\u036f]/g, "")
-		.toLowerCase();
-	return !BUSINESS.test(folded);
-}
-
-/**
- * #199: a private person's name never reaches an AI. On bank and statement
- * rows, a payee the user answered about, or an unknown one whose name reads
- * like a person's, becomes "Bank transfer". Unknown shops keep their name,
- * which AI goal matching needs.
- */
 export function maskPeople<
 	T extends {
 		source: string;
@@ -72,14 +45,22 @@ export function maskPeople<
 		merchantName: string | null;
 		merchantRaw: string;
 	},
->(rows: T[], hidden: Set<string>): T[] {
-	return rows.map((r) =>
-		(r.source === "bank" || r.source === "import") &&
-		(hidden.has(keyOf(r)) ||
-			(r.category === null && looksLikePerson(r.merchantName ?? r.merchantRaw)))
-			? { ...r, merchantName: "Bank transfer", merchantRaw: "Bank transfer" }
-			: r,
-	);
+>(rows: T[], hidden: ReadonlyMap<string, string | null>): T[] {
+	return rows.map((r) => {
+		if (r.source !== "bank" && r.source !== "import") return r;
+		const key = keyOf(r);
+		const answered = hidden.has(key);
+		const name = r.merchantName ?? r.merchantRaw;
+		if (isBusiness(r, answered)) return r;
+		if (!answered && !(r.category === null && looksLikePerson(name))) return r;
+		const note = hidden.get(key);
+		const alias = note
+			? note
+			: looksLikePerson(name)
+				? "a friend"
+				: "Bank transfer";
+		return { ...r, merchantName: alias, merchantRaw: alias };
+	});
 }
 
 export async function labelsOf(userId: string): Promise<Labels> {
@@ -378,7 +359,21 @@ export function pickAsks(
 			count: g.count,
 			total: { amount: (g.cents / 100).toFixed(2), currency: g.currency },
 			lastAt: g.lastAt.toISOString(),
+			guess: null,
 		}));
+}
+
+async function guessInputs(userId: string, now: Date) {
+	const from = new Date(now.getTime() - 43 * DAY_MS);
+	const [rows, events] = await Promise.all([
+		history(userId),
+		db.query.calendarEvents.findMany({
+			columns: { kind: true, startsAt: true, endsAt: true },
+			where: (e, { and, eq, gte }) =>
+				and(eq(e.userId, userId), gte(e.startsAt, from)),
+		}),
+	]);
+	return { rows, events };
 }
 
 export async function asksFor(
@@ -397,7 +392,7 @@ export async function asksFor(
 				and(eq(m.userId, userId), isNull(m.category)),
 		}),
 	]);
-	return pickAsks(
+	const asks = pickAsks(
 		[
 			...out
 				.filter((r) => r.category === null)
@@ -421,6 +416,37 @@ export async function asksFor(
 		labels,
 		now,
 	);
+	const inputs = await guessInputs(userId, now).catch(() => null);
+	if (!inputs) return asks;
+	return asks.map((ask) =>
+		ask.direction === "out"
+			? { ...ask, guess: keyGuess(inputs, ask.key, ask.name) }
+			: ask,
+	);
+}
+
+function keyGuess(
+	inputs: Awaited<ReturnType<typeof guessInputs>>,
+	key: string,
+	name: string,
+): CategoryGuess | null {
+	const rows = inputs.rows.filter(
+		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+	);
+	const newest = rows[rows.length - 1];
+	if (!newest) return null;
+	return (
+		savingGuess(name, rows) ?? guessFor(newest, inputs.rows, inputs.events)
+	);
+}
+
+export async function guessOfKey(
+	userId: string,
+	key: string,
+	name: string,
+): Promise<CategoryGuess | null> {
+	const inputs = await guessInputs(userId, new Date()).catch(() => null);
+	return inputs ? keyGuess(inputs, key, name) : null;
 }
 
 /** One day's money in, oldest first. */
@@ -473,8 +499,27 @@ export async function counterpartyOf(
 			direction: "out",
 			label: { direction: "out", category: label.category, note: label.note },
 			unknown: false,
+			guess: null,
 		};
-	return { key, direction: "out", label: null, unknown: row.category === null };
+	const unknown = row.category === null;
+	const inputs = unknown
+		? await guessInputs(userId, new Date()).catch(() => null)
+		: null;
+	const self = inputs?.rows.find((r) => r.id === row.id);
+	const same = (inputs?.rows ?? []).filter(
+		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+	);
+	return {
+		key,
+		direction: "out",
+		label: null,
+		unknown,
+		guess:
+			inputs && self
+				? (savingGuess(row.merchantName ?? row.merchantRaw, same) ??
+					guessFor(self, inputs.rows, inputs.events))
+				: null,
+	};
 }
 
 /** Answers with a name to show, for "What Moosa knows about you". */
@@ -529,14 +574,24 @@ export async function towardGoalIds(
 		.map((r) => r.id);
 }
 
-/** Keys whose names an AI must not see: unknown or answered bank payees. */
-export async function hiddenKeys(userId: string): Promise<Set<string>> {
-	// Never break a caller: unanswered payees are masked without this anyway.
-	const labels = await labelsOf(userId).catch(() => {
-		console.warn("[money] labels not read");
-		return new Map() as Labels;
-	});
-	return new Set(
-		[...labels.values()].filter((l) => l.direction === "out").map((l) => l.key),
+export async function readHiddenKeys(
+	userId: string,
+): Promise<Map<string, string | null>> {
+	const labels = await labelsOf(userId);
+	return new Map(
+		[...labels.values()]
+			.filter((l) => l.direction === "out")
+			.map((l) => [l.key, l.note ?? null]),
 	);
+}
+
+/** Keys whose names an AI must not see: unknown or answered bank payees. */
+export async function hiddenKeys(
+	userId: string,
+): Promise<Map<string, string | null>> {
+	// Never break a caller: unanswered payees are masked without this anyway.
+	return readHiddenKeys(userId).catch(() => {
+		console.warn("[money] labels not read");
+		return new Map();
+	});
 }

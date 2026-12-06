@@ -99,9 +99,13 @@ export function capitalise(text: string): string {
 export function describeGoal(goal: CreateGoal): GoalText {
 	switch (goal.type) {
 		case "limit":
+			// The catch-all "other" adds nothing: "Up to 50 000 Ft a month".
 			return {
 				kind: "Limit",
-				title: `Up to ${formatMoney(goal.cap)} a ${goal.period} on ${categoryWords(goal.subject)}`,
+				title:
+					goal.subject === "other"
+						? `Up to ${formatMoney(goal.cap)} a ${goal.period}`
+						: `Up to ${formatMoney(goal.cap)} a ${goal.period} on ${categoryWords(goal.subject)}`,
 			};
 		case "swap":
 			return {
@@ -124,7 +128,7 @@ export function describeGoal(goal: CreateGoal): GoalText {
 
 // The server reviews days in this zone, so the app reads the clock the same
 // way wherever the phone is.
-const REVIEW_TIME_ZONE = "Europe/Budapest";
+export const REVIEW_TIME_ZONE = "Europe/Budapest";
 
 const TIER_TONES: Record<ScoreTier["key"], Tier> = {
 	green: "good",
@@ -402,24 +406,37 @@ export function checkInCard(c: GoalCheckIn, dayLabel: string): CheckInCard {
 						: [],
 			};
 		}
-		case "save_toward":
+		case "save_toward": {
+			const by = c.every
+				? `this ${c.every}, by ${formatDate(c.by)}`
+				: `by ${formatDate(c.by)}`;
 			return {
 				kind: "save_toward",
 				title,
-				// Progress is not tracked yet, so the card states the plan only.
-				status: { label: "Saving", tone: null },
-				headline: {
-					...splitMoney(c.target),
-					note: c.every
-						? `this ${c.every}, by ${formatDate(c.by)}`
-						: `by ${formatDate(c.by)}`,
-				},
-				bar: null,
+				status: c.saved
+					? c.status === "on_track"
+						? { label: "On track", tone: "good" }
+						: { label: "Behind", tone: "okay" }
+					: { label: "Saving", tone: null },
+				headline: c.saved
+					? {
+							...splitMoney(c.saved),
+							note: `of ${formatMoney(c.target)}${c.every ? `, this ${c.every}` : `, by ${formatDate(c.by)}`}`,
+						}
+					: { ...splitMoney(c.target), note: by },
+				bar: c.saved
+					? {
+							lead: 0,
+							value: share(Number(c.saved.amount) / Number(c.target.amount)),
+							rest: false,
+						}
+					: null,
 				figures: [
 					moneyFigure("A day to get there", c.perDayNeeded),
 					{ label: "Days left", value: String(c.daysLeft), unit: "" },
 				],
 			};
+		}
 	}
 }
 

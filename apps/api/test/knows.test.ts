@@ -246,6 +246,14 @@ test("an answer about a person reads with its effect and can be taken back", () 
 				count: 2,
 			},
 			{
+				key: "ski",
+				direction: "out",
+				category: "saved",
+				note: null,
+				name: "Ski",
+				count: 1,
+			},
+			{
 				key: "snoozed",
 				direction: "out",
 				category: null,
@@ -274,6 +282,7 @@ test("an answer about a person reads with its effect and can be taken back", () 
 				"2 payments",
 				"Left out of your score.",
 			],
+			["To Ski: Saved / invested.", "1 payment", "Left out of your score."],
 		],
 	);
 	assert.deepEqual(out.lines[0]?.remove, {

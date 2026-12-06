@@ -18,9 +18,12 @@ export default function TabsLayout() {
 			}}
 			tabBar={(props) => <TabBar {...props} />}
 		>
+			{/* One navigation (#236, docs/NAVIGATION.md). The Your days file keeps
+			    its old name, patterns, so links to it keep working. */}
 			<Tabs.Screen name="index" options={{ title: "Today" }} />
+			<Tabs.Screen name="money" options={{ title: "Money" }} />
 			<Tabs.Screen name="goals" options={{ title: "Goals" }} />
-			<Tabs.Screen name="patterns" options={{ title: "Patterns" }} />
+			<Tabs.Screen name="patterns" options={{ title: "Your days" }} />
 		</Tabs>
 	);
 }

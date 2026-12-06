@@ -6,6 +6,8 @@ import { useScrollIntoView, type ViewHandle } from "./ScrollContext";
 
 export type FieldProps = TextInputProps & {
 	label: string;
+	/** Keeps `label` as the accessibilityLabel but does not draw it. */
+	hideLabel?: boolean;
 	error?: string;
 	/** Lets a screen move focus here, e.g. from the field above on Return. */
 	inputRef?: Ref<ComponentRef<typeof TextInput>>;
@@ -27,6 +29,7 @@ const lineHeight = type.body.lineHeight ?? 19;
 // the keyboard never cover what is being typed.
 export function Field({
 	label,
+	hideLabel,
 	error,
 	inputRef,
 	onCard,
@@ -46,11 +49,11 @@ export function Field({
 	const dark = useOnDark();
 	return (
 		<View ref={wrap} collapsable={false} style={styles.wrap}>
-			<Text variant="label">{label}</Text>
+			{hideLabel ? null : <Text variant="label">{label}</Text>}
 			<TextInput
 				ref={inputRef}
 				accessibilityLabel={label}
-				placeholderTextColor={dark ? colors.onDarkFaint : colors.textFaint}
+				placeholderTextColor={dark ? colors.onDarkMuted : colors.textFaint}
 				keyboardAppearance={dark ? "dark" : undefined}
 				selectionColor={dark ? colors.onDark : undefined}
 				multiline={multiline}

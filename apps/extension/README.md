@@ -68,7 +68,7 @@ Nothing is read until a checkout click on a shop page. Then, and only then, `src
 
 - the site hostname and page title,
 - visible cart/product item names and prices (schema.org JSON-LD, microdata, common cart-row markup, `og:title` as a fallback),
-- the order total if one is shown.
+- the order total if one is shown; otherwise the sum of the item prices when every item has one in the same currency (quantities are not read).
 
 It never reads form values, keystrokes, cookies, storage or browsing history. Request and response shapes are the team's shared contract (`packages/shared/src/purchase-check.ts`, imported as types only):
 

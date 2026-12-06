@@ -13,6 +13,8 @@ import {
 	transactions,
 } from "@moosa/db";
 import type { BankConnection } from "@moosa/shared";
+import { categoriseStored } from "../categorise/resolve";
+import { fillSharedLater } from "../categorise/shared";
 import { merchantKey, tidyMerchant } from "../import/normalise";
 import { localDay } from "../import/values";
 import { applyLabels, storeIncomes } from "../money/store";
@@ -443,6 +445,9 @@ export function syncConnection(
 			await applyLabels(row.userId).catch(() =>
 				console.warn("[money] labels not applied"),
 			);
+			await categoriseStored(row.userId).catch(() =>
+				console.warn("[categorise] stored shops not categorised"),
+			);
 		} catch (e) {
 			if (e instanceof BankFailure && e.code === "session_expired")
 				await markExpired();
@@ -456,6 +461,7 @@ export function syncConnection(
 			if (total.imported > 0) {
 				void announceRecentPurchases(row.userId, now);
 				refreshLater(row.userId);
+				fillSharedLater(row.userId);
 			}
 			throw e;
 		}
@@ -471,6 +477,7 @@ export function syncConnection(
 		if (total.imported > 0) {
 			void announceRecentPurchases(row.userId, now);
 			refreshLater(row.userId);
+			fillSharedLater(row.userId);
 		}
 		return total;
 	})().finally(() => {

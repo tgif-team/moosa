@@ -183,19 +183,17 @@ export function problemText(
 	}
 }
 
-/** "From OTP Bank, account ending 1234". */
-export function accountLine(
-	connection: Pick<BankConnection, "bank" | "accounts">,
-): string {
+/** "Account ending 1234", "Accounts ending 1, 2 and 3"; null with no accounts. */
+export function accountEnding(
+	connection: Pick<BankConnection, "accounts">,
+): string | null {
 	const ends = connection.accounts
 		.map((a) => a.last4.trim())
 		.filter(Boolean)
 		.slice(0, 3);
-	if (ends.length === 0) return `From ${connection.bank}`;
-	if (ends.length === 1)
-		return `From ${connection.bank}, account ending ${ends[0]}`;
-	const list = `${ends.slice(0, -1).join(", ")} and ${ends.at(-1)}`;
-	return `From ${connection.bank}, accounts ending ${list}`;
+	if (ends.length === 0) return null;
+	if (ends.length === 1) return `Account ending ${ends[0]}`;
+	return `Accounts ending ${ends.slice(0, -1).join(", ")} and ${ends.at(-1)}`;
 }
 
 /** Shown when the bank's purchases matched ones a statement file brought in. */

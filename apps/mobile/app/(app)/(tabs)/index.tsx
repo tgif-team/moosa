@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import Animated from "react-native-reanimated";
+import { SavingFor } from "@/components/money/SavingFor";
 import { WhoIsThis } from "@/components/money/WhoIsThis";
 import { CheckIn } from "@/components/today/CheckIn";
 import { DayCard } from "@/components/today/DayCard";
@@ -18,6 +19,7 @@ import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
 import { useWorkoutToday } from "@/lib/gym";
 import { useAsks } from "@/lib/money";
+import { useMoosaContext } from "@/lib/moosa-context";
 import { fadeIn } from "@/lib/motion";
 import { dayFrom, useReviewToday } from "@/lib/review";
 import { space } from "@/lib/theme";
@@ -31,6 +33,7 @@ import {
 	checkInWeekStart,
 	type DaySelection,
 	dateOf,
+	dayHeading,
 	isReviewDay,
 	remapSelection,
 	showWeekCard,
@@ -74,6 +77,13 @@ export default function Today() {
 	);
 
 	const insight = review ? splitInsight(review.insight) : null;
+	// Moosa, opened from here, is about the day on screen (#236).
+	const shown = dateOf(day, today);
+	useMoosaContext({
+		screen: "day",
+		label: isReviewDay(day) ? day : dayHeading(shown),
+		date: shown,
+	});
 	// While learning, the hero already says "Learning you, day 2 of 7": the
 	// sentence after it is the why.
 	const why =
@@ -116,6 +126,7 @@ export default function Today() {
 				/>
 			) : null}
 			{task.node}
+			<SavingFor />
 			{review ? (
 				<Animated.View
 					entering={waited.current ? fadeIn : undefined}
@@ -193,7 +204,7 @@ function useTask(
 			/>
 		);
 	else if (now === "who")
-		node = <WhoIsThis one onIdle={() => setWhoRunning(false)} />;
+		node = <WhoIsThis onIdle={() => setWhoRunning(false)} />;
 	else if (now === "checkin")
 		node = (
 			<CheckIn

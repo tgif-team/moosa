@@ -285,6 +285,7 @@ test("fixed costs, uncategorised and other are never an outcome", () => {
 	for (const extra of [
 		{ category: null },
 		{ category: "other" },
+		{ category: "dont_remember" },
 		{ category: "subscription" },
 		{ category: "entertainment", merchantRaw: "NETFLIX.COM" },
 	]) {

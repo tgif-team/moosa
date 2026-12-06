@@ -25,9 +25,15 @@ export function Button({
 	loading = false,
 }: ButtonProps) {
 	const inactive = disabled || loading;
-	// On dark glass the ink button would disappear: it turns white instead.
-	const flip = useOnDark() && variant === "primary";
-	const color = flip ? colors.text : fg[variant];
+	// On dark glass the ink button would disappear: it turns white instead,
+	// and a ghost's ink words turn white.
+	const dark = useOnDark();
+	const flip = dark && variant === "primary";
+	const color = flip
+		? colors.text
+		: dark && variant === "ghost"
+			? colors.onDark
+			: fg[variant];
 	return (
 		<Pressable
 			accessibilityRole="button"

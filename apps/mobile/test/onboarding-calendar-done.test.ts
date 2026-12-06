@@ -8,11 +8,7 @@ import {
 	syncWindow,
 	toDeviceEvents,
 } from "../lib/onboarding/calendar.ts";
-import {
-	doneState,
-	goalsLeftToSave,
-	learningDay,
-} from "../lib/onboarding/done.ts";
+import { goalsLeftToSave } from "../lib/onboarding/done.ts";
 
 test("the sync window is the last 90 and next 30 days", () => {
 	const now = new Date("2026-12-05T12:00:00.000Z");
@@ -90,36 +86,6 @@ test("source line", () => {
 		}),
 		"Work, 1 event",
 	);
-});
-
-test("learning day: day 0 reads as day 1 of 7, capped", () => {
-	assert.equal(learningDay(0, 7), 1);
-	assert.equal(learningDay(3, 7), 4);
-	assert.equal(learningDay(9, 7), 7);
-});
-
-test("done: learning, or the first score is ready", () => {
-	const learning = {
-		stage: "learning" as const,
-		learning: { daysCounted: 0, daysNeeded: 7 },
-	};
-	assert.deepEqual(doneState(learning, null), {
-		kind: "learning",
-		day: 1,
-		total: 7,
-		fraction: 1 / 7,
-		fromHistory: false,
-	});
-	assert.deepEqual(doneState({ ...learning, stage: "full" }, null), {
-		kind: "ready",
-		sharperInDays: null,
-	});
-	assert.deepEqual(doneState(null, "early"), {
-		kind: "ready",
-		sharperInDays: null,
-	});
-	assert.deepEqual(doneState(null, "learning"), { kind: "learning-unknown" });
-	assert.deepEqual(doneState(null, null), { kind: "learning-unknown" });
 });
 
 test("a retry only saves the goals not yet saved", () => {

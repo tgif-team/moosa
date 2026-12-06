@@ -27,8 +27,6 @@ const ROW_GAP = space.rowGap;
 export function WhoIsThis({
 	onIdle,
 }: {
-	/** #237's flag from before #235: the card is always one at a time now. */
-	one?: boolean;
 	/**
 	 * #237: called once nothing is on screen: nothing to ask once loaded, or
 	 * the last card has folded away (after its receipt or "Not now").
