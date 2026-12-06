@@ -22,7 +22,14 @@ export function looksLikePerson(name: string): boolean {
 }
 
 export function isBusiness(row: Named, answered = false): boolean {
-	if (brandOf(row.merchantRaw, row.merchantName)) return true;
+	const brand = brandOf(row.merchantRaw, row.merchantName);
+	const raw = fold(row.merchantRaw);
+	if (brand) {
+		const word = new RegExp(
+			`\\b${fold(brand.merchantName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+		);
+		if (word.test(raw)) return true;
+	}
 	return (answered ? LEGAL : BUSINESS).test(
 		fold(row.merchantName ?? row.merchantRaw),
 	);

@@ -279,3 +279,24 @@ test("an unknown one-word shop still reaches goal matching by name", () => {
 		"Mammut",
 	);
 });
+
+test("a brand inside a person's name does not unmask them", () => {
+	const gaspar = {
+		source: "bank",
+		category: "groceries",
+		merchantName: "Spar",
+		merchantRaw: "GASPAR ANNA",
+	};
+	const costa = person("bank", "friends", "Costa Maria");
+	for (const [r, label] of [
+		[gaspar, true],
+		[costa, true],
+		[gaspar, false],
+	] as const) {
+		const out = maskPeople(
+			[r],
+			label ? new Map([[keyOf(r), null]]) : new Map(),
+		)[0];
+		assert.notEqual(out?.merchantRaw, r.merchantRaw);
+	}
+});
