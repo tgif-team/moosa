@@ -348,6 +348,23 @@ try {
 		left?.body.decision === "left" && left.body.reason === "",
 		JSON.stringify(left?.body),
 	);
+
+	page = await newPage(`${SHOP}/en/cart-unpriced.html`);
+	await page.getByRole("button", { name: "Proceed to checkout" }).click();
+	await inOverlay(page, ".question").waitFor({
+		state: "visible",
+		timeout: BREATH + 2000,
+	});
+	const unpriced = api.requests.findLast(
+		(r) => r.url === "/api/purchase-check",
+	);
+	check(
+		"no shown total and an item without a price: total stays null",
+		unpriced?.body.items.length === 2 && unpriced.body.total === null,
+		JSON.stringify(unpriced?.body),
+	);
+	await inOverlay(page, ".leave").click();
+	await page.close();
 	await page.close();
 
 	await worker.evaluate(() =>
@@ -427,6 +444,12 @@ try {
 			slowApi.requests.length > 0 &&
 			Date.now() - t0 < 10000,
 		`${Date.now() - t0} ms, "${q5}"`,
+	);
+	check(
+		"product page Buy now: item price sent as the total",
+		JSON.stringify(slowApi.requests[0]?.body.total) ===
+			JSON.stringify({ amount: "24.90", currency: "EUR" }),
+		JSON.stringify(slowApi.requests[0]?.body),
 	);
 	await inOverlay(page, ".leave").click();
 	await page.close();
