@@ -2,6 +2,7 @@ export * from "./auth-schema";
 export * from "./tables/account-deletion";
 export * from "./tables/activity";
 export * from "./tables/ai-decisions";
+export * from "./tables/balance";
 export * from "./tables/bank";
 export * from "./tables/calendar-sources";
 export * from "./tables/categorise";

@@ -187,9 +187,38 @@ export const periodSummarySchema = z.object({
 });
 export type PeriodSummary = z.infer<typeof periodSummarySchema>;
 
+/**
+ * What the Money hero's one insight lets you do (#267, D7): set a limit on
+ * the category that ran over, open the purchases behind it, or open a panel.
+ */
+export const periodActionSchema = z.discriminatedUnion("kind", [
+	z.object({
+		kind: z.literal("limit"),
+		category: z.string(),
+		/** "Food delivery". */
+		label: z.string(),
+		cap: moneySchema,
+		period: z.enum(["week", "month"]),
+	}),
+	z.object({
+		kind: z.literal("filter"),
+		filter: z.enum(["unplanned", "biggest", "in", "friends", "bills"]),
+		count: z.number().int().min(1),
+	}),
+	z.object({
+		kind: z.literal("panel"),
+		panel: z.enum(["where", "in", "friends"]),
+		/** A category to open straight away inside "Where it went". */
+		category: z.string().nullable(),
+	}),
+]);
+export type PeriodAction = z.infer<typeof periodActionSchema>;
+
 /** GET /api/period/story: one sentence on the period, AI-written when it can be. */
 export const periodStorySchema = z.object({
 	text: z.string(),
 	source: z.enum(["rules", "llm"]),
+	/** The one thing to do about it; null when nothing is worth doing. */
+	action: periodActionSchema.nullable().default(null),
 });
 export type PeriodStory = z.infer<typeof periodStorySchema>;

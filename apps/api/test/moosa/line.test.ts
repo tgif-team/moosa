@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
-import { type DailyReview, moosaLineSchema } from "@moosa/shared";
+import {
+	type DailyReview,
+	moosaLineSchema,
+	type SafeToSpend,
+} from "@moosa/shared";
 import { type AskPack, buildPack, NO_REFS } from "../../src/lib/moosa/ask";
 import {
 	fallbackLine,
@@ -11,6 +15,8 @@ import {
 	lineKey,
 	moosaLine,
 	okLine,
+	safeLine,
+	withSafe,
 } from "../../src/lib/moosa/line";
 import type { NowContext } from "../../src/lib/moosa/now";
 
@@ -134,6 +140,7 @@ function fakes(over: Partial<LineDeps> = {}) {
 			return loaded();
 		},
 		findPurchase: async () => null,
+		safe: async () => null,
 		ask: async (input) => {
 			calls.asked.push(input);
 			return { line: "2 300 Ft left for food delivery this week." };
@@ -385,4 +392,65 @@ test("GET /moosa-line: 200 with the line for the signed-in user", async () => {
 			q: { screen: "purchase", transactionId: WOLT_ID, date: "2026-12-04" },
 		},
 	]);
+});
+
+// #270: Money shows one per-day figure. The dock line uses safe to spend, the
+// same number Goals and Today show, and never the budget's per-day amount.
+const SAFE: SafeToSpend = {
+	perDay: { amount: "4225.00", currency: "HUF" },
+	left: { amount: "92960.00", currency: "HUF" },
+	days: 22,
+	until: "2026-12-28T00:00:00.000Z",
+	untilPayday: true,
+	parts: [],
+};
+
+test("Money's dock line is safe to spend, the same figure as Goals", async () => {
+	const { deps } = fakes({ aiOn: async () => false, safe: async () => SAFE });
+	const out = await moosaLine("u1", { screen: "money" }, deps, at, lineCache());
+	assert.equal(
+		out.line,
+		"About 4 225 Ft a day is safe to spend for the 22 days until payday.",
+	);
+	assert.equal(safeLine(SAFE), out.line);
+});
+
+test("the model can't name the budget's per-day amount on Money once there is a balance", async () => {
+	const asked: Record<string, unknown>[] = [];
+	const { deps } = fakes({
+		safe: async () => SAFE,
+		ask: async (input) => {
+			asked.push(input);
+			return {
+				line: "About 1 000 Ft a day keeps you inside this month's budget.",
+			};
+		},
+	});
+	const out = await moosaLine("u1", { screen: "money" }, deps, at, lineCache());
+	const derived = asked[0]?.derived as Record<string, unknown>;
+	assert.equal(derived.monthPerDayLeft, undefined);
+	assert.deepEqual(derived.safePerDay, SAFE.perDay);
+	// "1 000" is not in the facts any more, so the guard falls back to the rules.
+	assert.equal(
+		out.line,
+		"About 4 225 Ft a day is safe to spend for the 22 days until payday.",
+	);
+});
+
+test("without a balance, Money keeps the budget line", async () => {
+	const { deps } = fakes({ aiOn: async () => false });
+	const out = await moosaLine("u1", { screen: "money" }, deps, at, lineCache());
+	assert.equal(
+		out.line,
+		"About 1 000 Ft a day keeps you inside this month's budget for the 26 days left.",
+	);
+});
+
+test("safe to spend below zero is said gently", () => {
+	assert.equal(
+		safeLine({ ...SAFE, perDay: { amount: "-120.00", currency: "HUF" } }),
+		"Bills and saving need more than your balance until payday; Goals shows how.",
+	);
+	const input = { derived: { monthPerDayLeft: { amount: "1000.00" } } };
+	assert.equal(withSafe(input, null), input);
 });

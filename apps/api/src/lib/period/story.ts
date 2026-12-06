@@ -1,11 +1,12 @@
 // The one sentence at the top of a period (#238, D9): written by the model
 // from numbers and categories only (no names, no shops), guarded, and the
 // rules' headline whenever the model is off, slow or invents something.
-import type { PeriodStory, PeriodSummary } from "@moosa/shared";
+import type { Goal, PeriodStory, PeriodSummary } from "@moosa/shared";
 import { z } from "zod";
 import { askOrNull, type SeamDeps } from "../llm-seam";
 import { formatMoney } from "../money";
 import { BANNED_WORDS, inventedNumber } from "../review/insight";
+import { pickInsight } from "./insight";
 
 export const STORY_TIMEOUT_MS = 4000;
 const STORY_MAX_CHARS = 240;
@@ -13,7 +14,7 @@ const CACHE_MS = 6 * 60 * 60 * 1000;
 const CACHE_MAX = 500;
 
 const TASK = [
-	"Write ONE sentence (max 30 words) that explains this stretch of the user's money: where it went, what changed against their usual, and why, using the context lines.",
+	"Write ONE sentence (max 30 words) about this stretch of the user's money. It must be about the `focus`, and explain it with the context lines where they help.",
 	"Lead with the most useful insight, not a list of numbers. Use at most two amounts.",
 	"Use only numbers that appear in the input, written exactly the same way. If unsure, use no numbers.",
 	"Never mention people, names or shops. Second person, plain words, no exclamation marks, no emoji.",
@@ -23,10 +24,11 @@ const TASK = [
 const schema = z.object({ sentence: z.string().min(1) });
 
 /** What the model may see: amounts in words, categories, context lines. */
-export function storyInput(p: PeriodSummary) {
+export function storyInput(p: PeriodSummary, focus = p.why.headline) {
 	const m = (x: { amount: string; currency: string }) =>
 		formatMoney(Number(x.amount), x.currency);
 	return {
+		focus,
 		period: p.label,
 		spent: m(p.spent),
 		usual: p.usual
@@ -78,13 +80,20 @@ export async function storyFor(
 	deps: SeamDeps = {},
 	now = Date.now(),
 	timeoutMs = STORY_TIMEOUT_MS,
+	goals: Goal[] = [],
 ): Promise<PeriodStory> {
-	const fallback: PeriodStory = { text: p.why.headline, source: "rules" };
+	// #267: one insight, and the action that goes with it.
+	const insight = pickInsight(p, goals);
+	const fallback: PeriodStory = {
+		text: insight.text,
+		source: "rules",
+		action: insight.action,
+	};
 	if (p.purchases === 0) return fallback;
-	const key = keyOf(userId, p);
+	const key = `${keyOf(userId, p)}|${insight.focus}`;
 	const hit = cache.get(key);
 	if (hit && now - hit.at < CACHE_MS) return hit.story;
-	const input = storyInput(p);
+	const input = storyInput(p, insight.focus);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<null>((resolve) => {
 		timer = setTimeout(() => resolve(null), timeoutMs);
@@ -98,7 +107,7 @@ export async function storyFor(
 		]);
 		const text = guardStory(out?.sentence, input);
 		if (!text) return fallback;
-		const story: PeriodStory = { text, source: "llm" };
+		const story: PeriodStory = { text, source: "llm", action: insight.action };
 		if (cache.size >= CACHE_MAX)
 			cache.delete(cache.keys().next().value as string);
 		cache.set(key, { at: now, story });
