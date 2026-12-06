@@ -126,6 +126,12 @@ function fakes(over: Partial<AskDeps> = {}) {
 		deliver: async (_u, c) => {
 			calls.sent.push(c);
 		},
+		reportData: async () => ({
+			rows: [],
+			firstDay: null,
+			days: new Map(),
+			specialDays: [],
+		}),
 		...over,
 	};
 	return { calls, deps };
@@ -419,7 +425,7 @@ test("a number that is not in the pack drops the answer", async () => {
 	assert.ok(!guardAnswer("3000 Ft fits.", pack));
 	assert.ok(guardAnswer("You have 2 300 Ft left.", pack));
 	assert.ok(!guardAnswer("That was a bad day.", pack));
-	assert.ok(!guardAnswer("x".repeat(501), pack));
+	assert.ok(!guardAnswer("x".repeat(601), pack));
 	assert.ok(!guardAnswer("A deadline in 48 hours.", pack));
 	assert.ok(
 		!guardAnswer("That was 12 Ft.", { items: [{ ref: "p12", amount: 5 }] }),
@@ -757,10 +763,14 @@ test("a made-up claim is told what the data shows, not that it is off topic", as
 			action: NO_ACTION,
 		}),
 	});
-	assert.equal(
-		await askMoosa("u1", "i spent 1000000 on sides today", echo.deps, at),
-		ASK_FALLBACK,
+	// #224 D9: refused twice, the answer comes from the report, never the echo.
+	const echoed = await askMoosa(
+		"u1",
+		"i spent 1000000 on sides today",
+		echo.deps,
+		at,
 	);
+	assert.ok(!echoed?.includes("1000000"));
 	const earlier = fakes({
 		thread: async () => [
 			mine(1, 60_000, "i spent 1000000 on sides today"),
@@ -1114,6 +1124,26 @@ test("with the AI switch off nothing is loaded", async () => {
 	assert.equal(await askMoosa("u1", "Why?", f.deps, at), ASK_AI_OFF);
 });
 
+const octoberRow = (id: string, amount: string, day: string) => ({
+	id,
+	amount,
+	currency: "HUF",
+	shop: "Wolt",
+	category: "delivery",
+	occurredAt: new Date(`${day}T18:00:00Z`),
+	dateOnly: false,
+	fixedCost: false,
+});
+const octoberData = {
+	rows: [
+		octoberRow("o1", "40000.00", "2026-10-10"),
+		octoberRow("o2", "21240.00", "2026-10-20"),
+	],
+	firstDay: "2026-10-01",
+	days: new Map(),
+	specialDays: [],
+};
+
 const lookupReply = (): AskReply => ({
 	kind: "lookup",
 	body: "x",
@@ -1126,39 +1156,38 @@ test("a lookup is run and the model answers from what was found", async () => {
 		lookupReply(),
 		{
 			kind: "answer",
-			body: "12 orders, 61 240 Ft in all.",
+			body: "2 orders, 61 240 Ft in all.",
 			lookup: NO_LOOKUP,
 			action: NO_ACTION,
 		},
 	];
-	const f = fakes();
+	const f = fakes({ reportData: async () => octoberData });
 	f.deps.ask = async (input) => {
 		f.calls.asked.push(input);
 		return replies.shift() ?? null;
 	};
-	f.deps.lookup = async () => ({
-		what: "purchases",
-		count: 12,
-		total: "61240.00",
-		rows: [],
-	});
 	await askMoosa("u1", "what did I spend in October?", f.deps, at);
-	assert.equal(sent(f.calls).body, "12 orders, 61 240 Ft in all.");
+	assert.equal(sent(f.calls).body, "2 orders, 61 240 Ft in all.");
 	assert.equal(f.calls.asked[1].lookupDone, true);
-	assert.equal((f.calls.asked[1].found as { count: number }).count, 12);
+	const found = f.calls.asked[1].found as { count: number; spent: string };
+	assert.equal(found.count, 2);
+	assert.equal(found.spent, "61 240 Ft");
 });
 
-test("a second lookup is no data", async () => {
-	const f = fakes();
+test("a second lookup is answered from the report in code (#224)", async () => {
+	const f = fakes({ reportData: async () => octoberData });
 	f.deps.ask = async (input) => {
 		f.calls.asked.push(input);
 		return lookupReply();
 	};
-	f.deps.lookup = async () => ({ what: "purchases", count: 0 });
 	await askMoosa("u1", "what did I spend in October?", f.deps, at);
-	assert.equal(sent(f.calls).reason, "no_data");
-	assert.equal(sent(f.calls).body, ASK_NO_DATA);
+	assert.equal(sent(f.calls).reason, "answered");
+	assert.match(sent(f.calls).body, /^From 1–31 October you spent 61 240 Ft/);
 	assert.equal(f.calls.asked.length, 2);
+	const none = fakes();
+	none.deps.ask = async () => lookupReply();
+	await askMoosa("u1", "what's the weather like", none.deps, at);
+	assert.equal(sent(none.calls).body, ASK_NO_DATA);
 });
 
 test("a number that is in neither the pack nor what was found is blocked", async () => {
@@ -1171,12 +1200,22 @@ test("a number that is in neither the pack nor what was found is blocked", async
 			action: NO_ACTION,
 		},
 	];
-	const f = fakes();
+	const f = fakes({ reportData: async () => octoberData });
 	f.deps.ask = async () => replies.shift() ?? null;
-	f.deps.lookup = async () => ({ what: "purchases", count: 12 });
 	await askMoosa("u1", "what did I spend in October?", f.deps, at);
-	assert.equal(sent(f.calls).reason, "blocked");
-	assert.equal(sent(f.calls).body, ASK_FALLBACK);
+	// #224 D9: blocked, retried, then answered from the report in code.
+	assert.ok(!sent(f.calls).body.includes("99 999"));
+	assert.match(sent(f.calls).body, /61 240 Ft/);
+	const off = fakes();
+	off.deps.ask = async () => ({
+		kind: "answer",
+		body: "99 999 Ft in all.",
+		lookup: NO_LOOKUP,
+		action: NO_ACTION,
+	});
+	await askMoosa("u1", "tell me a story", off.deps, at);
+	assert.equal(sent(off.calls).reason, "blocked");
+	assert.equal(sent(off.calls).body, ASK_FALLBACK);
 });
 
 test("a card after the question ends the clarify reply", async () => {
@@ -1246,16 +1285,15 @@ test("the words fix the lookup dates, even when the model sent none or wrong one
 		{ from: null, to: null },
 		{ from: "2026-01-01", to: "2026-01-31" },
 	]) {
-		const seen: AskReply["lookup"][] = [];
+		// #224: a purchases lookup is answered with a report for that period.
+		const seen: Record<string, unknown>[] = [];
 		let calls = 0;
 		const f = fakes({
-			ask: async () =>
-				++calls === 1
+			ask: async (input) => {
+				if (input.found) seen.push(input.found as Record<string, unknown>);
+				return ++calls === 1
 					? lookupAsk(sentDates)
-					: answerReply("Delivery was quiet."),
-			lookup: async (_u, lookup) => {
-				seen.push(lookup);
-				return { what: "purchases", count: 0 };
+					: answerReply("Delivery was quiet.");
 			},
 		});
 		await askMoosa(
@@ -1271,16 +1309,14 @@ test("the words fix the lookup dates, even when the model sent none or wrong one
 });
 
 test("a lookup whose words name no range keeps the model's dates", async () => {
-	const seen: AskReply["lookup"][] = [];
+	const seen: Record<string, unknown>[] = [];
 	let calls = 0;
 	const f = fakes({
-		ask: async () =>
-			++calls === 1
+		ask: async (input) => {
+			if (input.found) seen.push(input.found as Record<string, unknown>);
+			return ++calls === 1
 				? lookupAsk({ from: "2026-11-10", to: "2026-11-12" })
-				: answerReply("Delivery was quiet."),
-		lookup: async (_u, lookup) => {
-			seen.push(lookup);
-			return { what: "purchases", count: 0 };
+				: answerReply("Delivery was quiet.");
 		},
 	});
 	await askMoosa("u1", "how much on delivery on the 10th", f.deps, at);
