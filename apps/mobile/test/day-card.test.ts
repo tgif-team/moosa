@@ -308,3 +308,71 @@ test("isTodayReview tells the shapes apart", () => {
 		false,
 	);
 });
+
+test("words alone: pick with a null kind, and the save's kind fills it in", () => {
+	const picked = play([{ type: "pick", ask: A, kind: null, last: false }]);
+	assert.equal(picked.turn?.kind, null);
+	assert.equal(picked.turn?.fromWords, true);
+	assert.deepEqual(daySide(picked, [A]), { side: "ask", ask: A, picked: null });
+	const saved = runStep(picked, { type: "saved", id: "a", kind: "treat" });
+	assert.equal(saved.turn?.kind, "treat");
+	assert.equal(saved.turn?.fromWords, true);
+	// A save with no kind keeps the null: Moosa could not file the words.
+	const unfiled = runStep(picked, { type: "saved", id: "a", kind: null });
+	assert.equal(unfiled.turn?.kind, null);
+	const tapped = play([{ type: "pick", ask: A, kind: "planned", last: false }]);
+	assert.equal(tapped.turn?.fromWords, false);
+	// A saved kind never replaces a tapped one when none is sent.
+	assert.equal(
+		runStep(tapped, { type: "saved", id: "a" }).turn?.kind,
+		"planned",
+	);
+});
+
+test("undo returns to the same purchase through run.again", () => {
+	const run = play([
+		{ type: "pick", ask: A, kind: "planned", last: false },
+		{ type: "saved", id: "a" },
+		{ type: "show" },
+		{ type: "undo", id: "a" },
+	]);
+	assert.equal(run.turn, null);
+	assert.equal(run.again, A);
+	assert.equal(run.failed, false);
+	assert.deepEqual(run.answered, []);
+	// The same purchase shows first, even before the server's list.
+	assert.deepEqual(daySide(run, [B, A]), { side: "ask", ask: A, picked: null });
+	// Picking again clears it.
+	assert.equal(
+		runStep(run, { type: "pick", ask: A, kind: "needed", last: false }).again,
+		null,
+	);
+	// An undo for another purchase changes nothing.
+	const mid = play([{ type: "pick", ask: A, kind: "planned", last: false }]);
+	assert.equal(runStep(mid, { type: "undo", id: "b" }), mid);
+});
+
+test("a failed save sets again and says failed", () => {
+	const run = play([
+		{ type: "pick", ask: A, kind: "planned", last: false },
+		{ type: "failed", id: "a" },
+	]);
+	assert.equal(run.failed, true);
+	assert.equal(run.again, A);
+	assert.equal(daySide(run, [B]).side, "ask");
+	assert.equal((daySide(run, [B]) as { ask: AskAbout }).ask, A);
+});
+
+test("a settled turn clears again", () => {
+	const run = play([
+		{ type: "pick", ask: A, kind: "planned", last: false },
+		{ type: "saved", id: "a" },
+		{ type: "held", id: "a" },
+	]);
+	assert.equal(run.again, null);
+	assert.deepEqual(run.answered, ["a"]);
+});
+
+test("words Moosa could not file say they are saved", () => {
+	assert.equal(answeredLine(null, "yesterday", 40), "Your words are saved.");
+});

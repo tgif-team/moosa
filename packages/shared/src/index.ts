@@ -22,5 +22,6 @@ export * from "./purchase-context";
 export * from "./review";
 export * from "./score";
 export * from "./settings";
+export * from "./teach";
 export * from "./transaction";
 export * from "./week";
