@@ -99,7 +99,7 @@ function LocationBlock() {
 	);
 }
 
-function SwitchBlock({
+export function SwitchBlock({
 	label,
 	value,
 	onChange,
@@ -110,7 +110,7 @@ function SwitchBlock({
 	value: boolean;
 	onChange: (next: boolean) => void;
 	what: string;
-	note: string;
+	note?: string;
 }) {
 	return (
 		<View style={styles.block}>
@@ -127,7 +127,7 @@ function SwitchBlock({
 				/>
 			</View>
 			<Text variant="label">{what}</Text>
-			<Text variant="label">{note}</Text>
+			{note ? <Text variant="label">{note}</Text> : null}
 		</View>
 	);
 }

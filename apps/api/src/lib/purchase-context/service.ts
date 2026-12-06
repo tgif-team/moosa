@@ -15,7 +15,10 @@ import {
 	CONTEXT_CLOSED_MESSAGE,
 	CONTEXT_WINDOW_DAYS,
 	contextOpen,
+	dayIsSettled,
 	goalWords,
+	LATER_CONTEXT_CLOSED_MESSAGE,
+	LATER_CONTEXT_WINDOW_DAYS,
 	makeNoteClassifier,
 	type NoteClassifier,
 } from "./rules";
@@ -36,7 +39,12 @@ export const toWire = (row: Row): PurchaseContext => ({
 	source: row.source,
 	decidedBy: row.decidedBy,
 	updatedAt: row.updatedAt.toISOString(),
+	...(row.late ? { late: true } : {}),
 });
+
+/** The kind that counts toward the day's score: a late answer never moves it. */
+export const scoringKind = (row: Pick<Row, "late" | "kind" | "scoredKind">) =>
+	row.late ? row.scoredKind : row.kind;
 
 export type ContextDeps = {
 	now?: () => Date;
@@ -69,7 +77,8 @@ export async function getPurchaseContext(
 	const row = await db.query.purchaseContext.findFirst({
 		where: (c, { eq }) => eq(c.transactionId, transactionId),
 	});
-	return row ? toWire(row) : null;
+	// An emptied late row only keeps the settled score; it is no answer.
+	return row && (row.kind || row.note) ? toWire(row) : null;
 }
 
 /** The note and the purchase, its day's calendar kinds and the goals, to the AI. */
@@ -137,17 +146,26 @@ export async function savePurchaseContext(
 	if (!tx) return { ok: false, status: 404, error: "Transaction not found" };
 	const now = (deps.now ?? (() => new Date()))();
 	const chat = source === "chat";
+	const later = source === "later";
 	if (
 		!contextOpen(
 			tx.occurredAt,
 			now,
-			chat ? CHAT_CONTEXT_WINDOW_DAYS : CONTEXT_WINDOW_DAYS,
+			later
+				? LATER_CONTEXT_WINDOW_DAYS
+				: chat
+					? CHAT_CONTEXT_WINDOW_DAYS
+					: CONTEXT_WINDOW_DAYS,
 		)
 	)
 		return {
 			ok: false,
 			status: 400,
-			error: chat ? CHAT_CONTEXT_CLOSED_MESSAGE : CONTEXT_CLOSED_MESSAGE,
+			error: later
+				? LATER_CONTEXT_CLOSED_MESSAGE
+				: chat
+					? CHAT_CONTEXT_CLOSED_MESSAGE
+					: CONTEXT_CLOSED_MESSAGE,
 		};
 	const existing = await db.query.purchaseContext.findFirst({
 		where: (c, { eq }) => eq(c.transactionId, transactionId),
@@ -170,13 +188,33 @@ export async function savePurchaseContext(
 		);
 		if (kind) decidedBy = "ai";
 	} else kind = null;
+	const settled = dayIsSettled(dayOf(tx.occurredAt), now);
+	// A late answer teaches, but the day keeps the kind it was scored with.
+	const late = settled || existing?.late === true;
+	const scoredKind = late ? (existing ? scoringKind(existing) : null) : null;
 	if (kind === null && note === null) {
+		if (late && scoredKind) {
+			// Keep the row so the settled score does not move.
+			await db
+				.update(purchaseContext)
+				.set({ kind: null, note: null, late: true, scoredKind, updatedAt: now })
+				.where(eq(purchaseContext.transactionId, transactionId));
+			return { ok: true, context: null, date: dayOf(tx.occurredAt) };
+		}
 		await db
 			.delete(purchaseContext)
 			.where(eq(purchaseContext.transactionId, transactionId));
 		return { ok: true, context: null, date: dayOf(tx.occurredAt) };
 	}
-	const values = { kind, note, source, decidedBy, updatedAt: now };
+	const values = {
+		kind,
+		note,
+		source,
+		decidedBy,
+		updatedAt: now,
+		late,
+		scoredKind,
+	};
 	const [row] = await db
 		.insert(purchaseContext)
 		.values({ ...values, transactionId, userId, createdAt: now })
@@ -188,23 +226,55 @@ export async function savePurchaseContext(
 export async function deletePurchaseContext(
 	userId: string,
 	transactionId: string,
-	deps: Pick<ContextDeps, "now"> = {},
+	deps: Pick<ContextDeps, "now"> & { source?: PurchaseContextSource } = {},
 ): Promise<ContextResult> {
 	const tx = await ownTransaction(userId, transactionId);
 	if (!tx) return { ok: false, status: 404, error: "Transaction not found" };
 	const now = (deps.now ?? (() => new Date()))();
+	const later = deps.source === "later";
 	// #197: a chat answer reaches 7 days back, so it can be removed as long.
-	if (!contextOpen(tx.occurredAt, now, CHAT_CONTEXT_WINDOW_DAYS))
-		return { ok: false, status: 400, error: CHAT_CONTEXT_CLOSED_MESSAGE };
-	await db
-		.delete(purchaseContext)
-		.where(
-			and(
-				eq(purchaseContext.transactionId, transactionId),
-				eq(purchaseContext.userId, userId),
-			),
-		);
-	return { ok: true, context: null, date: dayOf(tx.occurredAt) };
+	// The deck's Undo ("later") removes at any age the deck can answer.
+	if (
+		!contextOpen(
+			tx.occurredAt,
+			now,
+			later ? LATER_CONTEXT_WINDOW_DAYS : CHAT_CONTEXT_WINDOW_DAYS,
+		)
+	)
+		return {
+			ok: false,
+			status: 400,
+			error: later ? LATER_CONTEXT_CLOSED_MESSAGE : CHAT_CONTEXT_CLOSED_MESSAGE,
+		};
+	const date = dayOf(tx.occurredAt);
+	const where = and(
+		eq(purchaseContext.transactionId, transactionId),
+		eq(purchaseContext.userId, userId),
+	);
+	const existing = await db.query.purchaseContext.findFirst({
+		where: (c, { and, eq }) =>
+			and(eq(c.transactionId, transactionId), eq(c.userId, userId)),
+	});
+	// Never hard-delete a row whose score-kind still matters on a settled day.
+	const keep =
+		existing && (existing.late || dayIsSettled(date, now))
+			? scoringKind(existing)
+			: null;
+	if (existing && keep) {
+		await db
+			.update(purchaseContext)
+			.set({
+				kind: null,
+				note: null,
+				late: true,
+				scoredKind: keep,
+				updatedAt: now,
+			})
+			.where(where);
+		return { ok: true, context: null, date };
+	}
+	await db.delete(purchaseContext).where(where);
+	return { ok: true, context: null, date };
 }
 
 export async function restorePurchaseContext(

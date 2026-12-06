@@ -10,9 +10,9 @@ import { api } from "@/lib/api";
 import { DOTWIRE_URL } from "@/lib/config";
 import { usePhoneCalendarResync } from "@/lib/connections-data";
 import { useGoals } from "@/lib/goals";
-import { useGymPushOpen } from "@/lib/gym";
 import { usePushRegistration } from "@/lib/moosa";
 import { useMoosaOpen } from "@/lib/moosa-open";
+import { useNotificationTaps } from "@/lib/notifications";
 import { base, colors, space } from "@/lib/theme";
 
 const dotwireOptions = {
@@ -54,7 +54,7 @@ export default function AppLayout() {
 	const pending = deletion.data?.deletion ?? null;
 	usePushRegistration(anyGoals && !pending && !deletion.isPending);
 	useMoosaOpen(anyGoals && !pending && !deletion.isPending);
-	useGymPushOpen(anyGoals && !pending && !deletion.isPending);
+	useNotificationTaps(anyGoals && !pending && !deletion.isPending);
 	usePhoneCalendarResync(anyGoals && !pending && !deletion.isPending);
 
 	if (pending) return <DeletionPending deletion={pending} />;
@@ -82,6 +82,7 @@ export default function AppLayout() {
 				<Stack.Protected guard={hasGoals}>
 					<Stack.Screen name="(tabs)" />
 					<Stack.Screen name="transaction/[id]" />
+					<Stack.Screen name="options" />
 					<Stack.Screen name="group/[id]" />
 					<Stack.Screen name="pauses" />
 					<Stack.Screen name="demo" />
@@ -99,6 +100,7 @@ export default function AppLayout() {
 					<Stack.Screen name="gym-week" options={sheetOptions} />
 					<Stack.Screen name="add" options={sheetOptions} />
 					<Stack.Screen name="teach" options={sheetOptions} />
+					<Stack.Screen name="questions" options={sheetOptions} />
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />

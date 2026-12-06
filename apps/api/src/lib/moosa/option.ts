@@ -39,39 +39,49 @@ const onCampus = (p: OptionPurchase) =>
 	/corvinus/i.test(`${p.merchantName ?? ""} ${p.merchantRaw}`);
 
 /** Pure. `purchases` may include anything; only those before `at` count. */
-export function optionFrom(input: {
+export function optionFrom(input: OptionInput): MoosaOption | null {
+	return optionsFrom(input)[0] ?? null;
+}
+
+type OptionInput = {
 	at: Date;
 	category: string | null;
 	goals: Goal[];
 	purchases: OptionPurchase[];
 	/** Where the phone is now (#147); used for this pick only, never stored. */
 	position?: Position | null;
-}): MoosaOption | null {
+};
+
+/** As `optionFrom`, with both places the picker offers, best first. Pure. */
+export function optionsFrom(input: OptionInput): MoosaOption[] {
 	const position = input.position ?? null;
 	// Nothing fitting open near the phone: the campus pick, as with location off.
-	if (position) return pickOption(input, position) ?? pickOption(input, null);
-	return pickOption(input, null);
+	if (position) {
+		const near = pickOptions(input, position);
+		if (near.length) return near;
+	}
+	return pickOptions(input, null);
 }
 
-function pickOption(
-	input: Parameters<typeof optionFrom>[0],
+function pickOptions(
+	input: OptionInput,
 	position: Position | null,
-): MoosaOption | null {
+): MoosaOption[] {
 	const { at, category } = input;
-	if (!category) return null;
+	if (!category) return [];
 	const past = input.purchases.filter(
 		(p) =>
 			p.occurredAt < at &&
 			at.getTime() - p.occurredAt.getTime() <= LOOKBACK_DAYS * DAY_MS &&
 			Number(p.amount) > 0,
 	);
-	if (!position && !past.some(onCampus)) return null;
+	if (!position && !past.some(onCampus)) return [];
 	const usual = past.filter((p) => p.category === category);
 	const currency = usual.at(-1)?.currency;
 	const costs = usual
 		.filter((p) => p.currency === currency)
 		.map((p) => Number(p.amount));
-	if (!currency || !costs.length) return null;
+	if (!currency || !costs.length) return [];
 	// Where the user usually is when they buy this.
 	const places = usual.map((p) => p.locationType);
 	const placeType =
@@ -83,7 +93,7 @@ function pickOption(
 	const recent = past.filter(
 		(p) => at.getTime() - p.occurredAt.getTime() <= RECENT_DAYS * DAY_MS,
 	);
-	const [first] = pickAlternatives({
+	return pickAlternatives({
 		at,
 		position,
 		usualCategory: category,
@@ -93,7 +103,6 @@ function pickOption(
 		recentMerchants: names(recent),
 		knownMerchants: names(past),
 	});
-	return first ?? null;
 }
 
 /** The user's purchases in the LOOKBACK_DAYS before `at`, oldest first. */
@@ -128,6 +137,20 @@ export async function loadOption(
 		loadPurchases(userId, at),
 	]);
 	return optionFrom({ at, category, goals, purchases, position });
+}
+
+/** Up to two places for the options screen. */
+export async function loadOptions(
+	userId: string,
+	at: Date,
+	category: string,
+	position?: Position | null,
+): Promise<MoosaOption[]> {
+	const [goals, purchases] = await Promise.all([
+		getUserGoals(userId),
+		loadPurchases(userId, at),
+	]);
+	return optionsFrom({ at, category, goals, purchases, position });
 }
 
 /**

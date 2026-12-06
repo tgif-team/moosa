@@ -51,6 +51,7 @@ import {
 	usePersonalSuggestions,
 	useStartConversation,
 } from "@/lib/conversations";
+import { useDeckItems } from "@/lib/deck-data";
 import { localDate } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
 import { tap } from "@/lib/haptics";
@@ -217,6 +218,8 @@ function Thread({
 		return () => clearTimeout(timer);
 	}, [newest, queryClient]);
 	const personal = usePersonalSuggestions(about, inbox, empty && !notes);
+	// #265: the question deck, offered in an empty conversation too.
+	const toSort = useDeckItems("all").items.length;
 	const [waited, setWaited] = useState(false);
 	useEffect(() => {
 		const timer = setTimeout(() => setWaited(true), SUGGEST_WAIT_MS);
@@ -399,6 +402,21 @@ function Thread({
 										))}
 							</View>
 						</ChatBubble>
+						{toSort > 0 ? (
+							<View style={styles.sort}>
+								<StarterChip
+									label="Sort my purchases"
+									count={toSort}
+									hint="Opens Moosa's questions about your purchases"
+									onPress={() =>
+										router.push({
+											pathname: "/questions",
+											params: { scope: "all" },
+										})
+									}
+								/>
+							</View>
+						) : null}
 						{recent.length > 0 ? (
 							<View style={styles.recent}>
 								<Text variant="label" tone="onDarkMuted">
@@ -841,6 +859,7 @@ const styles = StyleSheet.create({
 		opacity: 0.6,
 	},
 	recent: { gap: space.sm, marginTop: space.sm },
+	sort: { alignItems: "flex-start" },
 	recentRow: {
 		flexDirection: "row",
 		alignItems: "center",

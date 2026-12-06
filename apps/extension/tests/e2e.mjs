@@ -10,7 +10,6 @@ import { serveFakeApi, serveFixtures } from "./serve-fixtures.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const extPath = join(here, "..", "dist-test");
 const shots = join(here, "..", "docs", "screenshots");
-const SHOP = "http://127.0.0.1:4599/shop";
 const BREATH = 6000;
 
 const results = [];
@@ -21,9 +20,17 @@ function check(name, ok, evidence = "") {
 	);
 }
 
-const fixtures = await serveFixtures(4599);
-const api = await serveFakeApi(4600);
-const slowApi = await serveFakeApi(4602, { delayMs: 10000 });
+const origin = (server) => `http://127.0.0.1:${server.address().port}`;
+const fixtures = await serveFixtures(0);
+const api = await serveFakeApi(0);
+const slowApi = await serveFakeApi(0, { delayMs: 10000 });
+const downApi = await serveFakeApi(0);
+const SITE = origin(fixtures);
+const SHOP = `${SITE}/shop`;
+const API = origin(api.server);
+const SLOW_API = origin(slowApi.server);
+const DOWN_API = origin(downApi.server);
+downApi.server.close();
 const profile = mkdtempSync(join(tmpdir(), "moospause-e2e-"));
 
 const context = await chromium.launchPersistentContext(profile, {
@@ -235,7 +242,7 @@ try {
 	await page.close();
 
 	// 5. Non-shop page.
-	page = await newPage("http://127.0.0.1:4599/blog.html");
+	page = await newPage(`${SITE}/blog.html`);
 	await page.getByRole("button", { name: "Buy now" }).click();
 	await page.waitForTimeout(800);
 	check(
@@ -247,7 +254,7 @@ try {
 	await page.close();
 
 	// 6. Real API mode against a recording fake server.
-	await setSettings({ mockMode: false, apiBaseUrl: "http://127.0.0.1:4600" });
+	await setSettings({ mockMode: false, apiBaseUrl: API });
 	const setLocal = (v) =>
 		worker.evaluate((x) => chrome.storage.local.set(x), v);
 	const getLocal = (k) =>
@@ -258,7 +265,7 @@ try {
 	const sessionFor = (apiBaseUrl) => ({
 		session: { token: "t1", email: "e@x", name: "E", apiBaseUrl },
 	});
-	await setLocal(sessionFor("http://127.0.0.1:4600"));
+	await setLocal(sessionFor(API));
 	page = await newPage(`${SHOP}/en/cart.html`);
 	await page.getByRole("button", { name: "Proceed to checkout" }).click();
 	await inOverlay(page, ".question").waitFor({
@@ -390,8 +397,8 @@ try {
 	await page.close();
 
 	// 7. API down -> fallback question, no error.
-	await setSettings({ apiBaseUrl: "http://127.0.0.1:4601" });
-	await setLocal(sessionFor("http://127.0.0.1:4601"));
+	await setSettings({ apiBaseUrl: DOWN_API });
+	await setLocal(sessionFor(DOWN_API));
 	page = await newPage(`${SHOP}/en/product.html`);
 	await page.getByRole("button", { name: "Buy now" }).click();
 	await inOverlay(page, ".question").waitFor({
@@ -418,7 +425,7 @@ try {
 		JSON.stringify(queued?.map((i) => ({ d: i.decision, c: !!i.check }))),
 	);
 	const sentBefore = api.requests.length;
-	await setSettings({ apiBaseUrl: "http://127.0.0.1:4600" });
+	await setSettings({ apiBaseUrl: API });
 	await page.waitForTimeout(800);
 	check(
 		"session for another server: outbox not sent",
@@ -428,8 +435,8 @@ try {
 	await page.close();
 
 	// 8. API slower than 8 s -> fallback.
-	await setSettings({ apiBaseUrl: "http://127.0.0.1:4602" });
-	await setLocal(sessionFor("http://127.0.0.1:4602"));
+	await setSettings({ apiBaseUrl: SLOW_API });
+	await setLocal(sessionFor(SLOW_API));
 	page = await newPage(`${SHOP}/en/product.html`);
 	const t0 = Date.now();
 	await page.getByRole("button", { name: "Buy now" }).click();
@@ -504,7 +511,7 @@ try {
 	// 11. Options page.
 	page = await context.newPage();
 	await page.setViewportSize({ width: 400, height: 640 });
-	await setSettings({ mockMode: false, apiBaseUrl: "http://127.0.0.1:4600" });
+	await setSettings({ mockMode: false, apiBaseUrl: API });
 	await worker.evaluate(() => chrome.storage.local.remove("session"));
 	await page.goto(`chrome-extension://${extId}/options.html`);
 	await page.waitForTimeout(300);

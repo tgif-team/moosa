@@ -7,15 +7,20 @@ import { base, colors, space } from "@/lib/theme";
 export function StarterChip({
 	label,
 	onPress,
+	count,
+	hint = "Sends this to Moosa",
 }: {
 	label: string;
 	onPress: () => void;
+	/** A number in a small pill after the words ("Sort my purchases 7"). */
+	count?: number;
+	hint?: string;
 }) {
 	return (
 		<Pressable
 			accessibilityRole="button"
-			accessibilityLabel={label}
-			accessibilityHint="Sends this to Moosa"
+			accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
+			accessibilityHint={hint}
 			onPress={onPress}
 			hitSlop={4}
 			style={({ pressed }) => [
@@ -27,6 +32,11 @@ export function StarterChip({
 			<Text variant="amount" tone="onDark">
 				{label}
 			</Text>
+			{count !== undefined ? (
+				<Text variant="tag" style={styles.count}>
+					{count}
+				</Text>
+			) : null}
 		</Pressable>
 	);
 }
@@ -35,10 +45,22 @@ const styles = StyleSheet.create({
 	chip: {
 		minHeight: 44,
 		paddingHorizontal: space.lg,
-		justifyContent: "center",
+		flexDirection: "row",
+		alignItems: "center",
+		gap: space.sm,
 		backgroundColor: colors.onDarkTrack,
 		borderWidth: StyleSheet.hairlineWidth,
 		borderColor: colors.onDarkLine,
 	},
 	pressed: { transform: [{ scale: 0.97 }] },
+	count: {
+		minWidth: 22,
+		paddingHorizontal: 7,
+		paddingVertical: 3,
+		borderRadius: 11,
+		overflow: "hidden",
+		textAlign: "center",
+		color: colors.ink,
+		backgroundColor: colors.onDark,
+	},
 });

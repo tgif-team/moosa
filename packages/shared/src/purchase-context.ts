@@ -35,6 +35,7 @@ export const purchaseContextSourceSchema = z.enum([
 	"card",
 	"transaction",
 	"chat",
+	"later",
 ]);
 export type PurchaseContextSource = z.infer<typeof purchaseContextSourceSchema>;
 
@@ -47,6 +48,8 @@ export const purchaseContextSchema = z.object({
 	source: purchaseContextSourceSchema,
 	decidedBy: z.enum(["user", "ai"]),
 	updatedAt: dateTimeSchema,
+	/** True when saved after the purchase's day settled (never moved its score). */
+	late: z.boolean().optional(),
 });
 export type PurchaseContext = z.infer<typeof purchaseContextSchema>;
 
@@ -65,7 +68,7 @@ export const putPurchaseContextSchema = z
 			.max(PURCHASE_CONTEXT_NOTE_MAX)
 			.nullable()
 			.optional(),
-		source: z.enum(["card", "transaction"]).optional(),
+		source: z.enum(["card", "transaction", "later"]).optional(),
 	})
 	.strict()
 	.refine((b) => b.kind !== undefined || b.note !== undefined, {

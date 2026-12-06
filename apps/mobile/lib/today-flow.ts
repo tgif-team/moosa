@@ -16,8 +16,12 @@ import { moneyHref } from "./period-dates";
  *   a tap, for whoever wants more.
  */
 
-/** The task cards, most useful first. Only the first pending one shows. */
-export const TASK_ORDER = ["day", "who", "checkin", "week", "trained"] as const;
+/**
+ * The task cards, most useful first. Only the first pending one shows.
+ * "day" is one slim row (#265): the purchases that still move today's or
+ * yesterday's score. Every other question lives in the deck, from Money.
+ */
+export const TASK_ORDER = ["day", "checkin", "week", "trained"] as const;
 export type TaskKey = (typeof TASK_ORDER)[number];
 
 export type TaskState = Record<TaskKey, boolean>;

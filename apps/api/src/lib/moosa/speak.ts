@@ -10,12 +10,19 @@ import {
 	transactionFlags,
 	transactions,
 } from "@moosa/db";
-import { MOOSA_SENDER_ID, type Money, type MoosaMessage } from "@moosa/shared";
+import {
+	MOOSA_SENDER_ID,
+	type Money,
+	type MoosaMessage,
+	type Pattern,
+} from "@moosa/shared";
 import { z } from "zod";
 import { type Answer, decide } from "../decide";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
 import { hiddenKeys, maskPeople } from "../money/store";
+import { loadPatternDay } from "../notify/pattern-load";
+import { patternBody } from "../notify/pattern-text";
 import { getUserGoals } from "../pause/goals";
 import { keptLine, loadRoom } from "../pause/room";
 import { inferCategory, matchGoals } from "../pause/rules";
@@ -50,6 +57,15 @@ export type SpeakDeps = {
 	composeNudge: typeof composeNudge;
 	loadOption: typeof loadOption;
 	loadPauseOption: typeof loadPauseOption;
+	/** An active pattern not marked "fine", with the goal that covers it. */
+	findPattern(
+		userId: string,
+		patternId: string,
+		at: Date,
+	): Promise<{
+		pattern: Pattern;
+		goal: { id: string; words: string } | null;
+	} | null>;
 	findCheck(
 		userId: string,
 		checkId: string,
@@ -116,6 +132,16 @@ const defaults: SpeakDeps = {
 	composeNudge,
 	loadOption,
 	loadPauseOption,
+	findPattern: async (userId, patternId, at) => {
+		const { patterns, data } = await loadPatternDay(userId, at);
+		const pattern = patterns.find((p) => p.id === patternId);
+		if (!pattern) return null;
+		const goal = data.goals.find((g) => g.id === pattern.coveredByGoalId);
+		return {
+			pattern,
+			goal: goal ? { id: goal.id, words: goal.originalWords } : null,
+		};
+	},
 	findCheck: async (userId, checkId) => {
 		const [row] = await db
 			.select({
@@ -212,12 +238,34 @@ const defaults: SpeakDeps = {
 			.where(eq(moosaMessages.id, messageId));
 	},
 	insertMessage: async (row) => {
-		const [inserted] = await db
-			.insert(moosaMessages)
-			.values(row)
-			.onConflictDoNothing()
-			.returning({ id: moosaMessages.id, createdAt: moosaMessages.createdAt });
-		return inserted ?? null;
+		const insert = async (on: Pick<typeof db, "insert">) => {
+			const [inserted] = await on
+				.insert(moosaMessages)
+				.values(row)
+				.onConflictDoNothing()
+				.returning({
+					id: moosaMessages.id,
+					createdAt: moosaMessages.createdAt,
+				});
+			return inserted ?? null;
+		};
+		const { trigger } = row;
+		if (trigger.type !== "pattern") return insert(db);
+		// Once per pattern per day, also when two servers tick at the same time:
+		// no unique index covers this, so the check holds a lock.
+		return db.transaction(async (tx) => {
+			await tx.execute(
+				sql`select pg_advisory_xact_lock(hashtextextended(${`pattern-heads-up:${row.userId}`}, 0))`,
+			);
+			const [sent] = await tx
+				.select({ id: moosaMessages.id })
+				.from(moosaMessages)
+				.where(
+					sql`${moosaMessages.userId} = ${row.userId} and ${moosaMessages.trigger}->>'type' = 'pattern' and ${moosaMessages.trigger}->>'patternId' = ${trigger.patternId} and ${moosaMessages.trigger}->>'day' = ${trigger.day}`,
+				)
+				.limit(1);
+			return sent ? null : insert(tx);
+		});
 	},
 	setSeq: async (messageId, seq) => {
 		await db
@@ -333,6 +381,29 @@ export async function speak(
 				await d.setOutcome(nudge.id, "ignored");
 			}
 		}
+	} else if (trigger.type === "pattern") {
+		// A heads-up before the pattern repeats (docs/NOTIFICATIONS.md, push 2).
+		// The pattern is the evidence, so no weekday gate; no model sees it.
+		const at = opts.at ?? new Date();
+		const found = await d.findPattern(userId, trigger.patternId, at);
+		if (!found || found.pattern.verdict === "fine")
+			return { sent: false, reason: "not_found" };
+		const { pattern, goal } = found;
+		const text = patternBody(pattern, goal?.words ?? null);
+		if (!text) return { sent: false, reason: "blocked" };
+		kind = "nudge";
+		body = text;
+		goalWords = goal?.words ?? null;
+		goalId = goal?.id ?? null;
+		evidence = `${pattern.matched} of your last ${pattern.of} ${pattern.situation.label}`;
+		// `outcome` is what the purchase loop and the push data read.
+		decision = { outcome: pattern.category, goalWords };
+		try {
+			option = await d.loadOption(userId, at, pattern.category, opts.position);
+		} catch {
+			console.warn("[moosa] no option");
+		}
+		if (option) decision = { ...decision, option };
 	} else {
 		const isOpen = trigger.type === "open";
 		const at = isOpen ? new Date() : (opts.at ?? new Date());
