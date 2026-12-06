@@ -1378,3 +1378,60 @@ test("sorting purchases delivers an answer that opens the question deck", async 
 	const [answer] = sentAll(calls);
 	assert.equal(moosaAnswerSchema.parse(answer).open, "questions");
 });
+
+test("the answer to the money in picker reaches the write tools with the question before it", async () => {
+	const PICKER = "Which one: 50 000 Ft on 1 Dec or 50 000 Ft on 3 Nov?";
+	const seen: ToolCtx[] = [];
+	const moneyIn: AnyTool = {
+		kind: "write",
+		name: "money_in_set",
+		description: "What a payment in was",
+		args: z.object({ category: z.string() }),
+		card: async (_a, ctx) => {
+			seen.push(ctx);
+			return { ask: "which?" };
+		},
+	};
+	const thread = [
+		mine(3, 60_000, "That 50 000 was my salary"),
+		moosa(4, 50_000, PICKER),
+	];
+	const next = fakes({ thread: async () => thread, tools: () => [moneyIn] }, [
+		round(call("money_in_set", { category: "salary" })),
+		reply("Which one do you mean?"),
+	]);
+	await askMoosa("u1", "the one on 3 Nov", next.deps, at, 5);
+	assert.equal(seen[0]?.earlier, "That 50 000 was my salary");
+	assert.equal(seen[0]?.question, "the one on 3 Nov");
+	assert.ok(!JSON.stringify(next.calls.chats).includes("1 Dec"));
+
+	const later = fakes(
+		{
+			thread: async () => [
+				...thread,
+				mine(5, 40_000, "the one on 3 Nov"),
+				moosa(6, 30_000, "Here it is to confirm."),
+			],
+			tools: () => [moneyIn],
+		},
+		[round(call("money_in_set", { category: "salary" })), reply("Okay.")],
+	);
+	await askMoosa("u1", "and what about rent", later.deps, at, 7);
+	assert.equal(seen[1]?.earlier, undefined);
+});
+
+test("cards made before the honest error are still delivered", async () => {
+	const { calls, deps } = fakes({ tools: () => [categorise] }, [
+		round(call("categorise", { purchase: "p1", category: "groceries" })),
+		reply("You spent 9 999 Ft."),
+		reply("You spent 9 999 Ft."),
+	]);
+	assert.equal(
+		await askMoosa("u1", "the Wolt one was groceries", deps, at, 8),
+		ASK_ERROR,
+	);
+	assert.deepEqual(sentAll(calls), [
+		{ type: "answer", body: ASK_ERROR, reason: "unavailable" },
+		{ type: "proposal", asked: 8, ...cardFor(ID1, "groceries") },
+	]);
+});

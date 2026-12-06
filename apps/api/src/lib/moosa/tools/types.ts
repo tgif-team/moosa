@@ -10,6 +10,7 @@ export type ToolCtx = {
 	lang: Lang;
 	calendar: boolean;
 	question: string;
+	earlier?: string;
 	history: HistoryTurn[];
 	pack: AskPack;
 	refs: AskRefs;

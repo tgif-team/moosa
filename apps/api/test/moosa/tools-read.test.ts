@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { maskPeople } from "../../src/lib/money/store";
 import type { AskPack, AskRefs } from "../../src/lib/moosa/ask";
 import type { PurchaseRow } from "../../src/lib/moosa/purchases";
 import type { ReportData, ReportRow } from "../../src/lib/moosa/report";
@@ -63,6 +64,7 @@ const tools = (deps: Parameters<typeof readTools>[0] = {}) => {
 		reportData: async () => data([]),
 		purchases: async () => [],
 		lookup: async () => ({ what: "none", count: 0 }),
+		realNames: async () => new Map(),
 		...deps,
 	});
 	const by = (name: string) => {
@@ -325,10 +327,9 @@ test("person payment is masked", async () => {
 		}),
 	];
 	const ctx = ctxOf();
-	const out = await tools({ purchases: async () => rows }).by("purchases")(
-		{ from: "2026-12-01", to: "2026-12-06" },
-		ctx,
-	);
+	const out = await tools({
+		purchases: async () => maskPeople(rows, new Map()),
+	}).by("purchases")({ from: "2026-12-01", to: "2026-12-06" }, ctx);
 	const text = JSON.stringify(out) + JSON.stringify([...ctx.refs.purchases]);
 	assert.ok(!/gaspar/i.test(text), text);
 });
@@ -464,6 +465,21 @@ test("an uncategorised shop the user names is found, masked and marked named", a
 	assert.equal(out.rows[0]?.named, true);
 	assert.equal(out.rows[0]?.merchant, null);
 	assert.ok(!/cooltour/i.test(JSON.stringify(out.rows)), "no raw name");
+	assert.equal(ctx.refs.purchases.get("r1")?.named, true);
+});
+
+test("a shop word that is only part of a name, or too short, finds nothing", async () => {
+	for (const [question, shop] of [
+		["how much at cool", "cool"],
+		["how much at co", "co"],
+	]) {
+		const out = (await tools({ purchases: async () => [coolTour()] }).by(
+			"purchases",
+		)({ from: "2026-12-01", to: "2026-12-06", shop }, ctxOf({ question }))) as {
+			count: number;
+		};
+		assert.equal(out.count, 0, shop);
+	}
 });
 
 test("an uncategorised shop the user did not name is not found", async () => {
@@ -483,14 +499,30 @@ test("a person payment the user names is found and still masked", async () => {
 		merchantName: "GASPAR ANNA",
 		merchantRaw: "GASPAR ANNA",
 	});
-	const ctx = ctxOf({ question: "what did i send to gaspar anna" });
-	const out = await tools({ purchases: async () => [row] }).by("purchases")(
-		{ from: "2026-12-01", to: "2026-12-06", shop: "gaspar" },
+	const masked = maskPeople([row], new Map());
+	assert.ok(!/gaspar/i.test(JSON.stringify(masked)));
+	const ctx = ctxOf({ question: "what did i send to Gáspár Anna" });
+	const out = await tools({
+		purchases: async () => masked,
+		realNames: async () => new Map([[row.id, "GASPAR ANNA"]]),
+	}).by("purchases")(
+		{ from: "2026-12-01", to: "2026-12-06", shop: "gáspár" },
 		ctx,
 	);
 	const text = JSON.stringify(out) + JSON.stringify([...ctx.refs.purchases]);
 	assert.equal((out as { count: number }).count, 1);
-	assert.ok(!/gaspar/i.test(text), text);
+	assert.ok(!/gaspar|gáspár/i.test(text), text);
+	assert.equal(ctx.refs.purchases.get("r1")?.named, true);
+	const unasked = await tools({
+		purchases: async () => masked,
+		realNames: async () => {
+			throw new Error("names read without the user naming anyone");
+		},
+	}).by("purchases")(
+		{ from: "2026-12-01", to: "2026-12-06", shop: "gaspar" },
+		ctxOf({ question: "who did i send money to" }),
+	);
+	assert.equal((unasked as { count: number }).count, 0);
 });
 
 test("open_questions hands out ids and goals, never a name", async () => {

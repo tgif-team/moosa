@@ -128,7 +128,7 @@ export type ChangeDeps = {
 	shopLike: (userId: string, transactionId: string) => Promise<boolean>;
 };
 
-async function realNames(userId: string, from: string, to: string) {
+export async function realNames(userId: string, from: string, to: string) {
 	const rows = await db
 		.select({
 			id: transactions.id,
@@ -379,7 +379,7 @@ async function grounded(
 		const c =
 			found.purchases.find((p) => p.ref === ref) ??
 			(await fromRefs(ref, entry.id));
-		if (!c || !(c.viewing || points(c))) return null;
+		if (!c || !(c.viewing || entry.named || points(c))) return null;
 		const twin =
 			!c.viewing &&
 			!heard.amount(c) &&
@@ -653,6 +653,12 @@ async function grounded(
 				if (await d.shopLike(userId, hit.id))
 					return { line: LABEL_NOT_PERSON, reason: "clarify" };
 				const note = question.slice(0, 280);
+				const was = (await d.state(userId, {
+					type: "rule_set",
+					like: { side: "out", id: hit.id },
+					category: "",
+					note,
+				})) as { category?: string | null; goalId?: string | null } | null;
 				return {
 					body: "Remember this?",
 					title: "Every payment to this person",
@@ -661,8 +667,9 @@ async function grounded(
 					action: {
 						type: "rule_set",
 						like: { side: "out", id: hit.id },
-						category: "",
+						category: was?.category ?? "",
 						note,
+						...(was?.goalId && { goalId: was.goalId }),
 					},
 				};
 			}

@@ -1,8 +1,9 @@
 import type { MoosaCard } from "@moosa/shared";
 import { type ZodType, z } from "zod";
 import { type ChatMessage, chatWithTools, type ToolSpec } from "../llm";
+import { numbersIn } from "../review/insight";
 import { TONE_RULES } from "../tone";
-import { asksUser, guardWhy } from "./ask";
+import { asksUser, guardWhy, shortAmounts } from "./ask";
 import type { AnyTool, ToolCtx, ToolOutput } from "./tools/types";
 
 export const ASK_MODEL = "mistral-medium-latest";
@@ -46,8 +47,20 @@ export type AgentOutcome =
 			steps: number;
 			tools: string[];
 	  }
-	| { by: "code"; body: string; steps: number; tools: string[] }
-	| { by: "error"; why: string; steps: number; tools: string[] };
+	| {
+			by: "code";
+			body: string;
+			cards: MoosaCard[];
+			steps: number;
+			tools: string[];
+	  }
+	| {
+			by: "error";
+			why: string;
+			cards: MoosaCard[];
+			steps: number;
+			tools: string[];
+	  };
 
 const replyArgs = z.object({
 	body: z.string(),
@@ -91,7 +104,11 @@ async function use(
 	raw: string,
 	ctx: ToolCtx,
 	cards: MoosaCard[],
-): Promise<{ out: ToolOutput } | { picker: string } | { open: "questions" }> {
+): Promise<
+	| { out: ToolOutput; carded?: true }
+	| { picker: string }
+	| { open: "questions" }
+> {
 	if (!tool) return { out: { error: "unknown tool" } };
 	const args = argsOf(tool.args, raw);
 	if ("error" in args) return { out: args };
@@ -104,7 +121,7 @@ async function use(
 		const key = JSON.stringify(made.card.action);
 		if (!cards.some((c) => JSON.stringify(c.action) === key))
 			cards.push(made.card);
-		return { out: { shown: made.card.title } };
+		return { out: { shown: made.card.title }, carded: true };
 	} catch {
 		return { out: { error: "could not read" } };
 	}
@@ -125,6 +142,8 @@ export async function runAgent(
 	let steps = 0;
 	let refused = false;
 	let opened = false;
+	const told = `${ctx.earlier ?? ""} ${ctx.question}`;
+	const said = [...numbersIn(told), ...shortAmounts(told)];
 
 	const judge = (
 		body: string,
@@ -134,6 +153,7 @@ export async function runAgent(
 			guardWhy(body.replace(LIST_MARKER, "- "), {
 				pack: ctx.pack,
 				tools: outputs,
+				said,
 			}) ?? (asksUser(body) ? "it asks the user to share something" : null);
 		if (why === null)
 			return {
@@ -145,7 +165,7 @@ export async function runAgent(
 				tools,
 				...(opened && { open: "questions" as const }),
 			};
-		if (refused) return { by: "error", why, steps, tools };
+		if (refused) return { by: "error", why, cards, steps, tools };
 		refused = true;
 		return why;
 	};
@@ -170,7 +190,7 @@ export async function runAgent(
 		];
 		while (steps <= AGENT_MAX_ROUNDS + (refused ? 1 : 0)) {
 			if (now() - start > AGENT_BUDGET_MS)
-				return { by: "error", why: "TimeoutError", steps, tools };
+				return { by: "error", why: "TimeoutError", cards, steps, tools };
 			steps++;
 			const { content, toolCalls } = await chat({
 				model: ASK_MODEL,
@@ -206,11 +226,17 @@ export async function runAgent(
 				...toolCalls.filter((c) => c.name !== "reply"),
 				...toolCalls.filter((c) => c.name === "reply"),
 			];
+			let unseen = false;
 			for (const call of ordered) {
 				let out: ToolOutput;
 				if (call.name === "reply") {
 					const args = argsOf(replyArgs, call.arguments);
 					if ("error" in args) out = args;
+					else if (unseen)
+						out = {
+							refused:
+								"read the results of your other tool calls first, then call reply on its own",
+						};
 					else {
 						const judged = judge(args.data.body, args.data.suggestions);
 						if (typeof judged !== "string") return judged;
@@ -226,11 +252,14 @@ export async function runAgent(
 						cards,
 					);
 					if ("picker" in used)
-						return { by: "code", body: used.picker, steps, tools };
+						return { by: "code", body: used.picker, cards, steps, tools };
 					if ("open" in used) {
 						opened = true;
 						out = { shown: "the question deck button" };
-					} else out = used.out;
+					} else {
+						out = used.out;
+						if (!used.carded) unseen = true;
+					}
 					if (!("error" in out)) outputs.push(out);
 				}
 				messages.push({
@@ -246,13 +275,13 @@ export async function runAgent(
 					content: `Your reply was refused: ${retry}. Use only numbers written in the tool results, exactly as written.`,
 				});
 		}
-		return { by: "error", why: "no reply", steps, tools };
+		return { by: "error", why: "no reply", cards, steps, tools };
 	} catch (error) {
 		const why = !(error instanceof Error)
 			? String(error)
 			: error.name === "TimeoutError" || error.name === "AbortError"
 				? error.name
 				: error.message;
-		return { by: "error", why, steps, tools };
+		return { by: "error", why, cards, steps, tools };
 	}
 }

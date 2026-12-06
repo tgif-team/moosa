@@ -190,6 +190,7 @@ test("picker ends the turn", async () => {
 	assert.deepEqual(out, {
 		by: "code",
 		body: picker,
+		cards: [],
 		steps: 1,
 		tools: ["split"],
 	});
@@ -396,4 +397,108 @@ test("an answer without open_deck carries no open", async () => {
 	const { chat } = script([reply("Hello.")]);
 	const out = await run(chat);
 	assert.ok(out.by === "model" && !("open" in out));
+});
+
+test("a reply next to a read waits for the read's result", async () => {
+	const { calls, chat } = script([
+		round(
+			call("spending", { from: "2026-11-01", to: "2026-11-30" }),
+			call("reply", { body: "You spent a lot.", suggestions: [] }),
+		),
+		reply("You spent 61200."),
+	]);
+	const out = await run(chat);
+	assert.equal(out.by, "model");
+	assert.equal(out.by === "model" ? out.body : null, "You spent 61200.");
+	assert.equal(out.steps, 2);
+	const [read, refused] = toolMessages(calls[1]).map((m) =>
+		JSON.parse(m.content),
+	);
+	assert.equal(read.total, "61200");
+	assert.match(refused.refused, /read the results/);
+});
+
+test("a reply next to a write that asks back waits for the ask", async () => {
+	const asking: AnyTool = {
+		...categorise,
+		card: async () => ({ ask: "Tell me which payment, and what it was." }),
+	};
+	const { calls, chat } = script([
+		round(
+			call("categorise", { purchase: "p1", category: "groceries" }),
+			call("reply", { body: "Here is the card.", suggestions: [] }),
+		),
+		reply("Which payment do you mean?"),
+	]);
+	const out = await run(chat, [asking]);
+	assert.equal(out.by, "model");
+	assert.equal(
+		out.by === "model" ? out.body : null,
+		"Which payment do you mean?",
+	);
+	assert.equal(calls.length, 2);
+	assert.deepEqual(JSON.parse(toolMessages(calls[1])[0]?.content ?? ""), {
+		ask: "Tell me which payment, and what it was.",
+	});
+});
+
+test("a reply next to cards only is accepted in the same round", async () => {
+	const { calls, chat } = script([
+		round(
+			call("categorise", { purchase: "p1", category: "groceries" }),
+			call("reply", { body: "Tap the card to save it.", suggestions: [] }),
+		),
+	]);
+	const out = await run(chat, [categorise]);
+	assert.equal(out.by, "model");
+	assert.deepEqual(out.by === "model" ? out.cards : null, [card]);
+	assert.equal(calls.length, 1);
+});
+
+test("the user's own numbers pass the guard", async () => {
+	const budget: AnyTool = {
+		...categorise,
+		name: "budget",
+		args: z.object({ amount: z.string() }),
+	};
+	for (const question of [
+		"set my budget to 250 000",
+		"set my budget to 250k",
+	]) {
+		const { chat } = script([
+			round(call("budget", { amount: "250000" })),
+			reply("Here's a card for a 250 000 Ft budget."),
+		]);
+		const out = await runAgent(
+			{ ctx: { ...ctx, question }, tools: [budget], context: {} },
+			{ chat },
+		);
+		assert.equal(out.by, "model", JSON.stringify(out));
+	}
+});
+
+test("cards made before an error or a picker are kept", async () => {
+	const failing = script([
+		round(call("categorise", { purchase: "p1", category: "groceries" })),
+		reply("That is 999."),
+		reply("That is 888."),
+	]);
+	const failed = await run(failing.chat, [categorise]);
+	assert.equal(failed.by, "error");
+	assert.deepEqual(failed.cards, [card]);
+
+	const picker: AnyTool = {
+		...categorise,
+		name: "money_in_set",
+		card: async () => ({ picker: "Which one: a or b?" }),
+	};
+	const picking = script([
+		round(
+			call("categorise", { purchase: "p1", category: "groceries" }),
+			call("money_in_set", { purchase: "x", category: "salary" }),
+		),
+	]);
+	const picked = await run(picking.chat, [categorise, picker]);
+	assert.equal(picked.by, "code");
+	assert.deepEqual(picked.cards, [card]);
 });
