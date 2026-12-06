@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EbTransaction } from "../src/lib/bank/client";
 import { toIncomes, toPurchases } from "../src/lib/bank/map";
+import { cleanMerchant } from "../src/lib/categorise/brands";
+import { savingDestination } from "../src/lib/categorise/savings";
 import {
 	keyOf,
 	looksLikePerson,
@@ -24,7 +26,7 @@ test("money in from others is kept, own movements and pending are not", () => {
 			remittance_information: ["Munkabér november"],
 		}),
 		entry({ debtor: { name: "Kovács Anna" } }),
-		entry({ remittance_information: ["Top-up from Revolut savings vault"] }),
+		entry({ remittance_information: ["Exchanged to EUR"] }),
 		entry({ debtor: { name: "Péntek Gábor" }, status: "PDNG" }),
 		entry({ credit_debit_indicator: "DBIT", creditor: { name: "Lidl" } }),
 		entry({
@@ -45,6 +47,70 @@ test("money in from others is kept, own movements and pending are not", () => {
 			],
 		],
 	);
+});
+
+test("money back from a vault is from_savings", () => {
+	const incomes = toIncomes([
+		entry({ remittance_information: ["Top-up from Revolut savings vault"] }),
+	]);
+	assert.deepEqual(
+		incomes.map((i) => [i.category, i.payerName, i.payerKey]),
+		[["from_savings", "Savings vault", "savingsvault"]],
+	);
+});
+
+test("broker destinations match the stored purchase key", () => {
+	for (const text of ["TRADING 212", "IBKR"]) {
+		const [p] = toPurchases([
+			entry({ credit_debit_indicator: "DBIT", creditor: { name: text } }),
+		]);
+		assert.ok(p);
+		assert.equal(p.category, "saved");
+		assert.equal(savingDestination(text).key, keyOf(p));
+	}
+});
+
+test("a counterparty's name never reaches a saved row", () => {
+	const memo = (m: string, dir: "DBIT" | "CRDT") =>
+		entry({
+			credit_debit_indicator: dir,
+			debtor: { name: "Kovács Anna" },
+			creditor: { name: "Kovács Anna" },
+			remittance_information: [m],
+		});
+	const [p] = toPurchases([memo("To pocket HUF Ski", "DBIT")]);
+	const [i] = toIncomes([memo("Pocket withdrawal HUF Ski", "CRDT")]);
+	assert.ok(p && i);
+	assert.deepEqual(
+		[p.merchantName, i.payerName, p.category, i.category],
+		["Ski", "Ski", "saved", "from_savings"],
+	);
+	assert.equal(keyOf(p), i.payerKey);
+	assert.doesNotMatch(JSON.stringify([p, i]), /Kov|Anna/);
+});
+
+test("a vault move with no counterparty name keeps one destination", () => {
+	const [p] = toPurchases([
+		entry({
+			credit_debit_indicator: "DBIT",
+			remittance_information: ["To pocket HUF Ski"],
+		}),
+	]);
+	const [i] = toIncomes([
+		entry({ remittance_information: ["Pocket withdrawal HUF Ski"] }),
+	]);
+	assert.ok(p && i);
+	assert.equal(p.merchantName, "Ski");
+	assert.equal(keyOf(p), i.payerKey);
+});
+
+test("a vault destination has one key in both directions", () => {
+	assert.equal(
+		savingDestination("To pocket HUF Ski").key,
+		savingDestination("Pocket withdrawal HUF Ski").key,
+	);
+	assert.equal(savingDestination("To savings vault").name, "Savings vault");
+	assert.equal(savingDestination("To savings vault").key, "savingsvault");
 });
 
 test("a payment to a person is a purchase with the same key its income uses", () => {
@@ -140,14 +206,14 @@ const person = (
 
 test("maskPeople hides a person's name on bank and import rows with no category", () => {
 	for (const source of ["bank", "import"]) {
-		const [r] = maskPeople([person(source, null, "Kiss Pista")], new Set());
-		assert.equal(r?.merchantName, "Bank transfer");
-		assert.equal(r?.merchantRaw, "Bank transfer");
+		const [r] = maskPeople([person(source, null, "Kiss Pista")], new Map());
+		assert.equal(r?.merchantName, "a friend");
+		assert.equal(r?.merchantRaw, "a friend");
 	}
 });
 
 test("maskPeople hides a labelled person, keeps a known shop and other sources", () => {
-	const hidden = new Set([keyOf(person("bank", null, "Kiss Pista"))]);
+	const hidden = new Map([[keyOf(person("bank", null, "Kiss Pista")), null]]);
 	const out = maskPeople(
 		[
 			person("bank", "friends", "Kiss Pista"),
@@ -156,7 +222,7 @@ test("maskPeople hides a labelled person, keeps a known shop and other sources",
 		],
 		hidden,
 	);
-	assert.equal(out[0]?.merchantName, "Bank transfer");
+	assert.equal(out[0]?.merchantName, "a friend");
 	assert.equal(out[1]?.merchantName, "Spar");
 	assert.equal(out[2]?.merchantName, "Kiss Pista");
 });
@@ -180,7 +246,83 @@ test("person-like names are hidden, unknown shops keep their name for goal match
 		assert.equal(looksLikePerson(name), false, name);
 	const [shop] = maskPeople(
 		[person("bank", null, "HELL ENERGY SHOP 4411")],
-		new Set(),
+		new Map(),
 	);
 	assert.equal(shop?.merchantName, "HELL ENERGY SHOP 4411");
+});
+
+test("#231: a company the user answered about keeps its name", () => {
+	const uber = {
+		source: "bank",
+		category: "transport",
+		merchantName: "Uber Payments Bv",
+		merchantRaw: "Uber Payments BV",
+	};
+	assert.equal(
+		maskPeople([uber], new Map([[keyOf(uber), null]]))[0]?.merchantName,
+		"Uber Payments Bv",
+	);
+	const kft = person("bank", "groceries", "Kis Bolt Kft");
+	assert.equal(
+		maskPeople([kft], new Map([[keyOf(kft), null]]))[0]?.merchantName,
+		"Kis Bolt Kft",
+	);
+});
+test("a labelled person is named by the user's words, else 'a friend'", () => {
+	const anna = person("bank", "transfer", "Kovács Anna");
+	assert.equal(
+		maskPeople(
+			[anna],
+			new Map([[keyOf(anna), "my half of the skiing trip"]]),
+		)[0]?.merchantName,
+		"my half of the skiing trip",
+	);
+	assert.equal(
+		maskPeople([anna], new Map([[keyOf(anna), null]]))[0]?.merchantName,
+		"a friend",
+	);
+});
+test("a labelled person whose name holds a shop word stays hidden", () => {
+	const bar = person("bank", "restaurant", "Bar Anna");
+	assert.equal(
+		maskPeople([bar], new Map([[keyOf(bar), null]]))[0]?.merchantName,
+		"Bank transfer",
+	);
+});
+test("an unknown one-word shop still reaches goal matching by name", () => {
+	assert.equal(
+		maskPeople([person("bank", null, "Mammut")], new Map())[0]?.merchantName,
+		"Mammut",
+	);
+});
+
+test("a brand inside a person's name does not unmask them", () => {
+	const gaspar = {
+		source: "bank",
+		category: "groceries",
+		merchantName: "Spar",
+		merchantRaw: "GASPAR ANNA",
+	};
+	const kaldi = person("bank", "friends", "KALDI PETER");
+	for (const r of [gaspar, kaldi]) {
+		const out = maskPeople([r], new Map([[keyOf(r), null]]))[0];
+		assert.notEqual(out?.merchantRaw, r.merchantRaw);
+	}
+});
+
+test("an answered brand keeps its name whatever its raw text", () => {
+	for (const merchantRaw of [
+		"MCDONALDS 1234 BUDAPEST",
+		"IBKR LTD",
+		"BIOTECHUSA WEBSHOP",
+		"UBER *EATS PENDING",
+	]) {
+		const merchantName = cleanMerchant(merchantRaw).merchantName;
+		const r = { source: "bank", category: "x", merchantName, merchantRaw };
+		assert.equal(
+			maskPeople([r], new Map([[keyOf(r), null]]))[0]?.merchantName,
+			merchantName,
+			merchantRaw,
+		);
+	}
 });

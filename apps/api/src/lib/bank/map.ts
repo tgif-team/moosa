@@ -1,6 +1,7 @@
 // Bank entries -> purchases, through the CSV importer's rules, so both routes
 // agree on what is spending, a transfer or a fixed cost.
 import { createHash } from "node:crypto";
+import { isSaving, savingDestination } from "../categorise/savings";
 import type { Mapping } from "../import/layout";
 import {
 	type Candidate,
@@ -63,6 +64,16 @@ const MCC: Record<string, string> = {
 	"7922": "entertainment",
 	"7941": "fitness",
 	"7997": "fitness",
+	"5912": "health",
+	"8011": "health",
+	"8021": "health",
+	"8043": "health",
+	"8099": "health",
+	"5941": "fitness",
+	"5311": "shopping",
+	"5331": "shopping",
+	"5811": "restaurant",
+	"4789": "transport",
 };
 
 const merchantOf = (t: EbTransaction) => {
@@ -165,17 +176,26 @@ export function toIncomes(entries: EbTransaction[]): BankIncome[] {
 		const name = t.debtor?.name?.trim() || null;
 		const memo = (t.remittance_information ?? []).join(" ").trim();
 		const text = fold(`${name ?? ""} ${memo}`);
-		if (OWN_MOVEMENT.test(text)) return [];
-		const payerName = name
-			? name.slice(0, 80)
-			: memo
-				? tidyMerchant(scrubDescription(memo))
-				: null;
+		const saving = isSaving(text)
+			? savingDestination(
+					[name ?? "", memo].filter((t) => isSaving(fold(t))).join(" "),
+				)
+			: null;
+		if (!saving && OWN_MOVEMENT.test(text)) return [];
+		const payerName = saving
+			? saving.name
+			: name
+				? name.slice(0, 80)
+				: memo
+					? tidyMerchant(scrubDescription(memo))
+					: null;
 		const payerKey =
+			saving?.key ||
 			merchantKey({
 				merchantName: payerName,
 				merchantRaw: payerName ?? "unknown",
-			}).slice(0, 80) || "unknown";
+			}).slice(0, 80) ||
+			"unknown";
 		const day = (
 			t.transaction_date ??
 			t.booking_date ??
@@ -191,7 +211,7 @@ export function toIncomes(entries: EbTransaction[]): BankIncome[] {
 				currency: t.transaction_amount.currency,
 				payerName,
 				payerKey,
-				category: rule?.[1] ?? null,
+				category: saving ? "from_savings" : (rule?.[1] ?? null),
 				occurredAt: toInstant(day, "12:00"),
 			},
 		];

@@ -166,6 +166,18 @@ test("buildOptions: a rule guess beats the AI", () => {
 	assert.equal(r.options[0]?.id, "rent");
 });
 
+test("buildOptions: a rule guess outside the pool is still offered first", () => {
+	const r = buildOptions({
+		...shop,
+		goals: [],
+		guessed: null,
+		rule: { id: "saved", reason: "The same amount every month" },
+	});
+	assert.equal(r.guess?.id, "saved");
+	assert.equal(r.options[0]?.id, "saved");
+	assert.equal(r.options[0]?.label, "Saved / invested");
+});
+
 test("buildOptions: goal option shown at >= 0.5, pre-selected at >= 0.7", () => {
 	const guessed = (p: number) => ({
 		categories: { fitness: 0.9 },

@@ -4,6 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+
+export { aidLines, savingGoalPick } from "./money-data";
+
 import { knowsKey } from "./knows";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
@@ -45,11 +48,32 @@ export function useCounterpartyOf(transactionId: string | undefined) {
 	});
 }
 
+export function useAids(key: string | null) {
+	const userId = useUser();
+	return useQuery({
+		queryKey: [...moneyKey, "aids", userId, key],
+		queryFn: () =>
+			parseResponse(
+				api.api.money.aids[":key"].$get({ param: { key: key ?? "" } }),
+			),
+		enabled: userId !== undefined && key !== null,
+	});
+}
+
 export function useBudget() {
 	const userId = useUser();
 	return useQuery({
 		queryKey: [...moneyKey, "budget", userId],
 		queryFn: () => parseResponse(api.api.money.budget.$get()),
+		enabled: userId !== undefined,
+	});
+}
+
+export function useSaving() {
+	const userId = useUser();
+	return useQuery({
+		queryKey: [...moneyKey, "saving", userId],
+		queryFn: () => parseResponse(api.api.money.saving.$get()),
 		enabled: userId !== undefined,
 	});
 }
@@ -114,7 +138,19 @@ export const useSetBudget = () =>
 		parseResponse(api.api.money.budget.$put({ json: { amount } })),
 	);
 
+export const useSetSavingGoal = () =>
+	useMoneyChange(({ key, goalId }: { key: string; goalId: string | null }) =>
+		parseResponse(
+			api.api.money.saving[":key"].$put({ param: { key }, json: { goalId } }),
+		),
+	);
+
 export const moneyCopy = {
+	savingFor: (name: string) => `Which goal is your ${name} for?`,
+	notForAGoal: "Not for a goal",
+	notSure: "Not sure?",
+	dontRemember: "Don't remember",
+	aidsFailed: "Moosa couldn't load that.",
 	moneyIn: "Money in",
 	knownTitle: "What it was",
 	change: "Change",

@@ -15,7 +15,7 @@ import { dayFeels } from "../checkin";
 import { shopName } from "../habits/claims";
 import { FIXED_CATEGORIES } from "../import/normalise";
 import { localDay } from "../import/values";
-import { keyOf, labelsOf, maskPeople } from "../money/store";
+import { hiddenKeys, keyOf, maskPeople } from "../money/store";
 import { LONG_DAY_HOURS } from "../patterns/similar";
 import { dbPatternStore } from "../patterns/store";
 import { exceptionKind } from "../review/exceptions";
@@ -60,12 +60,8 @@ async function rowsFor(
 		const d = localDay(r.occurredAt);
 		return d >= from && d <= to;
 	});
-	const labels = await labelsOf(userId).catch(() => new Map());
-	const hidden = new Set(
-		[...labels.values()]
-			.filter((l) => l.direction === "out")
-			.map((l) => l.key as string),
-	);
+	// #253: payee key → the user's note, for every payee they answered about.
+	const hidden = await hiddenKeys(userId);
 	const said = new Map(
 		(
 			await db
@@ -91,8 +87,9 @@ async function rowsFor(
 	return inRange.map((r) => {
 		// #199: the name is masked before anything leaves; the user's own
 		// words for the payee travel instead (#231 boundary, smallest piece).
-		const label = labelWords(labels.get(`out|${keyOf(r)}`)?.note);
+		const label = labelWords(hidden.get(keyOf(r)));
 		const [masked = r] = maskPeople([r], hidden);
+		const isPerson = masked !== r;
 		const flags = {
 			dateOnly: r.dateOnly ?? false,
 			fixedCost:
@@ -103,9 +100,8 @@ async function rowsFor(
 			amount: r.amount,
 			currency: r.currency,
 			shop:
-				masked.merchantName === "Bank transfer"
-					? "Bank transfer"
-					: shopName({ ...masked, ...flags }),
+				// A person is never named: the user's own words go as the label.
+				isPerson ? "Bank transfer" : shopName({ ...masked, ...flags }),
 			category: r.category,
 			occurredAt: r.occurredAt,
 			...flags,

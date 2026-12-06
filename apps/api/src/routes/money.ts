@@ -7,10 +7,14 @@ import {
 	idSchema,
 	moneyInQuerySchema,
 	setBudgetSchema,
+	setSavingGoalSchema,
 	teachAnswerSchema,
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
+import { memoryAids } from "../lib/categorise/aids";
+import { categoriseStored } from "../lib/categorise/resolve";
+import { savingDestinations, setSavingGoal } from "../lib/categorise/savings";
 import { budgetFor, setBudget } from "../lib/money/budget";
 import {
 	counterpartyOf,
@@ -66,6 +70,28 @@ export const money = new Hono()
 		if (!ask) return c.json({ error: "Unknown person" }, 404);
 		return c.json(ask);
 	})
+	.get("/saving", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		return c.json(await savingDestinations(me));
+	})
+	.put("/saving/:key", zValidator("json", setSavingGoalSchema), async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const key = parseKey(c.req.param("key"));
+		if (!key) return c.json({ error: "Unknown destination" }, 404);
+		const ok = await setSavingGoal(me, key, c.req.valid("json").goalId);
+		if (!ok) return c.json({ error: "Unknown goal" }, 404);
+		refreshLater(me);
+		return c.json({ ok: true });
+	})
+	.get("/aids/:key", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const key = parseKey(c.req.param("key"));
+		if (!key) return c.json({ error: "Unknown person" }, 404);
+		return c.json(await memoryAids(me, key));
+	})
 	.get("/of/:transactionId", async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
@@ -97,6 +123,9 @@ export const money = new Hono()
 				c.req.valid("query").direction,
 			);
 			if (!removed) return c.json({ error: "Unknown person" }, 404);
+			await categoriseStored(me).catch(() =>
+				console.warn("[categorise] stored shops not categorised"),
+			);
 			refreshLater(me);
 			return c.json({ removed });
 		},

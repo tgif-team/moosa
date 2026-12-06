@@ -1,3 +1,4 @@
+import { db, inArray, moneyIn as moneyInTable, sql } from "@moosa/db";
 import { CATEGORY_PRESETS } from "@moosa/shared";
 import { shopName } from "../habits/claims";
 import { localDay } from "../import/values";
@@ -11,6 +12,8 @@ import type { AskRefs, AskReply } from "./ask";
 import {
 	dayLabel,
 	loadPurchases,
+	loadPurchasesByIds,
+	mainCurrency,
 	type PackPurchase,
 	type PurchaseRow,
 	packPurchase,
@@ -143,10 +146,28 @@ export type LookupDeps = {
 			reason: string | null;
 		}[]
 	>;
+	byIds: (userId: string, ids: string[]) => Promise<PurchaseRow[]>;
+	moneyIn: (
+		userId: string,
+		ids: string[],
+	) => Promise<{ amount: string; currency: string }[]>;
 };
 
 const defaults: LookupDeps = {
 	purchases: loadPurchases,
+	byIds: loadPurchasesByIds,
+	moneyIn: async (userId, ids) =>
+		ids.length === 0
+			? []
+			: db
+					.select({
+						amount: moneyInTable.amount,
+						currency: moneyInTable.currency,
+					})
+					.from(moneyInTable)
+					.where(
+						sql`${moneyInTable.userId} = ${userId} and ${inArray(moneyInTable.id, ids)}`,
+					),
 	day: async (userId, date) => {
 		const { days } = await getReviewDays(userId, date, date);
 		return days[0] ? insightInput(days[0].review) : null;
@@ -210,15 +231,7 @@ async function purchasesFound(
 				(!merchant || (shopName(r) ?? "").toLowerCase().includes(merchant)),
 		)
 		.sort(byNewest);
-	const sums = new Map<string, { n: number; total: number }>();
-	for (const r of matches) {
-		const s = sums.get(r.currency) ?? { n: 0, total: 0 };
-		sums.set(r.currency, { n: s.n + 1, total: s.total + Number(r.amount) });
-	}
-	const [currency, main] = [...sums].sort((a, b) => b[1].n - a[1].n)[0] ?? [
-		null,
-		{ total: 0 },
-	];
+	const { currency, total } = mainCurrency(matches);
 	return {
 		what: "purchases",
 		from,
@@ -227,7 +240,7 @@ async function purchasesFound(
 		...(category && { category }),
 		...(merchant && { merchant }),
 		count: matches.length,
-		total: main.total.toFixed(2),
+		total,
 		currency,
 		rows: packRows(matches, today, refs),
 	};
@@ -257,6 +270,32 @@ async function dayFound(
 	};
 }
 
+async function toldFound(
+	userId: string,
+	lookup: AskReply["lookup"],
+	today: string,
+	refs: AskRefs,
+	d: LookupDeps,
+) {
+	const links = (lookup.told ?? [])
+		.map((ref) => refs.told.get(ref))
+		.filter((l) => l !== undefined);
+	if (links.length === 0) return { what: "told", count: 0 };
+	const ids = [...new Set(links.flatMap((l) => l.purchases))];
+	const incomeIds = [...new Set(links.flatMap((l) => l.moneyIn))];
+	const rows = (await d.byIds(userId, ids)).sort(byNewest);
+	const income = await d.moneyIn(userId, incomeIds);
+	const found = mainCurrency(income);
+	return {
+		what: "told",
+		words: links.map((l) => l.words),
+		count: rows.length,
+		...mainCurrency(rows),
+		rows: packRows(rows, today, refs),
+		moneyIn: income.length ? { count: income.length, ...found } : null,
+	};
+}
+
 async function pausesFound(userId: string, today: string, d: LookupDeps) {
 	const rows = (await d.pauses(userId)).slice(0, PAUSES_MAX).map((p) => ({
 		day: dayLabel(localDay(new Date(p.at)), today),
@@ -282,6 +321,8 @@ export async function runLookup(
 		if (lookup.what === "day")
 			return await dayFound(userId, lookup, today, refs, d);
 		if (lookup.what === "pauses") return await pausesFound(userId, today, d);
+		if (lookup.what === "told")
+			return await toldFound(userId, lookup, today, refs, d);
 	} catch {
 		console.warn("[moosa] lookup failed", lookup.what);
 	}

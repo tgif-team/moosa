@@ -154,6 +154,13 @@ test("rowTag puts fixed cost first, then the answer, then the goal", () => {
 	);
 	assert.deepEqual(
 		rowTag(
+			{ fixedCost: true, category: "saved", contextKind: null },
+			undefined,
+		),
+		{ label: "saved", variant: "soft" },
+	);
+	assert.deepEqual(
+		rowTag(
 			{ fixedCost: true, category: "bills", contextKind: "planned" },
 			undefined,
 		),

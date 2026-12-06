@@ -479,6 +479,28 @@ test("checkInCard gives swap and saving goals their own shape", () => {
 		"Yesterday",
 	);
 	assert.equal(weekly.headline?.note, "this week, by 13 December 2026");
+
+	const tracked = checkInCard(
+		{
+			type: "save_toward",
+			goalId: "g5",
+			label: "car fund",
+			target: { amount: "200000", currency: "HUF" },
+			by: "2027-03-01",
+			daysLeft: 86,
+			perDayNeeded: { amount: "1000", currency: "HUF" },
+			saved: { amount: "120000", currency: "HUF" },
+			status: "on_track",
+		},
+		"Yesterday",
+	);
+	assert.deepEqual(tracked.status, { label: "On track", tone: "good" });
+	assert.equal(tracked.bar?.value, 0.6);
+	assert.ok(
+		tracked.headline?.note
+			.replace(/[^\x20-\x7e]/g, " ")
+			.startsWith("of 200 000 Ft, by "),
+	);
 });
 
 // ---- Transaction detail ----

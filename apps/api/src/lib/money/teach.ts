@@ -29,6 +29,7 @@ import { aiUsesPurchaseDetails } from "../settings";
 import {
 	asksFor,
 	bankPurchases,
+	guessOfKey,
 	keyOf,
 	labelsOf,
 	looksLikePerson,
@@ -238,7 +239,7 @@ export function buildOptions(input: {
 		...(guessed ? byChance : [...usual, ...pool]),
 	].filter((id): id is string => Boolean(id));
 	const ids = [...new Set(order)].filter(
-		(id) => pool.includes(id) || goalOf(id) !== null,
+		(id) => pool.includes(id) || goalOf(id) !== null || id === rule?.id,
 	);
 	const all = ids.map((id) => ({
 		id,
@@ -484,11 +485,13 @@ export async function teachAsk(
 		subject,
 		goals: ctx.goals,
 	};
-	const rule = ruleGuess({
-		...base,
-		payments: ctx.payments,
-		paidThem: ctx.paidThem,
-	});
+	const rule =
+		ruleGuess({
+			...base,
+			payments: ctx.payments,
+			paidThem: ctx.paidThem,
+		}) ??
+		(ask.guess ? { id: ask.guess.category, reason: ask.guess.why } : null);
 	const guessed = await modelGuess(
 		userId,
 		ask.key,
@@ -645,6 +648,10 @@ export async function teachOne(
 			count: payments.length,
 			total: { amount: (cents / 100).toFixed(2), currency: last.currency },
 			lastAt: last.occurredAt.toISOString(),
+			guess:
+				direction === "out" && !ctx.labels.get(`out|${key}`)?.category
+					? await guessOfKey(userId, key, name)
+					: null,
 		},
 		deps,
 	);
@@ -701,7 +708,16 @@ export async function saveAnswer(
 	const goalId = id ? goalOf(id) : null;
 	if (goalId && !goals.some((g) => g.id === goalId))
 		return { ok: false, status: 400, error: "That goal isn't yours." };
-	if (id && !goalId && !pool.includes(id) && id !== FALLBACK[direction])
+	const offered = ask.options.concat(ask.more).some((o) => o.id === id);
+	const forgot = direction === "out" && id === "dont_remember";
+	if (
+		id &&
+		!goalId &&
+		!pool.includes(id) &&
+		!offered &&
+		!forgot &&
+		id !== FALLBACK[direction]
+	)
 		return { ok: false, status: 400, error: "Pick one of the answers." };
 	// A goal answer still files the shop: under the answer Moosa thought
 	// likeliest among the plain ones, or "Other".

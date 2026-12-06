@@ -8,6 +8,8 @@ import {
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
+import { keyOf } from "../lib/categorise/names";
+import { sharedAnswers } from "../lib/categorise/shared";
 import { buildContext } from "../lib/context";
 import { dateOnlyIds } from "../lib/date-only";
 import { refreshLater } from "../lib/moosa/refresh";
@@ -93,9 +95,14 @@ export const transactions = new Hono()
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		const parsed = parseNotification(c.req.valid("json").text);
 		if (!parsed) return c.json({ error: "Unknown notification format" }, 400);
-		parsed.category = await notificationCategory(parsed, () =>
-			aiUsesPurchaseDetails(me),
-		);
+		const key = keyOf({
+			merchantName: parsed.merchantName,
+			merchantRaw: parsed.merchantRaw,
+		});
+		parsed.category =
+			parsed.category ??
+			(await sharedAnswers([key])).get(key) ??
+			(await notificationCategory(parsed, () => aiUsesPurchaseDetails(me)));
 		const [row] = await db
 			.insert(table)
 			.values({

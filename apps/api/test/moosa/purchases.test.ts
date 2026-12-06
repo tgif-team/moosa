@@ -59,11 +59,14 @@ test("a purchase is shaped for the model without ids or private names", () => {
 test("a title always names something", () => {
 	assert.equal(purchaseTitle(row({}), TODAY), "Wolt · 4 890 Ft · yesterday");
 	assert.equal(
-		purchaseTitle(row({ merchantName: null }), TODAY),
+		purchaseTitle(row({ merchantName: null, merchantRaw: "CARD" }), TODAY),
 		"Food delivery · 4 890 Ft · yesterday",
 	);
 	assert.equal(
-		purchaseTitle(row({ merchantName: null, category: null }), TODAY),
+		purchaseTitle(
+			row({ merchantName: null, merchantRaw: "CARD", category: null }),
+			TODAY,
+		),
 		"A purchase · 4 890 Ft · yesterday",
 	);
 	assert.equal(
