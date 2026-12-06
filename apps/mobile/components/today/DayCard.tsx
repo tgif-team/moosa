@@ -105,7 +105,7 @@ const ROW_GAP = space.rowGap;
 export type DayCardProps = {
 	review: TodayResponse;
 	day: ReviewDay;
-	/** #237: the card has nothing to show (nothing to ask, or its run ended). */
+	/** #237: the run has ended and closed, so Today can show the next task. */
 	onIdle?: () => void;
 };
 
@@ -250,14 +250,7 @@ export function DayCard({ review, day, onIdle }: DayCardProps) {
 			},
 		});
 
-	const idle = now.side === "none";
-	const idleRef = useRef(onIdle);
-	idleRef.current = onIdle;
-	useEffect(() => {
-		if (idle) idleRef.current?.();
-	}, [idle]);
-
-	if (idle) return null;
+	if (now.side === "none") return <Idle onIdle={onIdle} />;
 
 	const swapIn = reduced ? FADE_IN : TRAVEL_IN;
 	const swapOut = reduced ? FADE_OUT : TRAVEL_OUT;
@@ -564,3 +557,11 @@ const styles = StyleSheet.create({
 	given: { flexDirection: "row", alignItems: "center", gap: space.sm },
 	settled: { gap: space.md, justifyContent: "center" },
 });
+
+/** Nothing to ask: tells Today once, so the next task can take the place. */
+function Idle({ onIdle }: { onIdle?: () => void }) {
+	useEffect(() => {
+		onIdle?.();
+	}, [onIdle]);
+	return null;
+}
