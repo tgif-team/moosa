@@ -27,7 +27,7 @@ import { formatMoney } from "../money";
 import { patternService } from "../patterns/default";
 import { localDay, shiftDay } from "../patterns/similar";
 import { getUserGoals } from "../pause/goals";
-import { isSameMerchant, PLACES, type Place } from "./alternatives";
+import { isSameMerchant, PLACES, type Place, topPrice } from "./alternatives";
 import { fittingNearby, OSM_ATTRIBUTION, placesAround } from "./osm";
 import {
 	cardUrl,
@@ -96,7 +96,7 @@ function keptBy(
 	const paid = purchases.find(
 		(t) =>
 			t.occurredAt >= new Date(choice.createdAt.getTime() - 60_000) &&
-			place.merchantNames.some(
+			[place.name, ...place.merchantNames].some(
 				(n) =>
 					isSameMerchant(t.merchantName ?? t.merchantRaw, n) ||
 					isSameMerchant(t.merchantRaw, n),
@@ -363,6 +363,12 @@ export async function echoFor(
 	const toward =
 		goal?.type === "save_toward" ? goalShort(goal.originalWords) : null;
 	const kept = keptBy(latest, purchases);
+	const place = placeById(latest.placeId);
+	const top = place ? topPrice(place, latest.currency ?? "HUF") : null;
+	const price: Money | null =
+		top === null
+			? null
+			: { amount: String(top), currency: latest.currency ?? "HUF" };
 	if (kept)
 		return {
 			echo: {
@@ -370,6 +376,7 @@ export async function echoFor(
 				placeName: latest.placeName,
 				goalId: goal?.id ?? null,
 				kept,
+				price,
 				line: toward
 					? `You picked ${latest.placeName}, ${ft(kept)} back toward ${toward}.`
 					: `You picked ${latest.placeName}, ${ft(kept)} less than usual.`,
@@ -381,6 +388,7 @@ export async function echoFor(
 			placeName: latest.placeName,
 			goalId: goal?.id ?? null,
 			kept: null,
+			price,
 			line: `Going to ${latest.placeName}. Pay there and it counts${toward ? ` toward ${toward}` : ""}.`,
 		},
 	};

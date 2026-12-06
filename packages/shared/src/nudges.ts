@@ -138,6 +138,8 @@ export const nudgeEchoSchema = z.object({
 			placeName: z.string().min(1),
 			goalId: idSchema.nullable(),
 			kept: moneySchema.nullable(),
+			/** What the chosen place costs (its most), for the demo's payment. */
+			price: moneySchema.nullable(),
 		})
 		.nullable(),
 });

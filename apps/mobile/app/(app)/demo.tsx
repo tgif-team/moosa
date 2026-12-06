@@ -1,4 +1,7 @@
+import type { Money } from "@moosa/shared";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { parseResponse } from "hono/client";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet } from "react-native";
 import {
@@ -12,14 +15,16 @@ import {
 	Tag,
 	Text,
 } from "@/components/ui";
-import {
-	useDemoNudge,
-	useInjectNotification,
-	useResetToSeed,
-} from "@/lib/demo";
+import { api } from "@/lib/api";
+import { useInjectNotification, useResetToSeed } from "@/lib/demo";
 import { injectedLine, resetLine, SAMPLE_NOTIFICATIONS } from "@/lib/display";
 import { useDemoGym } from "@/lib/gym";
+import { playDemoNudge } from "@/lib/notifications";
 import { colors, HERO_HEIGHT, space } from "@/lib/theme";
+
+/** A bank notification for the place picked on the nudge card. */
+const payText = (name: string, price: Money) =>
+	`-${Number(price.amount).toLocaleString("hu-HU").replace(/\s/g, " ")} Ft értékben sikeresen vásároltál a ${name.toUpperCase()} kereskedőnél.`;
 
 // Hidden controls for running the demo without a laptop: long-press the logo
 // on Today to get here. Not part of the product, and labelled that way.
@@ -27,7 +32,38 @@ export default function DemoControls() {
 	const router = useRouter();
 	const inject = useInjectNotification();
 	const reset = useResetToSeed();
-	const nudge = useDemoNudge();
+	const [playing, setPlaying] = useState(false);
+	const [played, setPlayed] = useState<string | null>(null);
+	// The choice made on the place card, to pay there in one tap (#272).
+	const { data: echoData } = useQuery({
+		queryKey: ["nudge-echo", "demo"],
+		queryFn: () => parseResponse(api.api.nudges.echo.$get()),
+		refetchInterval: 4000,
+	});
+	const echo = echoData?.echo ?? null;
+	const pay =
+		echo?.status === "going" && echo.price
+			? payText(echo.placeName, echo.price)
+			: null;
+	const play = async () => {
+		if (playing) return;
+		setPlaying(true);
+		setPlayed(null);
+		try {
+			const r = await playDemoNudge(10);
+			setPlayed(
+				r.ok
+					? `Scheduled: "${r.title}"`
+					: r.reason === "permission"
+						? "Notifications are off for Expo Go. Turn them on in Settings, then try again."
+						: "Nothing to nudge about: reset to the seed first.",
+			);
+		} catch {
+			setPlayed("That didn't go through. Check your connection and try again.");
+		} finally {
+			setTimeout(() => setPlaying(false), 10_000);
+		}
+	};
 	const gym = useDemoGym();
 	const [sent, setSent] = useState(0);
 	// One request at a time. A ref, because two quick taps can both run before
@@ -83,6 +119,35 @@ export default function DemoControls() {
 				</Hero>
 			}
 		>
+			<Section title="Tuesday nudge">
+				<Card style={styles.reset}>
+					<Text variant="body">
+						Plays next Tuesday's nudge as a real notification in 10 seconds.
+						Lock the phone or stay here: it buzzes either way.
+					</Text>
+					<Button
+						label={playing ? "Buzzing in 10 s…" : "Play Tuesday 16:40"}
+						onPress={play}
+						loading={playing}
+					/>
+					{played ? (
+						<Text variant="body" accessibilityLiveRegion="polite">
+							{played}
+						</Text>
+					) : null}
+					{pay && echo ? (
+						<Button
+							label={`Pay at ${echo.placeName}`}
+							variant="secondary"
+							onPress={() => send(pay)}
+						/>
+					) : echo?.status === "picked" ? (
+						<Text variant="body" tone="muted">
+							{echo.line}
+						</Text>
+					) : null}
+				</Card>
+			</Section>
 			<Section title="Send a bank notification">
 				<Text variant="body" tone="muted">
 					Tap one to send it. It arrives as a purchase made right now.
@@ -110,32 +175,6 @@ export default function DemoControls() {
 				) : inject.isError ? (
 					<Text variant="body" accessibilityLiveRegion="polite">
 						That one didn't go through. Check your connection and try again.
-					</Text>
-				) : null}
-			</Section>
-			<Section title="Moosa nudge">
-				<Card style={styles.reset}>
-					<Text variant="body">
-						Asks Moosa for a nudge as of last Tuesday 17:15. It arrives as a
-						card on Today, or a banner if the app is in the background.
-					</Text>
-					<Button
-						label="Send demo nudge"
-						onPress={() =>
-							nudge.mutate(undefined, {
-								onSuccess: (r) =>
-									Alert.alert(
-										r.sent ? "Nudge sent" : "Not sent",
-										JSON.stringify("decision" in r ? r.decision : r, null, 2),
-									),
-							})
-						}
-						loading={nudge.isPending}
-					/>
-				</Card>
-				{nudge.isError ? (
-					<Text variant="body" accessibilityLiveRegion="polite">
-						The nudge didn't go through. Check your connection and try again.
 					</Text>
 				) : null}
 			</Section>
