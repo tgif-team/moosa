@@ -22,7 +22,9 @@ import {
 	type TeachSaved,
 	type TeachSubject,
 } from "@moosa/shared";
+import { writeAskQuestions } from "../categorise/questions";
 import { type Answer, decide, type Question } from "../decide";
+import type { SeamDeps } from "../llm-seam";
 import { getUserGoals } from "../pause/goals";
 import { REVIEW_TIME_ZONE } from "../review/load";
 import { localParts } from "../score/util";
@@ -339,7 +341,7 @@ const MISS: Answer = {
 const probs = (a: Answer | undefined) =>
 	a?.type === "choice" && a.choice ? a.probabilities : null;
 
-export type TeachDeps = {
+export type TeachDeps = SeamDeps & {
 	decide?: typeof decide;
 	aiOn?: (userId: string) => Promise<boolean>;
 };
@@ -513,6 +515,7 @@ export async function teachAsk(
 		}),
 		saved: ctx.saved,
 		hint: ctx.hint ?? null,
+		question: null,
 	};
 }
 
@@ -636,7 +639,16 @@ export async function teachAsksFor(
 	const hints = asks.some((a) => a.direction === "in")
 		? await hintsOf(userId, ctx, now)
 		: new Map<string, string>();
-	return Promise.all(asks.map((a) => enrich(userId, ctx, a, hints, deps)));
+	const taught = await Promise.all(
+		asks.map((a) => enrich(userId, ctx, a, hints, deps)),
+	);
+	const questions = await writeAskQuestions(userId, taught, deps).catch(
+		() => new Map<string, string>(),
+	);
+	return taught.map((a) => ({
+		...a,
+		question: questions.get(`${a.direction}|${a.key}`) ?? null,
+	}));
 }
 
 /**
