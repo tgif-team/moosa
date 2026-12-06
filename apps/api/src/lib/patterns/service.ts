@@ -17,6 +17,7 @@ import { getUserGoals } from "../pause/goals";
 import { todayIn } from "../review/dates";
 import { loadRawWindow, type RawWindow } from "../review/load";
 import { median, sum, toMoney } from "../score/util";
+import { privacySettings } from "../settings";
 import { careSentence } from "./care";
 import { coveringGoalId } from "./covered";
 import {
@@ -26,6 +27,7 @@ import {
 	explainInput,
 	guardSentence,
 	ruleSentence,
+	usesOf,
 } from "./explain";
 import { enoughEvidence } from "./similar";
 import {
@@ -41,9 +43,9 @@ export { swapDraft };
 
 /**
  * Bump when the detector's rules or output change, to recompute stored
- * results. v6: the occasions (#204).
+ * results. v6: the occasions (#204). v7: life ↔ money situations (#239).
  */
-export const PATTERNS_VERSION = "patterns-v6";
+export const PATTERNS_VERSION = "patterns-v7";
 /** All model calls of one request together. */
 export const EXPLAIN_BUDGET_MS = 3000;
 /** The rest are worded on a later load. */
@@ -62,6 +64,20 @@ export type PatternDeps = {
 	goals: (userId: string) => Promise<Goal[]>;
 	now: () => Date;
 	budgetMs: number;
+	/**
+	 * "Let the AI read your calendar" (#239): off, a pattern found with the
+	 * calendar keeps the rule's words and its situation never reaches the AI.
+	 */
+	aiUsesCalendar: (userId: string) => Promise<boolean>;
+};
+
+/** Fails closed: unread, the calendar's patterns stay with the rule's words. */
+const calendarSwitch = async (userId: string) => {
+	try {
+		return (await privacySettings(userId)).aiUsesCalendar;
+	} catch {
+		return false;
+	}
 };
 
 const sha = (value: unknown) =>
@@ -71,10 +87,12 @@ const sha = (value: unknown) =>
 export function fingerprint(raw: RawWindow, today: string): string {
 	// The database returns rows in no fixed order.
 	const sorted = Object.fromEntries(
-		Object.entries(raw).map(([name, rows]) => [
-			name,
-			(rows as unknown[]).map((r) => JSON.stringify(r)).sort(),
-		]),
+		Object.entries(raw)
+			.filter(([, rows]) => Array.isArray(rows))
+			.map(([name, rows]) => [
+				name,
+				(rows as unknown[]).map((r) => JSON.stringify(r)).sort(),
+			]),
 	);
 	return sha([PATTERNS_VERSION, today, sorted]);
 }
@@ -117,6 +135,7 @@ function toWire(
 		sentence,
 		verdict: row.verdict,
 		coveredByGoalId: coveringGoalId(row.data, goals),
+		uses: usesOf(row.data.situation),
 	});
 	return parsed.success ? parsed.data : null;
 }
@@ -181,6 +200,7 @@ export function makePatternService(
 		goals: getUserGoals,
 		now: () => new Date(),
 		budgetMs: EXPLAIN_BUDGET_MS,
+		aiUsesCalendar: calendarSwitch,
 		...overrides,
 	};
 	// Two loads at once ask the model once.
@@ -207,7 +227,11 @@ export function makePatternService(
 	): Promise<Map<string, string>> {
 		const out = new Map(rows.map((r) => [r.id, storedSentence(r)]));
 		if (!deps.explainer.isLive) return out;
+		const calendar = await deps.aiUsesCalendar(userId);
 		const due = rows
+			.filter(
+				(row) => calendar || !usesOf(row.data.situation).includes("calendar"),
+			)
 			.flatMap((row) => {
 				const input = explainInput(row.data);
 				if (!input) return [];
@@ -286,7 +310,10 @@ export function makePatternService(
 			const all = await deps.store.list(userId);
 			// #197: "Fine for me" hides the pattern it answered, as the score
 			// covers only that one; other patterns of the category stay.
-			const shown = all.filter((r) => r.active && r.verdict !== "fine");
+			// #239: "Not me" hides the pattern for good.
+			const shown = all.filter(
+				(r) => r.active && r.verdict !== "fine" && r.verdict !== "not_me",
+			);
 			const byId = await purchasesById(userId, shown);
 			const rows = shown
 				.flatMap((row) => {
@@ -309,7 +336,7 @@ export function makePatternService(
 		},
 
 		/**
-		 * Saves "fine" or takes the answer back ("none"). Null when the user has
+		 * Saves "fine" or "not_me", or takes the answer back ("none"). Null when the user has
 		 * no such pattern.
 		 */
 		async verdict(

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dailyReviewSchema, tierForScore } from "@moosa/shared";
+import { savingFor } from "../../src/lib/categorise/savings";
 import { nextDue } from "../../src/lib/score/checkin";
 import { PAUSE_LEFT_POINTS } from "../../src/lib/score/constants";
 import {
@@ -294,6 +295,24 @@ test("a planned exception day raises expected spend and is not punished", () => 
 	);
 });
 
+test("a late-night don't remember costs the same as a late-night other", () => {
+	const night = (category: string) =>
+		scenario((add) => {
+			typicalDay(add);
+			add(D, "23:30", 1000, category, "Kiosk", null);
+		});
+	const other = night("other");
+	const forgot = night("dont_remember");
+	assert.equal(
+		contributor(forgot, "conscious_choices").value,
+		contributor(other, "conscious_choices").value,
+	);
+	assert.equal(review(forgot).score, review(other).score);
+	assert.ok(
+		(contributor(other, "conscious_choices").value as number) < NEUTRAL,
+	);
+});
+
 test("stages: learning for data days 1-7, early 8-27, full from 28", () => {
 	const { b, add } = makeBuilder();
 	const S = "2026-11-01";
@@ -449,6 +468,69 @@ test("save-toward goals get a check-in but no daily signal", () => {
 	assert.equal(r.contributors.find((x) => x.key === "goals")?.value, null);
 });
 
+test("saved money sets the save-toward status and never the score", () => {
+	const id = "00000000-0000-4000-9000-000000000009";
+	const goals = [
+		{
+			id,
+			type: "save_toward" as const,
+			originalWords: "save for a ski trip",
+			target: { amount: "200000", currency: "HUF" },
+			by: "2026-12-31",
+		},
+	];
+	const withSaving = (saved: string) =>
+		review(
+			scenario(typicalDay, {
+				goals,
+				saving: { [id]: { saved, from: "2026-11-01" } },
+			}),
+		);
+	const half = (r: ReturnType<typeof review>) => {
+		const c = r.goalCheckIns[0];
+		assert.ok(c?.type === "save_toward");
+		return c;
+	};
+	const on = half(withSaving("120000.00"));
+	assert.equal(on.status, "on_track");
+	assert.equal(on.saved?.amount, "120000.00");
+	assert.equal(half(withSaving("60000.00")).status, "behind");
+	const plain = review(scenario(typicalDay, { goals }));
+	assert.equal(half(plain).status, "untracked");
+	assert.equal(half(plain).saved, undefined);
+	assert.equal(withSaving("120000.00").score, plain.score);
+});
+
+test("a period that has not started or ends before it starts stays untracked or safe", () => {
+	const id = "00000000-0000-4000-9000-000000000009";
+	const goals = [
+		{
+			id,
+			type: "save_toward" as const,
+			originalWords: "save for a ski trip",
+			target: { amount: "200000", currency: "HUF" },
+			by: "2026-12-31",
+		},
+	];
+	const check = (from: string) => {
+		const c = review(
+			scenario(typicalDay, {
+				goals,
+				saving: { [id]: { saved: "0.00", from } },
+			}),
+		).goalCheckIns[0];
+		assert.ok(c?.type === "save_toward");
+		return c;
+	};
+	const future = check("2027-01-15");
+	assert.equal(future.status, "untracked");
+	assert.equal(future.saved, undefined);
+	const inverted = check("2027-02-01");
+	assert.equal(inverted.status, "untracked");
+	const started = check("2026-12-01");
+	assert.equal(started.status, "behind");
+});
+
 test("#229: a repeating saving goal renews every period", () => {
 	const goal = (every: "week" | "month", by: string, n: number) => ({
 		id: `00000000-0000-4000-9000-00000000001${n}`,
@@ -471,6 +553,74 @@ test("#229: a repeating saving goal renews every period", () => {
 	);
 	assert.deepEqual([month.by, month.daysLeft], ["2026-12-31", 31]);
 	assert.equal(nextDue("2026-12-12", undefined, "2027-05-01"), "2026-12-12");
+});
+
+test("#229: a repeating goal stops renewing after until", () => {
+	assert.equal(
+		nextDue("2026-11-10", "week", "2026-12-06", "2026-11-24"),
+		"2026-11-24",
+	);
+	assert.equal(
+		nextDue("2026-11-10", "week", "2026-11-12", "2026-11-24"),
+		"2026-11-17",
+	);
+	assert.equal(nextDue("2026-11-10", "week", "2026-12-06"), "2026-12-08");
+	assert.equal(
+		nextDue("2026-12-12", undefined, "2027-05-01", "2026-12-01"),
+		"2026-12-12",
+	);
+	const [ended] = review(
+		scenario(typicalDay, {
+			goals: [
+				{
+					id: "00000000-0000-4000-9000-000000000010",
+					type: "save_toward",
+					originalWords: "car fund",
+					target: { amount: "15000", currency: "HUF" },
+					by: "2026-11-10",
+					every: "week",
+					until: "2026-11-24",
+				},
+			],
+		}),
+	).goalCheckIns;
+	assert.ok(ended?.type === "save_toward");
+	assert.deepEqual(
+		[ended.by, ended.until, ended.daysLeft],
+		["2026-11-24", "2026-11-24", 0],
+	);
+});
+
+test("#229: an ended goal keeps its last period's saving and status", () => {
+	const goal = {
+		id: "00000000-0000-4000-9000-000000000010",
+		type: "save_toward" as const,
+		originalWords: "car fund",
+		target: { amount: "15000", currency: "HUF" },
+		by: "2026-11-10",
+		every: "week" as const,
+		until: "2026-11-24",
+	};
+	const saving = savingFor(
+		[goal],
+		{
+			moves: [
+				{ key: "vault", day: "2026-11-20", cents: 1_500_000, currency: "HUF" },
+			],
+			goalOf: new Map(),
+			startOf: new Map(),
+		},
+		addDays(D, 1),
+	);
+	assert.equal(saving[goal.id]?.from, "2026-11-18");
+	const [ended] = review(
+		scenario(typicalDay, { goals: [goal], saving }),
+	).goalCheckIns;
+	assert.ok(ended?.type === "save_toward");
+	assert.deepEqual(
+		[ended.status, ended.saved?.amount, ended.daysLeft],
+		["on_track", "15000.00", 0],
+	);
 });
 
 test("day boundary is Budapest midnight, not UTC", () => {

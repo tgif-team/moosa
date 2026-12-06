@@ -202,3 +202,13 @@ test("a continued Pause gives the time only when it can't be another one", () =>
 		null,
 	);
 });
+
+test("a merchant code places a shop the name rules do not know", () => {
+	const [purchase] = toPurchases([
+		entry({
+			creditor: { name: "Corner Dental" },
+			merchant_category_code: "5912",
+		}),
+	]);
+	assert.equal(purchase?.category, "health");
+});

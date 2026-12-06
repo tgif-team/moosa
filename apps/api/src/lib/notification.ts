@@ -1,4 +1,5 @@
 import { CATEGORY_PRESETS } from "@moosa/shared";
+import { cleanMerchant } from "./categorise/brands";
 import { decide } from "./decide";
 
 // Revolut format is ASSUMED: "Paid 3 490 Ft at Burger King".
@@ -14,36 +15,7 @@ const FORMATS = [
 	),
 ];
 
-const MERCHANTS: [RegExp, string, string][] = [
-	[/\bBK\b|BURGER ?KING/i, "Burger King", "fast_food"],
-	[/MCDONALD/i, "McDonald's", "fast_food"],
-	[/\bKFC\b/i, "KFC", "fast_food"],
-	[/WOLT/i, "Wolt", "delivery"],
-	[/FOODORA/i, "Foodora", "delivery"],
-	[/SPAR\b/i, "Spar", "groceries"],
-	[/LIDL/i, "Lidl", "groceries"],
-	[/ALDI/i, "Aldi", "groceries"],
-	[/TESCO/i, "Tesco", "groceries"],
-	[/AUCHAN/i, "Auchan", "groceries"],
-	[/\bPENNY\b/i, "Penny", "groceries"],
-	[/STARBUCKS/i, "Starbucks", "coffee"],
-	[/COSTA/i, "Costa Coffee", "coffee"],
-	[/SZIMPLA/i, "Szimpla Kert", "bars"],
-	[/\bBKK\b/i, "BKK", "transport"],
-	[/\bM[AÁ]V\b/i, "MÁV", "transport"],
-	[/UBER\s*\*?\s*EATS/i, "Uber Eats", "delivery"],
-	[/\bUBER\b/i, "Uber", "transport"],
-	[/BOLT\s*FOOD/i, "Bolt Food", "delivery"],
-	[/^BOLT\b|BOLT\.EU/i, "Bolt", "transport"],
-];
-
-export function cleanMerchant(raw: string) {
-	const match = MERCHANTS.find(([pattern]) => pattern.test(raw));
-	return {
-		merchantName: match?.[1] ?? null,
-		category: match?.[2] ?? null,
-	};
-}
+export { cleanMerchant };
 
 export async function categorize(merchantRaw: string) {
 	const { category } = await decide({

@@ -81,6 +81,8 @@ export function GlassSheet({
 	title,
 	footer,
 	followEnd = false,
+	barEnd,
+	scroll: scrolls = true,
 	children,
 }: {
 	variant?: "panel" | "full";
@@ -92,6 +94,13 @@ export function GlassSheet({
 	footer?: ReactNode;
 	/** Full only: keep the newest content in view as it grows (a chat). */
 	followEnd?: boolean;
+	/** Full only: a 44pt control at the right end of the top bar. */
+	barEnd?: ReactNode;
+	/**
+	 * Full only: false hands the body its whole space unscrolled, for content
+	 * that scrolls itself (Moosa's conversation loads older messages upward).
+	 */
+	scroll?: boolean;
 	/**
 	 * As a function it gets `close`, which plays the closing animation. Pass it
 	 * a function to run once the layer is gone, such as opening a screen that
@@ -272,32 +281,41 @@ export function GlassSheet({
 									{title}
 								</Text>
 							) : null}
-							<View style={styles.barEnd} />
+							{barEnd ?? <View style={styles.barEnd} />}
 						</View>
 					</GestureDetector>
 					<OnDark.Provider value>
-						<ScrollView
-							ref={scroll}
-							style={styles.root}
-							contentContainerStyle={[
-								styles.fullBody,
-								{
-									paddingBottom: footer ? space.lg : insets.bottom + space.xxxl,
-								},
-							]}
-							keyboardShouldPersistTaps="handled"
-							keyboardDismissMode="interactive"
-							automaticallyAdjustKeyboardInsets={!footer}
-							showsVerticalScrollIndicator={false}
-							onContentSizeChange={
-								followEnd
-									? () => scroll.current?.scrollToEnd({ animated: true })
-									: undefined
-							}
-						>
-							{header}
-							{typeof children === "function" ? children(close) : children}
-						</ScrollView>
+						{scrolls ? (
+							<ScrollView
+								ref={scroll}
+								style={styles.root}
+								contentContainerStyle={[
+									styles.fullBody,
+									{
+										paddingBottom: footer
+											? space.lg
+											: insets.bottom + space.xxxl,
+									},
+								]}
+								keyboardShouldPersistTaps="handled"
+								keyboardDismissMode="interactive"
+								automaticallyAdjustKeyboardInsets={!footer}
+								showsVerticalScrollIndicator={false}
+								onContentSizeChange={
+									followEnd
+										? () => scroll.current?.scrollToEnd({ animated: true })
+										: undefined
+								}
+							>
+								{header}
+								{typeof children === "function" ? children(close) : children}
+							</ScrollView>
+						) : (
+							<View style={styles.root}>
+								{header}
+								{typeof children === "function" ? children(close) : children}
+							</View>
+						)}
 						{footer ? (
 							<View
 								style={[

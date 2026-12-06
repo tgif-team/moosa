@@ -2,7 +2,7 @@
 // unless the user set their own. Context only; the score doesn't read it.
 import { budgets, db, eq } from "@moosa/db";
 import type { Budget } from "@moosa/shared";
-import { history } from "../import/history";
+import { spending } from "../import/history";
 import { buildSummary } from "../import/summary";
 import { localDay } from "../import/values";
 import {
@@ -49,7 +49,7 @@ export async function budgetFor(
 ): Promise<Budget> {
 	const [rows, purchases, own, labels] = await Promise.all([
 		incomeRows(userId),
-		history(userId),
+		spending(userId),
 		db.query.budgets.findFirst({ where: (b, { eq }) => eq(b.userId, userId) }),
 		labelsOf(userId),
 	]);
@@ -57,7 +57,9 @@ export async function budgetFor(
 	// "Not spending" (paying back, own money) is left out of the score like a
 	// bill, but it is not a bill: it must not lower the budget.
 	const summary = buildSummary(
-		purchases.filter((p) => p.category !== "transfer"),
+		purchases.filter(
+			(p) => p.category !== "transfer" && p.category !== "saved",
+		),
 		[],
 	);
 	const fixedCurrency = summary.currency;

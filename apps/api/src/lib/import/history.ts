@@ -3,6 +3,7 @@
 // the AI noticed.
 import { db } from "@moosa/db";
 import { bankPeriods } from "../bank/store";
+import { sharesOf, yourPart } from "../money/splits";
 import { FIXED_CATEGORIES } from "./normalise";
 import { buildSummary } from "./summary";
 
@@ -33,6 +34,10 @@ export async function history(me: string) {
 	});
 }
 
+export async function spending(me: string) {
+	return yourPart(await history(me), await sharesOf(me));
+}
+
 /** Statement periods and fetched bank periods: every day in them has data. */
 export async function coveredPeriods(me: string) {
 	const [runs, banks] = await Promise.all([
@@ -51,6 +56,6 @@ export async function coveredPeriods(me: string) {
 
 /** The habit summary over everything the user has. */
 export async function userSummary(me: string) {
-	const [rows, periods] = await Promise.all([history(me), coveredPeriods(me)]);
+	const [rows, periods] = await Promise.all([spending(me), coveredPeriods(me)]);
 	return buildSummary(rows, periods);
 }

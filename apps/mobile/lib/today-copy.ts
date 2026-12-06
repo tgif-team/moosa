@@ -132,7 +132,12 @@ export function rowTag(
 ): { label: string; variant: "soft" | "solid" } | null {
 	if (item.fixedCost)
 		return {
-			label: item.category === "transfer" ? "not spending" : "fixed cost",
+			label:
+				item.category === "saved"
+					? "saved"
+					: item.category === "transfer"
+						? "not spending"
+						: "fixed cost",
 			variant: "soft",
 		};
 	if (item.contextKind)

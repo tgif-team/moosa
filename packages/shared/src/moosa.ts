@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { dateTimeSchema, idSchema, moneySchema } from "./common";
-import { createGoalSchema } from "./goal";
+import { checkinFeelSchema, checkinTagSchema } from "./checkin";
+import { dateSchema, dateTimeSchema, idSchema, moneySchema } from "./common";
+import { type CreateGoal, createGoalSchema } from "./goal";
+import { paymentSideSchema } from "./payments";
 import { purchaseContextKindSchema } from "./purchase-context";
 
 export const MOOSA_SENDER_ID = "moosa";
@@ -100,18 +102,37 @@ export const MOOSA_ACTION_TYPES = [
 	"goal_update",
 	"goal_remove",
 	"pattern_answer",
+	"payment_set",
+	"rule_set",
+	"split",
+	"split_remove",
+	"group_set",
+	"checkin_set",
+	"purchase_add",
+	"purchase_remove",
+	"budget_set",
 ] as const;
 
 export type MoosaActionType = (typeof MOOSA_ACTION_TYPES)[number];
+
+export function isGoalAction(type: MoosaActionType): boolean {
+	return (
+		type === "goal_add" || type === "goal_update" || type === "goal_remove"
+	);
+}
 
 export const moosaActionSchema = z.discriminatedUnion("type", [
 	z.object({
 		type: z.literal("purchase_context"),
 		transactionId: idSchema,
-		kind: purchaseContextKindSchema,
+		kind: purchaseContextKindSchema.nullable(),
 		note: z.string().max(280).nullable(),
 	}),
-	z.object({ type: z.literal("goal_add"), goal: createGoalSchema }),
+	z.object({
+		type: z.literal("goal_add"),
+		id: idSchema.optional(),
+		goal: createGoalSchema,
+	}),
 	z.object({
 		type: z.literal("goal_update"),
 		goalId: idSchema,
@@ -121,7 +142,59 @@ export const moosaActionSchema = z.discriminatedUnion("type", [
 	z.object({
 		type: z.literal("pattern_answer"),
 		patternId: idSchema,
-		verdict: z.enum(["yes", "tweak", "fine"]),
+		verdict: z.enum(["yes", "tweak", "fine", "none"]),
+		restore: z.boolean().optional(),
+	}),
+	z.object({
+		type: z.literal("payment_set"),
+		side: paymentSideSchema,
+		id: idSchema,
+		category: z.string().max(40).nullable().optional(),
+		note: z.string().max(280).nullable().optional(),
+		group: z.string().trim().min(1).max(60).nullable().optional(),
+		noSplit: z.boolean().optional(),
+	}),
+	z.object({
+		type: z.literal("rule_set"),
+		like: z.object({ side: paymentSideSchema, id: idSchema }),
+		category: z.string().max(40).nullable(),
+		note: z.string().max(280).nullable(),
+		goalId: idSchema.nullable().optional(),
+	}),
+	z.object({
+		type: z.literal("split"),
+		transactionId: idSchema,
+		moneyInId: idSchema.nullable(),
+		amount: z
+			.string()
+			.regex(/^\d+(\.\d{1,2})?$/)
+			.nullable(),
+	}),
+	z.object({ type: z.literal("split_remove"), splitId: idSchema }),
+	z.object({
+		type: z.literal("group_set"),
+		groupId: idSchema,
+		name: z.string().trim().min(1).max(60),
+	}),
+	z.object({
+		type: z.literal("checkin_set"),
+		date: dateSchema,
+		feel: checkinFeelSchema.nullable(),
+		tags: z.array(checkinTagSchema).max(3),
+	}),
+	z.object({
+		type: z.literal("purchase_add"),
+		id: idSchema.optional(),
+		amount: moneySchema,
+		merchant: z.string().trim().min(1).max(60),
+		category: z.string().max(40).nullable(),
+		date: dateSchema,
+	}),
+	z.object({ type: z.literal("purchase_remove"), transactionId: idSchema }),
+	z.object({
+		type: z.literal("budget_set"),
+		amount: z.number().int().positive().max(100_000_000).nullable(),
+		currency: z.string().length(3),
 	}),
 ]);
 
@@ -135,16 +208,38 @@ export const moosaProposalSchema = z.object({
 	detail: z.string().max(300).nullable(),
 	confirm: z.string().min(1).max(40),
 	action: moosaActionSchema,
+	undoes: z.number().int().nonnegative().optional(),
 });
 
 export type MoosaProposal = z.infer<typeof moosaProposalSchema>;
 
 export type MoosaCard = Omit<MoosaProposal, "type" | "asked">;
 
+/**
+ * The user's tap on a card. On a goal_add or goal_update card the app may send
+ * the goal as the user edited it. `goal` is checked by the server, not here,
+ * so a confirm with an unfinished edit is still a confirm (and is refused
+ * calmly) instead of being read as a question.
+ */
 export const moosaConfirmSchema = z.object({
 	type: z.literal("confirm"),
 	seq: z.number().int().nonnegative(),
+	goal: z.unknown().optional(),
 });
+
+export type MoosaConfirm = {
+	type: "confirm";
+	seq: number;
+	goal?: CreateGoal;
+};
+
+/** The confirm message the app sends; `goal` only when the user edited it. */
+export function confirmMessage(seq: number, goal?: CreateGoal | null): string {
+	const m: MoosaConfirm = goal
+		? { type: "confirm", seq, goal }
+		: { type: "confirm", seq };
+	return JSON.stringify(m);
+}
 
 export const moosaResultSchema = z.object({
 	type: z.literal("result"),
@@ -152,15 +247,34 @@ export const moosaResultSchema = z.object({
 	ok: z.boolean(),
 	body: z.string().min(1).max(600),
 	action: z.enum(MOOSA_ACTION_TYPES).nullable(),
+	undo: moosaActionSchema.nullable().optional(),
+	stamp: z.string().max(64).optional(),
+	undid: z.number().int().nonnegative().optional(),
 });
 
 export type MoosaResult = z.infer<typeof moosaResultSchema>;
+
+export const moosaDoSchema = z.object({
+	type: z.literal("do"),
+	action: moosaActionSchema,
+});
+
+export const moosaUndoSchema = z.object({
+	type: z.literal("undo"),
+	seq: z.number().int().nonnegative(),
+});
 
 export const MOOSA_PROPOSAL_TTL_MS = 24 * 3_600_000;
 
 export function parseMoosaCard(
 	content: string,
-): MoosaProposal | MoosaResult | z.infer<typeof moosaConfirmSchema> | null {
+):
+	| MoosaProposal
+	| MoosaResult
+	| z.infer<typeof moosaConfirmSchema>
+	| z.infer<typeof moosaDoSchema>
+	| z.infer<typeof moosaUndoSchema>
+	| null {
 	let json: unknown;
 	try {
 		json = JSON.parse(content);
@@ -175,7 +289,69 @@ export function parseMoosaCard(
 				? moosaConfirmSchema
 				: type === "result"
 					? moosaResultSchema
-					: null;
+					: type === "do"
+						? moosaDoSchema
+						: type === "undo"
+							? moosaUndoSchema
+							: null;
 	const parsed = schema?.safeParse(json);
 	return parsed?.success ? parsed.data : null;
+}
+
+export const MOOSA_VIEWING_SCREENS = [
+	"today",
+	"money",
+	"goals",
+	"days",
+	"purchase",
+	"pauses",
+	"week",
+	"day",
+] as const;
+
+/**
+ * #236: the screen or item the user had open when they asked. `label` is
+ * display text only; the server resolves `transactionId` itself.
+ */
+export const moosaViewingSchema = z.object({
+	screen: z.enum(MOOSA_VIEWING_SCREENS),
+	label: z.string().trim().min(1).max(80),
+	transactionId: idSchema.optional(),
+	date: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/)
+		.optional(),
+});
+
+export type MoosaViewing = z.infer<typeof moosaViewingSchema>;
+
+/** #236: a question sent with what the user was looking at. */
+export const moosaAskSchema = z.object({
+	type: z.literal("ask"),
+	text: z.string(),
+	viewing: moosaViewingSchema,
+});
+
+export type MoosaAsk = z.infer<typeof moosaAskSchema>;
+
+/** A user's inbox message: an ask envelope, or plain text. Never throws. */
+export function parseUserMessage(content: string): {
+	text: string;
+	viewing: MoosaViewing | null;
+} {
+	let json: unknown;
+	try {
+		json = JSON.parse(content);
+	} catch {
+		return { text: content, viewing: null };
+	}
+	const parsed = moosaAskSchema.safeParse(json);
+	return parsed.success
+		? { text: parsed.data.text, viewing: parsed.data.viewing }
+		: { text: content, viewing: null };
+}
+
+export function askEnvelope(text: string, viewing: MoosaViewing): string {
+	const ask: MoosaAsk = { type: "ask", text, viewing };
+	return JSON.stringify(ask);
 }

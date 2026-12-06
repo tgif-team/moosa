@@ -124,10 +124,11 @@ const saveTowardCheckIn = z.object({
 	target: moneySchema,
 	by: dateSchema,
 	every: z.enum(["week", "month"]).optional(),
+	until: dateSchema.optional(),
 	daysLeft: z.number().int().min(0),
-	/** Target spread evenly over the days left (progress is not tracked yet). */
 	perDayNeeded: moneySchema,
-	status: z.literal("untracked"),
+	saved: moneySchema.optional(),
+	status: z.enum(["untracked", "on_track", "behind"]),
 });
 
 export const goalCheckInSchema = z.discriminatedUnion("type", [

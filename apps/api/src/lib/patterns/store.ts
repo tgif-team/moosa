@@ -6,6 +6,7 @@ import {
 	type PatternVerdict,
 	type Transaction,
 } from "@moosa/shared";
+import { sharesOf, yourPart } from "../money/splits";
 import type { HardDayHabit } from "./care";
 import type { DetectedPattern, Detection } from "./types";
 
@@ -207,11 +208,14 @@ export async function dbPurchases(
 	ids: string[],
 ): Promise<Transaction[]> {
 	if (!ids.length) return [];
-	const rows = await db.query.transactions.findMany({
-		where: (t, { and, eq, inArray }) =>
-			and(eq(t.userId, userId), inArray(t.id, ids)),
-	});
-	return rows.map((r) => ({
+	const [rows, shares] = await Promise.all([
+		db.query.transactions.findMany({
+			where: (t, { and, eq, inArray }) =>
+				and(eq(t.userId, userId), inArray(t.id, ids)),
+		}),
+		sharesOf(userId),
+	]);
+	return yourPart(rows, shares).map((r) => ({
 		id: r.id,
 		money: { amount: r.amount, currency: r.currency },
 		merchantRaw: r.merchantRaw,

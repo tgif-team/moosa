@@ -294,6 +294,36 @@ describe("OTP export (headerless, Windows-1250)", async () => {
 	});
 });
 
+describe("saved and invested", () => {
+	test("vault and broker moves are saved, vault money back is not income", async () => {
+		const csv = [
+			"Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance",
+			"TRANSFER,Current,2026-11-03 10:00:00,2026-11-03 10:00:00,To pocket HUF Ski,-50000.00,0.00,HUF,COMPLETED,1",
+			"TRANSFER,Current,2026-11-04 10:00:00,2026-11-04 10:00:00,Pocket withdrawal HUF Ski,20000.00,0.00,HUF,COMPLETED,1",
+			"EXCHANGE,Current,2026-11-05 10:00:00,2026-11-05 10:00:00,Exchanged to EUR,-10000.00,0.00,HUF,COMPLETED,1",
+			"CARD_PAYMENT,Current,2026-11-06 10:00:00,2026-11-06 10:00:00,REVOLUT TRADING,-30000.00,0.00,HUF,COMPLETED,1",
+		].join("\n");
+		const r = await analyse(csv);
+		assert.deepEqual(
+			r.candidates.map((c) => [
+				c.category,
+				c.merchantName,
+				c.fixedCost,
+				c.amount,
+			]),
+			[
+				["saved", "Ski", true, "50000"],
+				["saved", "Revolut Trading", true, "30000"],
+			],
+		);
+		assert.deepEqual(
+			r.incomes.map((i) => [i.category, i.payerName, i.payerKey]),
+			[["from_savings", "Ski", "ski"]],
+		);
+		assert.equal(r.skipped.transfers, 1);
+	});
+});
+
 describe("generic layouts", () => {
 	test("Hungarian headers, BOM, CRLF, decimal comma, NBSP thousands", async () => {
 		const csv =
@@ -471,6 +501,16 @@ describe("de-duplication", () => {
 		const r = dedupe(
 			[cand({})],
 			[stored({ merchantRaw: "Burger King", merchantName: null })],
+		);
+		assert.equal(r.duplicates, 1);
+	});
+
+	test("a stored row renamed later still catches the same purchase", () => {
+		const raw = "ODDSHOP XYZ BT";
+		const again = cand({ merchantRaw: raw, merchantName: "Oddshop XYZ BT" });
+		const r = dedupe(
+			[again],
+			[stored({ merchantRaw: raw, merchantName: "Odd Shop" })],
 		);
 		assert.equal(r.duplicates, 1);
 	});

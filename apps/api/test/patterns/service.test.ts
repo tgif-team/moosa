@@ -46,6 +46,8 @@ function setup(over: Partial<PatternDeps> = {}) {
 		answer: (i: ExplainInput): string | null =>
 			`${i.matched} of your last ${i.of} ${i.situation} ended with ${i.category}.`,
 		live: false,
+		/** "Let the AI read your calendar" (#239). */
+		calendar: true,
 		/** Ids of purchases deleted since the detection. */
 		deleted: new Set<string>(),
 		bank: new Map<string, Transaction>(),
@@ -80,6 +82,7 @@ function setup(over: Partial<PatternDeps> = {}) {
 			},
 		},
 		now: () => state.now,
+		aiUsesCalendar: async () => state.calendar,
 		...over,
 	});
 	/** Makes the stored result stale. */
@@ -122,6 +125,24 @@ test("a new day or new data makes the result stale; row order does not", async (
 	assert.equal(
 		fingerprint({ ...emptyRaw(), workouts: [one, two] }, "2026-12-05"),
 		fingerprint({ ...emptyRaw(), workouts: [two, one] }, "2026-12-05"),
+	);
+});
+
+test("the fingerprint ignores the saving window, which is not a list", () => {
+	const print = fingerprint(emptyRaw(), "2026-12-05");
+	assert.equal(
+		fingerprint({ ...emptyRaw(), saving: null }, "2026-12-05"),
+		print,
+	);
+	assert.equal(
+		fingerprint(
+			{
+				...emptyRaw(),
+				saving: { moves: [], goalOf: new Map(), startOf: new Map() },
+			},
+			"2026-12-05",
+		),
+		print,
 	);
 });
 
@@ -355,6 +376,21 @@ test("model wording is cached until the numbers change", async () => {
 	const next = await service.list("a");
 	assert.equal(state.asked.length, 3);
 	assert.match(next.patterns[0]?.sentence as string, /^5 of your last 6/);
+});
+
+test("with the calendar switch off, a calendar pattern keeps the rule's words (#239)", async () => {
+	const { state, service } = setup();
+	state.live = true;
+	state.calendar = false;
+	const listed = await service.list("a");
+	// Only the coffee pattern, which reads no calendar, is asked about.
+	assert.equal(state.asked.length, 1);
+	assert.doesNotMatch(JSON.stringify(state.asked), /Tuesdays/);
+	assert.match(
+		listed.patterns.find((p) => p.situation.kind === "long_weekday")
+			?.sentence as string,
+		/included fast food/,
+	);
 });
 
 test("a refused answer falls back to the rules and is not re-asked at once", async () => {

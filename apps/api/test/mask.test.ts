@@ -18,3 +18,25 @@ test("the swear mask stars out the words", () => {
 	assert.equal(maskSwears("this is shit"), "this is ****");
 	assert.equal(maskSwears("FUCK"), "****");
 });
+
+test("#199: a person payment set to transfer stays masked", async () => {
+	const { maskPeople } = await import("../src/lib/money/store");
+	const row = (name: string) => ({
+		source: "bank",
+		category: "transfer",
+		merchantName: name,
+		merchantRaw: name,
+	});
+	assert.equal(
+		maskPeople([row("Kiss Márton")], new Map())[0]?.merchantName,
+		"a friend",
+	);
+	assert.equal(
+		maskPeople([row("ODDSHOP KFT")], new Map())[0]?.merchantName,
+		"ODDSHOP KFT",
+	);
+	assert.equal(
+		maskPeople([row("Márton")], new Map())[0]?.merchantName,
+		"Bank transfer",
+	);
+});

@@ -20,10 +20,14 @@ export const toWire = (row: typeof table.$inferSelect) =>
 const mine = (user: string, goal: string) =>
 	and(eq(table.id, goal), eq(table.userId, user));
 
-export async function addGoal(userId: string, goal: CreateGoal): Promise<Goal> {
+export async function addGoal(
+	userId: string,
+	goal: CreateGoal,
+	id?: string,
+): Promise<Goal> {
 	const [row] = await db
 		.insert(table)
-		.values({ ...toRow(goal), userId })
+		.values({ ...toRow(goal), userId, id })
 		.returning();
 	return toWire(row as typeof table.$inferSelect).data as Goal;
 }

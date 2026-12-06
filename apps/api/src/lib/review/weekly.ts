@@ -167,6 +167,7 @@ export function weeklySummary(
 				outcome: "no_data",
 				target: c.target,
 				by: c.by,
+				...(c.every ? { every: c.every } : {}),
 			});
 		}
 	}

@@ -139,16 +139,19 @@ export function detectDateOrder(values: string[]): DateOrder {
 }
 
 /** Budapest wall-clock parts of an instant. */
+// One formatter for every call: building it is the slow part (#224).
+const localFormat = new Intl.DateTimeFormat("en-CA", {
+	timeZone: TIME_ZONE,
+	year: "numeric",
+	month: "2-digit",
+	day: "2-digit",
+	hour: "2-digit",
+	minute: "2-digit",
+	hourCycle: "h23",
+});
+
 function localParts(instant: Date): ParsedDate {
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		timeZone: TIME_ZONE,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		hourCycle: "h23",
-	}).formatToParts(instant);
+	const parts = localFormat.formatToParts(instant);
 	const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
 	return {
 		date: `${get("year")}-${get("month")}-${get("day")}`,

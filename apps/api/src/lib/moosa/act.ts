@@ -2,6 +2,7 @@ import {
 	type CreateGoal,
 	categoryWords,
 	type Goal,
+	goalPurpose,
 	type MoosaCard,
 	PURCHASE_CONTEXT_LABELS,
 } from "@moosa/shared";
@@ -21,6 +22,7 @@ export const ASK_ONLY_GOAL =
 	"That's your only goal, and Moosa needs one. I can change it instead.";
 export const ASK_GOALS_FULL =
 	"You already have three goals. Tell me which one this should replace, or remove one first.";
+export const WHICH_MONEY_IN = "Which one:";
 
 export type ActContext = {
 	question: string;
@@ -32,7 +34,10 @@ export type ActContext = {
 };
 export type Acted =
 	| { cards: MoosaCard[] }
-	| { line: string; reason: "clarify" | "answered" | "goal" };
+	| {
+			line: string;
+			reason: "clarify" | "answered" | "goal" | "unavailable";
+	  };
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
 	timeZone: "UTC",
@@ -47,8 +52,22 @@ export function goalLine(goal: CreateGoal): string {
 	if (goal.type === "swap")
 		return `${goal.situation.charAt(0).toUpperCase()}${goal.situation.slice(1)}: ${categoryWords(goal.prefer)} instead of ${categoryWords(goal.avoid)}`;
 	const money = formatMoney(Number(goal.target.amount), goal.target.currency);
-	if (goal.every) return `Save ${money} every ${goal.every}`;
-	return `Save ${money} by ${dateFmt.format(new Date(`${goal.by}T00:00:00Z`))}`;
+	const day = (date: string) => dateFmt.format(new Date(`${date}T00:00:00Z`));
+	const amount = goal.every
+		? `${money} every ${goal.every}${goal.until ? ` until ${day(goal.until)}` : ""}`
+		: `${money} by ${day(goal.by)}`;
+	// What the saving is for comes first (#227); "save" is not said twice.
+	const purpose = goalPurpose(
+		goal.originalWords,
+		"Saving",
+		amount,
+		`Save ${amount}`,
+	);
+	if (!purpose) return `Save ${amount}`;
+	const head = `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}`;
+	return /^sav(e|ings?)\b/i.test(purpose)
+		? `${head}: ${amount}`
+		: `${head}: save ${amount}`;
 }
 
 export function targetFor(draft: CreateGoal, goals: Goal[]): Goal | null {
@@ -75,19 +94,17 @@ export function goalCards(drafts: CreateGoal[], goals: Goal[]): Acted {
 	let adds = 0;
 	for (const draft of drafts) {
 		const target = targetFor(draft, goals);
-		if (target)
+		if (target) {
+			// The goal keeps its own words, so the card shows those (#227).
+			const goal = { ...draft, originalWords: target.originalWords };
 			cards.push({
 				body: "Change this goal?",
-				title: goalLine(draft),
+				title: goalLine(goal),
 				detail: `replaces: ${goalLine(target)}`,
 				confirm: "Change it",
-				action: {
-					type: "goal_update",
-					goalId: target.id,
-					goal: { ...draft, originalWords: target.originalWords },
-				},
+				action: { type: "goal_update", goalId: target.id, goal },
 			});
-		else if (goals.length + adds < MAX_GOALS) {
+		} else if (goals.length + adds < MAX_GOALS) {
 			adds++;
 			cards.push({
 				body: "Add this goal?",
@@ -128,7 +145,7 @@ export function whichPurchase(recent: PackPurchase[]): string {
 	return `${WHICH_PURCHASE} The latest are ${c === undefined ? `${a} and ${b}` : `${a}, ${b} and ${c}`}.`;
 }
 
-const has = (text: string, word: string) =>
+export const has = (text: string, word: string) =>
 	new RegExp(
 		`(^|[^\\p{L}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`,
 		"iu",
@@ -140,11 +157,12 @@ const has = (text: string, word: string) =>
  * you mean?" lists every candidate, so it never counts.
  */
 export function purchaseNamed(
-	p: PackPurchase,
+	p: PackPurchase & { named?: true },
 	recent: PackPurchase[],
 	question: string,
 	history: HistoryTurn[] = [],
 ): boolean {
+	if (p.named) return true;
 	const text = [
 		question,
 		...history
@@ -180,7 +198,9 @@ export function proposalsFor(
 			if (
 				!purchase ||
 				!packed ||
-				!purchaseNamed(packed, ctx.pack.recent, ctx.question, ctx.history)
+				// #236: the purchase open on screen is named by "this".
+				(ctx.pack.viewing?.purchase !== action.ref &&
+					!purchaseNamed(packed, ctx.pack.recent, ctx.question, ctx.history))
 			)
 				return {
 					line: whichPurchase(ctx.pack.recent),

@@ -117,7 +117,7 @@ export default function UiPreview() {
 
 	return (
 		<View style={styles.fill}>
-			<Screen hero={hero}>
+			<Screen hero={hero} tabBar={false} dock={false}>
 				<Text variant="caption" tone="muted" style={styles.section}>
 					Motion
 				</Text>

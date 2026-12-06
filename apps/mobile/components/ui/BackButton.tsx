@@ -1,40 +1,63 @@
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet } from "react-native";
-import { base, colors, space } from "@/lib/theme";
-import { Text } from "./Text";
+import { colors } from "@/lib/theme";
+import { Icon } from "./Icon";
 
-// The way back from a pushed screen, drawn like one of the hero's pills. The
-// swipe from the left edge still works; this is the visible way.
-export function BackButton({ onDark = false }: { onDark?: boolean }) {
+const SIZE = 44;
+
+// The way back from an opened screen (#236): a round 44pt chevron, top left,
+// drawn like the close button on the glass layers so every way out of a
+// screen sits in the same spot and looks the same. The swipe from the left
+// edge still works; this is the visible way.
+export function BackButton({
+	onDark = false,
+	onPress,
+}: {
+	onDark?: boolean;
+	/** Where back goes, when it isn't simply the screen before (onboarding). */
+	onPress?: () => void;
+}) {
 	const router = useRouter();
 	return (
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel="Back"
-			// The pill is about 30pt tall; reach 44pt without growing it.
-			hitSlop={8}
-			onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+			onPress={
+				onPress ??
+				(() => (router.canGoBack() ? router.back() : router.replace("/")))
+			}
 			style={({ pressed }) => [
-				base.pill,
 				styles.button,
-				{
-					backgroundColor: onDark ? colors.onDarkTrack : colors.onLightTrack,
-				},
+				onDark ? styles.dark : styles.light,
 				pressed && styles.pressed,
 			]}
 		>
-			<Text variant="label" tone={onDark ? "onDark" : "default"}>
-				Back
-			</Text>
+			<Icon
+				name="chevron.left"
+				size={17}
+				weight="semibold"
+				color={onDark ? colors.onDark : colors.text}
+			/>
 		</Pressable>
 	);
 }
 
 const styles = StyleSheet.create({
 	button: {
-		alignSelf: "flex-start",
-		paddingHorizontal: space.lg,
-		paddingVertical: space.sm,
+		width: SIZE,
+		height: SIZE,
+		borderRadius: SIZE / 2,
+		alignItems: "center",
+		justifyContent: "center",
+		borderWidth: StyleSheet.hairlineWidth,
 	},
-	pressed: { opacity: 0.7 },
+	dark: {
+		backgroundColor: colors.onDarkTrack,
+		borderColor: colors.onDarkLine,
+	},
+	light: {
+		backgroundColor: colors.surface,
+		borderColor: colors.line,
+	},
+	pressed: { transform: [{ scale: 0.95 }], opacity: 0.8 },
 });

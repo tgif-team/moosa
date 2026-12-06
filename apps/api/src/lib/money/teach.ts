@@ -14,6 +14,7 @@ import {
 	goalOf,
 	goalOptionId,
 	incomeLabel,
+	saysNotKnown,
 	TEACH_SHOWN_MAX,
 	type TeachAnswer,
 	type TeachAsk,
@@ -21,17 +22,22 @@ import {
 	type TeachSaved,
 	type TeachSubject,
 } from "@moosa/shared";
+import { isPersonRow } from "../categorise/names";
+import { writeAskQuestions } from "../categorise/questions";
+import { type SharedAnswer, sharedDetails } from "../categorise/shared";
 import { type Answer, decide, type Question } from "../decide";
+import type { SeamDeps } from "../llm-seam";
 import { getUserGoals } from "../pause/goals";
 import { REVIEW_TIME_ZONE } from "../review/load";
 import { localParts } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
+import { splitHint, splitOffers } from "./payment-reads";
 import {
 	asksFor,
 	bankPurchases,
+	guessOfKey,
 	keyOf,
 	labelsOf,
-	looksLikePerson,
 	setLabel,
 } from "./store";
 
@@ -96,8 +102,10 @@ const IN_COMPANY_CHOICES = [
 /** What words alone are filed as when nothing fits. */
 export const FALLBACK = { in: "other_income", out: "other" } as const;
 
-export function subjectOf(name: string): TeachSubject {
-	return looksLikePerson(name) ? "person" : "shop";
+export function subjectOf(name: string, shared?: SharedAnswer): TeachSubject {
+	return isPersonRow({ merchantName: name, merchantRaw: name }, shared)
+		? "person"
+		: "shop";
 }
 
 export function choicesFor(direction: Direction, subject: TeachSubject) {
@@ -238,7 +246,7 @@ export function buildOptions(input: {
 		...(guessed ? byChance : [...usual, ...pool]),
 	].filter((id): id is string => Boolean(id));
 	const ids = [...new Set(order)].filter(
-		(id) => pool.includes(id) || goalOf(id) !== null,
+		(id) => pool.includes(id) || goalOf(id) !== null || id === rule?.id,
 	);
 	const all = ids.map((id) => ({
 		id,
@@ -336,7 +344,7 @@ const MISS: Answer = {
 const probs = (a: Answer | undefined) =>
 	a?.type === "choice" && a.choice ? a.probabilities : null;
 
-export type TeachDeps = {
+export type TeachDeps = SeamDeps & {
 	decide?: typeof decide;
 	aiOn?: (userId: string) => Promise<boolean>;
 };
@@ -475,20 +483,24 @@ export async function teachAsk(
 		goals: readonly Goal[];
 		usual: readonly string[];
 		saved: CounterpartyLabel | null;
+		hint?: string | null;
 	},
 	deps: TeachDeps = {},
 ): Promise<TeachAsk> {
-	const subject = subjectOf(ask.name);
+	const shared = await sharedDetails([ask.key]).catch(() => null);
+	const subject = subjectOf(ask.name, shared?.get(ask.key));
 	const base = {
 		direction: ask.direction,
 		subject,
 		goals: ctx.goals,
 	};
-	const rule = ruleGuess({
-		...base,
-		payments: ctx.payments,
-		paidThem: ctx.paidThem,
-	});
+	const rule =
+		ruleGuess({
+			...base,
+			payments: ctx.payments,
+			paidThem: ctx.paidThem,
+		}) ??
+		(ask.guess ? { id: ask.guess.category, reason: ask.guess.why } : null);
 	const guessed = await modelGuess(
 		userId,
 		ask.key,
@@ -506,7 +518,8 @@ export async function teachAsk(
 			saved: ctx.saved,
 		}),
 		saved: ctx.saved,
-		hint: null,
+		hint: ctx.hint ?? null,
+		question: null,
 	};
 }
 
@@ -537,6 +550,7 @@ const labelOf = (
 type Ctx = {
 	purchases: Awaited<ReturnType<typeof bankPurchases>>;
 	incoming: {
+		id: string;
 		payerKey: string;
 		payerName: string | null;
 		amount: string;
@@ -578,10 +592,28 @@ function paymentsOf(ctx: Ctx, key: string, direction: Direction): Payment[] {
 		.sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
 }
 
+async function hintsOf(
+	userId: string,
+	ctx: Ctx,
+	now: Date,
+): Promise<Map<string, string>> {
+	const payerOf = new Map(ctx.incoming.map((r) => [r.id, r.payerKey]));
+	const hints = new Map<string, string>();
+	const offers = await splitOffers(userId, now).catch(() => []);
+	for (const o of offers.sort((a, b) =>
+		a.back.occurredAt.localeCompare(b.back.occurredAt),
+	)) {
+		const key = payerOf.get(o.moneyInId);
+		if (key) hints.set(key, splitHint(o));
+	}
+	return hints;
+}
+
 const enrich = (
 	userId: string,
 	ctx: Ctx,
 	ask: CounterpartyAsk,
+	hints: ReadonlyMap<string, string>,
 	deps: TeachDeps,
 ) =>
 	teachAsk(
@@ -594,6 +626,7 @@ const enrich = (
 			goals: ctx.goals,
 			usual: ctx.usual,
 			saved: labelOf(ctx.labels.get(`${ask.direction}|${ask.key}`)),
+			hint: ask.direction === "in" ? hints.get(ask.key) : null,
 		},
 		deps,
 	);
@@ -607,7 +640,19 @@ export async function teachAsksFor(
 	const asks = await asksFor(userId, now);
 	if (!asks.length) return [];
 	const ctx = await loadCtx(userId);
-	return Promise.all(asks.map((a) => enrich(userId, ctx, a, deps)));
+	const hints = asks.some((a) => a.direction === "in")
+		? await hintsOf(userId, ctx, now)
+		: new Map<string, string>();
+	const taught = await Promise.all(
+		asks.map((a) => enrich(userId, ctx, a, hints, deps)),
+	);
+	const questions = await writeAskQuestions(userId, taught, deps).catch(
+		() => new Map<string, string>(),
+	);
+	return taught.map((a) => ({
+		...a,
+		question: questions.get(`${a.direction}|${a.key}`) ?? null,
+	}));
 }
 
 /**
@@ -645,7 +690,14 @@ export async function teachOne(
 			count: payments.length,
 			total: { amount: (cents / 100).toFixed(2), currency: last.currency },
 			lastAt: last.occurredAt.toISOString(),
+			guess:
+				direction === "out" && !ctx.labels.get(`out|${key}`)?.category
+					? await guessOfKey(userId, key, name)
+					: null,
 		},
+		direction === "in"
+			? await hintsOf(userId, ctx, new Date())
+			: new Map<string, string>(),
 		deps,
 	);
 }
@@ -683,7 +735,13 @@ export async function saveAnswer(
 	const { direction } = answer;
 	const ask = await teachOne(userId, key, direction, deps);
 	if (!ask) return { ok: false, status: 404, error: "Unknown person" };
-	const note = answer.note?.trim() || null;
+	let note = answer.note?.trim() || null;
+	if (answer.category === undefined && saysNotKnown(note)) {
+		if (direction === "in")
+			return { ok: true, saved: { changed: 0, filed: null } };
+		answer = { ...answer, category: "dont_remember" };
+		note = null;
+	}
 	const goals = (await goalsFor(userId)).filter(
 		(g) => g.type !== "save_toward",
 	);
@@ -701,7 +759,16 @@ export async function saveAnswer(
 	const goalId = id ? goalOf(id) : null;
 	if (goalId && !goals.some((g) => g.id === goalId))
 		return { ok: false, status: 400, error: "That goal isn't yours." };
-	if (id && !goalId && !pool.includes(id) && id !== FALLBACK[direction])
+	const offered = ask.options.concat(ask.more).some((o) => o.id === id);
+	const forgot = direction === "out" && id === "dont_remember";
+	if (
+		id &&
+		!goalId &&
+		!pool.includes(id) &&
+		!offered &&
+		!forgot &&
+		id !== FALLBACK[direction]
+	)
 		return { ok: false, status: 400, error: "Pick one of the answers." };
 	// A goal answer still files the shop: under the answer Moosa thought
 	// likeliest among the plain ones, or "Other".

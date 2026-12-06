@@ -5,16 +5,20 @@ import {
 	awaitingAnswer,
 	clearedLine,
 	confirmKey,
+	doKey,
 	emptySuggestions,
+	goalHash,
 	hintItem,
 	latestRefreshSeq,
 	questionBefore,
+	resultFor,
 	SEPARATOR_GAP_MS,
 	scheduleRefresh,
 	separatorKeys,
 	separatorLabel,
 	threadItems,
 	touchedBy,
+	undoKey,
 } from "../lib/inbox.ts";
 
 const answer = (seq: number, body = "Hi") => ({
@@ -74,10 +78,8 @@ test("actionFor picks the one next step that fits", () => {
 		kind: "retry",
 		label: "Try again",
 	});
-	assert.deepEqual(actionFor("goal"), {
-		kind: "goals",
-		label: "Open goal chat",
-	});
+	// One Moosa (#236): goal changes happen in the same conversation.
+	assert.equal(actionFor("goal"), null);
 	assert.equal(actionFor("off_topic"), null);
 	assert.equal(actionFor("answered"), null);
 	assert.equal(actionFor(undefined), null);
@@ -313,7 +315,20 @@ test("a partial clear says how many stayed", () => {
 	);
 });
 
-const proposal = (seq: number, asked: number, time?: string) => ({
+const ID = "11111111-1111-4111-8111-111111111111";
+const context = {
+	type: "purchase_context",
+	transactionId: ID,
+	kind: "planned",
+	note: null,
+};
+const goalRemove = { type: "goal_remove", goalId: ID };
+const proposal = (
+	seq: number,
+	asked: number,
+	time?: string,
+	action: object = context,
+) => ({
 	seq,
 	senderId: "moosa",
 	...(time && { time }),
@@ -324,25 +339,30 @@ const proposal = (seq: number, asked: number, time?: string) => ({
 		title: "Wolt, 4 200 Ft",
 		detail: null,
 		confirm: "Save it",
-		action: {
-			type: "purchase_context",
-			transactionId: "11111111-1111-4111-8111-111111111111",
-			kind: "planned",
-			note: null,
-		},
+		action,
 	}),
 });
-const result = (seq: number, of: number, ok: boolean) => ({
-	seq,
-	senderId: "moosa",
-	content: JSON.stringify({
-		type: "result",
-		seq: of,
-		ok,
-		body: ok ? "Saved." : "Nope.",
-		action: "purchase_context",
-	}),
-});
+const result = (
+	seq: number,
+	of: number,
+	ok: boolean,
+	extra: { undo?: object | null; undid?: number; time?: string } = {},
+) => {
+	const { time, ...rest } = extra;
+	return {
+		seq,
+		senderId: "moosa",
+		...(time && { time }),
+		content: JSON.stringify({
+			type: "result",
+			seq: of,
+			ok,
+			body: ok ? "Saved." : "Nope.",
+			action: "purchase_context",
+			...rest,
+		}),
+	};
+};
 const tap = (seq: number, of: number) => ({
 	seq,
 	senderId: "u1",
@@ -369,14 +389,20 @@ test("a proposal is a card, a tap is no bubble, a result closes the card", () =>
 	);
 });
 
-test("a card from an earlier question, or over a day old, is closed", () => {
+test("a goal card from an earlier question, or any card over a day old, is closed", () => {
 	const now = new Date("2026-12-06T12:00:00Z");
+	const goal = (seq: number, asked: number) =>
+		proposal(seq, asked, undefined, goalRemove);
 	assert.equal(
-		threadItems([proposal(4, 3), proposal(8, 7)], "u1")[0]?.card?.state,
+		threadItems([goal(4, 3), goal(8, 7)], "u1")[0]?.card?.state,
 		"closed",
 	);
 	assert.equal(
-		threadItems([proposal(4, 3), proposal(5, 3)], "u1")[0]?.card?.state,
+		threadItems([goal(4, 3), goal(5, 3)], "u1")[0]?.card?.state,
+		"open",
+	);
+	assert.equal(
+		threadItems([goal(4, 3), proposal(8, 7)], "u1")[0]?.card?.state,
 		"open",
 	);
 	assert.equal(
@@ -390,10 +416,123 @@ test("a card from an earlier question, or over a day old, is closed", () => {
 		"open",
 	);
 	assert.equal(
-		threadItems([proposal(4, 3), result(5, 4, true), proposal(8, 7)], "u1")[0]
-			?.card?.state,
+		threadItems([goal(4, 3), result(5, 4, true), goal(8, 7)], "u1")[0]?.card
+			?.state,
 		"done",
 	);
+});
+
+test("a payment card and a later split card both stay open", () => {
+	const payment = { type: "payment_set", side: "out", id: ID, note: "Ski" };
+	const split = {
+		type: "split",
+		transactionId: ID,
+		moneyInId: null,
+		amount: null,
+	};
+	const items = threadItems(
+		[proposal(6, 5, undefined, payment), proposal(10, 9, undefined, split)],
+		"u1",
+	);
+	assert.deepEqual(
+		items.map((i) => i.card?.state),
+		["open", "open"],
+	);
+});
+
+test("a result with an undo can be undone once, and only for a day", () => {
+	const now = new Date("2026-12-06T12:00:00Z");
+	const undo = { undo: context };
+	assert.equal(threadItems([result(6, 4, true, undo)], "u1")[0]?.undo, "can");
+	const undid = threadItems(
+		[result(6, 4, true, undo), result(8, 7, true, { undid: 6 })],
+		"u1",
+	);
+	assert.equal(undid[0]?.undo, "done");
+	assert.equal(Object.hasOwn(undid[1] ?? {}, "undo"), false);
+	assert.equal(
+		threadItems(
+			[result(6, 4, true, { ...undo, time: "2026-12-05T11:00:00Z" })],
+			"u1",
+			now,
+		)[0]?.undo,
+		undefined,
+	);
+	assert.equal(
+		threadItems([result(6, 4, true, { undo: null })], "u1")[0]?.undo,
+		undefined,
+	);
+	assert.equal(
+		threadItems(
+			[result(6, 4, true, undo), result(8, 7, false, { undid: 6 })],
+			"u1",
+		)[0]?.undo,
+		"can",
+	);
+});
+
+test("do and undo taps from the user are no bubbles", () => {
+	const items = threadItems(
+		[
+			{
+				seq: 3,
+				senderId: "u1",
+				content: JSON.stringify({ type: "do", action: goalRemove }),
+			},
+			{
+				seq: 4,
+				senderId: "u1",
+				content: JSON.stringify({ type: "undo", seq: 2 }),
+			},
+		],
+		"u1",
+	);
+	assert.deepEqual(items, []);
+});
+
+test("each Undo tap gets a new key, a double tap of one tap the same key", () => {
+	const undoTap = (seq: number, of: number, senderId = "u1") => ({
+		seq,
+		senderId,
+		content: JSON.stringify({ type: "undo", seq: of }),
+	});
+	assert.equal(
+		undoKey([result(6, 4, true, { undo: context })], "u1", 6),
+		"undo:6:0",
+	);
+	const thread = [
+		result(6, 4, true, { undo: context }),
+		undoTap(7, 6),
+		result(8, 7, false, { undid: 6 }),
+		undoTap(9, 6),
+		undoTap(10, 12),
+		undoTap(11, 6, "u2"),
+		tap(13, 6),
+	];
+	assert.equal(undoKey(thread, "u1", 6), "undo:6:2");
+	assert.equal(undoKey(thread, "u1", 6), undoKey(thread, "u1", 6));
+	assert.equal(undoKey(thread, undefined, 6), "undo:6:0");
+});
+
+test("a do key is made per tap", () => {
+	assert.equal(doKey("split", 1_700_000_000_000), "do:split:1700000000000");
+	assert.notEqual(doKey("split", 1), doKey("split", 2));
+	assert.notEqual(doKey("split", 1), doKey("payment_set", 1));
+});
+
+test("resultFor finds Moosa's result for a sent message", () => {
+	const found = resultFor(
+		[
+			{ ...result(9, 5, true), senderId: "u1" },
+			result(8, 7, true),
+			result(10, 5, false),
+		],
+		5,
+	);
+	assert.equal(found?.ok, false);
+	assert.equal(found?.body, "Nope.");
+	assert.equal(resultFor([result(8, 7, true)], 5), null);
+	assert.equal(resultFor([answer(6)], 5), null);
 });
 
 test("a pasted card from the user is only text", () => {
@@ -405,8 +544,18 @@ test("typing ends on a card, and a retry gets a new key", () => {
 	assert.equal(awaitingAnswer(threadItems([proposal(4, 3)], "u1"), 3), false);
 	assert.equal(confirmKey(4, 0), "confirm:4:0");
 	assert.equal(confirmKey(4, 1), "confirm:4:1");
+	assert.equal(confirmKey(4, 1, undefined), "confirm:4:1");
+	assert.equal(confirmKey(4, 1, null), "confirm:4:1");
 	assert.deepEqual(touchedBy("goal_remove"), ["goals", "review"]);
 	assert.deepEqual(touchedBy(null), []);
+	assert.deepEqual(touchedBy("split"), [
+		"transactions",
+		"review",
+		"money",
+		"knows",
+	]);
+	assert.deepEqual(touchedBy("group_set"), ["money", "knows"]);
+	assert.deepEqual(touchedBy("checkin_set"), ["checkin", "review"]);
 });
 
 test("threadItems a noticed line is left out of the thread", () => {
@@ -468,4 +617,58 @@ test("scheduleRefresh invalidates the touched keys at each delay", () => {
 	assert.deepEqual(seen, []);
 	for (const [fn] of timers) fn();
 	assert.deepEqual(seen, ["patterns", "review", "patterns", "review"]);
+});
+
+test("threadItems shows the text of an ask envelope and what was open", () => {
+	const content = JSON.stringify({
+		type: "ask",
+		text: "was this planned?",
+		viewing: { screen: "purchase", label: "Wolt \u00b7 4 890 Ft" },
+	});
+	const items = threadItems(
+		[
+			{ seq: 1, senderId: "u1", content },
+			{ seq: 2, senderId: "u1", content: "plain" },
+		],
+		"u1",
+	);
+	assert.deepEqual(items, [
+		{
+			key: "1",
+			seq: 1,
+			from: "me",
+			kind: "message",
+			body: "was this planned?",
+			viewing: "Wolt \u00b7 4 890 Ft",
+		},
+		{ key: "2", seq: 2, from: "me", kind: "message", body: "plain" },
+	]);
+	assert.equal(questionBefore(items, 2), "was this planned?");
+});
+
+test("an edited confirm gets its own key, stable whatever the key order", () => {
+	const goal = {
+		type: "limit",
+		originalWords: "less delivery",
+		subject: "delivery",
+		cap: { amount: "8000", currency: "HUF" },
+		period: "week",
+	};
+	const reordered = {
+		period: "week",
+		cap: { currency: "HUF", amount: "8000" },
+		subject: "delivery",
+		originalWords: "less delivery",
+		type: "limit",
+	};
+	const key = confirmKey(4, 1, goal);
+	assert.match(key, /^confirm:4:1:[0-9a-z]{1,7}$/);
+	assert.equal(confirmKey(4, 1, reordered), key);
+	assert.notEqual(
+		confirmKey(4, 1, { ...goal, cap: { amount: "9000", currency: "HUF" } }),
+		key,
+	);
+	assert.notEqual(confirmKey(4, 0, goal), key);
+	assert.equal(goalHash(goal), goalHash(reordered));
+	assert.notEqual(goalHash([1, 2]), goalHash([2, 1]));
 });

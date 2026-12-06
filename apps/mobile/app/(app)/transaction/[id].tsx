@@ -1,6 +1,8 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { PaymentPurpose } from "@/components/money/PaymentPurpose";
+import { OfferCard } from "@/components/money/SplitOffer";
 import { TeachForm } from "@/components/money/TeachCard";
 import { ContextPicker } from "@/components/today/ContextPicker";
 import { SavedContext } from "@/components/today/SavedContext";
@@ -10,6 +12,8 @@ import {
 	Card,
 	Empty,
 	ErrorState,
+	Group,
+	GroupRow,
 	Hero,
 	Screen,
 	Section,
@@ -18,6 +22,7 @@ import {
 } from "@/components/ui";
 import {
 	categoryLabel,
+	formatMoney,
 	momentChips,
 	momentLine,
 	purchaseWhen,
@@ -25,6 +30,10 @@ import {
 	splitMoney,
 } from "@/lib/display";
 import { moneyCopy, useCounterpartyOf, useTeach } from "@/lib/money";
+import { useMoosaContext } from "@/lib/moosa-context";
+import { useDoTap } from "@/lib/moosa-do";
+import { sharedLines } from "@/lib/payments";
+import { usePayment } from "@/lib/payments-data";
 import { contextCopy } from "@/lib/purchase-context-copy";
 import { HERO_HEIGHT, space } from "@/lib/theme";
 import { isNotFound, usePauseFor, useTransaction } from "@/lib/transactions";
@@ -43,10 +52,20 @@ export default function TransactionDetail() {
 	).data?.counterparty;
 	// #235: the same card as on Today, to answer or change what it was.
 	const teach = useTeach(
-		other && (other.unknown || other.label) ? other.key : undefined,
+		other && (other.unknown || other.label || purchase?.guessed)
+			? other.key
+			: undefined,
 		other?.direction ?? "out",
 	).data;
 	const [round, setRound] = useState(0);
+	const payment = usePayment(purchase?.id).data;
+	const tap = useDoTap();
+	const shared =
+		purchase && payment?.split
+			? sharedLines(payment.split, purchase.money)
+			: null;
+	const group = purchase?.purpose?.group;
+	const [changing, setChanging] = useState(false);
 	const amount = purchase ? splitMoney(purchase.money) : null;
 	const chips = purchase
 		? momentChips(purchase.context, purchase.occurredAt)
@@ -54,6 +73,16 @@ export default function TransactionDetail() {
 	const source = purchase ? sourceLabel(purchase.source) : null;
 	// With nothing to show, a tall hero would look like a loaded screen.
 	const failed = !purchase && query.isError;
+	// Moosa, opened from here, is about this purchase (#236).
+	useMoosaContext(
+		purchase
+			? {
+					screen: "purchase",
+					label: `${purchase.merchantName ?? purchase.merchantRaw}, ${formatMoney(purchase.money)}`,
+					transactionId: purchase.id,
+				}
+			: null,
+	);
 
 	return (
 		<Screen
@@ -77,6 +106,11 @@ export default function TransactionDetail() {
 						<BigNumber value={amount.value} unit={amount.unit} onDark />
 					) : query.isPending ? (
 						<BigNumber value="" onDark loading />
+					) : null}
+					{purchase?.paid ? (
+						<Text variant="body" tone="onDarkMuted">
+							{`of ${formatMoney(purchase.paid)}`}
+						</Text>
 					) : null}
 					{purchase ? (
 						<Text variant="body" tone="onDarkMuted" style={styles.when}>
@@ -104,6 +138,74 @@ export default function TransactionDetail() {
 							)}
 						</Card>
 					</Section>
+					{payment?.split && shared ? (
+						<Section title="Shared">
+							<Card style={styles.context}>
+								<Text variant="title">{shared.head}</Text>
+								{payment.split.others.map((o, i) => (
+									<View key={o.splitId} style={styles.row}>
+										<Text variant="body" style={styles.flex}>
+											{shared.rows[i]}
+										</Text>
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel={`Undo: ${shared.rows[i]}`}
+											accessibilityState={{ disabled: tap.busy !== null }}
+											disabled={tap.busy !== null}
+											hitSlop={12}
+											onPress={() =>
+												tap.run(o.splitId, {
+													type: "split_remove",
+													splitId: o.splitId,
+												})
+											}
+											style={({ pressed }) => [
+												styles.undo,
+												pressed && styles.pressed,
+											]}
+										>
+											<Text
+												variant="amount"
+												tone={tap.busy === o.splitId ? "muted" : undefined}
+												style={styles.undoText}
+											>
+												Undo
+											</Text>
+										</Pressable>
+									</View>
+								))}
+								{tap.failed ? (
+									<Text variant="label" tone="danger">
+										{tap.failed}
+									</Text>
+								) : null}
+							</Card>
+						</Section>
+					) : null}
+					{payment?.offer ? (
+						<OfferCard key={payment.offer.moneyInId} offer={payment.offer} />
+					) : null}
+					{payment ? (
+						<PaymentPurpose
+							key={JSON.stringify(payment.purpose)}
+							transactionId={purchase.id}
+							detail={payment}
+						/>
+					) : null}
+					{group ? (
+						<Group>
+							<GroupRow
+								title={`Part of ${group.name}`}
+								chevron
+								onPress={() =>
+									router.push({
+										pathname: "/group/[id]",
+										params: { id: group.id },
+									})
+								}
+							/>
+						</Group>
+					) : null}
 					{pause?.reflection ? (
 						<Section title="Your pause">
 							<Card variant="highlight" style={styles.pause}>
@@ -147,7 +249,8 @@ export default function TransactionDetail() {
 							</Card>
 						</Section>
 					) : null}
-					{teach ? (
+					{teach &&
+					(!purchase.guessed || changing || other?.unknown || other?.label) ? (
 						<Section
 							title={teach.saved ? moneyCopy.knownTitle : moneyCopy.rowAsk}
 						>
@@ -166,6 +269,16 @@ export default function TransactionDetail() {
 							<View style={styles.pair}>
 								<Text variant="label">Category</Text>
 								<Text variant="body">{categoryLabel(purchase.category)}</Text>
+								{purchase.guessed ? (
+									<Text
+										variant="label"
+										tone="muted"
+										accessibilityRole={teach ? "button" : undefined}
+										onPress={teach ? () => setChanging(true) : undefined}
+									>
+										{teach ? "Moosa's guess · tap to change" : "Moosa's guess"}
+									</Text>
+								) : null}
 							</View>
 							{source ? (
 								<View style={styles.pair}>
@@ -219,6 +332,11 @@ const styles = StyleSheet.create({
 	context: { gap: space.md },
 	details: { gap: space.lg },
 	pair: { gap: space.xs },
+	row: { flexDirection: "row", alignItems: "center", gap: space.md },
+	flex: { flex: 1 },
+	undo: { minHeight: 44, justifyContent: "center" },
+	undoText: { textDecorationLine: "underline" },
+	pressed: { opacity: 0.6 },
 	placeholderTall: { height: 120, marginTop: space.xl },
 	placeholderShort: { height: 56 },
 });

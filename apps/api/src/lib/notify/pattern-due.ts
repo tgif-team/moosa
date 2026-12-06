@@ -6,11 +6,12 @@
  */
 
 import type { Pattern } from "@moosa/shared";
-import { LONG_GAP_HOURS } from "../patterns/detect";
+import { LONG_GAP_HOURS, lateDays, workoutEnds } from "../patterns/detect";
 import {
 	localDay,
 	localMinutes,
 	longDays,
+	shiftDay,
 	TIME_ZONE,
 	weekdayOf,
 } from "../patterns/similar";
@@ -91,6 +92,15 @@ export function appliesToday(
 					);
 		case "gym_day":
 			return data.workouts.some((w) => localDay(w.startedAt) === today);
+		case "late_day":
+			return lateDays(data.events).has(today);
+		case "before_deadline":
+			return data.events.some(
+				(e) =>
+					e.kind === "deadline" && localDay(e.startsAt) === shiftDay(today, 1),
+			);
+		case "after_workout":
+			return workoutEnds(data.workouts).has(today);
 		case "time_of_day":
 		case "long_since_food":
 			// Every day; the send time decides.

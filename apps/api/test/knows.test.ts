@@ -18,6 +18,8 @@ const EMPTY: KnowsInput = {
 	summary: null,
 	people: [],
 	budget: null,
+	groups: [],
+	pairs: [],
 };
 const h = (id: string, answer: string | null) => ({
 	id,
@@ -90,6 +92,15 @@ test("habits: yes is a line with a way back, no is gone, unanswered is asked", (
 		out.asking.map((x) => x.id),
 		[ID[3]],
 	);
+});
+
+test("patterns: a not-me answer is remembered, and Moosa will not show it again", () => {
+	const [notMe] = lines({ patterns: [p(ID[1], "not_me")] });
+	assert.equal(
+		notMe?.text,
+		"Fast food on long Tuesdays isn't you. Moosa won't show it again.",
+	);
+	assert.equal(notMe?.evidence, "4 of your last 5 long Tuesdays");
 });
 
 test("patterns: fine and yes read differently; a faded one keeps its line without evidence", () => {
@@ -183,6 +194,8 @@ test("one source failing leaves the others standing", async (t) => {
 		summary: async () => null,
 		people: async () => [],
 		budget: async () => null,
+		groups: async () => [],
+		pairs: async () => [],
 	});
 	assert.deepEqual(
 		out.lines.map((l) => l.id),
@@ -237,6 +250,14 @@ test("an answer about a person reads with its effect and can be taken back", () 
 				count: 2,
 			},
 			{
+				key: "ski",
+				direction: "out",
+				category: "saved",
+				note: null,
+				name: "Ski",
+				count: 1,
+			},
+			{
 				key: "snoozed",
 				direction: "out",
 				category: null,
@@ -265,6 +286,7 @@ test("an answer about a person reads with its effect and can be taken back", () 
 				"2 payments",
 				"Left out of your score.",
 			],
+			["To Ski: Saved / invested.", "1 payment", "Left out of your score."],
 		],
 	);
 	assert.deepEqual(out.lines[0]?.remove, {
@@ -287,6 +309,8 @@ test("a loader that throws before returning a promise is isolated, and the warni
 		summary: async () => null,
 		people: async () => [],
 		budget: async () => null,
+		groups: async () => [],
+		pairs: async () => [],
 	});
 	assert.deepEqual(
 		out.lines.map((l) => l.id),
@@ -323,5 +347,53 @@ test("all-zero weekdays and no top category leave only the month", () => {
 			summary: summary({ usualPerWeekday: zero, topCategories: [] }),
 		}).map((l) => l.id),
 		["usual:month"],
+	);
+});
+
+test("a trip and a confirmed split each read as a line", () => {
+	const out = buildKnows({
+		...EMPTY,
+		groups: [
+			{
+				id: ID[1],
+				name: "Ski trip",
+				count: 5,
+				total: { amount: "86000.00", currency: "HUF" },
+			},
+		],
+		pairs: [{ shop: "Uber", with: "Kovács Anna", count: 2 }],
+	});
+	assert.doesNotThrow(() => knowsResponseSchema.parse(out));
+	assert.deepEqual(out.lines, [
+		{
+			id: `group:${ID[1]}`,
+			kind: "group",
+			text: "Ski trip: 86 000 Ft across 5 payments.",
+			evidence: null,
+			source: "You named it.",
+			effect: "Ask Moosa can add it up.",
+			remove: null,
+			link: "group",
+		},
+		{
+			id: "split:0",
+			kind: "split",
+			text: "Uber with Kovács Anna: you count your part.",
+			evidence: "2 times",
+			source: "You confirmed it.",
+			effect: "Moosa offers it first next time.",
+			remove: null,
+			link: null,
+		},
+	]);
+	assert.deepEqual(
+		lines({
+			groups: [{ id: ID[2], name: "Party", count: 1, total: null }],
+			pairs: [{ shop: "Wolt", with: null, count: 1 }],
+		}).map((l) => [l.text, l.evidence]),
+		[
+			["Party: 1 payment.", null],
+			["Wolt with a friend: you count your part.", "1 time"],
+		],
 	);
 });

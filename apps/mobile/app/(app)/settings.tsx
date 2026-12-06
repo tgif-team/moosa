@@ -11,8 +11,10 @@ import {
 	useCalendarSources,
 	useMoosPause,
 } from "@/lib/connections-data";
+import { formatMoney } from "@/lib/display";
 import { knowsDetail } from "@/lib/knows";
 import { useKnows } from "@/lib/knows-data";
+import { useBudget } from "@/lib/money";
 import { useActivities, useOnboardingState } from "@/lib/settings-data";
 import {
 	activitiesDetail,
@@ -36,6 +38,7 @@ export default function Settings() {
 	const bank = useBankConnections();
 	const calendar = useCalendarSources();
 	const pause = useMoosPause();
+	const budget = useBudget();
 
 	const spending = onboarding.data?.typicalSpending ?? null;
 	const leftOver = onboarding.data?.leftOver ?? null;
@@ -57,6 +60,10 @@ export default function Settings() {
 	// Connections wait for the calendar; the bank only adds to it.
 	const connectionsDetailText = detailFor(calendar, () =>
 		connectionsDetail(connection),
+	);
+
+	const budgetDetailText = detailFor(budget, () =>
+		budget.data?.monthly ? formatMoney(budget.data.monthly) : "Not set yet",
 	);
 
 	const name = session?.user.name;
@@ -98,6 +105,13 @@ export default function Settings() {
 							params: { section: "month" },
 						})
 					}
+				/>
+				<GroupRow
+					icon="banknote"
+					title="Your monthly budget"
+					detail={budgetDetailText}
+					chevron
+					onPress={() => router.push("/budget")}
 				/>
 				<GroupRow
 					icon="figure.walk"

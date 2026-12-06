@@ -24,6 +24,8 @@ export async function generateStructured<T>(opts: {
 	fallback: T;
 	temperature?: number;
 	model?: string;
+	/** Time for the whole call, retries included; 10 s unless a feature needs more. */
+	budgetMs?: number;
 }): Promise<T> {
 	const key = process.env.MISTRAL_API_KEY;
 	if (!key) {
@@ -37,7 +39,7 @@ export async function generateStructured<T>(opts: {
 	};
 	let reason = "";
 	try {
-		const signal = AbortSignal.timeout(BUDGET_MS);
+		const signal = AbortSignal.timeout(opts.budgetMs ?? BUDGET_MS);
 		const schema = z.toJSONSchema(opts.schema);
 		const messages: { role: string; content: string }[] = [
 			{ role: "system", content: `${TONE_RULES}\n\n${opts.task}` },

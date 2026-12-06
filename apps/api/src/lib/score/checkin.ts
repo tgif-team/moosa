@@ -103,7 +103,7 @@ function swapCheckIn(p: Prepared, g: SwapGoal): GoalCheckIn {
 	};
 }
 
-const monthsLater = (date: string, n: number) => {
+export const monthsLater = (date: string, n: number) => {
 	const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
 	const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
 	return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last)))
@@ -116,27 +116,46 @@ export function nextDue(
 	by: string,
 	every: "week" | "month" | undefined,
 	today: string,
+	until?: string,
 ): string {
 	if (!every) return by;
 	let due = by;
-	for (let n = 1; due < today; n++)
-		due = every === "week" ? addDays(by, 7 * n) : monthsLater(by, n);
+	for (let n = 1; due < today; n++) {
+		const next = every === "week" ? addDays(by, 7 * n) : monthsLater(by, n);
+		if (until && next > until) break;
+		due = next;
+	}
 	return due;
 }
 
-/**
- * Goal check-ins for the reviewed day: limit goals against an even pace
- * (week = Monday to Sunday), swaps counted for the week so far, save-toward
- * goals spread over the days left (progress is not tracked yet).
- */
 export function goalCheckIns(p: Prepared): GoalCheckIn[] {
 	const today = addDays(p.date, 1);
 	return p.goals.map((g): GoalCheckIn => {
 		if (g.type === "limit") return limitCheckIn(p, g);
 		if (g.type === "swap") return swapCheckIn(p, g);
 		const target = Number(g.target.amount);
-		const by = nextDue(g.by, g.every, today);
+		const by = nextDue(g.by, g.every, today, g.until);
 		const daysLeft = Math.max(0, daysBetween(today, by) + 1);
+		const progress = p.saving?.[g.id];
+		let tracked: Pick<
+			Extract<GoalCheckIn, { type: "save_toward" }>,
+			"saved" | "status"
+		> = { status: "untracked" };
+		if (progress && progress.from <= today) {
+			const saved = Math.max(0, Number(progress.saved));
+			const span = daysBetween(progress.from, by) + 1;
+			const share =
+				span > 0
+					? Math.min(
+							1,
+							Math.max(0, (daysBetween(progress.from, today) + 1) / span),
+						)
+					: 1;
+			tracked = {
+				saved: { amount: saved.toFixed(2), currency: g.target.currency },
+				status: saved >= target * share ? "on_track" : "behind",
+			};
+		}
 		return {
 			type: "save_toward",
 			goalId: g.id,
@@ -144,9 +163,10 @@ export function goalCheckIns(p: Prepared): GoalCheckIn[] {
 			target: toMoney(target, g.target.currency),
 			by,
 			...(g.every ? { every: g.every } : {}),
+			...(g.every && g.until ? { until: g.until } : {}),
 			daysLeft,
 			perDayNeeded: toMoney(target / Math.max(1, daysLeft), g.target.currency),
-			status: "untracked",
+			...tracked,
 		};
 	});
 }

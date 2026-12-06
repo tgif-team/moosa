@@ -35,3 +35,25 @@ test("a profile line needs a source and may carry a way back", () => {
 		[...PURCHASE_CONTEXT_KINDS].sort(),
 	);
 });
+
+test("a trip line opens its group, and a split line parses", () => {
+	const line = {
+		id: "group:00000000-0000-4000-8000-000000000001",
+		kind: "group",
+		text: "Ski trip: 86 000 Ft across 5 payments.",
+		evidence: null,
+		source: "You named it.",
+		effect: "Ask Moosa can add it up.",
+		remove: null,
+		link: "group",
+	};
+	assert.equal(knowsLineSchema.safeParse(line).success, true);
+	assert.equal(
+		knowsLineSchema.safeParse({ ...line, kind: "split", link: null }).success,
+		true,
+	);
+	assert.equal(
+		knowsLineSchema.safeParse({ ...line, link: "trip" }).success,
+		false,
+	);
+});

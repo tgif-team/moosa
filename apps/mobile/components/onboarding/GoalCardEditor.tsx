@@ -1,4 +1,5 @@
 import type { CreateGoal } from "@moosa/shared";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Card, PillTabs, Text } from "@/components/ui";
 import { describeGoal, formatDate } from "@/lib/display";
@@ -10,6 +11,7 @@ import {
 	groupDigits,
 	PERIODS,
 	wholeAmount,
+	withRhythm,
 } from "@/lib/onboarding/goals";
 import { space } from "@/lib/theme";
 import { Chip } from "./Chip";
@@ -25,9 +27,20 @@ export type GoalCardEditorProps = {
 	today: string;
 	/** Shown once the user tried to continue with this card unfinished. */
 	errors?: CardErrors;
+	/**
+	 * When given (null included), replaces the Edit and Remove links, so a
+	 * screen can put its own actions in the card (Moosa's goal card).
+	 */
+	footer?: ReactNode;
 };
 
 const PERIOD_LABELS = PERIODS.map((p) => p.label);
+
+const RHYTHMS = [
+	{ label: "Once", every: null },
+	{ label: "Every week", every: "week" },
+	{ label: "Every month", every: "month" },
+] as const;
 
 // One drafted goal. Closed: the goal as one sentence plus the user's words.
 // Open: the fields that goal type has, each with a plain label.
@@ -39,6 +52,7 @@ export function GoalCardEditor({
 	onToggleOpen,
 	today,
 	errors = {},
+	footer,
 }: GoalCardEditorProps) {
 	const { kind, title } = describeGoal(card);
 	const incomplete = Object.keys(errors).length > 0;
@@ -61,20 +75,24 @@ export function GoalCardEditor({
 				<Fields card={card} onChange={onChange} today={today} errors={errors} />
 			) : null}
 
-			<View style={styles.actions}>
-				<CardLink
-					label={open ? "Done editing" : "Edit"}
-					onPress={onToggleOpen}
-					hint={`${open ? "Close" : "Edit"} the goal: ${title}`}
-				/>
-				{onRemove ? (
+			{footer !== undefined ? (
+				footer
+			) : (
+				<View style={styles.actions}>
 					<CardLink
-						label="Remove"
-						onPress={onRemove}
-						hint={`Remove the goal: ${title}`}
+						label={open ? "Done editing" : "Edit"}
+						onPress={onToggleOpen}
+						hint={`${open ? "Close" : "Edit"} the goal: ${title}`}
 					/>
-				) : null}
-			</View>
+					{onRemove ? (
+						<CardLink
+							label="Remove"
+							onPress={onRemove}
+							hint={`Remove the goal: ${title}`}
+						/>
+					) : null}
+				</View>
+			)}
 		</Card>
 	);
 }
@@ -183,6 +201,17 @@ function Fields({
 						error={errors.amount}
 					/>
 					<View style={styles.group}>
+						<View style={styles.chips}>
+							{RHYTHMS.map((r) => (
+								<Chip
+									key={r.label}
+									role="radio"
+									label={r.label}
+									selected={(card.every ?? null) === r.every}
+									onPress={() => onChange(withRhythm(card, r.every, today))}
+								/>
+							))}
+						</View>
 						<Text variant="label">
 							{card.every ? `Every ${card.every}` : `By ${formatDate(card.by)}`}
 						</Text>
@@ -195,7 +224,14 @@ function Fields({
 										role="radio"
 										label={d.label}
 										selected={!card.every && card.by === by}
-										onPress={() => onChange({ ...card, by, every: undefined })}
+										onPress={() =>
+											onChange({
+												...card,
+												by,
+												every: undefined,
+												until: undefined,
+											})
+										}
 									/>
 								);
 							})}

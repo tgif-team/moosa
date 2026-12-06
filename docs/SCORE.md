@@ -107,7 +107,7 @@ Both run while the review loads (`apps/api/src/lib/review/ai-decide.ts`) and are
 | Table | Key | Kept |
 | --- | --- | --- |
 | `goal_match_decisions` | purchase, goal, hash of the goal's words | counts, side. Editing the goal's words decides again |
-| `calendar_event_kinds` | calendar event, hash of its title | the kind (or `none`). Reused by the title's hash when a calendar link refresh gives the event a new id; rows for events that no longer exist are deleted on the next review load |
+| `calendar_event_kinds` | calendar event, hash of its title | the kind (or `none`). A sync of the phone's calendar or a link keeps the ids of events that did not change (#276); a moved event gets a new id and reuses the decision by its title's hash. Rows for events that no longer exist are deleted on the next review load |
 
 A stored decision is reused even without a key, so the score does not move when the key goes away. Only undecided items are sent. `REVIEW_CACHE_VERSION` was `review-v6` here (readable category words and app-style amounts in the reasons; before that `review-v5`, after merging purchase context).
 
@@ -151,11 +151,22 @@ Context can only soften: Conscious choices never ends up lower than the day with
 
 **Later.** Chat is live (#146): `source: "chat"` is written by "Ask Moosa" when the conversation learns what was behind a purchase. It writes into the same table through the same logic (`savePurchaseContext` in `apps/api/src/lib/purchase-context/service.ts`), with the same points, and may reach purchases from today and the six days before, while Today's card and the purchase screen keep the 2-day window. The check-in's mood (#66) is a future input to `rough_day`, for example to suggest that answer on a day the user said was hard.
 
+## Shared purchases and own purposes (#234)
+
+- **A shared purchase counts at your part.** Once you confirm that others paid part of a purchase (linked to the money they sent back, or as an amount when they paid in cash), it counts at your part everywhere the score reads amounts: the day's spending against your usual, goal check-ins and today's room, the week, the fast answer after a context tap, and so the baseline too. The budget, habits, patterns, the period view and Ask Moosa read the same part. The stored amount never changes (`yourPart` in `apps/api/src/lib/money/splits.ts` lowers it as it is read), because the bank sync, the statement import and the Pause match find duplicates by it.
+- **Money paid back is not income.** The money in linked to a split is filed as "Paid back to you", which is never a regular income, so the budget leaves it out. Like all money in, it never moves the score.
+- **A payment's own category wins.** A category set for one payment ("For this payment", or by telling Moosa) wins over your answer for that shop or person and over the rules and the AI, and is written onto the purchase, so the score reads it like any other category: with it the purchase counts toward a goal on that category, and a stored AI goal decision for the purchase is deleted when its category changes. "Saved / invested" and "Not spending" leave it out of the score like the bills.
+- **An own category that is not a bill takes a wrongly flagged purchase back into the score.** It clears the purchase's bill flag; taking the own category back restores the earlier category and flag.
+
 ## What Moosa learned (#144)
 
 **Fine for me.** When you mark a pattern "Fine for me", you have answered "A treat, on purpose" in advance for that pattern's purchases: the same category in the same situation. The off-goal and late-night costs go, the purchase earns the planned +6, a goal's cost is softened by its share, and Moosa does not ask about it. Your own answer on a purchase always wins. A purchase made after a Pause is scored as a Pause. The rule reaches as far as the goal a "Yes" would create: a long-weekday pattern covers that weekday, a deadline pattern the two days before a deadline, a time-of-day pattern that time on any day, and a long-gap pattern every day. **With a limit goal on the category (#182):** "Fine for me" counts its purchases as a treat only up to the goal's limit. Every purchase on the goal adds to the period's total (the week, day or month the goal names), oldest first; a covered purchase stays a treat only when the total including it is still within the limit. The purchase that takes the period over the limit, and every one after it, counts against the goal as before, and Moosa may ask about it. Whole purchases only: one that crosses the limit is not a treat at all. It applies to your history too, so earlier days and your baseline are scored the same way. Only the pattern you answered leaves the Patterns tab and Ask Moosa; other patterns of the same category (say, the same category late at night) stay, because the score covers only the one you answered (#197). Moosa's nudges still stay quiet about the whole category. Taking the answer back in "What Moosa knows about you" undoes it. The weights do not move. A confirmed habit changes no points: your usual for a weekday already rises with a habit, because it is the median of your own days.
 
 When more than one answer exists for a purchase, the order is: your own answer, then a pattern marked "Fine for me", then any guess Moosa makes by itself (#183). So a purchase a "Fine for me" pattern covers never shows Moosa's "Rough day", and Moosa's hard-day guess does not change which purchases a pattern covers.
+
+## Payments to people and guessed categories (#264)
+
+A payment to a person is category "transfer" until the user says what it was. "transfer" is left out of the score, the totals and Moosa. A category the AI is not sure about (low confidence) counts as filled, so it takes part in the score, but the app shows it as Moosa's guess until the user confirms or changes it.
 
 ## Day load (#145)
 
@@ -231,3 +242,9 @@ No fixed hours anywhere. A long day that comes every week is your usual for that
 ## Later
 
 Monday weekly report against your 3-week averages, a slower 14-day trend label that one bad day cannot move, habit links, and a monthly review.
+
+## Saved money and saving goals
+
+- **"Saved / invested" is left out of the score** like a person payment marked "Not spending" (both are fixed-cost categories, so they are not flexible spending): money moved to a vault or broker is neither a purchase nor a reward.
+- **Saving goals show progress** ("On track" / "Behind") and never move the score. A goal whose saving is in another currency stays untracked.
+- **"Don't remember" counts like "Other" in the score, habits and patterns:** a late-night "Don't remember" costs the same as a late-night "Other", and habit and pattern rules count neither. It names no goal's category, so a goal check never matches it by category.

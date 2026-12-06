@@ -8,17 +8,22 @@ import { bank } from "./routes/bank";
 import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
 import { checkin } from "./routes/checkin";
+import { days } from "./routes/days";
+import { deck } from "./routes/deck";
 import { demo } from "./routes/demo";
 import { goals } from "./routes/goals";
 import { gym } from "./routes/gym";
 import { habits } from "./routes/habits";
 import { importer } from "./routes/import";
 import { money } from "./routes/money";
+import { moosaLine } from "./routes/moosa-line";
+import { moosaSuggestions } from "./routes/moosa-suggestions";
 import { moospause } from "./routes/moospause";
 import { onboarding } from "./routes/onboarding";
 import { moosaOpen } from "./routes/open";
 import { moosaOptions } from "./routes/options";
 import { patterns } from "./routes/patterns";
+import { period } from "./routes/period";
 import { profile } from "./routes/profile";
 import { purchaseCheck, reflections } from "./routes/purchase-check";
 import { purchaseContextRoutes } from "./routes/purchase-context";
@@ -39,6 +44,8 @@ export const app = new Hono()
 	.route("/bank", bank)
 	.route("/chat", chat)
 	.route("/checkin", checkin)
+	.route("/days", days)
+	.route("/deck", deck)
 	.route("/demo", demo)
 	.route("/goals", goals)
 	.route("/moospause", moospause)
@@ -47,9 +54,12 @@ export const app = new Hono()
 	.route("/import", importer)
 	.route("/onboarding", onboarding)
 	.route("/moosa", moosaOpen)
+	.route("/moosa-line", moosaLine)
+	.route("/moosa", moosaSuggestions)
 	.route("/moosa", moosaOptions)
 	.route("/money", money)
 	.route("/patterns", patterns)
+	.route("/period", period)
 	.route("/profile", profile)
 	.route("/push-token", pushToken)
 	.route("/transactions", transactions)

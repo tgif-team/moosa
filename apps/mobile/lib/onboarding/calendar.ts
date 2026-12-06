@@ -1,8 +1,10 @@
-// Pure helpers for "Connect your day": reading the phone's calendar into the
+// Pure helpers for the calendar step: reading the phone's calendar into the
 // device-sync body, and checking a pasted calendar link.
 //
 // The calendar API is being built on another branch (issue #40). These types
 // copy its agreed contract: replace them with @moosa/shared once #40 lands.
+
+import { CALENDAR_LIMITS, cutChars } from "@moosa/shared";
 
 /** Replace with @moosa/shared once #40 lands. */
 export type DeviceEventInput = {
@@ -25,8 +27,8 @@ export type CalendarSource = {
 
 export const PAST_DAYS = 90;
 export const FUTURE_DAYS = 30;
-/** Keeps one sync request a sensible size. */
-export const MAX_EVENTS = 3000;
+/** What one device sync may carry; the server refuses more (#275). */
+export const MAX_EVENTS = CALENDAR_LIMITS.maxEvents;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -65,7 +67,9 @@ export function toDeviceEvents(
 		const end = iso(e.endDate);
 		if (!start || !end || end < start) continue;
 		out.push({
-			title: e.title?.trim().slice(0, 200) || "Busy",
+			title:
+				cutChars(e.title?.trim() ?? "", CALENDAR_LIMITS.maxTitleLength) ||
+				"Busy",
 			start,
 			end,
 			allDay: Boolean(e.allDay),

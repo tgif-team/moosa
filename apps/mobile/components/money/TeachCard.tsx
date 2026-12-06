@@ -1,10 +1,19 @@
 import { NOTE_MAX, type TeachAsk } from "@moosa/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
-import { BigNumber, Card, Text, useOnDark } from "@/components/ui";
+import { Chip } from "@/components/onboarding/Chip";
+import { BigNumber, Button, Card, Text, useOnDark } from "@/components/ui";
 import { splitMoney } from "@/lib/display";
 import { tap } from "@/lib/haptics";
-import { teachCopy, useAnswer, useForget, useSnooze } from "@/lib/money";
+import {
+	aidLines,
+	moneyCopy,
+	teachCopy,
+	useAids,
+	useAnswer,
+	useForget,
+	useSnooze,
+} from "@/lib/money";
 import { firstChoice, RECEIPT_MS, savedId } from "@/lib/teach";
 import { space } from "@/lib/theme";
 import { Actions, Choices, Receipt, Words } from "./TeachParts";
@@ -39,6 +48,9 @@ export function TeachForm({ ask, step, onEnd, canLater = true }: Props) {
 		byMoosa: boolean;
 	} | null>(null);
 	const [wordsKept, setWordsKept] = useState(false);
+	const [aidsOpen, setAidsOpen] = useState(false);
+	const canAids = ask.direction === "out" && !ask.saved;
+	const aids = useAids(aidsOpen && canAids ? ask.key : null);
 	const ended = useRef(false);
 	const onEndRef = useRef(onEnd);
 	onEndRef.current = onEnd;
@@ -65,15 +77,14 @@ export function TeachForm({ ask, step, onEnd, canLater = true }: Props) {
 		words === (ask.saved.note ?? "");
 	const canDone = (picked !== null || words.length > 0) && !unchanged;
 
-	const done = () => {
-		if (!canDone || answer.isPending) return;
+	const save = (category: string | null) => {
 		tap();
 		setWordsKept(false);
 		answer.mutate(
 			{
 				key: ask.key,
 				direction: ask.direction,
-				...(picked ? { category: picked } : {}),
+				...(category ? { category } : {}),
 				note: words || null,
 			},
 			{
@@ -87,6 +98,10 @@ export function TeachForm({ ask, step, onEnd, canLater = true }: Props) {
 				},
 			},
 		);
+	};
+	const done = () => {
+		if (!canDone || answer.isPending) return;
+		save(picked);
 	};
 	const undo = () =>
 		forget.mutate(
@@ -130,6 +145,7 @@ export function TeachForm({ ask, step, onEnd, canLater = true }: Props) {
 				<Text variant="label" tone="muted">
 					{teachCopy.payments(ask.count, ask.direction)}
 				</Text>
+				{ask.question ? <Text variant="body">{ask.question}</Text> : null}
 				{ask.hint ? <Text variant="body">{ask.hint}</Text> : null}
 			</View>
 			{filed ? (
@@ -157,6 +173,48 @@ export function TeachForm({ ask, step, onEnd, canLater = true }: Props) {
 							onPick={setPicked}
 							moreLabel={teachCopy.somethingElse}
 						/>
+						{canAids ? (
+							<View style={styles.chips}>
+								<Chip
+									label={moneyCopy.notSure}
+									selected={aidsOpen}
+									onPress={() => setAidsOpen(!aidsOpen)}
+								/>
+							</View>
+						) : null}
+						{aidsOpen && canAids ? (
+							<View style={styles.answers}>
+								{aids.data?.purchases.map((aid) => {
+									const l = aidLines(aid);
+									return (
+										<View key={aid.id} style={styles.aid}>
+											<Text variant="body">{l.when}</Text>
+											{l.calendar ? (
+												<Text variant="label" tone="muted">
+													{l.calendar}
+												</Text>
+											) : null}
+											{l.thatDay ? (
+												<Text variant="label" tone="muted">
+													{l.thatDay}
+												</Text>
+											) : null}
+										</View>
+									);
+								})}
+								{aids.isError ? (
+									<Text variant="label" tone="muted">
+										{moneyCopy.aidsFailed}
+									</Text>
+								) : null}
+								<Button
+									label={moneyCopy.dontRemember}
+									variant="secondary"
+									loading={answer.isPending}
+									onPress={() => save("dont_remember")}
+								/>
+							</View>
+						) : null}
 					</View>
 					<Words
 						label={teachCopy.wordsLabel}
@@ -227,4 +285,6 @@ const styles = StyleSheet.create({
 	},
 	shrink: { flexShrink: 1 },
 	answers: { gap: space.sm },
+	chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+	aid: { gap: space.xs },
 });

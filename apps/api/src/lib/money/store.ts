@@ -8,11 +8,13 @@ import {
 	inArray,
 	isNull,
 	moneyIn,
+	paymentPurposes,
 	sql,
 	transactions,
 } from "@moosa/db";
 import {
 	ASK_MAX,
+	type CategoryGuess,
 	type CounterpartyAsk,
 	type CounterpartyLabel,
 	type CounterpartyOf,
@@ -20,12 +22,16 @@ import {
 	type MoneyInItem,
 } from "@moosa/shared";
 import type { BankIncome } from "../bank/map";
-import { merchantKey } from "../import/normalise";
+import { guessFor, savingGuess } from "../categorise/guess";
+import { isBusiness, keyOf, looksLikePerson } from "../categorise/names";
+import { history } from "../import/history";
 import { localDay } from "../import/values";
+import { ownCategoryIds, restoreOrigins, saveOrigins } from "./origins";
 import { detectStreams } from "./recurring";
 
 export const SNOOZE_DAYS = 3;
-const ASK_DAYS = 60;
+/** #265: the deck asks about anything unanswered from the last 90 days. */
+export const ASK_DAYS = 90;
 const DAY_MS = 86_400_000;
 
 type LabelRow = typeof counterpartyLabels.$inferSelect;
@@ -33,53 +39,44 @@ type Labels = Map<string, LabelRow>;
 
 const labelId = (key: string, direction: Direction) => `${direction}|${key}`;
 
-/** The key of a stored purchase, as the bank import and the labels use it. */
-export const keyOf = (row: {
-	merchantName: string | null;
-	merchantRaw: string;
-}) => merchantKey(row).slice(0, 80) || "unknown";
+const unsaid = (category: string | null) =>
+	category === null || category === "transfer";
 
-// Words that make a payee a business, not a person.
-const BUSINESS =
-	/\b(kft|zrt|nyrt|bt|kkt|ltd|gmbh|inc|llc|plc|sa|ag|shop|store|market|bolt|aruhaz|etterem|bisztro|cafe|kave|kavezo|bar|pub|pizza|burger|bakery|pekseg|hotel|szalon|studio|sport|center|centrum|patika|gyogyszertar|benzinkut|egyetem|university|alapitvany|egyesulet|bank|posta|mav|bkk|volan)\b/;
+export { keyOf, looksLikePerson } from "../categorise/names";
 
-/**
- * A payee name that reads like a person's: two or three plain words, no
- * digits or symbols, no business word. "Kovács Anna" is one, "HELL ENERGY
- * SHOP 4411" and "Lidl" are not. Errs towards hiding.
- */
-export function looksLikePerson(name: string): boolean {
-	const words = name.trim().split(/\s+/);
-	if (words.length < 2 || words.length > 3) return false;
-	if (!words.every((w) => /^[\p{L}][\p{L}'-]*$/u.test(w))) return false;
-	const folded = name
-		.normalize("NFD")
-		.replace(/[\u0300-\u036f]/g, "")
-		.toLowerCase();
-	return !BUSINESS.test(folded);
-}
-
-/**
- * #199: a private person's name never reaches an AI. On bank and statement
- * rows, a payee the user answered about, or an unknown one whose name reads
- * like a person's, becomes "Bank transfer". Unknown shops keep their name,
- * which AI goal matching needs.
- */
 export function maskPeople<
 	T extends {
 		source: string;
 		category: string | null;
 		merchantName: string | null;
 		merchantRaw: string;
+		id?: string;
 	},
->(rows: T[], hidden: Set<string>): T[] {
-	return rows.map((r) =>
-		(r.source === "bank" || r.source === "import") &&
-		(hidden.has(keyOf(r)) ||
-			(r.category === null && looksLikePerson(r.merchantName ?? r.merchantRaw)))
-			? { ...r, merchantName: "Bank transfer", merchantRaw: "Bank transfer" }
-			: r,
-	);
+>(
+	rows: T[],
+	hidden: ReadonlyMap<string, string | null>,
+	own?: ReadonlyMap<string, string>,
+): T[] {
+	return rows.map((r) => {
+		if (r.source !== "bank" && r.source !== "import") return r;
+		const key = keyOf(r);
+		const answered = hidden.has(key);
+		const name = r.merchantName ?? r.merchantRaw;
+		if (isBusiness(r, answered)) return r;
+		if (
+			!answered &&
+			r.category !== "transfer" &&
+			!(r.category === null && looksLikePerson(name))
+		)
+			return r;
+		const note = (r.id && own?.get(r.id)) || hidden.get(key);
+		const alias = note
+			? note
+			: looksLikePerson(name)
+				? "a friend"
+				: "Bank transfer";
+		return { ...r, merchantName: alias, merchantRaw: alias };
+	});
 }
 
 export async function labelsOf(userId: string): Promise<Labels> {
@@ -124,24 +121,32 @@ export async function storeIncomes(
 	return rows.length;
 }
 
+const purchaseColumns = {
+	id: transactions.id,
+	merchantName: transactions.merchantName,
+	merchantRaw: transactions.merchantRaw,
+	category: transactions.category,
+	amount: transactions.amount,
+	currency: transactions.currency,
+	occurredAt: transactions.occurredAt,
+};
+
 export const bankPurchases = (userId: string) =>
 	db
-		.select({
-			id: transactions.id,
-			merchantName: transactions.merchantName,
-			merchantRaw: transactions.merchantRaw,
-			category: transactions.category,
-			amount: transactions.amount,
-			currency: transactions.currency,
-			occurredAt: transactions.occurredAt,
-		})
+		.select(purchaseColumns)
 		.from(transactions)
 		.where(
 			and(eq(transactions.userId, userId), eq(transactions.source, "bank")),
 		);
 
+export const allPurchases = (userId: string) =>
+	db
+		.select(purchaseColumns)
+		.from(transactions)
+		.where(eq(transactions.userId, userId));
+
 /**
- * Gives every bank purchase and income with an answered key that answer's
+ * Gives every purchase and income with an answered key that answer's
  * category. Returns how many rows changed.
  */
 export async function applyLabels(userId: string): Promise<number> {
@@ -152,12 +157,16 @@ export async function applyLabels(userId: string): Promise<number> {
 	let changed = 0;
 	if (out.length) {
 		const byKey = new Map(out.map((l) => [l.key, l.category as string]));
+		const own = await ownCategoryIds(userId, "out");
+		const moving: { id: string; category: string | null }[] = [];
 		const moves = new Map<string, string[]>();
-		for (const row of await bankPurchases(userId)) {
+		for (const row of await allPurchases(userId)) {
 			const category = byKey.get(keyOf(row));
-			if (!category || row.category === category) continue;
+			if (!category || row.category === category || own.has(row.id)) continue;
+			moving.push(row);
 			moves.set(category, [...(moves.get(category) ?? []), row.id]);
 		}
+		await saveOrigins(userId, "out", moving);
 		for (const [category, ids] of moves) {
 			await db
 				.update(transactions)
@@ -166,19 +175,32 @@ export async function applyLabels(userId: string): Promise<number> {
 			changed += ids.length;
 		}
 	}
+	const ownIn = await ownCategoryIds(userId, "in");
 	for (const l of labels.values()) {
 		if (l.direction !== "in" || !answered(l)) continue;
-		const rows = await db
+		const rows = (
+			await db
+				.select({ id: moneyIn.id, category: moneyIn.category })
+				.from(moneyIn)
+				.where(
+					and(
+						eq(moneyIn.userId, userId),
+						eq(moneyIn.payerKey, l.key),
+						sql`${moneyIn.category} is distinct from ${l.category}`,
+					),
+				)
+		).filter((r) => !ownIn.has(r.id));
+		if (!rows.length) continue;
+		await saveOrigins(userId, "in", rows);
+		await db
 			.update(moneyIn)
 			.set({ category: l.category })
 			.where(
-				and(
-					eq(moneyIn.userId, userId),
-					eq(moneyIn.payerKey, l.key),
-					sql`${moneyIn.category} is distinct from ${l.category}`,
+				inArray(
+					moneyIn.id,
+					rows.map((r) => r.id),
 				),
-			)
-			.returning({ id: moneyIn.id });
+			);
 		changed += rows.length;
 	}
 	return changed + (await assumeRegular(userId));
@@ -210,14 +232,16 @@ export async function assumeRegular(userId: string): Promise<number> {
 export async function setLabel(
 	userId: string,
 	key: string,
-	label: CounterpartyLabel,
+	label: CounterpartyLabel & { shop?: boolean },
 	now = new Date(),
 ): Promise<number> {
+	if (label.category) await keepOrigins(userId, key, label.direction);
 	const values = {
 		// #235: "" keeps the user's words without an answer (nothing filed).
 		category: label.category || null,
 		note: label.note?.trim() || null,
 		goalId: label.category ? (label.goalId ?? null) : null,
+		shop: label.shop,
 		snoozedUntil: null,
 		updatedAt: now,
 	};
@@ -235,11 +259,32 @@ export async function setLabel(
 	return applyLabels(userId);
 }
 
-/**
- * Forgets an answer. The payments it categorised go back to unknown; a
- * category a rule gave an income is not restored (it is guessed again on
- * the next bank import of a new entry only).
- */
+async function keepOrigins(userId: string, key: string, direction: Direction) {
+	const [labels, own] = await Promise.all([
+		labelsOf(userId),
+		ownCategoryIds(userId, direction),
+	]);
+	const previous = labels.get(labelId(key, direction))?.category;
+	const rows: { id: string; category: string | null }[] =
+		direction === "out"
+			? (await allPurchases(userId)).filter((r) => keyOf(r) === key)
+			: await db
+					.select({ id: moneyIn.id, category: moneyIn.category })
+					.from(moneyIn)
+					.where(and(eq(moneyIn.userId, userId), eq(moneyIn.payerKey, key)));
+	await saveOrigins(
+		userId,
+		direction,
+		rows
+			.filter((r) => !own.has(r.id))
+			.map((r) => ({
+				id: r.id,
+				category: previous && r.category === previous ? null : r.category,
+			})),
+	);
+}
+
+/** Forgets an answer. */
 export async function removeLabel(
 	userId: string,
 	key: string,
@@ -266,26 +311,27 @@ export async function removeLabel(
 		return true;
 	}
 	if (!gone?.category) return Boolean(gone);
-	if (direction === "out") {
-		const ids = (await bankPurchases(userId))
-			.filter((r) => keyOf(r) === key && r.category === gone.category)
-			.map((r) => r.id);
-		if (ids.length)
-			await db
-				.update(transactions)
-				.set({ category: null })
-				.where(inArray(transactions.id, ids));
-	} else
-		await db
-			.update(moneyIn)
-			.set({ category: null })
-			.where(
-				and(
-					eq(moneyIn.userId, userId),
-					eq(moneyIn.payerKey, key),
-					eq(moneyIn.category, gone.category),
-				),
-			);
+	const own = await ownCategoryIds(userId, direction);
+	const rows: { id: string }[] =
+		direction === "out"
+			? (await allPurchases(userId)).filter(
+					(r) => keyOf(r) === key && r.category === gone.category,
+				)
+			: await db
+					.select({ id: moneyIn.id })
+					.from(moneyIn)
+					.where(
+						and(
+							eq(moneyIn.userId, userId),
+							eq(moneyIn.payerKey, key),
+							eq(moneyIn.category, gone.category),
+						),
+					);
+	await restoreOrigins(
+		userId,
+		direction,
+		rows.map((r) => r.id).filter((id) => !own.has(id)),
+	);
 	return true;
 }
 
@@ -318,9 +364,10 @@ type Group = {
 	cents: number;
 	currency: string;
 	lastAt: Date;
+	payments: { at: Date; cents: number }[];
 };
 
-/** Pure: the people to ask about, biggest amount first. */
+/** Pure: the people to ask about, biggest amount first, each with its payments. */
 export function pickAsks(
 	rows: {
 		key: string;
@@ -347,6 +394,7 @@ export function pickAsks(
 		if (g) {
 			g.count++;
 			g.cents += cents;
+			g.payments.push({ at: r.occurredAt, cents });
 			if (r.occurredAt > g.lastAt) g.lastAt = r.occurredAt;
 		} else
 			groups.set(id, {
@@ -357,6 +405,7 @@ export function pickAsks(
 				cents,
 				currency: r.currency,
 				lastAt: r.occurredAt,
+				payments: [{ at: r.occurredAt, cents }],
 			});
 	}
 	const seen = new Set<string>();
@@ -378,7 +427,27 @@ export function pickAsks(
 			count: g.count,
 			total: { amount: (g.cents / 100).toFixed(2), currency: g.currency },
 			lastAt: g.lastAt.toISOString(),
+			guess: null,
+			payments: g.payments
+				.sort((a, b) => b.at.getTime() - a.at.getTime())
+				.map((p) => ({
+					occurredAt: p.at.toISOString(),
+					amount: { amount: (p.cents / 100).toFixed(2), currency: g.currency },
+				})),
 		}));
+}
+
+async function guessInputs(userId: string, now: Date) {
+	const from = new Date(now.getTime() - 43 * DAY_MS);
+	const [rows, events] = await Promise.all([
+		history(userId),
+		db.query.calendarEvents.findMany({
+			columns: { kind: true, startsAt: true, endsAt: true },
+			where: (e, { and, eq, gte }) =>
+				and(eq(e.userId, userId), gte(e.startsAt, from)),
+		}),
+	]);
+	return { rows, events };
 }
 
 export async function asksFor(
@@ -397,10 +466,10 @@ export async function asksFor(
 				and(eq(m.userId, userId), isNull(m.category)),
 		}),
 	]);
-	return pickAsks(
+	const asks = pickAsks(
 		[
 			...out
-				.filter((r) => r.category === null)
+				.filter((r) => unsaid(r.category))
 				.map((r) => ({
 					key: keyOf(r),
 					direction: "out" as const,
@@ -421,6 +490,37 @@ export async function asksFor(
 		labels,
 		now,
 	);
+	const inputs = await guessInputs(userId, now).catch(() => null);
+	if (!inputs) return asks;
+	return asks.map((ask) =>
+		ask.direction === "out"
+			? { ...ask, guess: keyGuess(inputs, ask.key, ask.name) }
+			: ask,
+	);
+}
+
+function keyGuess(
+	inputs: Awaited<ReturnType<typeof guessInputs>>,
+	key: string,
+	name: string,
+): CategoryGuess | null {
+	const rows = inputs.rows.filter(
+		(r) => r.source === "bank" && keyOf(r) === key && unsaid(r.category),
+	);
+	const newest = rows[rows.length - 1];
+	if (!newest) return null;
+	return (
+		savingGuess(name, rows) ?? guessFor(newest, inputs.rows, inputs.events)
+	);
+}
+
+export async function guessOfKey(
+	userId: string,
+	key: string,
+	name: string,
+): Promise<CategoryGuess | null> {
+	const inputs = await guessInputs(userId, new Date()).catch(() => null);
+	return inputs ? keyGuess(inputs, key, name) : null;
 }
 
 /** One day's money in, oldest first. */
@@ -473,8 +573,27 @@ export async function counterpartyOf(
 			direction: "out",
 			label: { direction: "out", category: label.category, note: label.note },
 			unknown: false,
+			guess: null,
 		};
-	return { key, direction: "out", label: null, unknown: row.category === null };
+	const unknown = unsaid(row.category);
+	const inputs = unknown
+		? await guessInputs(userId, new Date()).catch(() => null)
+		: null;
+	const self = inputs?.rows.find((r) => r.id === row.id);
+	const same = (inputs?.rows ?? []).filter(
+		(r) => r.source === "bank" && keyOf(r) === key && unsaid(r.category),
+	);
+	return {
+		key,
+		direction: "out",
+		label: null,
+		unknown,
+		guess:
+			inputs && self
+				? (savingGuess(row.merchantName ?? row.merchantRaw, same) ??
+					guessFor(self, inputs.rows, inputs.events))
+				: null,
+	};
 }
 
 /** Answers with a name to show, for "What Moosa knows about you". */
@@ -529,14 +648,39 @@ export async function towardGoalIds(
 		.map((r) => r.id);
 }
 
+export async function readHiddenKeys(
+	userId: string,
+): Promise<Map<string, string | null>> {
+	const [labels, purposed] = await Promise.all([
+		labelsOf(userId),
+		db
+			.select({
+				merchantName: transactions.merchantName,
+				merchantRaw: transactions.merchantRaw,
+			})
+			.from(paymentPurposes)
+			.innerJoin(
+				transactions,
+				eq(transactions.id, paymentPurposes.transactionId),
+			)
+			.where(eq(paymentPurposes.userId, userId)),
+	]);
+	const hidden = new Map<string, string | null>();
+	for (const r of purposed)
+		if (looksLikePerson(r.merchantName ?? r.merchantRaw) && !isBusiness(r))
+			hidden.set(keyOf(r), null);
+	for (const l of labels.values())
+		if (l.direction === "out" && !l.shop) hidden.set(l.key, l.note ?? null);
+	return hidden;
+}
+
 /** Keys whose names an AI must not see: unknown or answered bank payees. */
-export async function hiddenKeys(userId: string): Promise<Set<string>> {
+export async function hiddenKeys(
+	userId: string,
+): Promise<Map<string, string | null>> {
 	// Never break a caller: unanswered payees are masked without this anyway.
-	const labels = await labelsOf(userId).catch(() => {
+	return readHiddenKeys(userId).catch(() => {
 		console.warn("[money] labels not read");
-		return new Map() as Labels;
+		return new Map();
 	});
-	return new Set(
-		[...labels.values()].filter((l) => l.direction === "out").map((l) => l.key),
-	);
 }

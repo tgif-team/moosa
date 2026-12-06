@@ -1,5 +1,6 @@
 import type { GoalCheckIn, Money, TimelineItem } from "@moosa/shared";
 import { checkInCard, formatMoney, sumMoney } from "@/lib/display";
+import { moneyHref } from "./period-dates";
 
 /**
  * Today's flow (#237): which one task card shows, and the one-line
@@ -15,8 +16,12 @@ import { checkInCard, formatMoney, sumMoney } from "@/lib/display";
  *   a tap, for whoever wants more.
  */
 
-/** The task cards, most useful first. Only the first pending one shows. */
-export const TASK_ORDER = ["day", "who", "checkin", "week", "trained"] as const;
+/**
+ * The task cards, most useful first. Only the first pending one shows.
+ * "day" is one slim row (#265): the purchases that still move today's or
+ * yesterday's score. Every other question lives in the deck, from Money.
+ */
+export const TASK_ORDER = ["day", "checkin", "week", "trained"] as const;
 export type TaskKey = (typeof TASK_ORDER)[number];
 
 export type TaskState = Record<TaskKey, boolean>;
@@ -99,8 +104,8 @@ export function moneyTitle(dayLabel: string): string {
 	return `${dayLabel}'s money`;
 }
 
-/** Where the money row goes: the history screen (#238), one line to change when it lands. */
-export const HISTORY_ROUTE = "/week" as const;
+/** Where the money row goes: the Money tab on that day (#238). */
+export const historyHref = (date: string) => moneyHref({ date });
 
 /**
  * Moosa's step for today, from the insight's "Try tomorrow:" part. Only

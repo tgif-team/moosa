@@ -254,7 +254,9 @@ export function buildPatterns(p: PatternInput): string[] {
 			out.push("Your weekends are usually calmer than your weekdays.");
 	}
 
-	const named = p.topCategories.filter((c) => c.category !== "other");
+	const named = p.topCategories.filter(
+		(c) => c.category !== "other" && c.category !== "dont_remember",
+	);
 	const top = named[0];
 	if (top && top.share >= 0.15)
 		out.push(

@@ -33,6 +33,7 @@ export async function askOrNull<T>(
 		schema: ZodType<T>;
 		temperature?: number;
 		model?: string;
+		budgetMs?: number;
 	},
 	deps: SeamDeps = {},
 	signal?: AbortSignal,
