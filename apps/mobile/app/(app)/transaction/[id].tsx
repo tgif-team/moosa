@@ -52,7 +52,9 @@ export default function TransactionDetail() {
 	).data?.counterparty;
 	// #235: the same card as on Today, to answer or change what it was.
 	const teach = useTeach(
-		other && (other.unknown || other.label) ? other.key : undefined,
+		other && (other.unknown || other.label || purchase?.guessed)
+			? other.key
+			: undefined,
 		other?.direction ?? "out",
 	).data;
 	const [round, setRound] = useState(0);
@@ -63,6 +65,7 @@ export default function TransactionDetail() {
 			? sharedLines(payment.split, purchase.money)
 			: null;
 	const group = purchase?.purpose?.group;
+	const [changing, setChanging] = useState(false);
 	const amount = purchase ? splitMoney(purchase.money) : null;
 	const chips = purchase
 		? momentChips(purchase.context, purchase.occurredAt)
@@ -246,7 +249,8 @@ export default function TransactionDetail() {
 							</Card>
 						</Section>
 					) : null}
-					{teach ? (
+					{teach &&
+					(!purchase.guessed || changing || other?.unknown || other?.label) ? (
 						<Section
 							title={teach.saved ? moneyCopy.knownTitle : moneyCopy.rowAsk}
 						>
@@ -265,6 +269,16 @@ export default function TransactionDetail() {
 							<View style={styles.pair}>
 								<Text variant="label">Category</Text>
 								<Text variant="body">{categoryLabel(purchase.category)}</Text>
+								{purchase.guessed ? (
+									<Text
+										variant="label"
+										tone="muted"
+										accessibilityRole={teach ? "button" : undefined}
+										onPress={teach ? () => setChanging(true) : undefined}
+									>
+										Moosa's guess · tap to change
+									</Text>
+								) : null}
 							</View>
 							{source ? (
 								<View style={styles.pair}>
