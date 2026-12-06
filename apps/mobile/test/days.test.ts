@@ -5,8 +5,8 @@ import {
 	comparisonBasis,
 	comparisonSides,
 	dayLine,
-	dayTitle,
 	daysEmptyCopy,
+	dayTitle,
 	defaultDay,
 	HOUR_PX,
 	hoursWords,
@@ -104,7 +104,10 @@ test("purchase labels never overlap and never sit above their dot", () => {
 			(placed[i]?.labelTop ?? 0) - (placed[i - 1]?.labelTop ?? 0) >=
 				PURCHASE_ROW_PX,
 		);
-	assert.ok(timelineHeight(range, placed) >= (placed[2]?.labelTop ?? 0) + PURCHASE_ROW_PX);
+	assert.ok(
+		timelineHeight(range, placed) >=
+			(placed[2]?.labelTop ?? 0) + PURCHASE_ROW_PX,
+	);
 });
 
 test("strip bars: hours over at least 8, money over the biggest day", () => {
@@ -119,7 +122,10 @@ test("strip bars: hours over at least 8, money over the biggest day", () => {
 			[1, 1],
 		],
 	);
-	assert.deepEqual(stripBars([day()]).map((b) => [b.hours, b.spent]), [[0, 0]]);
+	assert.deepEqual(
+		stripBars([day()]).map((b) => [b.hours, b.spent]),
+		[[0, 0]],
+	);
 });
 
 test("day words", () => {
@@ -145,9 +151,18 @@ test("the day's line says only what is true of it", () => {
 				heaviness: 0.7,
 			}),
 		),
-		"Booked until 19:30, a deadline, you trained and heavier than your usual.",
+		"Booked until 19:30, a deadline due, you trained and heavier than your usual.",
 	);
-	assert.equal(dayLine(day({ lastEnd: "16:00", heaviness: 0.2 })), "Booked until 16:00.");
+	assert.equal(
+		dayLine(day({ lastEnd: "16:00", heaviness: 0.2 })),
+		"Booked until 16:00.",
+	);
+	// An all-day deadline books no hours: it is still "nothing booked".
+	const due = { ...ev("d", 1439, 1439), kind: "deadline" as const, due: true };
+	assert.equal(
+		dayLine(day({ events: [due] })),
+		"Nothing booked and a deadline due.",
+	);
 });
 
 test("a pattern says what it was found with", () => {
@@ -185,7 +200,10 @@ test("a comparison's sides: the higher one first", () => {
 test("empty copy: learning, no calendar, nothing yet, or none", () => {
 	const base = { calendar: true, learning: false, patterns: 0, comparisons: 0 };
 	assert.match(daysEmptyCopy({ ...base, learning: true }) ?? "", /three weeks/);
-	assert.match(daysEmptyCopy({ ...base, calendar: false }) ?? "", /calendar connected/);
+	assert.match(
+		daysEmptyCopy({ ...base, calendar: false }) ?? "",
+		/calendar connected/,
+	);
 	assert.match(daysEmptyCopy(base) ?? "", /Nothing stands out yet/);
 	assert.equal(daysEmptyCopy({ ...base, patterns: 1 }), null);
 });

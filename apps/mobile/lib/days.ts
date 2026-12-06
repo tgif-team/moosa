@@ -12,11 +12,13 @@ import { shortDay } from "./patterns";
 // timeline, how tall the strip's bars are, and what each line says. No React
 // here, so all of it is tested (test/days.test.ts). Hooks are in days-data.
 
-export const HOUR_PX = 44;
+export const HOUR_PX = 34;
 /** A purchase label is this tall; labels never overlap. */
 export const PURCHASE_ROW_PX = 34;
 /** The shortest event block that still holds its title. */
 export const MIN_EVENT_PX = 30;
+/** Dots closer than this would overlap; the first one stands for both. */
+const DOT_GAP_PX = 9;
 
 const DAY_MIN = 1440;
 
@@ -52,7 +54,7 @@ export const yOf = (min: number, startMin: number) =>
 export function hourMarks(range: { startMin: number; endMin: number }) {
 	const out: { min: number; label: string }[] = [];
 	for (let m = range.startMin; m <= range.endMin; m += 120)
-		out.push({ min: m, label: clock(m) });
+		out.push({ min: m, label: m === DAY_MIN ? "24:00" : clock(m) });
 	return out;
 }
 
@@ -118,6 +120,8 @@ export type PlacedPurchase = {
 	purchase: DayPurchase;
 	/** Where the dot sits: the purchase's own time. */
 	dotTop: number;
+	/** False when a dot just above already marks the same moment. */
+	dot: boolean;
 	/** Where the label sits: pushed down so labels never overlap. */
 	labelTop: number;
 };
@@ -128,13 +132,16 @@ export function placePurchases(
 	range: { startMin: number; endMin: number },
 ): PlacedPurchase[] {
 	let next = Number.NEGATIVE_INFINITY;
+	let lastDot = Number.NEGATIVE_INFINITY;
 	return day.purchases
 		.filter((p) => p.minutes !== null)
 		.map((purchase) => {
 			const dotTop = yOf(purchase.minutes as number, range.startMin);
 			const labelTop = Math.max(dotTop - PURCHASE_ROW_PX / 2, next);
 			next = labelTop + PURCHASE_ROW_PX;
-			return { purchase, dotTop, labelTop };
+			const dot = dotTop - lastDot >= DOT_GAP_PX;
+			if (dot) lastDot = dotTop;
+			return { purchase, dotTop, labelTop, dot };
 		});
 }
 
@@ -198,22 +205,24 @@ export function hoursWords(hours: number): string {
 export function dayLine(day: Day): string {
 	const parts: string[] = [];
 	if (day.lastEnd) parts.push(`Booked until ${day.lastEnd}`);
-	else if (!day.events.some((e) => e.kind !== "all_day"))
+	else if (!day.events.some((e) => e.kind === "class"))
 		parts.push("Nothing booked");
 	const due = day.events.filter((e) => e.due);
 	if (due.length)
-		parts.push(due.length === 1 ? "a deadline" : `${due.length} deadlines`);
+		parts.push(
+			due.length === 1 ? "a deadline due" : `${due.length} deadlines due`,
+		);
 	if (day.workouts.length) parts.push("you trained");
 	if (day.heaviness !== null && day.heaviness >= 0.5)
 		parts.push("heavier than your usual");
 	if (!parts.length) return "";
-	const [first, ...rest] = parts;
+	const [first = "", ...rest] = parts;
 	const tail = rest.length
 		? rest.length === 1
-			? `, ${rest[0]}`
+			? ` and ${rest[0]}`
 			: `, ${rest.slice(0, -1).join(", ")} and ${rest[rest.length - 1]}`
 		: "";
-	return `${first}${tail}.`;
+	return `${first.charAt(0).toUpperCase()}${first.slice(1)}${tail}.`;
 }
 
 /** Which connections a pattern was found with, as words on its card. */

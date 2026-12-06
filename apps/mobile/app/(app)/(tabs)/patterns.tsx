@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { Comparison } from "@/components/days/Comparison";
 import { DaysHero } from "@/components/days/DaysHero";
@@ -24,7 +24,13 @@ import { useGoals } from "@/lib/goals";
 import { usePatterns, usePatternVerdict } from "@/lib/patterns-data";
 import { base, space } from "@/lib/theme";
 
-type Answered = { id: string; category: string; verdict: "fine" | "not_me" };
+type Answered = {
+	id: string;
+	category: string;
+	verdict: "fine" | "not_me";
+	/** Where the pattern was, so the way back shows where you tapped. */
+	index: number;
+};
 
 // Your days (#239): the context layer, visible. The hero puts the last two
 // weeks side by side, time booked above the line and money spent below it.
@@ -81,10 +87,12 @@ export default function YourDays() {
 	);
 
 	function answer(p: { id: string; category: string }, v: "fine" | "not_me") {
+		const index = ordered.findIndex((o) => o.id === p.id);
 		verdict.mutate(
 			{ id: p.id, verdict: v },
 			{
-				onSuccess: () => setAnswered({ ...p, verdict: v }),
+				onSuccess: () =>
+					setAnswered({ id: p.id, category: p.category, verdict: v, index }),
 				onError: (e) =>
 					Alert.alert("Couldn't save your answer", errorText(e, LATER)),
 			},
@@ -107,6 +115,26 @@ export default function YourDays() {
 		verdict.variables.verdict !== "none"
 			? verdict.variables.verdict
 			: null;
+
+	// The answered pattern leaves the list; its way back takes its place.
+	const shown = answered
+		? ordered.filter((p) => p.id !== answered.id)
+		: ordered;
+	const undoAt = answered ? Math.max(0, answered.index) : null;
+	const undoCard = answered ? (
+		answered.verdict === "fine" ? (
+			<SetAside category={answered.category} onUndo={undo} undoing={undoing} />
+		) : (
+			<Card variant="alt" style={[base.row, styles.undo]}>
+				<View style={styles.undoWords}>
+					<Text variant="body" accessibilityLiveRegion="polite">
+						Hidden. Moosa won't show that pattern again.
+					</Text>
+				</View>
+				<TextLink label={undoing ? "Undoing…" : "Undo"} onPress={undo} />
+			</Card>
+		)
+	) : null;
 
 	const empty = daysEmptyCopy({
 		calendar,
@@ -169,24 +197,6 @@ export default function YourDays() {
 			) : null}
 
 			<Section title="What your days do to your money">
-				{answered ? (
-					answered.verdict === "fine" ? (
-						<SetAside
-							category={answered.category}
-							onUndo={undo}
-							undoing={undoing}
-						/>
-					) : (
-						<Card variant="alt" style={[base.row, styles.undo]}>
-							<View style={styles.undoWords}>
-								<Text variant="body" accessibilityLiveRegion="polite">
-									Hidden. Moosa won't show that pattern again.
-								</Text>
-							</View>
-							<TextLink label={undoing ? "Undoing…" : "Undo"} onPress={undo} />
-						</Card>
-					)
-				) : null}
 				{comparisons.map((c) => (
 					<Comparison
 						key={c.id}
@@ -200,17 +210,20 @@ export default function YourDays() {
 						}
 					/>
 				))}
-				{ordered.map((p) => (
-					<LifePattern
-						key={p.id}
-						pattern={p}
-						goals={goals}
-						onDay={day?.patternIds.includes(p.id) ?? false}
-						onFine={() => answer(p, "fine")}
-						onNotMe={() => answer(p, "not_me")}
-						saving={savingFor(p.id)}
-					/>
+				{shown.map((p, i) => (
+					<Fragment key={p.id}>
+						{undoAt === i ? undoCard : null}
+						<LifePattern
+							pattern={p}
+							goals={goals}
+							onDay={day?.patternIds.includes(p.id) ?? false}
+							onFine={() => answer(p, "fine")}
+							onNotMe={() => answer(p, "not_me")}
+							saving={savingFor(p.id)}
+						/>
+					</Fragment>
 				))}
+				{undoAt !== null && undoAt >= shown.length ? undoCard : null}
 				{empty && days.data && patterns.data ? <Empty title={empty} /> : null}
 			</Section>
 		</Screen>

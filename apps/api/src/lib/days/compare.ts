@@ -69,6 +69,10 @@ const avgWithoutTop = (xs: number[]) => {
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
+/** "About" amounts: forints to the nearest hundred, as the app's weekly figures. */
+const about = (value: number, currency: string) =>
+	currency === "HUF" ? Math.round(value / 100) * 100 : value;
+
 const amount = (m: Money) => formatMoney(Number(m.amount), m.currency);
 
 /** "2.3×" never reads "2.0×". */
@@ -152,12 +156,12 @@ export function compareDays(raw: RawWindow, now: Date): DayComparison[] {
 			group,
 			busy: {
 				days: busyDates.length,
-				perDay: toMoney(busyAvg, currency),
+				perDay: toMoney(about(busyAvg, currency), currency),
 				dates: [...busyDates].sort().reverse(),
 			},
 			free: {
 				days: freeDates.length,
-				perDay: toMoney(freeAvg, currency),
+				perDay: toMoney(about(freeAvg, currency), currency),
 				dates: [...freeDates].sort().reverse(),
 			},
 			ratio: round1(ratio),

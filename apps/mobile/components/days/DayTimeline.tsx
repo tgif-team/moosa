@@ -130,7 +130,9 @@ export function DayTimeline({ day }: { day: Day }) {
 				<View style={styles.purchases}>
 					{purchases.map((p) => (
 						<View key={p.purchase.transaction.id}>
-							<View style={[styles.dot, { top: p.dotTop - 4 }]} />
+							{p.dot ? (
+								<View style={[styles.dot, { top: p.dotTop - 4 }]} />
+							) : null}
 							<Pressable
 								accessibilityRole="button"
 								accessibilityLabel={`${merchantOf(p.purchase)}, ${formatMoney(p.purchase.transaction.money)} at ${clock(p.purchase.minutes as number)}`}
@@ -200,7 +202,7 @@ const styles = StyleSheet.create({
 	line: { flexDirection: "row", alignItems: "baseline", gap: space.sm },
 	lineLabel: { width: GUTTER + 20 },
 	lineText: { flex: 1 },
-	grid: { marginTop: space.xs, marginLeft: GUTTER },
+	grid: { marginTop: space.lg, marginBottom: space.xs, marginLeft: GUTTER },
 	mark: {
 		position: "absolute",
 		left: -GUTTER,
