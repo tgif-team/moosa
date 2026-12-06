@@ -248,7 +248,9 @@ export function forecastLines(input: {
 		input.usualDay && input.usualDay > 0
 			? input.usualDay * FOOD_FACTOR
 			: fromHuf(FOOD_DEFAULT_HUF, currency);
-	lines.splice(Math.min(2, lines.length), 0, {
+	// Food sits after travel, stay and a ticket, before the pass and extras.
+	const at = lines.findIndex((l) => l.key === "pass" || l.key === "extras");
+	lines.splice(at === -1 ? lines.length : at, 0, {
 		key: "food",
 		label: "Food",
 		amount: roundLine(foodDay * days, currency),

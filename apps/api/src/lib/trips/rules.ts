@@ -81,9 +81,9 @@ export function setAsideCents(
 	return Math.round(perDay * Math.min(days, daysUntil(today, by)));
 }
 
-/** Safe to spend per day from what is left, as #270 rounds it (down to 100). */
+/** Safe to spend per day in whole units, rounded down as #270 does: never more than there is. */
 export const perDayOf = (leftCents: number, days: number) =>
-	Math.floor(leftCents / Math.max(1, days) / 100) * 100;
+	Math.floor(leftCents / Math.max(1, days) / 100);
 
 export type Purchase = {
 	id: string;
