@@ -34,6 +34,7 @@ export * from "./questions";
 export * from "./review";
 export * from "./score";
 export * from "./settings";
+export * from "./sort";
 export * from "./teach";
 export * from "./transaction";
 export * from "./week";
