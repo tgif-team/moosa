@@ -86,6 +86,7 @@ export default function AppLayout() {
 					<Stack.Screen name="transaction/[id]" />
 					<Stack.Screen name="options" />
 					<Stack.Screen name="group/[id]" />
+					<Stack.Screen name="trip/[id]" />
 					<Stack.Screen name="pauses" />
 					<Stack.Screen name="demo" />
 					<Stack.Screen name="settings" options={sheetOptions} />
