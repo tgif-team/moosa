@@ -9,7 +9,6 @@ import {
 } from "@/components/onboarding/GoalWords";
 import { StepScreen } from "@/components/onboarding/StepScreen";
 import { Button, Card, Loading, Text } from "@/components/ui";
-import { authClient } from "@/lib/auth-client";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	blankCard,
@@ -25,6 +24,7 @@ import {
 import { goalStart } from "@/lib/onboarding/pending";
 import { clearPendingGoal } from "@/lib/onboarding/pending-store";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
+import { signOut } from "@/lib/sign-out";
 import { space } from "@/lib/theme";
 
 type Phase = "ask" | "drafting" | "failed" | "cards";
@@ -111,11 +111,11 @@ export default function GoalStep() {
 		await step.goNext({ draft: draftAnswers });
 	}
 
-	const signOut = {
+	const corner = {
 		label: "Sign out",
 		onPress: () => {
 			// Forget words given before sign-up, so they never reach another account.
-			void clearPendingGoal().then(() => authClient.signOut().catch(() => {}));
+			void clearPendingGoal().then(signOut);
 		},
 	};
 
@@ -125,7 +125,7 @@ export default function GoalStep() {
 				title="Here's what Moosa heard"
 				why="Change anything that isn't quite right. These are your goals, in your words."
 				progress={step.progress}
-				corner={signOut}
+				corner={corner}
 				primary={{
 					label: cards.length > 1 ? "Keep these goals" : "Keep this goal",
 					onPress: keep,
@@ -176,7 +176,7 @@ export default function GoalStep() {
 			title={GOAL_QUESTION}
 			why={GOAL_WHY}
 			progress={step.progress}
-			corner={signOut}
+			corner={corner}
 			primary={{
 				label: "Shape my goals",
 				onPress: draft,
