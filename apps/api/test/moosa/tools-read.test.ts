@@ -183,6 +183,44 @@ test("purchases reuse a ref for the same purchase", async () => {
 	assert.equal(ctx.refs.purchases.size, 1);
 });
 
+test("a purchase that already has a ref keeps it", async () => {
+	const ctx = ctxOf();
+	ctx.refs.purchases.set("p3", { id: "t1", title: "Wolt" });
+	ctx.refs.purchases.set("o2", { id: "t2", title: "Wolt" });
+	const out = (await tools({
+		purchases: async () => [prow(1), prow(2), prow(3)],
+	}).by("purchases")({ from: "2026-12-01", to: "2026-12-06" }, ctx)) as {
+		rows: { ref: string }[];
+	};
+	assert.deepEqual(out.rows.map((r) => r.ref).sort(), ["o2", "p3", "r1"]);
+	assert.equal(ctx.refs.purchases.size, 3);
+});
+
+test("spending hands out refs for biggest and impulse, never raw ids", async () => {
+	const rows = [
+		rrow(1, { id: "secret-1", amount: "9000.00" }),
+		rrow(2, {
+			id: "secret-2",
+			amount: "100.00",
+			category: "groceries",
+			shop: "Spar",
+		}),
+	];
+	const ctx = ctxOf();
+	const out = await tools({ reportData: async () => data(rows) }).by(
+		"spending",
+	)({ from: "2026-12-01", to: "2026-12-06" }, ctx);
+	const biggest = out.biggest as { ref: string }[];
+	assert.deepEqual(
+		biggest.map((b) => b.ref),
+		["r1", "r2"],
+	);
+	assert.equal(ctx.refs.purchases.get("r1")?.id, "secret-1");
+	assert.ok("impulse" in out);
+	assert.ok(!JSON.stringify(out).includes("secret-"));
+	assert.equal(ctx.refs.purchases.size, 2);
+});
+
 test("purchases caps at 30 with cut", async () => {
 	const rows = Array.from({ length: 35 }, (_, i) => prow(i));
 	const out = (await tools({ purchases: async () => rows }).by("purchases")({
@@ -241,6 +279,13 @@ test("transfers are left out unless asked", async () => {
 			merchantName: "Rent share",
 			merchantRaw: "Rent share",
 			source: "card",
+			fixedCost: true,
+		}),
+		prow(3, {
+			category: "rent",
+			merchantName: "Landlord Kft",
+			merchantRaw: "Landlord Kft",
+			fixedCost: true,
 		}),
 	];
 	const run = tools({ purchases: async () => rows }).by("purchases");
@@ -249,6 +294,10 @@ test("transfers are left out unless asked", async () => {
 	assert.equal(
 		((await run({ ...range, category: "transfer" })) as { count: number })
 			.count,
+		1,
+	);
+	assert.equal(
+		((await run({ ...range, category: "rent" })) as { count: number }).count,
 		1,
 	);
 });

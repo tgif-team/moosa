@@ -1,8 +1,9 @@
-import { CATEGORY_PRESETS } from "@moosa/shared";
+import { CATEGORY_PRESETS, categoryWords } from "@moosa/shared";
 import { z } from "zod";
 import { buildContext } from "../../context";
 import { shopName } from "../../habits/claims";
 import { localDay } from "../../import/values";
+import { formatMoney } from "../../money";
 import { hiddenKeys, maskPeople } from "../../money/store";
 import { CHAT_CONTEXT_WINDOW_DAYS } from "../../purchase-context/rules";
 import { addDays } from "../../score/util";
@@ -10,6 +11,7 @@ import { clampRange, NO_LOOKUP, runLookup } from "../lookup";
 import type { AskedPeriod } from "../period";
 import { earlierLike } from "../period";
 import {
+	dayLabel,
 	loadPurchases,
 	mainCurrency,
 	type PurchaseRow,
@@ -53,6 +55,8 @@ const KEPT = [
 	"impulseTotal",
 	"impulseCount",
 	"youAnswered",
+	"biggest",
+	"impulse",
 	"usual",
 	"noUsualYet",
 	"compare",
@@ -121,19 +125,30 @@ function breakdown(
 		}));
 }
 
-function refFor(ctx: ToolCtx, r: PurchaseRow): string {
-	const mine = [...ctx.refs.purchases].filter(([ref]) => ref.startsWith("r"));
-	const found = mine.find(([, p]) => p.id === r.id);
-	if (found) return found[0];
-	const ref = `r${mine.length + 1}`;
+function refFor(
+	ctx: ToolCtx,
+	p: { id: string; title: string; occurredAt: Date },
+): string {
+	for (const [ref, known] of ctx.refs.purchases)
+		if (known.id === p.id) return ref;
+	const ref = `r${[...ctx.refs.purchases.keys()].filter((k) => k.startsWith("r")).length + 1}`;
 	const open = addDays(ctx.today, -(CHAT_CONTEXT_WINDOW_DAYS - 1));
 	ctx.refs.purchases.set(ref, {
-		id: r.id,
-		title: purchaseTitle(r, ctx.today),
-		settled: localDay(r.occurredAt) < open,
+		id: p.id,
+		title: p.title,
+		settled: localDay(p.occurredAt) < open,
 	});
 	return ref;
 }
+
+const reportTitle = (r: ReportRow, today: string) => {
+	const lead =
+		r.shop ??
+		(r.category
+			? categoryWords(r.category).replace(/^./, (c) => c.toUpperCase())
+			: "A purchase");
+	return `${lead} \u00b7 ${formatMoney(Number(r.amount), r.currency)} \u00b7 ${dayLabel(localDay(r.occurredAt), today)}`;
+};
 
 const bandOf = (r: PurchaseRow) =>
 	buildContext({
@@ -227,6 +242,23 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 					r.shop && r.shop !== "Bank transfer" ? r.shop : null,
 				).map(({ name, ...rest }) => ({ shop: name, ...rest })),
 			};
+			const byId = new Map(data.rows.map((r) => [r.id, r]));
+			for (const key of ["biggest", "impulse"])
+				if (Array.isArray(out[key]))
+					out[key] = (out[key] as { ref: string }[]).flatMap((line) => {
+						const row = byId.get(line.ref);
+						return row
+							? [
+									{
+										...line,
+										ref: refFor(ctx, {
+											...row,
+											title: reportTitle(row, ctx.today),
+										}),
+									},
+								]
+							: [];
+					});
 			if (narrowed) {
 				const { rows: _rows, ...rest } = narrowed;
 				out.focus = rest;
@@ -276,10 +308,7 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 			)
 				.filter(
 					(r) =>
-						!r.fixedCost &&
-						(a.category
-							? r.category === a.category
-							: r.category !== "transfer") &&
+						(a.category ? r.category === a.category : !r.fixedCost) &&
 						(!a.uncategorised || r.category === null) &&
 						(!shop || (shopName(r) ?? "").toLowerCase().includes(shop)) &&
 						(a.min === undefined || Number(r.amount) >= a.min) &&
@@ -297,7 +326,7 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 				currency,
 				...(matches.length > MAX_ROWS && { cut: true }),
 				rows: matches.slice(0, MAX_ROWS).map((r) => ({
-					ref: refFor(ctx, r),
+					ref: refFor(ctx, { ...r, title: purchaseTitle(r, ctx.today) }),
 					...packPurchase(r, ctx.today),
 					said: known.get(r.id)?.said ?? null,
 				})),
