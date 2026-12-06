@@ -83,6 +83,8 @@ export const todayResponseSchema = dailyReviewSchema.and(
 		/** #65: the costliest unanswered purchases, at most 3; empty once settled. */
 		askAbout: z.array(askAboutSchema).max(ASK_ABOUT_MAX),
 		...askCountShape,
+		/** How many of the day's purchases were answered after it settled (they never moved its score). */
+		lateAnswers: z.number().int().min(0).optional(),
 	}),
 );
 

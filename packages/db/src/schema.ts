@@ -21,5 +21,6 @@ export * from "./tables/purchase-context";
 export * from "./tables/review-cache";
 export * from "./tables/scores";
 export * from "./tables/settings";
+export * from "./tables/settled-categories";
 export * from "./tables/teach";
 export * from "./tables/transactions";

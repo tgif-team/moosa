@@ -50,6 +50,7 @@ import {
 } from "./exceptions";
 import { type FinePattern, fineKinds } from "./fine";
 import { detectFixedCosts } from "./fixed-costs";
+import { frozenCategories } from "./freeze";
 import { type GoalDecisions, goalMatchesFor } from "./goal-ai";
 import type { HardDayStore } from "./hard-day";
 
@@ -107,6 +108,8 @@ export type RawWindow = {
 	reflections: DayReflection[];
 	/** #65: the user's answers; kind null when only a note was kept. */
 	purchaseContexts?: StoredContext[];
+	/** Purchases whose answer came after their day settled (never in a score). */
+	lateContextIds?: string[];
 	finePatterns?: FinePattern[];
 	saving?: SavingWindow | null;
 };
@@ -140,6 +143,8 @@ export type ReviewWindow = {
 	 * a note was kept, which answers the question but moves no points).
 	 */
 	purchaseContext?: Map<string, PurchaseContextKind | null>;
+	/** Purchases answered after their day settled: they teach, never score. */
+	lateContextIds?: Set<string>;
 	fine?: FinePattern[];
 	/**
 	 * #145: stored hard-day decisions for the window's purchases
@@ -241,6 +246,7 @@ export function buildWindow(
 		purchaseContext: new Map(
 			(raw.purchaseContexts ?? []).map((c) => [c.transactionId, c.kind]),
 		),
+		lateContextIds: new Set(raw.lateContextIds ?? []),
 		fine: raw.finePatterns,
 		saving: raw.saving ?? null,
 	};
@@ -398,14 +404,35 @@ export async function loadRawWindow(
 			getReflectionsInRange(userId, start, to, REVIEW_TIME_ZONE),
 		]);
 	const dateOnly = await dateOnlyIds(transactions.map((t) => t.id));
+	const frozen = await frozenCategories(userId);
 	// #65: the user's answers to "what was going on?" (kinds and whether answered).
-	const purchaseContexts = await db
+	const contextRows = await db
 		.select({
 			transactionId: purchaseContext.transactionId,
 			kind: purchaseContext.kind,
+			note: purchaseContext.note,
+			late: purchaseContext.late,
+			scoredKind: purchaseContext.scoredKind,
 		})
 		.from(purchaseContext)
-		.where(eq(purchaseContext.userId, userId));
+		.where(eq(purchaseContext.userId, userId))
+		.then((rows) => ({
+			lateIds: rows
+				.filter((r) => r.late && (r.kind || r.note))
+				.map((r) => r.transactionId),
+			rows: rows
+				// A late answer never moves a settled score: the kind that counted then does.
+				.map((r) => ({
+					transactionId: r.transactionId,
+					kind: r.late ? r.scoredKind : r.kind,
+					late: r.late,
+				}))
+				// A late row that counted nothing is like no answer at all.
+				.filter((r) => !(r.late && r.kind === null))
+				.map(({ transactionId, kind }) => ({ transactionId, kind })),
+		}));
+	const lateContextIds = contextRows.lateIds;
+	const purchaseContexts = contextRows.rows;
 	// #235: a shop that serves a goal counts as planned, unless answered.
 	const said = new Set(purchaseContexts.map((c) => c.transactionId));
 	for (const id of await towardGoalIds(userId, transactions).catch(() => []))
@@ -428,6 +455,8 @@ export async function loadRawWindow(
 	return {
 		transactions: transactions.map((t) => ({
 			...t,
+			// A settled day is scored with the category it settled with.
+			...(frozen.has(t.id) ? { category: frozen.get(t.id) ?? null } : {}),
 			dateOnly: dateOnly.has(t.id),
 		})),
 		events,
@@ -435,6 +464,7 @@ export async function loadRawWindow(
 		goals,
 		reflections,
 		purchaseContexts,
+		lateContextIds,
 		finePatterns,
 		saving,
 	};
