@@ -4,7 +4,11 @@ import { addDays } from "../score/util";
 import { todayIn } from "./dates";
 import type { ReviewWindow } from "./load";
 
-export type SettleState = AskState & { provisional: boolean };
+export type SettleState = AskState & {
+	provisional: boolean;
+	/** Purchases of this day answered after it settled (they never moved its score). */
+	lateAnswers?: number;
+};
 
 const SETTLED: SettleState = {
 	provisional: false,
@@ -29,10 +33,14 @@ export function settleState(
 	now: Date,
 ): SettleState {
 	const open = todayIn(now) <= addDays(input.date, 1);
-	if (!open || review.score === null) return { ...SETTLED };
+	const late = (w.transactions ?? []).filter(
+		(x) => x.date === input.date && w.lateContextIds?.has(x.transaction.id),
+	).length;
+	const lateAnswers = late > 0 ? { lateAnswers: late } : {};
+	if (!open || review.score === null) return { ...SETTLED, ...lateAnswers };
 	const answered = new Set(w.purchaseContext?.keys() ?? []);
 	const state = askStateFor(input, answered);
-	return { provisional: state.askLeft > 0, ...state };
+	return { provisional: state.askLeft > 0, ...state, ...lateAnswers };
 }
 
 /** The reviewed day's answered kinds, for the insight (#65). Never the note. */

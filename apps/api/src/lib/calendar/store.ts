@@ -5,10 +5,16 @@ import {
 	calendarSources,
 	db,
 	eq,
+	inArray,
 	sql,
 } from "@moosa/db";
-import { CALENDAR_LIMITS, type CalendarSource } from "@moosa/shared";
-import { type EventRow, type ImportedEvent, toRows } from "./events";
+import { CALENDAR_LIMITS, type CalendarSource, cutChars } from "@moosa/shared";
+import {
+	diffEventRows,
+	type EventRow,
+	type ImportedEvent,
+	toRows,
+} from "./events";
 import { CalendarFetchError, type CalendarFetcher } from "./fetch";
 import { parseIcs } from "./ics";
 import { localDateOf } from "./time";
@@ -23,7 +29,7 @@ type SourceRow = typeof calendarSources.$inferSelect;
 type Stats = { n: number; lo: Date | null; hi: Date | null };
 
 const HOUR_MS = 3_600_000;
-const INSERT_CHUNK = 500;
+const CHUNK = 500;
 /** A link that failed is not retried by the background refresh for this long. */
 const RETRY_AFTER_MS = 30 * 60_000;
 
@@ -96,11 +102,14 @@ export async function sourceWire(userId: string, id: string) {
 }
 
 /**
- * Replaces one source's rows in `calendar_events` (and nothing else) in a
- * single transaction. The source row is locked first, so two syncs of the
- * same source cannot interleave and duplicate rows.
+ * Brings one source's rows in `calendar_events` (and nothing else) in line
+ * with `rows`, in a single transaction. Events that did not change keep
+ * their rows and ids; only removed ones are deleted and new ones inserted
+ * (#276), so sending the same calendar again writes no events. The source
+ * row is locked first, so two syncs of the same source cannot interleave
+ * and duplicate rows.
  */
-export async function replaceSourceEvents(
+export async function syncSourceEvents(
 	userId: string,
 	sourceId: string,
 	rows: EventRow[],
@@ -119,16 +128,30 @@ export async function replaceSourceEvents(
 			)
 			.for("update");
 		if (!src) return false;
-		await tx
-			.delete(calendarEvents)
-			.where(
-				sql`${calendarEvents.id} in (select ${calendarSourceEvents.eventId} from ${calendarSourceEvents} where ${calendarSourceEvents.sourceId} = ${sourceId})`,
-			);
-		for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+		const stored = await tx
+			.select({
+				id: calendarEvents.id,
+				kind: calendarEvents.kind,
+				title: calendarEvents.title,
+				startsAt: calendarEvents.startsAt,
+				endsAt: calendarEvents.endsAt,
+			})
+			.from(calendarSourceEvents)
+			.innerJoin(
+				calendarEvents,
+				eq(calendarEvents.id, calendarSourceEvents.eventId),
+			)
+			.where(eq(calendarSourceEvents.sourceId, sourceId));
+		const { remove, insert } = diffEventRows(stored, rows);
+		for (let i = 0; i < remove.length; i += CHUNK)
+			await tx
+				.delete(calendarEvents)
+				.where(inArray(calendarEvents.id, remove.slice(i, i + CHUNK)));
+		for (let i = 0; i < insert.length; i += CHUNK) {
 			const inserted = await tx
 				.insert(calendarEvents)
 				.values(
-					rows.slice(i, i + INSERT_CHUNK).map((r) => ({
+					insert.slice(i, i + CHUNK).map((r) => ({
 						...r,
 						userId,
 						source: eventSource(src.kind),
@@ -203,7 +226,7 @@ export async function syncDevice(
 	now = new Date(),
 ) {
 	const src = await deviceSource(userId, now);
-	await replaceSourceEvents(userId, src.id, toRows(events), {}, now);
+	await syncSourceEvents(userId, src.id, toRows(events), {}, now);
 	return (await sourceWire(userId, src.id)) as CalendarSource;
 }
 
@@ -221,7 +244,7 @@ const KNOWN_HOSTS: [RegExp, string][] = [
 
 /** The calendar's own name if it has one, else a name for its host. */
 export function defaultLabel(url: string, calendarName: string | null) {
-	if (calendarName) return calendarName.slice(0, 60);
+	if (calendarName) return cutChars(calendarName, 60);
 	const host = new URL(url.replace(/^webcals?:\/\//i, "https://")).hostname;
 	return KNOWN_HOSTS.find(([re]) => re.test(host))?.[1] ?? host.slice(0, 60);
 }
@@ -278,7 +301,7 @@ export async function addLink(
 		.returning();
 	if (!row) throw new Error("calendar source insert failed");
 	try {
-		await replaceSourceEvents(userId, row.id, toRows(parsed.events), {}, now);
+		await syncSourceEvents(userId, row.id, toRows(parsed.events), {}, now);
 	} catch (e) {
 		await db.delete(calendarSources).where(eq(calendarSources.id, row.id));
 		throw e;
@@ -320,7 +343,7 @@ export function syncLink(
 				.where(eq(calendarSources.id, row.id));
 			return;
 		}
-		await replaceSourceEvents(
+		await syncSourceEvents(
 			userId,
 			row.id,
 			toRows(parsed.events),

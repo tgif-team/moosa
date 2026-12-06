@@ -87,10 +87,12 @@ const sha = (value: unknown) =>
 export function fingerprint(raw: RawWindow, today: string): string {
 	// The database returns rows in no fixed order.
 	const sorted = Object.fromEntries(
-		Object.entries(raw).map(([name, rows]) => [
-			name,
-			(rows as unknown[]).map((r) => JSON.stringify(r)).sort(),
-		]),
+		Object.entries(raw)
+			.filter(([, rows]) => Array.isArray(rows))
+			.map(([name, rows]) => [
+				name,
+				(rows as unknown[]).map((r) => JSON.stringify(r)).sort(),
+			]),
 	);
 	return sha([PATTERNS_VERSION, today, sorted]);
 }

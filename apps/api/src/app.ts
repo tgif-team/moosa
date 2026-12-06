@@ -10,6 +10,7 @@ import { chat } from "./routes/chat";
 import { checkin } from "./routes/checkin";
 import { days } from "./routes/days";
 import { daysLearn } from "./routes/days-learn";
+import { deck } from "./routes/deck";
 import { demo } from "./routes/demo";
 import { goals } from "./routes/goals";
 import { gym } from "./routes/gym";
@@ -21,6 +22,7 @@ import { moosaSuggestions } from "./routes/moosa-suggestions";
 import { moospause } from "./routes/moospause";
 import { onboarding } from "./routes/onboarding";
 import { moosaOpen } from "./routes/open";
+import { moosaOptions } from "./routes/options";
 import { patterns } from "./routes/patterns";
 import { period } from "./routes/period";
 import { profile } from "./routes/profile";
@@ -45,6 +47,7 @@ export const app = new Hono()
 	.route("/checkin", checkin)
 	.route("/days", days)
 	.route("/days", daysLearn)
+	.route("/deck", deck)
 	.route("/demo", demo)
 	.route("/goals", goals)
 	.route("/moospause", moospause)
@@ -55,6 +58,7 @@ export const app = new Hono()
 	.route("/moosa", moosaOpen)
 	.route("/moosa-line", moosaLine)
 	.route("/moosa", moosaSuggestions)
+	.route("/moosa", moosaOptions)
 	.route("/money", money)
 	.route("/patterns", patterns)
 	.route("/period", period)
