@@ -190,14 +190,14 @@ const person = (
 
 test("maskPeople hides a person's name on bank and import rows with no category", () => {
 	for (const source of ["bank", "import"]) {
-		const [r] = maskPeople([person(source, null, "Kiss Pista")], new Set());
-		assert.equal(r?.merchantName, "Bank transfer");
-		assert.equal(r?.merchantRaw, "Bank transfer");
+		const [r] = maskPeople([person(source, null, "Kiss Pista")], new Map());
+		assert.equal(r?.merchantName, "a friend");
+		assert.equal(r?.merchantRaw, "a friend");
 	}
 });
 
 test("maskPeople hides a labelled person, keeps a known shop and other sources", () => {
-	const hidden = new Set([keyOf(person("bank", null, "Kiss Pista"))]);
+	const hidden = new Map([[keyOf(person("bank", null, "Kiss Pista")), null]]);
 	const out = maskPeople(
 		[
 			person("bank", "friends", "Kiss Pista"),
@@ -206,7 +206,7 @@ test("maskPeople hides a labelled person, keeps a known shop and other sources",
 		],
 		hidden,
 	);
-	assert.equal(out[0]?.merchantName, "Bank transfer");
+	assert.equal(out[0]?.merchantName, "a friend");
 	assert.equal(out[1]?.merchantName, "Spar");
 	assert.equal(out[2]?.merchantName, "Kiss Pista");
 });
@@ -230,7 +230,52 @@ test("person-like names are hidden, unknown shops keep their name for goal match
 		assert.equal(looksLikePerson(name), false, name);
 	const [shop] = maskPeople(
 		[person("bank", null, "HELL ENERGY SHOP 4411")],
-		new Set(),
+		new Map(),
 	);
 	assert.equal(shop?.merchantName, "HELL ENERGY SHOP 4411");
+});
+
+test("#231: a company the user answered about keeps its name", () => {
+	const uber = {
+		source: "bank",
+		category: "transport",
+		merchantName: "Uber Payments Bv",
+		merchantRaw: "Uber Payments BV",
+	};
+	assert.equal(
+		maskPeople([uber], new Map([[keyOf(uber), null]]))[0]?.merchantName,
+		"Uber Payments Bv",
+	);
+	const kft = person("bank", "groceries", "Kis Bolt Kft");
+	assert.equal(
+		maskPeople([kft], new Map([[keyOf(kft), null]]))[0]?.merchantName,
+		"Kis Bolt Kft",
+	);
+});
+test("a labelled person is named by the user's words, else 'a friend'", () => {
+	const anna = person("bank", "transfer", "Kovács Anna");
+	assert.equal(
+		maskPeople(
+			[anna],
+			new Map([[keyOf(anna), "my half of the skiing trip"]]),
+		)[0]?.merchantName,
+		"my half of the skiing trip",
+	);
+	assert.equal(
+		maskPeople([anna], new Map([[keyOf(anna), null]]))[0]?.merchantName,
+		"a friend",
+	);
+});
+test("a labelled person whose name holds a shop word stays hidden", () => {
+	const bar = person("bank", "restaurant", "Bar Anna");
+	assert.equal(
+		maskPeople([bar], new Map([[keyOf(bar), null]]))[0]?.merchantName,
+		"Bank transfer",
+	);
+});
+test("an unknown one-word shop still reaches goal matching by name", () => {
+	assert.equal(
+		maskPeople([person("bank", null, "Mammut")], new Map())[0]?.merchantName,
+		"Mammut",
+	);
 });

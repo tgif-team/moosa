@@ -5,6 +5,7 @@
 // and its evidence is written from the recount, never by the AI.
 import type { NoticedHabitKind } from "@moosa/shared";
 import { z } from "zod";
+import { brandOf } from "../categorise/brands";
 import { categoryLabel } from "../import/summary";
 import { localDay } from "../import/values";
 import type { HabitRow } from "./facts";
@@ -62,9 +63,16 @@ const weekdayOf = (day: string) =>
  * longer than 40 characters is left out too.
  */
 export function shopName(row: HabitRow): string | null {
-	const name = row.merchantName?.replace(/\s+/g, " ").trim();
+	const name =
+		brandOf(row.merchantRaw)?.merchantName ??
+		row.merchantName?.replace(/\s+/g, " ").trim();
 	if (!name || name.length > 40 || /\d{4,}/.test(name)) return null;
-	if (!row.category || row.category === "other") return null;
+	if (
+		!row.category ||
+		row.category === "other" ||
+		row.category === "dont_remember"
+	)
+		return null;
 	return name;
 }
 

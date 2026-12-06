@@ -20,6 +20,7 @@ import {
 	type MoneyInItem,
 } from "@moosa/shared";
 import type { BankIncome } from "../bank/map";
+import { isBusiness, keyOf, looksLikePerson } from "../categorise/names";
 import { merchantKey } from "../import/normalise";
 import { localDay } from "../import/values";
 import { detectStreams } from "./recurring";
@@ -33,31 +34,7 @@ type Labels = Map<string, LabelRow>;
 
 const labelId = (key: string, direction: Direction) => `${direction}|${key}`;
 
-/** The key of a stored purchase, as the bank import and the labels use it. */
-export const keyOf = (row: {
-	merchantName: string | null;
-	merchantRaw: string;
-}) => merchantKey(row).slice(0, 80) || "unknown";
-
-// Words that make a payee a business, not a person.
-const BUSINESS =
-	/\b(kft|zrt|nyrt|bt|kkt|ltd|gmbh|inc|llc|plc|sa|ag|shop|store|market|bolt|aruhaz|etterem|bisztro|cafe|kave|kavezo|bar|pub|pizza|burger|bakery|pekseg|hotel|szalon|studio|sport|center|centrum|patika|gyogyszertar|benzinkut|egyetem|university|alapitvany|egyesulet|bank|posta|mav|bkk|volan)\b/;
-
-/**
- * A payee name that reads like a person's: two or three plain words, no
- * digits or symbols, no business word. "Kovács Anna" is one, "HELL ENERGY
- * SHOP 4411" and "Lidl" are not. Errs towards hiding.
- */
-export function looksLikePerson(name: string): boolean {
-	const words = name.trim().split(/\s+/);
-	if (words.length < 2 || words.length > 3) return false;
-	if (!words.every((w) => /^[\p{L}][\p{L}'-]*$/u.test(w))) return false;
-	const folded = name
-		.normalize("NFD")
-		.replace(/[\u0300-\u036f]/g, "")
-		.toLowerCase();
-	return !BUSINESS.test(folded);
-}
+export { keyOf, looksLikePerson } from "../categorise/names";
 
 /**
  * #199: a private person's name never reaches an AI. On bank and statement
@@ -72,14 +49,22 @@ export function maskPeople<
 		merchantName: string | null;
 		merchantRaw: string;
 	},
->(rows: T[], hidden: Set<string>): T[] {
-	return rows.map((r) =>
-		(r.source === "bank" || r.source === "import") &&
-		(hidden.has(keyOf(r)) ||
-			(r.category === null && looksLikePerson(r.merchantName ?? r.merchantRaw)))
-			? { ...r, merchantName: "Bank transfer", merchantRaw: "Bank transfer" }
-			: r,
-	);
+>(rows: T[], hidden: ReadonlyMap<string, string | null>): T[] {
+	return rows.map((r) => {
+		if (r.source !== "bank" && r.source !== "import") return r;
+		const key = keyOf(r);
+		const answered = hidden.has(key);
+		const name = r.merchantName ?? r.merchantRaw;
+		if (isBusiness(r, answered)) return r;
+		if (!answered && !(r.category === null && looksLikePerson(name))) return r;
+		const note = hidden.get(key);
+		const alias = note
+			? note
+			: looksLikePerson(name)
+				? "a friend"
+				: "Bank transfer";
+		return { ...r, merchantName: alias, merchantRaw: alias };
+	});
 }
 
 export async function labelsOf(userId: string): Promise<Labels> {
@@ -511,13 +496,17 @@ export async function peopleFor(userId: string) {
 }
 
 /** Keys whose names an AI must not see: unknown or answered bank payees. */
-export async function hiddenKeys(userId: string): Promise<Set<string>> {
+export async function hiddenKeys(
+	userId: string,
+): Promise<Map<string, string | null>> {
 	// Never break a caller: unanswered payees are masked without this anyway.
 	const labels = await labelsOf(userId).catch(() => {
 		console.warn("[money] labels not read");
 		return new Map() as Labels;
 	});
-	return new Set(
-		[...labels.values()].filter((l) => l.direction === "out").map((l) => l.key),
+	return new Map(
+		[...labels.values()]
+			.filter((l) => l.direction === "out")
+			.map((l) => [l.key, l.note ?? null]),
 	);
 }

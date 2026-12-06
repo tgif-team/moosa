@@ -64,6 +64,7 @@ test("purchases are counted and summed in code", async () => {
 			id: "c",
 			category: "groceries",
 			merchantName: "Lidl",
+			merchantRaw: "LIDL",
 			amount: "900.00",
 		}),
 		row({ id: "rent", fixedCost: true }),
