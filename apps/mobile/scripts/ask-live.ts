@@ -352,7 +352,12 @@ async function main() {
 		},
 		{
 			say: "I bought a 4 200 Ft birthday gift yesterday",
-			probe: shop(/gift/i),
+			probe: async () =>
+				((await get("/transactions")) as Tx[])
+					.filter((t) => Math.abs(Number(t.money.amount)) === 4200)
+					.map((t) => t.id)
+					.sort()
+					.join(),
 		},
 	];
 	let actionsOk = 0;
