@@ -52,13 +52,13 @@ const MONTH_WORDS: [RegExp, number][] = [
 ];
 
 const WEEKDAY_WORDS: [RegExp, number][] = [
-	[/\b(monday|mon|hetfo\w*)\b/, 0],
+	[/\b(monday|hetfo\w*)\b/, 0],
 	[/\b(tuesday|tue|tues|kedd\w*)\b/, 1],
-	[/\b(wednesday|wed|szerda\w*|szerdan)\b/, 2],
+	[/\b(wednesday|szerda\w*|szerdan)\b/, 2],
 	[/\b(thursday|thu|thurs|csutortok\w*)\b/, 3],
 	[/\b(friday|fri|pentek\w*)\b/, 4],
-	[/\b(saturday|sat|szombat\w*)\b/, 5],
-	[/\b(sunday|sun|vasarnap\w*)\b/, 6],
+	[/\b(saturday|szombat\w*)\b/, 5],
+	[/\b(sunday|vasarnap\w*)\b/, 6],
 ];
 
 const monthStart = (year: number, month: number) =>

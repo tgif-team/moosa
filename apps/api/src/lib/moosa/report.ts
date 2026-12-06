@@ -754,7 +754,17 @@ export function ownDataQuestion(question: string, today: string): boolean {
 		/\b(spen[dt]\w*|spending|bought|buy\w*|purchas\w*|money|categor\w*|shops?|impulse\w*|expens\w*|costs?|order\w*|paid|pay\w*|budget|bills?|score\w*|days?|week|month|habits?|treats?)\b|kolt\w*|vasarl\w*|vettem|penz\w*|kategori\w*|rendel\w*|fizet\w*|impulz\w*|szokas\w*/;
 	const mine =
 		/\b(i|my|me|mine|i'?ve|did i|was i)\b|\b(koltottem|vettem|vasarlasaim\w*|penzem|rendeltem|fizettem|napom|hetem|honapom)\b/;
-	if (periodFromWords(question, today) && money.test(q)) return true;
+	// A named period with "my", a money word or a review word ("How was my
+	// November?", "How does November compare to October?").
+	if (
+		periodFromWords(question, today) &&
+		(money.test(q) ||
+			mine.test(q) ||
+			/\b(how (was|did|is|does)|compar\w*|versus|vs|milyen|hogy alakult)\b/.test(
+				q,
+			))
+	)
+		return true;
 	return mine.test(q) && money.test(q);
 }
 
@@ -897,7 +907,9 @@ export function chipsFor(
 	if (last.length >= 5)
 		add(
 			"review-last",
-			hu ? `Milyen volt a ${lastName}om?` : `How was my ${lastName}?`,
+			hu
+				? `Hogy alakult ${article(lastName)} ${lastName}?`
+				: `How was my ${lastName}?`,
 		);
 	const week = inRange(addDays(today, -6), today);
 	const byDay = groupBy(
@@ -941,6 +953,29 @@ export function chipsFor(
 				? `Melyik ${lastName}i vásárlásom volt hirtelen ötlet?`
 				: `Which ${lastName} purchases were impulse buys?`,
 		);
+	const [bigDay] = groupBy(last, dayOf);
+	if (bigDay && last.length >= 5) {
+		const date = rangeWords(bigDay[0], bigDay[0]);
+		add(
+			"busiest-last",
+			hu
+				? `Miért költöttem ennyit ${date}-én?`
+				: `Why did I spend so much on ${date}?`,
+		);
+	}
+	const prevTo = addDays(lastFrom, -1);
+	const prevFrom = `${prevTo.slice(0, 8)}01`;
+	if (last.length >= 5 && inRange(prevFrom, prevTo).length >= 5) {
+		const prevName = MONTH_NAMES[lang][
+			Number(prevFrom.slice(5, 7)) - 1
+		] as string;
+		add(
+			"compare-last",
+			hu
+				? `Mennyit költöttem ${inMonth(lastName)} és ${inMonth(prevName)}?`
+				: `How does ${lastName} compare to ${prevName}?`,
+		);
+	}
 	const label = rows.find((r) => r.label && r.label.length <= 40)?.label;
 	if (label)
 		add(
@@ -966,7 +1001,7 @@ export function chipsFor(
 		add(
 			"usual-shop",
 			hu
-				? `Többet költöttem a ${shop[0]}-ra, mint szokásosan?`
+				? `Többet költök mostanában itt: ${shop[0]}, mint szokásosan?`
 				: `Am I spending more at ${shop[0]} than usual?`,
 		);
 	const lastWeekFrom = addDays(today, -weekdayIndex(today) - 7);
@@ -994,6 +1029,14 @@ export function chipsFor(
 		.map((c) => c.text);
 }
 
+/** Hungarian article: "az" before a vowel. */
+const article = (word: string) =>
+	/^[aáeéiíoóöőuúüű]/i.test(word) ? "az" : "a";
+
+/** "novemberben", "januárban". */
+const inMonth = (month: string) =>
+	/[eéöőüű][^aáoóuú]*$/.test(month) ? `${month}ben` : `${month}ban`;
+
 const HU_WEEKDAY_ON = [
 	"hétfőn",
 	"kedden",
@@ -1015,7 +1058,10 @@ function similar(key: string, q: string, lastMonth: string): boolean {
 		return /\b(most|legtobb)/.test(q) && /this month|honap/.test(q);
 	if (key === "week-vs")
 		return /week|het/.test(q) && /compar|kepest|vs/.test(q);
-	if (key === "why-day") return /\b(why|miert)\b/.test(q);
+	if (key === "why-day" || key === "busiest-last")
+		return /\b(why|miert)\b/.test(q);
+	if (key === "compare-last")
+		return /compar|kepest|\bvs\b|versus/.test(q) || /\bes\b/.test(q);
 	return false;
 }
 
