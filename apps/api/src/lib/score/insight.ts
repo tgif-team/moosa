@@ -103,8 +103,14 @@ function whySentence(
 	}
 	const ids = new Set(top.c.transactionIds);
 	const behind = purchases.filter((x) => ids.has(x.id)).map((x) => x.name);
-	const names = namesList(behind.filter((n) => !top.c.reason.includes(n)));
-	return names ? `${top.c.reason}, at ${names}.` : `${top.c.reason}.`;
+	// "…, and 2 more choices" counts what the names below then show.
+	const reason = top.c.reason.replace(/, and \d+ more choices?$/, "");
+	const names = namesList(behind.filter((n) => !reason.includes(n)));
+	if (!names) return `${reason}.`;
+	// A reason that already names a shop gets the others as "plus".
+	return / at [^,]+\(/.test(reason)
+		? `${reason}, plus ${names}.`
+		: `${reason}, at ${names}.`;
 }
 
 /** A limit goal's step: what today can hold and stay on pace. */
