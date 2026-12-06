@@ -531,18 +531,24 @@ export async function peopleFor(userId: string) {
 	}));
 }
 
-/** Keys whose names an AI must not see: unknown or answered bank payees. */
-export async function hiddenKeys(
+export async function readHiddenKeys(
 	userId: string,
 ): Promise<Map<string, string | null>> {
-	// Never break a caller: unanswered payees are masked without this anyway.
-	const labels = await labelsOf(userId).catch(() => {
-		console.warn("[money] labels not read");
-		return new Map() as Labels;
-	});
+	const labels = await labelsOf(userId);
 	return new Map(
 		[...labels.values()]
 			.filter((l) => l.direction === "out")
 			.map((l) => [l.key, l.note ?? null]),
 	);
+}
+
+/** Keys whose names an AI must not see: unknown or answered bank payees. */
+export async function hiddenKeys(
+	userId: string,
+): Promise<Map<string, string | null>> {
+	// Never break a caller: unanswered payees are masked without this anyway.
+	return readHiddenKeys(userId).catch(() => {
+		console.warn("[money] labels not read");
+		return new Map();
+	});
 }

@@ -10,7 +10,7 @@ import {
 } from "@moosa/db";
 import { CATEGORY_PRESETS } from "@moosa/shared";
 import { decide } from "../decide";
-import { hiddenKeys, maskPeople } from "../money/store";
+import { maskPeople, readHiddenKeys } from "../money/store";
 import { refreshLater } from "../moosa/refresh";
 import { aiUsesPurchaseDetails } from "../settings";
 import { keyOf } from "./names";
@@ -65,6 +65,7 @@ export function fillShared(
 	deps: {
 		aiOn?: (userId: string) => Promise<boolean>;
 		ask?: typeof askShopCategory;
+		hidden?: typeof readHiddenKeys;
 	} = {},
 ): Promise<number> {
 	const active = running.get(userId);
@@ -79,11 +80,17 @@ async function fill(
 	deps: {
 		aiOn?: (userId: string) => Promise<boolean>;
 		ask?: typeof askShopCategory;
+		hidden?: typeof readHiddenKeys;
 	},
 ): Promise<number> {
-	const { aiOn = aiUsesPurchaseDetails, ask = askShopCategory } = deps;
+	const {
+		aiOn = aiUsesPurchaseDetails,
+		ask = askShopCategory,
+		hidden = readHiddenKeys,
+	} = deps;
 	try {
 		if (!(await aiOn(userId))) return 0;
+		const hiddenNow = await hidden(userId);
 		let changed = await categoriseStored(userId);
 		const rows = await db
 			.select({
@@ -101,7 +108,7 @@ async function fill(
 				),
 			)
 			.orderBy(desc(transactions.occurredAt));
-		const masked = maskPeople(rows, await hiddenKeys(userId));
+		const masked = maskPeople(rows, hiddenNow);
 		const byKey = new Map<string, string>();
 		for (const [i, row] of rows.entries()) {
 			const name = row.merchantName ?? row.merchantRaw;

@@ -211,3 +211,21 @@ test("the detail screen shows a monthly saving guess", { skip }, async () => {
 		why: "The same amount every month",
 	});
 });
+
+test("nothing is asked when the user's answers can't be read", {
+	skip,
+}, async () => {
+	let called = 0;
+	const n = await fillShared(ME, {
+		aiOn: async () => true,
+		hidden: async () => {
+			throw new Error("db down");
+		},
+		ask: async () => {
+			called++;
+			return { category: "restaurant", confidence: 0.9 };
+		},
+	});
+	assert.equal(n, 0);
+	assert.equal(called, 0);
+});
