@@ -71,7 +71,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 6 Dec | Shop logos: are we allowed to show them, and from which source | Issue #308, PR #314. Péter chose: Google's favicon service for the demo, logo.dev before any public launch (accepted risk below) |
 | 6 Dec | A daily start flow (yesterday, fill in, today) and a score sheet you can act on; Today calmer | Issue #315 |
 | 6 Dec | Sort unknown expenses from Where it went and Other; one "What was it?" control; link payments to trips at any date; all-time history per shop or person; answer each payment to a person separately | Sorting builder's own issue (opened with its PR); trips side agreed with #269 |
-| 6 Dec | Follow-ups seen in the #315 walk-through: the hero's big number slides under the status-bar clock when Today scrolls; "Yesterday's money" row cuts its safe-to-spend line; a first tap is sometimes dropped right after a screen appears | Not routed yet: issue freeze since 5 Dec, so it waits for Péter's OK to open one |
+| 6 Dec | Follow-ups seen in the #315 walk-through: the hero's big number slid under the status-bar clock when Today scrolled, and "Yesterday's money" cut its safe-to-spend line (both fixed in #315); a first tap is sometimes dropped right after a screen appears (cause not found; presenter note in DEMO.md) | Péter, 6 Dec: no issue; the tap one stays here |
 
 ## Tier 1: makes the demo much stronger
 

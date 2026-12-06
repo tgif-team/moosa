@@ -224,6 +224,25 @@ export function Screen({
 						<ActivityIndicator color={colors.onDark} />
 					</Animated.View>
 				) : null}
+				{follow ? (
+					// #315: once the page scrolls, an ink strip settles behind the
+					// status bar, so the clock never sits on top of the big number.
+					<Animated.View
+						pointerEvents="none"
+						accessibilityElementsHidden
+						style={[
+							styles.statusScrim,
+							{
+								height: insets.top,
+								opacity: scrollY.interpolate({
+									inputRange: [0, SCRIM_AFTER],
+									outputRange: [0, 0.94],
+									extrapolate: "clamp",
+								}),
+							},
+						]}
+					/>
+				) : null}
 				{ownDock}
 			</View>
 		);
@@ -236,7 +255,17 @@ export function Screen({
 	);
 }
 
+/** How far the page scrolls before the status bar's ink strip is in. */
+const SCRIM_AFTER = 48;
+
 const styles = StyleSheet.create({
+	statusScrim: {
+		position: "absolute",
+		top: 0,
+		left: 0,
+		right: 0,
+		backgroundColor: colors.ink,
+	},
 	// Ink behind the top half of a screen with a hero: what a pull uncovers
 	// above the hero, so white status-bar text and the spinner sit on ink.
 	// The page itself is opaque, so the ink never shows anywhere else.

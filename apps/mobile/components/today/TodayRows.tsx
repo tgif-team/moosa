@@ -1,7 +1,6 @@
 import type { TodayResponse } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
-import { untilWords } from "@/components/money/SafeToSpend";
 import { Group, GroupRow, ScoreBar } from "@/components/ui";
 import { formatSigned, useSafeToSpend } from "@/lib/balance";
 import { movedRows, signed } from "@/lib/daily-start";
@@ -44,7 +43,7 @@ export function TodayRows({
 	// #270: with a balance, the day's money ends on what's safe to spend.
 	const safe = useSafeToSpend().data;
 	const safeLine = safe?.perDay
-		? `${formatSigned(safe.perDay)} a day safe to spend ${untilWords(safe)}`
+		? `${formatSigned(safe.perDay)} a day safe to spend`
 		: null;
 	return (
 		<View style={styles.rows}>
