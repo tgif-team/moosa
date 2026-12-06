@@ -62,6 +62,53 @@ test("a split purchase carries the user's part and what was paid", () => {
 	assert.equal(p.paid, "4671.00");
 });
 
+test("a hand-added purchase keeps the user's name for it, unless it is a person's", () => {
+	const manual = (over: Partial<PurchaseRow>) =>
+		({ ...row(over), source: "manual" }) as PurchaseRow;
+	assert.equal(
+		purchaseTitle(
+			manual({ merchantName: "Bank transfer", category: "other" }),
+			TODAY,
+		),
+		"Bank transfer · 4 890 Ft · yesterday",
+	);
+	assert.equal(
+		packPurchase(manual({ merchantName: "popcorn", category: null }), TODAY)
+			.merchant,
+		"popcorn",
+	);
+	assert.equal(
+		packPurchase(
+			manual({
+				merchantName: null,
+				merchantRaw: "Bank  transfer",
+				category: "other",
+			}),
+			TODAY,
+		).merchant,
+		"Bank transfer",
+	);
+	assert.equal(
+		packPurchase(
+			manual({ merchantName: "a".repeat(41), category: null }),
+			TODAY,
+		).merchant,
+		null,
+	);
+	assert.equal(
+		packPurchase(manual({ merchantName: "Kovács Anna", category: null }), TODAY)
+			.merchant,
+		null,
+	);
+	assert.equal(
+		purchaseTitle(
+			row({ merchantName: "Bank transfer", category: "other" }),
+			TODAY,
+		),
+		"Other · 4 890 Ft · yesterday",
+	);
+});
+
 test("a title always names something", () => {
 	assert.equal(purchaseTitle(row({}), TODAY), "Wolt · 4 890 Ft · yesterday");
 	assert.equal(

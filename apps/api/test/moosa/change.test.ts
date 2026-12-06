@@ -555,6 +555,34 @@ test("a cash purchase keeps a capitalised name the user typed in lower case", as
 	);
 });
 
+test("a cash purchase gets a category only when the user said one", async () => {
+	const add = (category: string) => [
+		{
+			...EMPTY,
+			what: "add" as const,
+			amount: "1900",
+			merchant: "popcorn",
+			category,
+		},
+	];
+	const guessed = cardOf(
+		await run("I paid 1 900 Ft in cash for popcorn", add("fast_food")),
+	);
+	assert.equal(guessed.detail, "A cash purchase");
+	assert.equal(
+		guessed.action.type === "purchase_add" && guessed.action.category,
+		null,
+	);
+	const said = cardOf(
+		await run("1 900 Ft cash for popcorn, it was fast food", add("fast_food")),
+	);
+	assert.equal(said.detail, "A cash purchase, Fast food");
+	assert.equal(
+		said.action.type === "purchase_add" && said.action.category,
+		"fast_food",
+	);
+});
+
 test("split: the bank repayment is linked when there is one, else the stated part", async () => {
 	const offer = {
 		moneyInId: ID.in1,
