@@ -1,12 +1,19 @@
-import { ASK_ABOUT_MAX, type AskAbout, type AskReason } from "@moosa/shared";
+import {
+	ASK_ABOUT_MAX,
+	type AskAbout,
+	type AskReason,
+	type PurchaseContextKind,
+} from "@moosa/shared";
 import {
 	IMPULSE_CATEGORIES,
 	LATE_NIGHT_IMPULSE_POINTS,
 	OFF_GOAL_IMPULSE_POINTS,
+	SCORE_TIME_ZONE,
 } from "./constants";
 import { dayOf, prepare } from "./days";
 import { goalsContributor } from "./goals";
 import type { ScoreInput } from "./types";
+import { localParts } from "./util";
 
 /**
  * "Before your score settles" (#65, #102): which of the reviewed day's
@@ -103,11 +110,51 @@ export function askSetFor(input: ScoreInput, max = ASK_ABOUT_MAX): AskAbout[] {
 				a.item.transactionId.localeCompare(b.item.transactionId),
 		)
 		.slice(0, max)
-		.map((c) =>
-			marks[c.item.transactionId]?.band === "ask"
-				? { ...c.item, suggest: "rough_day" as const }
-				: c.item,
-		);
+		.map((c) => {
+			if (marks[c.item.transactionId]?.band === "ask")
+				return {
+					...c.item,
+					suggest: "rough_day" as const,
+					suggestWhy: "hard_day" as const,
+				};
+			const usual = usualKind(input, c.category);
+			return usual
+				? { ...c.item, suggest: usual, suggestWhy: "usual" as const }
+				: c.item;
+		});
+}
+
+/** At least this many earlier answers for a category, and this share, make a guess (#235). */
+export const USUAL_MIN_ANSWERS = 2;
+export const USUAL_MIN_SHARE = 0.6;
+
+/**
+ * #235: the answer the user gave most for purchases of this category on
+ * earlier days, when it is clearly their usual. Earlier days only, so
+ * answering today never changes the guess.
+ */
+export function usualKind(
+	input: ScoreInput,
+	category: string | null,
+): PurchaseContextKind | null {
+	if (!category) return null;
+	const kinds = input.purchaseContext ?? {};
+	const counts = new Map<PurchaseContextKind, number>();
+	let total = 0;
+	for (const t of input.transactions) {
+		const kind = kinds[t.id];
+		if (!kind || t.category !== category) continue;
+		if (
+			localParts(t.occurredAt, input.timeZone ?? SCORE_TIME_ZONE).date >=
+			input.date
+		)
+			continue;
+		counts.set(kind, (counts.get(kind) ?? 0) + 1);
+		total++;
+	}
+	const [best] = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+	if (!best || total < USUAL_MIN_ANSWERS) return null;
+	return best[1] / total >= USUAL_MIN_SHARE ? best[0] : null;
 }
 
 /**

@@ -15,7 +15,7 @@ import {
 } from "../categorise/savings";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
-import { hiddenKeys, maskPeople } from "../money/store";
+import { hiddenKeys, maskPeople, towardGoalIds } from "../money/store";
 import { type HardDayHabit, isRecurringHardDayHabit } from "../patterns/care";
 import type { PatternStore, StoredData } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
@@ -101,7 +101,8 @@ export type RawEvent = CalendarEventLike & {
 export type RawWindow = {
 	transactions: RawTransaction[];
 	events: RawEvent[];
-	workouts: { startedAt: Date }[];
+	/** `endedAt` equals `startedAt` on a "Trained today" tap. */
+	workouts: { startedAt: Date; endedAt?: Date | null }[];
 	goals: Goal[];
 	reflections: DayReflection[];
 	/** #65: the user's answers; kind null when only a note was kept. */
@@ -389,7 +390,7 @@ export async function loadRawWindow(
 					),
 			}),
 			db.query.workouts.findMany({
-				columns: { startedAt: true },
+				columns: { startedAt: true, endedAt: true },
 				where: (x, { and, eq, gte, lt }) =>
 					and(eq(x.userId, userId), gte(x.startedAt, lo), lt(x.startedAt, hi)),
 			}),
@@ -405,6 +406,11 @@ export async function loadRawWindow(
 		})
 		.from(purchaseContext)
 		.where(eq(purchaseContext.userId, userId));
+	// #235: a shop that serves a goal counts as planned, unless answered.
+	const said = new Set(purchaseContexts.map((c) => c.transactionId));
+	for (const id of await towardGoalIds(userId, transactions).catch(() => []))
+		if (!said.has(id))
+			purchaseContexts.push({ transactionId: id, kind: "planned" });
 	const finePatterns = (
 		await db
 			.select({ key: patterns.key, data: patterns.data })

@@ -1,22 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MemoryAid } from "@moosa/shared";
-import { aidLines, choicesFor, savingGoalPick } from "../lib/money-data";
-
-test("the guessed category comes first and appears once", () => {
-	const list = choicesFor("out", { category: "bars", why: "x" });
-	assert.equal(list[0].category, "bars");
-	assert.equal(list.filter((c) => c.category === "bars").length, 1);
-});
-
-test("moving the guess first keeps the rest in order", () => {
-	const base = choicesFor("out").map((c) => c.category);
-	const list = choicesFor("out", { category: "transport", why: "x" });
-	assert.deepEqual(
-		list.map((c) => c.category),
-		["transport", ...base.filter((c) => c !== "transport")],
-	);
-});
+import { aidLines, savingGoalPick } from "../lib/money-data";
 
 const aid: MemoryAid = {
 	id: "00000000-0000-4000-8000-000000000001",

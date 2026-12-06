@@ -1,80 +1,114 @@
-import type { CounterpartyAsk } from "@moosa/shared";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Card, Section, Text } from "@/components/ui";
-import { formatMoney } from "@/lib/display";
-import { moneyCopy, useAsks, useSnooze } from "@/lib/money";
+import type { TeachAsk } from "@moosa/shared";
+import { useEffect, useRef, useState } from "react";
+import { StyleSheet } from "react-native";
+import Animated, {
+	FadeIn,
+	ReduceMotion,
+	useAnimatedStyle,
+	useSharedValue,
+	withTiming,
+} from "react-native-reanimated";
+import { useAsks } from "@/lib/money";
+import { timing, useReduceMotion } from "@/lib/motion";
+import { askId, currentAsk } from "@/lib/teach";
 import { space } from "@/lib/theme";
-import { PersonPicker } from "./PersonPicker";
+import { TeachCard } from "./TeachCard";
 
-function Ask({ ask }: { ask: CounterpartyAsk }) {
-	const snooze = useSnooze();
-	const out = ask.direction === "out";
+// The gap under the card in the page, which closes with the card.
+const ROW_GAP = space.rowGap;
+
+/**
+ * Today's "what was this?" (#199, #235): the shops, people and payments in
+ * Moosa can't place yet, one card at a time, at most three. The card on
+ * screen stays until its receipt is done, then folds away (its height and
+ * the gap under it close, so the page moves up with it) and the next one
+ * fades in.
+ */
+export function WhoIsThis({
+	onIdle,
+}: {
+	/** #237's flag from before #235: the card is always one at a time now. */
+	one?: boolean;
+	/**
+	 * #237: called once nothing is on screen: nothing to ask once loaded, or
+	 * the last card has folded away (after its receipt or "Not now").
+	 */
+	onIdle?: () => void;
+}) {
+	const reduced = useReduceMotion();
+	const query = useAsks();
+	const asks = query.data ?? [];
+	// The card on screen, kept while its answer is saved and the list refetches.
+	const [held, setHeld] = useState<TeachAsk | null>(null);
+	const [done, setDone] = useState<string[]>([]);
+	const [leaving, setLeaving] = useState(false);
+	const ask = currentAsk(asks, held, done);
+	// Whatever is on screen is held from the first moment, so the refetch
+	// after an answer never swaps it out under the receipt.
+	useEffect(() => {
+		if (ask && !held) setHeld(ask);
+	}, [ask, held]);
+
+	// Folding away: the measured height closes with the opacity. With Reduce
+	// Motion on it fades where it stands.
+	const open = useSharedValue(1);
+	const full = useSharedValue(0);
+	const closing = useAnimatedStyle(() => {
+		const at = open.get();
+		return {
+			opacity: at,
+			height: reduced ? full.get() : full.get() * at,
+			marginBottom: reduced ? 0 : -ROW_GAP * (1 - at),
+		};
+	});
+	const id = ask ? askId(ask) : null;
+	useEffect(() => {
+		if (!leaving || id === null) return;
+		const config = reduced ? timing.fade : timing.easeOut;
+		open.set(withTiming(0, config));
+		const end = setTimeout(() => {
+			setDone((d) => [...d, id]);
+			setHeld(null);
+			setLeaving(false);
+			open.set(1);
+		}, config.duration + 50);
+		return () => clearTimeout(end);
+	}, [leaving, id, reduced, open]);
+
+	const idle = !ask && !query.isPending;
+	const idleRef = useRef(onIdle);
+	idleRef.current = onIdle;
+	useEffect(() => {
+		if (idle) idleRef.current?.();
+	}, [idle]);
+
+	if (!ask || id === null) return null;
+	const all = [...new Set([...done, ...asks.map(askId)])];
+	const at = done.length + 1;
 	return (
-		<Card style={styles.card}>
-			<View style={styles.head}>
-				<View style={styles.who}>
-					<Text variant="title" numberOfLines={1}>
-						{ask.name}
-					</Text>
-					<Text variant="label" tone="muted">
-						{`${out ? moneyCopy.outCount(ask.count) : moneyCopy.inCount(ask.count)} · ${formatMoney(ask.total)}`}
-					</Text>
-				</View>
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel={`${moneyCopy.notNow}: ${ask.name}`}
-					hitSlop={12}
-					disabled={snooze.isPending}
-					onPress={() =>
-						snooze.mutate({ key: ask.key, direction: ask.direction })
-					}
-					style={({ pressed }) => pressed && styles.pressed}
-				>
-					<Text variant="label" tone="muted">
-						{moneyCopy.notNow}
-					</Text>
-				</Pressable>
-			</View>
-			{out ? (
-				<Text variant="body" tone="muted">
-					{moneyCopy.countedForNow}
-				</Text>
-			) : null}
-			<PersonPicker
-				personKey={ask.key}
-				direction={ask.direction}
-				saved={null}
-				guess={ask.guess}
+		<Animated.View
+			key={id}
+			// The first card is simply there; one after an answer fades in.
+			entering={
+				done.length > 0
+					? FadeIn.duration(timing.fade.duration).reduceMotion(
+							ReduceMotion.Never,
+						)
+					: undefined
+			}
+			onLayout={
+				leaving ? undefined : (e) => full.set(e.nativeEvent.layout.height)
+			}
+			style={leaving ? [styles.leaving, closing] : undefined}
+		>
+			<TeachCard
+				ask={ask}
+				step={{ at, of: Math.max(all.length, at) }}
+				onEnd={() => setLeaving(true)}
 			/>
-		</Card>
+		</Animated.View>
 	);
 }
 
-/** Today's "Who's this?" (#199): at most three people Moosa doesn't know. */
-export function WhoIsThis() {
-	const asks = useAsks().data ?? [];
-	if (asks.length === 0) return null;
-	return (
-		<Section title={moneyCopy.askTitle}>
-			<Text variant="body" tone="muted" style={styles.intro}>
-				{moneyCopy.askBody}
-			</Text>
-			{asks.map((ask) => (
-				<Ask key={`${ask.direction}|${ask.key}`} ask={ask} />
-			))}
-		</Section>
-	);
-}
-
-const styles = StyleSheet.create({
-	intro: { marginBottom: space.sm },
-	card: { gap: space.md, marginBottom: space.md },
-	head: {
-		flexDirection: "row",
-		alignItems: "flex-start",
-		justifyContent: "space-between",
-		gap: space.md,
-	},
-	who: { flex: 1, gap: space.xs },
-	pressed: { opacity: 0.6 },
-});
+// Clipped while its height closes.
+const styles = StyleSheet.create({ leaving: { overflow: "hidden" } });

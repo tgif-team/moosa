@@ -1,37 +1,5 @@
-import {
-	type CategoryGuess,
-	type Direction,
-	INCOME_CATEGORIES,
-	incomeLabel,
-	type MemoryAid,
-	PERSON_OUT_CATEGORIES,
-} from "@moosa/shared";
-import {
-	categoryLabel,
-	formatMoney,
-	formatTime,
-	REVIEW_TIME_ZONE,
-} from "./display";
-
-export function choicesFor(direction: Direction, guess?: CategoryGuess | null) {
-	const list =
-		direction === "out"
-			? PERSON_OUT_CATEGORIES.map((c) => ({
-					category: c as string,
-					label: categoryLabel(c),
-				}))
-			: INCOME_CATEGORIES.map((c) => ({
-					category: c as string,
-					label: incomeLabel(c),
-				}));
-	if (!guess) return list;
-	const at = list.findIndex((c) => c.category === guess.category);
-	const first =
-		at >= 0
-			? list[at]
-			: { category: guess.category, label: categoryLabel(guess.category) };
-	return [first, ...list.filter((_, i) => i !== at)];
-}
+import type { MemoryAid } from "@moosa/shared";
+import { formatMoney, formatTime, REVIEW_TIME_ZONE } from "./display";
 
 function dayLabel(iso: string): string {
 	const p = Object.fromEntries(

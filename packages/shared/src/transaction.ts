@@ -61,6 +61,15 @@ export function categoryWords(subject: string): string {
 	return label ? label.toLowerCase() : subject.replace(/_/g, " ");
 }
 
+/**
+ * A goal's subject in words (#237). "other" is the app's catch-all and
+ * reads as jargon ("No other", "room for other"), so it is "everyday
+ * spending".
+ */
+export function goalSubjectWords(subject: string): string {
+	return subject === "other" ? "everyday spending" : categoryWords(subject);
+}
+
 /** Any category key left inside text ("on fast_food") in words ("on fast food"). */
 export function readableKeys(text: string): string {
 	return text.replace(/\b[a-z0-9]+(?:_[a-z0-9]+)+\b/g, categoryWords);

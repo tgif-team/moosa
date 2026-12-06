@@ -124,7 +124,19 @@ React Native can't draw the zigzag without a library, so these are PNGs rendered
 
 In `app.json`: the splash `backgroundColor` and Android adaptive icon `backgroundColor` become `#070A18` and `#3A2FB0`. `userInterfaceStyle` becomes `"light"`, since there's no dark theme yet.
 
-## Goal check-ins
+## Today (#237)
+
+A 20-second daily ritual, not a dashboard. Top to bottom, and nothing else:
+
+1. **The score** (hero): tier word, the number, the bar. How the day went.
+2. **One sentence on why** (hero, under the bar): what moved the day, naming a real purchase or goal ("Unplanned food delivery against a goal, at Wolt."). Written by the server; no figures row under it.
+3. **One task card**: the one thing that teaches Moosa most right now, in a fixed order: the day card's purchase question, then one "Who's this?" person, then the morning check-in, then "Your week is ready", then "Did you train today?" (Today only). Answered, the next one comes; never two at once.
+4. **Moosa's line**: a fresh message from Moosa (under 36 hours), else the day's step ("For today: if Wolt is on your mind, decide before 22:00."). It names something real of this user or it isn't there.
+5. **Three quiet rows**: What shaped it (opens the breakdown in place), Your goals (the goal needing most attention, with a small bar; opens Goals), the day's money (purchases and the month's budget; opens the money history).
+
+Moved off Today: the week strip and the purchase and money-in lists (to the money history, #238), Your pauses (Settings), Ask Moosa (the Moosa button on every screen, #236). Cut: the hero's Spent / Room today / Days left figures.
+
+
 
 A goal's card on Today is built from parts, never from sentences (`checkInCard` in `lib/display.ts`): a title with a status `Tag`, one `figure`, a bar, and a row of `Stat`s. Each kind of goal has its own shape, so two goals are told apart at a glance.
 
@@ -153,11 +165,14 @@ From Sunday 18:00 through Monday (Budapest), while a current goal has no answer 
 
 A `full` glass layer over Today, titled "Your week" (`app/(app)/week.tsx`). Under the title, the dates ("30 Nov to 6 Dec, so far"; on the Monday after, the week is finished and reads "30 Nov to 6 Dec", "Held", "Your week averaged"); then the average and best day as white `Stat`s and Moosa's two sentences, the first of which carries the trend against the last three weeks (no separate trend line, which only repeated it). A learning week has no stats, only one calm line. Each goal is a white `Card` on the glass (`components/week/WeekGoalCard.tsx`), drawn like the goal cards on Today: title and an ink status `Tag` (solid for held or slipped, soft for no data), the headline figure, the `ScoreBar` (brand gradient, the low tier only when slipped, a swap's other side in ink), and one plain line. Under it a row of three equal buttons: Keep (primary), Adjust (secondary), Drop (ghost). With one goal left Drop is disabled and a line says Moosa keeps at least one goal. An answered goal folds to one line, its title and "Kept", "Adjusted" or "Dropped", with a ghost "Change" that brings the buttons back; a dropped goal has no Change. The figures are the ones the layer first loaded, so changing a goal mid-check-in moves nothing; a closing muted line says changes count from now on.
 
-## Patterns tab
+## Your days (was the Patterns tab, #239)
 
-The hero carries one pattern (`components/patterns/PatternHero.tsx`): a quiet line naming the kind of situation ("Long days", "Weekends", "Deadlines"; `patternKind()` in `lib/patterns.ts`), the pattern's name, the count as the big number, and under it `OccasionBar` (`components/patterns/OccasionBar.tsx`): an 8pt track cut into one segment per occasion, filled in the brand gradient where the spending happened and an empty track where it did not. One gradient runs across the whole bar, as in `ScoreBar`. The segments are in date order, oldest on the left, so the empty one sits where the occasion was really skipped (#204): the server sends every occasion with its date and whether the spending happened (`occasions` on the pattern). When a pattern comes without them (an older server, a row stored before #204, or dates that do not add up to the count), the filled segments come first instead. Past 12 occasions the segments get too thin, and the plain `ScoreBar` shows the share instead. No colour per pattern and nothing that reads as a verdict. The bar is decorative: the view around it reads the count as one sentence.
+The context layer, visible: your days and your money side by side. The route stays `app/(app)/(tabs)/patterns.tsx`; the tab is called "Your days" (#236).
 
-Under the hero, each day behind the pattern has a short `ScoreBar` before its chevron, sized against the biggest day (`dayShares()`), not read out because the amount is already in the row. The question sits on its own `Card` in `surfaceAlt`, so it reads apart from the white day rows and pattern rows. Each "Also noticed" row shows its count with a small `ScoreBar` under it, in one fixed width so the bars compare; a pattern that already has a goal shows "Has a goal" and no bar.
+- **Hero** (`components/days/DaysHero.tsx`): the chosen day's name ("Today", "Yesterday", "Tue 1 Dec"), two stats (Booked, Spent) and one quiet line of what is true of the day (`dayLine()`: booked until, a deadline, you trained, heavier than your usual). Under it the strip: one column per day for the last 14 days, oldest on the left. Time booked rises above a hairline in `lilac`, money spent hangs below it in `peach`, each scaled across the 14 days (hours against at least 8). The chosen day is full colour with its date in a white disc; the others are at 45%. A small key names the two colours, so neither is colour alone. Without a calendar the strip shows only the money side.
+- **Timeline** (`components/days/DayTimeline.tsx`): a white card. All-day items and deadlines are one line each on top ("All day", "Due 14:00"). Below, hours every two on the left; calendar events as `violet` 12% blocks with a 3pt violet edge, overlapping ones in lanes; recorded workouts in `ice`. Purchases sit in the right column: an ink dot at their minute and the shop, amount and time beside it, pushed down so labels never overlap (`placePurchases()`). Purchases the bank only dated sit under a hairline: "Sometime this day. Your bank gives the date, not the time." Every purchase opens its detail.
+- **What your days do to your money**: comparisons first (`Comparison.tsx`: the sentence in the title style, two bars on one scale, the days it rests on), then each pattern as its own card (`LifePattern.tsx`): kind, name, the rule's sentence, `OccasionBar`, what it was found with ("Found with your calendar and your purchases"), the evidence days, then **Yes, help me** and **Fine for me** as pills and **Not me** as a quiet link. A pattern the chosen day counts toward comes first, with a violet outline and a "This day" tag.
+- `OccasionBar` is as before (#204): one segment per occasion in date order, gradient where it happened, plain `ScoreBar` past 12.
 
 ## Motion
 

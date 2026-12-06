@@ -37,7 +37,9 @@ import {
 	daysOnRecord,
 	enoughEvidence,
 	localDay,
+	localMinutes,
 	longDays,
+	shiftDay,
 	similarDates,
 	TIME_ZONE,
 	weekdayPlural,
@@ -55,6 +57,18 @@ export const MIN_LIFT = 2;
  * as soon as the category is also bought now and then on other days.
  */
 export const MAX_CHANCE = 0.01;
+/**
+ * The life ↔ money situations added for "Your days" (#239) are three more
+ * tries on the same purchases, so each must clear a stricter bar. Measured
+ * on the random-spending test: 24 of 100 users get a pattern without them,
+ * 24 with them at this bar (27 at MAX_CHANCE).
+ */
+export const LIFE_MAX_CHANCE = 0.001;
+const LIFE_KINDS = new Set<PatternSituation["kind"]>([
+	"late_day",
+	"before_deadline",
+	"after_workout",
+]);
 /**
  * Everyday habit: bought on at least this share of all school days, and still
  * on at least HABIT_ELSEWHERE_SHARE of the school days outside the situation.
@@ -75,6 +89,10 @@ export const ROUTINE_CATEGORIES = new Set([
 	"transport",
 ]);
 export const MAX_PATTERNS = 5;
+/** "Booked past 6 pm" (#239): a timed event ending at or after this. */
+export const LATE_END_MIN = 18 * 60;
+/** "After a workout" (#239): bought within this long after it ended. */
+export const AFTER_WORKOUT_MIN = 120;
 
 // The same list as `lib/context.ts`: coffee is deliberately not food.
 const FOOD = new Set([
@@ -92,7 +110,10 @@ type Weekday = NonNullable<PatternSituation["weekday"]>;
 /** Most specific first; breaks ties between situations of equal strength. */
 const SPECIFICITY: Kind[] = [
 	"long_weekday",
+	"after_workout",
 	"deadline",
+	"before_deadline",
+	"late_day",
 	"gym_day",
 	"weekday",
 	"long_day",
@@ -170,6 +191,9 @@ function candidates(
 			.map((e) => localDay(e.startsAt)),
 	);
 	const gym = new Set(raw.workouts.map((w) => localDay(w.startedAt)));
+	const late = lateDays(raw.events);
+	const eves = new Set([...deadlines].map((d) => shiftDay(d, -1)));
+	const ends = workoutEnds(raw.workouts);
 
 	const out: Candidate[] = [];
 	const add = (
@@ -213,6 +237,20 @@ function candidates(
 	add("long_day", "long days", (d) => long.has(d));
 	add("deadline", "deadline days", (d) => deadlines.has(d));
 	add("gym_day", "gym days", (d) => gym.has(d));
+	add("late_day", "days booked past 6 pm", (d) => late.has(d));
+	add("before_deadline", "days before a deadline", (d) => eves.has(d));
+	// Only workouts with a real end: a "Trained today" tap says the day, not
+	// the hour, so nothing can be "after" it.
+	add("after_workout", "workouts", (d) => ends.has(d), {
+		counts: (p) =>
+			p.minutes !== null &&
+			(ends.get(p.date) ?? []).some(
+				(end) =>
+					p.minutes !== null &&
+					p.minutes >= end &&
+					p.minutes <= end + AFTER_WORKOUT_MIN,
+			),
+	});
 
 	for (const band of ["morning", "afternoon", "evening", "night"] as const) {
 		add("time_of_day", `${band}s`, () => true, {
@@ -230,6 +268,37 @@ function candidates(
 				p.minutes !== null && p.minutes >= (opened.get(p.date) ?? Infinity),
 		},
 	);
+	return out;
+}
+
+/** Days with a timed event that ends at or after LATE_END_MIN, local time. */
+export function lateDays(
+	events: { kind: string; startsAt: Date; endsAt: Date }[],
+): Set<string> {
+	const out = new Set<string>();
+	for (const e of events) {
+		if (e.kind !== "class") continue;
+		const day = localDay(e.startsAt);
+		// Past midnight counts as late on the day it started.
+		const end =
+			localDay(e.endsAt) === day ? localMinutes(e.endsAt) : DAY_MINUTES;
+		if (end >= LATE_END_MIN) out.add(day);
+	}
+	return out;
+}
+
+/** Day → local end minutes of the recorded workouts (ones with a real length). */
+export function workoutEnds(
+	workouts: { startedAt: Date; endedAt?: Date | null }[],
+): Map<string, number[]> {
+	const out = new Map<string, number[]>();
+	for (const w of workouts) {
+		if (!w.endedAt || w.endedAt.getTime() <= w.startedAt.getTime()) continue;
+		const day = localDay(w.startedAt);
+		const end =
+			localDay(w.endedAt) === day ? localMinutes(w.endedAt) : DAY_MINUTES;
+		out.set(day, [...(out.get(day) ?? []), end]);
+	}
 	return out;
 }
 
@@ -343,7 +412,10 @@ export function detectPatterns(
 			}
 			const share = matched / of;
 			if (share < MIN_LIFT * base) continue;
-			if (chanceOfAtLeast(matched, of, base) > MAX_CHANCE) continue;
+			const maxChance = LIFE_KINDS.has(situation.kind)
+				? LIFE_MAX_CHANCE
+				: MAX_CHANCE;
+			if (chanceOfAtLeast(matched, of, base) > maxChance) continue;
 			const lift = base ? share / base : Number.MAX_SAFE_INTEGER;
 
 			const evidence = days

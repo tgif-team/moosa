@@ -377,7 +377,8 @@ test("learning while there is under three weeks of purchases", () => {
 });
 
 // Measured at MAX_CHANCE 0.01: 21 of these 100 users get a pattern (7 at the
-// stricter 0.002, which also hid real ones). This guards against it growing.
+// stricter 0.002, which also hid real ones); 24 by #239, with or without the
+// life situations (LIFE_MAX_CHANCE). This guards against it growing.
 test("random spending looks like a pattern for at most one user in four", () => {
 	const persona = personaWindow(NOW);
 	let seed = 1;

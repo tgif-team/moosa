@@ -13,6 +13,7 @@ import {
 } from "@moosa/db";
 import {
 	ASK_MAX,
+	type CategoryGuess,
 	type CounterpartyAsk,
 	type CounterpartyLabel,
 	type CounterpartyOf,
@@ -104,7 +105,7 @@ export async function storeIncomes(
 	return rows.length;
 }
 
-const bankPurchases = (userId: string) =>
+export const bankPurchases = (userId: string) =>
 	db
 		.select({
 			id: transactions.id,
@@ -194,8 +195,10 @@ export async function setLabel(
 	now = new Date(),
 ): Promise<number> {
 	const values = {
-		category: label.category,
+		// #235: "" keeps the user's words without an answer (nothing filed).
+		category: label.category || null,
 		note: label.note?.trim() || null,
+		goalId: label.category ? (label.goalId ?? null) : null,
 		snoozedUntil: null,
 		updatedAt: now,
 	};
@@ -415,20 +418,35 @@ export async function asksFor(
 	);
 	const inputs = await guessInputs(userId, now).catch(() => null);
 	if (!inputs) return asks;
-	return asks.map((ask) => {
-		if (ask.direction !== "out") return ask;
-		const rows = inputs.rows.filter(
-			(r) => r.source === "bank" && keyOf(r) === ask.key && r.category === null,
-		);
-		const newest = rows[rows.length - 1];
-		if (!newest) return ask;
-		return {
-			...ask,
-			guess:
-				savingGuess(ask.name, rows) ??
-				guessFor(newest, inputs.rows, inputs.events),
-		};
-	});
+	return asks.map((ask) =>
+		ask.direction === "out"
+			? { ...ask, guess: keyGuess(inputs, ask.key, ask.name) }
+			: ask,
+	);
+}
+
+function keyGuess(
+	inputs: Awaited<ReturnType<typeof guessInputs>>,
+	key: string,
+	name: string,
+): CategoryGuess | null {
+	const rows = inputs.rows.filter(
+		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+	);
+	const newest = rows[rows.length - 1];
+	if (!newest) return null;
+	return (
+		savingGuess(name, rows) ?? guessFor(newest, inputs.rows, inputs.events)
+	);
+}
+
+export async function guessOfKey(
+	userId: string,
+	key: string,
+	name: string,
+): Promise<CategoryGuess | null> {
+	const inputs = await guessInputs(userId, new Date()).catch(() => null);
+	return inputs ? keyGuess(inputs, key, name) : null;
 }
 
 /** One day's money in, oldest first. */
@@ -529,6 +547,31 @@ export async function peopleFor(userId: string) {
 		name: names.get(labelId(l.key, l.direction))?.name ?? null,
 		count: names.get(labelId(l.key, l.direction))?.count ?? 0,
 	}));
+}
+
+/**
+ * #235: purchases at a shop the user said serves one of their goals. They
+ * count as planned (a conscious choice) unless the user said otherwise on
+ * the purchase itself.
+ */
+export async function towardGoalIds(
+	userId: string,
+	rows: {
+		id: string;
+		source: string;
+		merchantName: string | null;
+		merchantRaw: string;
+	}[],
+): Promise<string[]> {
+	const keys = new Set(
+		[...(await labelsOf(userId)).values()]
+			.filter((l) => l.direction === "out" && l.goalId && l.category)
+			.map((l) => l.key),
+	);
+	if (!keys.size) return [];
+	return rows
+		.filter((r) => r.source === "bank" && keys.has(keyOf(r)))
+		.map((r) => r.id);
 }
 
 export async function readHiddenKeys(

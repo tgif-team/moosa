@@ -2,12 +2,13 @@
 import { zValidator } from "@hono/zod-validator";
 import {
 	counterpartyKeySchema,
-	counterpartyLabelSchema,
 	directionQuerySchema,
+	directionSchema,
 	idSchema,
 	moneyInQuerySchema,
 	setBudgetSchema,
 	setSavingGoalSchema,
+	teachAnswerSchema,
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
@@ -16,13 +17,12 @@ import { categoriseStored } from "../lib/categorise/resolve";
 import { savingDestinations, setSavingGoal } from "../lib/categorise/savings";
 import { budgetFor, setBudget } from "../lib/money/budget";
 import {
-	asksFor,
 	counterpartyOf,
 	moneyInOn,
 	removeLabel,
-	setLabel,
 	snooze,
 } from "../lib/money/store";
+import { saveAnswer, teachAsksFor, teachOne } from "../lib/money/teach";
 import { refreshLater } from "../lib/moosa/refresh";
 
 const userId = async (headers: Headers) =>
@@ -57,7 +57,18 @@ export const money = new Hono()
 	.get("/ask", async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
-		return c.json(await asksFor(me));
+		return c.json(await teachAsksFor(me));
+	})
+	// #235: one shop, person or payer's card, answered or not.
+	.get("/teach/:direction/:key", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const key = parseKey(c.req.param("key"));
+		const direction = directionSchema.safeParse(c.req.param("direction")).data;
+		if (!key || !direction) return c.json({ error: "Unknown person" }, 404);
+		const ask = await teachOne(me, key, direction);
+		if (!ask) return c.json({ error: "Unknown person" }, 404);
+		return c.json(ask);
 	})
 	.get("/saving", async (c) => {
 		const me = await userId(c.req.raw.headers);
@@ -88,19 +99,16 @@ export const money = new Hono()
 		if (!id) return c.json({ error: "Transaction not found" }, 404);
 		return c.json({ counterparty: await counterpartyOf(me, id) });
 	})
-	.put(
-		"/people/:key",
-		zValidator("json", counterpartyLabelSchema),
-		async (c) => {
-			const me = await userId(c.req.raw.headers);
-			if (!me) return c.json({ error: "Unauthorized" }, 401);
-			const key = parseKey(c.req.param("key"));
-			if (!key) return c.json({ error: "Unknown person" }, 404);
-			const changed = await setLabel(me, key, c.req.valid("json"));
-			refreshLater(me);
-			return c.json({ changed });
-		},
-	)
+	.put("/people/:key", zValidator("json", teachAnswerSchema), async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const key = parseKey(c.req.param("key"));
+		if (!key) return c.json({ error: "Unknown person" }, 404);
+		const result = await saveAnswer(me, key, c.req.valid("json"));
+		if (!result.ok) return c.json({ error: result.error }, result.status);
+		refreshLater(me);
+		return c.json(result.saved);
+	})
 	.delete(
 		"/people/:key",
 		zValidator("query", directionQuerySchema),

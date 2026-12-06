@@ -11,6 +11,7 @@ import { File } from "expo-file-system";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { daysKey } from "./days-data";
 import { syncWindow, toDeviceEvents } from "./onboarding/calendar";
 import { pickedFileError } from "./onboarding/purchases";
 import { reviewKey } from "./review";
@@ -32,6 +33,8 @@ function useUserId() {
 function refreshToday(queryClient: QueryClient) {
 	void queryClient.invalidateQueries({ queryKey: reviewKey });
 	void queryClient.invalidateQueries({ queryKey: transactionsKey });
+	// #239: Your days and what each connection gave change with them.
+	void queryClient.invalidateQueries({ queryKey: daysKey });
 }
 
 /** A server error's own message when it gave one, else a calm fallback. */

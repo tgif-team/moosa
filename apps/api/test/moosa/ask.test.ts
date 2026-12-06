@@ -1506,3 +1506,29 @@ test("a no_data body that asks a question passes through", async () => {
 	});
 	assert.equal(await askMoosa("u1", "What about the trip?", f.deps, at), body);
 });
+
+test("your days reach the pack only with the calendar switch on (#239)", () => {
+	const days = {
+		weekdays: [
+			{
+				weekday: "Tuesday",
+				days: 6,
+				bookedHours: 8,
+				spent: "6200",
+				currency: "HUF",
+				bookedPast6pm: 5,
+			},
+		],
+		comparisons: ["On free days you spend 1.5× as much as on busy days."],
+	};
+	const more = { at: new Date(now.at), recent: [], patterns: [], days };
+	assert.deepEqual(buildPack(now, null, [], [], [], more).days, days);
+	assert.equal(
+		"days" in buildPack(now, null, [], [], [], { ...more, calendar: false }),
+		false,
+	);
+	assert.equal(
+		"days" in buildPack(now, null, [], [], [], { ...more, days: null }),
+		false,
+	);
+});

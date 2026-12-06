@@ -10,7 +10,6 @@ import {
 	type LayoutChangeEvent,
 	Pressable,
 	StyleSheet,
-	TextInput,
 	View,
 } from "react-native";
 import Animated, {
@@ -21,13 +20,12 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 import {
-	BigNumber,
-	Card,
-	Icon,
-	PressScale,
-	ScoreBar,
-	Text,
-} from "@/components/ui";
+	Actions,
+	Choices,
+	Receipt,
+	Words,
+} from "@/components/money/TeachParts";
+import { BigNumber, Card, ScoreBar, Text } from "@/components/ui";
 import {
 	ANSWER_HOLD_MS,
 	answeredLine,
@@ -42,8 +40,9 @@ import {
 } from "@/lib/day-card";
 import { splitMoney } from "@/lib/display";
 import { tap } from "@/lib/haptics";
+import { teachCopy } from "@/lib/money";
 import { SWAP_DISTANCE, timing, useReduceMotion } from "@/lib/motion";
-import { useSaveContext } from "@/lib/purchase-context";
+import { useRemoveContext, useSaveContext } from "@/lib/purchase-context";
 import {
 	CONTEXT_CHOICES,
 	contextBody,
@@ -52,12 +51,14 @@ import {
 	NOTE_MAX,
 } from "@/lib/purchase-context-copy";
 import type { ReviewDay } from "@/lib/review";
-import { base, colors, radius, space, type } from "@/lib/theme";
+import { colors, radius, space, type } from "@/lib/theme";
 import {
 	askReasonLine,
 	askReasonsOf,
 	type DayWord,
 	dayCardCopy,
+	fromWordsLine,
+	guessLine,
 	runEndLine,
 } from "@/lib/today-copy";
 
@@ -104,6 +105,8 @@ const ROW_GAP = space.rowGap;
 export type DayCardProps = {
 	review: TodayResponse;
 	day: ReviewDay;
+	/** #237: the run has ended and closed, so Today can show the next task. */
+	onIdle?: () => void;
 };
 
 /**
@@ -119,12 +122,18 @@ export type DayCardProps = {
  * refetch that removes that purchase from the review changes nothing here.
  * "Settled" is only what this card saw happen in this visit.
  */
-export function DayCard({ review, day }: DayCardProps) {
+export function DayCard({ review, day, onIdle }: DayCardProps) {
 	const reduced = useReduceMotion();
 	const save = useSaveContext();
 	const [run, dispatch] = useReducer(runStep, NEW_RUN);
 	// The few words typed for the purchase being asked about.
 	const [note, setNote] = useState<{ id: string; text: string } | null>(null);
+	// #235: the answer chosen before Done; Moosa's guess until the user picks.
+	const [chosen, setChosen] = useState<{
+		id: string;
+		kind: PurchaseContextKind | null;
+	} | null>(null);
+	const remove = useRemoveContext();
 	// The tallest content so far: the card keeps that height for the run.
 	const [height, setHeight] = useState(0);
 	const grow = (e: LayoutChangeEvent) => {
@@ -203,10 +212,14 @@ export function DayCard({ review, day }: DayCardProps) {
 		return () => clearTimeout(done);
 	}, [leaving, reduced, open]);
 
-	const pick = (ask: AskAbout, kind: PurchaseContextKind) => {
+	// Done (#235): the chosen answer, the user's words, or both. Words alone
+	// are filed by Moosa and the answer side says what it filed them as.
+	const pick = (ask: AskAbout, kind: PurchaseContextKind | null) => {
 		if (busy.current) return;
-		busy.current = true;
 		const id = ask.transactionId;
+		const words = note?.id === id ? note.text : "";
+		if (kind === null && !words.trim()) return;
+		busy.current = true;
 		const last = isLastAsk(review.askAbout, run.answered);
 		// The last answer's haptic is the hero's: the day settling.
 		if (!last) tap();
@@ -215,17 +228,29 @@ export function DayCard({ review, day }: DayCardProps) {
 			{
 				id,
 				source: "card",
-				...contextBody(note?.id === id ? note.text : "", kind),
+				...contextBody(words, kind ?? undefined),
 			},
 			{
 				onSuccess: (saved) =>
-					dispatch({ type: "saved", id, score: saved.score }),
+					dispatch({
+						type: "saved",
+						id,
+						score: saved.score,
+						kind: saved.context?.kind ?? null,
+					}),
 				onError: () => dispatch({ type: "failed", id }),
 			},
 		);
 	};
+	const undo = (id: string) =>
+		remove.mutate(id, {
+			onSuccess: () => {
+				busy.current = false;
+				dispatch({ type: "undo", id });
+			},
+		});
 
-	if (now.side === "none") return null;
+	if (now.side === "none") return <Idle onIdle={onIdle} />;
 
 	const swapIn = reduced ? FADE_IN : TRAVEL_IN;
 	const swapOut = reduced ? FADE_OUT : TRAVEL_OUT;
@@ -250,7 +275,16 @@ export function DayCard({ review, day }: DayCardProps) {
 						>
 							<Question
 								ask={now.ask}
-								picked={now.picked}
+								picked={
+									now.picked ??
+									(chosen?.id === now.ask.transactionId
+										? chosen.kind
+										: (now.ask.suggest ?? null))
+								}
+								onChoose={(kind) =>
+									setChosen({ id: now.ask.transactionId, kind })
+								}
+								saving={now.picked !== null || save.isPending}
 								reason={askReasonLine(
 									askReasonsOf(now.ask),
 									askGoalSubject(now.ask.transactionId, review.goalCheckIns),
@@ -261,7 +295,7 @@ export function DayCard({ review, day }: DayCardProps) {
 									note?.id === now.ask.transactionId ? note.text : undefined
 								}
 								onNote={(text) => setNote({ id: now.ask.transactionId, text })}
-								onPick={(kind) => pick(now.ask, kind)}
+								onDone={(kind) => pick(now.ask, kind)}
 							/>
 						</Animated.View>
 					) : now.side === "answer" ? (
@@ -278,6 +312,9 @@ export function DayCard({ review, day }: DayCardProps) {
 								onSkip={() =>
 									dispatch({ type: "held", id: now.turn.ask.transactionId })
 								}
+								onUndo={() => undo(now.turn.ask.transactionId)}
+								undoing={remove.isPending}
+								undoFailed={remove.isError}
 							/>
 						</Animated.View>
 					) : (
@@ -296,31 +333,37 @@ export function DayCard({ review, day }: DayCardProps) {
 	);
 }
 
-// One purchase and the five answers. The purchase is the headline; the note
-// field waits behind "Add a few words" and takes that row's place, so
-// opening it moves nothing. Words typed here go with the answer tapped next.
+// One purchase and the five answers (#235): Moosa's guess is chosen
+// already, a tap chooses another, and Done saves. The user's own words are
+// enough without a chip.
 function Question({
 	ask,
 	picked,
+	onChoose,
+	saving,
 	reason,
 	progress,
 	failed,
 	note,
 	onNote,
-	onPick,
+	onDone,
 }: {
 	ask: AskAbout;
+	/** The chosen answer: Moosa's guess until the user picks. */
 	picked: PurchaseContextKind | null;
+	onChoose: (kind: PurchaseContextKind | null) => void;
+	saving: boolean;
 	reason: string;
 	/** Answered of all, 0..1; null when the bar is left out. */
 	progress: number | null;
 	failed: boolean;
-	/** Undefined until the note field is opened. */
 	note: string | undefined;
 	onNote: (text: string) => void;
-	onPick: (kind: PurchaseContextKind) => void;
+	onDone: (kind: PurchaseContextKind | null) => void;
 }) {
 	const { value, unit } = splitMoney(ask.amount);
+	const words = note ?? "";
+	const guessed = ask.suggest !== undefined && picked === ask.suggest;
 	return (
 		<View style={styles.question}>
 			<Text variant="caption" tone="muted" accessibilityRole="header">
@@ -328,7 +371,7 @@ function Question({
 			</Text>
 			<View style={styles.what}>
 				<View style={styles.head}>
-					<Text variant="title" numberOfLines={1} style={styles.shrink}>
+					<Text variant="title" numberOfLines={2} style={styles.shrink}>
 						{ask.merchant}
 					</Text>
 					<BigNumber value={value} unit={unit} size="figure" />
@@ -340,97 +383,100 @@ function Question({
 			{progress !== null ? (
 				<ScoreBar value={progress} accessibilityLabel="Answered so far" />
 			) : null}
-			<View
-				accessibilityRole="radiogroup"
-				accessibilityLabel={contextCopy.section}
-				style={styles.chips}
-			>
-				{CONTEXT_CHOICES.map((c) => (
-					<PressScale
-						key={c.kind}
-						accessibilityRole="radio"
-						accessibilityState={{ checked: picked === c.kind }}
-						accessibilityLabel={c.label}
-						hitSlop={4}
-						onPress={() => onPick(c.kind)}
-						style={[base.pill, styles.chip, picked === c.kind && styles.chipOn]}
-					>
-						<Text
-							variant="amount"
-							tone={picked === c.kind ? "onDark" : "default"}
-						>
-							{c.label}
-						</Text>
-					</PressScale>
-				))}
-			</View>
-			{note === undefined ? (
-				<PressScale
-					accessibilityRole="button"
-					accessibilityLabel={dayCardCopy.addWords}
-					onPress={() => onNote("")}
-					style={styles.words}
-				>
-					<Text variant="amount" tone="muted">
-						{dayCardCopy.addWords}
+			<View style={styles.answers}>
+				{guessed ? (
+					<Text variant="label" tone="muted">
+						{guessLine(ask.suggestWhy)}
 					</Text>
-				</PressScale>
-			) : (
-				<TextInput
-					autoFocus
-					accessibilityLabel={contextCopy.noteLabel}
-					placeholder={dayCardCopy.addWords}
-					placeholderTextColor={colors.textFaint}
-					value={note}
-					onChangeText={onNote}
-					maxLength={NOTE_MAX}
-					returnKeyType="done"
-					style={styles.input}
+				) : null}
+				<Choices
+					label={contextCopy.section}
+					shown={CONTEXT_CHOICES.map((c) => ({ id: c.kind, label: c.label }))}
+					picked={picked}
+					onPick={(id) => onChoose(id as PurchaseContextKind | null)}
+					moreLabel=""
 				/>
-			)}
+			</View>
+			<Words
+				label={contextCopy.noteLabel}
+				placeholder={dayCardCopy.wordsPlaceholder}
+				value={words}
+				onChange={onNote}
+				max={NOTE_MAX}
+				countLine={teachCopy.charsLeft}
+				done={{
+					label: teachCopy.done,
+					onPress: () => onDone(picked),
+					enabled: picked !== null || words.trim().length > 0,
+					saving,
+				}}
+			/>
 			{failed ? (
 				<Text variant="label" tone="danger">
 					{contextCopy.saveFailed}
 				</Text>
 			) : null}
+			<Actions
+				done={teachCopy.done}
+				onDone={() => onDone(picked)}
+				canDone={picked !== null || words.trim().length > 0}
+				saving={saving}
+			/>
 		</View>
 	);
 }
 
-// After a tap: the answer given, and what it counted as. One form for all
-// five answers. A tap anywhere moves on without waiting out the hold.
+// After Done: the answer given and what it counted as, with Undo. Words
+// alone show Moosa's reading of them once it is back. A tap anywhere else
+// moves on without waiting out the hold.
 function Answered({
 	turn,
 	day,
 	minHeight,
 	onSkip,
+	onUndo,
+	undoing,
+	undoFailed,
 }: {
 	turn: Turn;
 	day: DayWord;
 	/** The card's kept height, so the whole of it takes the tap. */
 	minHeight: number;
 	onSkip: () => void;
+	onUndo: () => void;
+	undoing: boolean;
+	undoFailed: boolean;
 }) {
-	const label = kindLabel(turn.kind);
-	const line = answeredLine(turn.kind, day, turn.saved ? turn.score : null);
+	const reading = turn.kind === null && !turn.saved;
+	const label = reading
+		? dayCardCopy.reading
+		: turn.kind
+			? turn.fromWords
+				? fromWordsLine(kindLabel(turn.kind))
+				: kindLabel(turn.kind)
+			: dayCardCopy.wordsKept;
+	const line = reading
+		? null
+		: answeredLine(turn.kind, day, turn.saved ? turn.score : null);
 	return (
 		<Pressable
-			accessibilityLabel={`${label}. ${line}`}
+			accessibilityLabel={[label, line].filter(Boolean).join(". ")}
 			onPress={onSkip}
 			style={[styles.answered, { minHeight }]}
 		>
-			<View style={[base.pill, styles.chip, styles.chipOn, styles.given]}>
-				<Text variant="amount" tone="onDark">
-					{label}
+			<Receipt
+				line={label}
+				detail={line}
+				undo={teachCopy.undo}
+				onUndo={onUndo}
+				undoing={undoing || !turn.saved}
+				onPress={onSkip}
+			/>
+			{undoFailed ? (
+				<Text variant="label" tone="danger">
+					{teachCopy.undoFailed}
 				</Text>
-				<Icon
-					name="checkmark"
-					size={13}
-					weight="semibold"
-					color={colors.onDark}
-				/>
-			</View>
-			<Text variant="amount">{line}</Text>
+			) : null}
 		</Pressable>
 	);
 }
@@ -469,7 +515,8 @@ const styles = StyleSheet.create({
 	// Clipped while its height closes.
 	leaving: { overflow: "hidden" },
 	shrink: { flexShrink: 1 },
-	question: { gap: space.md },
+	question: { gap: space.lg },
+	answers: { gap: space.sm },
 	what: { gap: space.xs },
 	// The name and the amount sit on one baseline.
 	head: {
@@ -501,11 +548,20 @@ const styles = StyleSheet.create({
 		color: colors.text,
 		backgroundColor: colors.bg,
 	},
+	// The receipt sits where the question's head was, not lost mid-card.
 	answered: {
 		gap: space.md,
-		alignItems: "flex-start",
-		justifyContent: "center",
+		justifyContent: "flex-start",
+		paddingTop: space.xs,
 	},
 	given: { flexDirection: "row", alignItems: "center", gap: space.sm },
 	settled: { gap: space.md, justifyContent: "center" },
 });
+
+/** Nothing to ask: tells Today once, so the next task can take the place. */
+function Idle({ onIdle }: { onIdle?: () => void }) {
+	useEffect(() => {
+		onIdle?.();
+	}, [onIdle]);
+	return null;
+}

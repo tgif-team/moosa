@@ -1,11 +1,11 @@
 // Incomes, answers about people and the month's budget (#199).
-import type { CounterpartyLabel, Direction } from "@moosa/shared";
+import type { Direction, TeachAnswer, TeachSubject } from "@moosa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
 
-export { aidLines, choicesFor, savingGoalPick } from "./money-data";
+export { aidLines, savingGoalPick } from "./money-data";
 
 import { knowsKey } from "./knows";
 import { reviewKey } from "./review";
@@ -78,7 +78,7 @@ export function useSaving() {
 	});
 }
 
-function useMoneyChange<T>(fn: (input: T) => Promise<unknown>) {
+function useMoneyChange<T, R>(fn: (input: T) => Promise<R>) {
 	const client = useQueryClient();
 	return useMutation({
 		mutationFn: fn,
@@ -91,9 +91,36 @@ function useMoneyChange<T>(fn: (input: T) => Promise<unknown>) {
 	});
 }
 
-export const useLabel = () =>
-	useMoneyChange(({ key, ...json }: CounterpartyLabel & { key: string }) =>
+/** One shop, person or payer's card (#235), answered or not. */
+export function useTeach(key: string | undefined, direction: Direction) {
+	const userId = useUser();
+	return useQuery({
+		queryKey: [...moneyKey, "teach", userId, direction, key],
+		queryFn: () =>
+			parseResponse(
+				api.api.money.teach[":direction"][":key"].$get({
+					param: { direction, key: key ?? "" },
+				}),
+			),
+		enabled: userId !== undefined && key !== undefined,
+	});
+}
+
+/** An answer, the user's own words, or both, for every payment with them. */
+export const useAnswer = () =>
+	useMoneyChange(({ key, ...json }: TeachAnswer & { key: string }) =>
 		parseResponse(api.api.money.people[":key"].$put({ param: { key }, json })),
+	);
+
+/** Undo: the answer is forgotten and the question comes back. */
+export const useForget = () =>
+	useMoneyChange(({ key, direction }: { key: string; direction: Direction }) =>
+		parseResponse(
+			api.api.money.people[":key"].$delete({
+				param: { key },
+				query: { direction },
+			}),
+		),
 	);
 
 export const useSnooze = () =>
@@ -121,29 +148,58 @@ export const useSetSavingGoal = () =>
 export const moneyCopy = {
 	savingFor: (name: string) => `Which goal is your ${name} for?`,
 	notForAGoal: "Not for a goal",
-	askTitle: "Who's this?",
-	askBody: "Moosa doesn't know these yet. Tell it once and it remembers.",
-	outCount: (n: number) => `${n} ${n === 1 ? "payment" : "payments"} to them`,
-	inCount: (n: number) => `${n} ${n === 1 ? "payment" : "payments"} from them`,
-	countedForNow: "Counted as spending for now.",
-	notSpendingHint:
-		"Not spending: paying someone back or moving your own money. Left out of your score.",
-	noteLabel: "In your words (optional)",
-	notePlaceholder: "e.g. my flatmate, we split dinners",
-	notNow: "Not now",
-	saved: (name: string) => `Got it. Moosa will remember ${name}.`,
-	guess: (label: string, why: string) => `Moosa guesses: ${label} (${why})`,
 	notSure: "Not sure?",
 	dontRemember: "Don't remember",
 	aidsFailed: "Moosa couldn't load that.",
-	saveFailed: "Moosa couldn't save that. Try again.",
 	moneyIn: "Money in",
-	unsure: "Who's this?",
-	moosaThinks: "Moosa thinks",
-	timelineUnknown: "Counted for now · Who's this?",
-	knownTitle: "Moosa knows them",
+	knownTitle: "What it was",
 	change: "Change",
-	never: "Money in never moves your score.",
+	/** On a row Moosa can't place yet; tapping it opens the card. */
+	rowAsk: "What was this?",
 };
 
-export const NOTE_MAX = 80;
+/**
+ * The "what was this?" card (#235). Voice: docs/DESIGN.md, calm and short.
+ * Nothing here explains how the score works: that lives in its breakdown.
+ */
+export const teachCopy = {
+	captionShop: "What was this?",
+	captionPerson: "Who's this?",
+	/** "1 of 3" over the card while more wait. */
+	step: (at: number, of: number) => `${at} of ${of}`,
+	payments: (n: number, direction: Direction) =>
+		direction === "in"
+			? n === 1
+				? "Sent you"
+				: `${n} payments to you`
+			: n === 1
+				? "1 payment"
+				: `${n} payments`,
+	guess: (reason: string) =>
+		`Moosa's guess: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`,
+	somethingElse: "Something else",
+	wordsLabel: "In your words (optional)",
+	wordsPlaceholder: (subject: TeachSubject, direction: Direction) =>
+		direction === "in"
+			? "e.g. Anna paid me back for dinner"
+			: subject === "person"
+				? "e.g. my half of the ski trip"
+				: "e.g. protein for the gym",
+	done: "Done",
+	notNow: "Not now",
+	filed: (label: string, byMoosa: boolean) =>
+		byMoosa ? `Filed as ${label}, from your words.` : `Filed as ${label}.`,
+	remember: (name: string, subject: TeachSubject) =>
+		subject === "person"
+			? `Moosa will use this for every payment with ${name}.`
+			: `Moosa will remember ${name}.`,
+	undo: "Undo",
+	wordsKept: "Your words are saved. Pick one if it fits.",
+	saveFailed: "That didn't save. Check your connection and try again.",
+	undoFailed: "That didn't undo. Try again.",
+	loadFailed: "Moosa couldn't load this. Check your connection and try again.",
+	retry: "Try again",
+	charsLeft: (n: number) => `${n} left`,
+} as const;
+
+export { NOTE_MAX } from "@moosa/shared";
