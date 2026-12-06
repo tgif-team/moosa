@@ -69,6 +69,10 @@ export function tripWhen(
 	return `In ${t.daysAway} days`;
 }
 
+/** The bucket would take more than is left before payday (#269). */
+export const offerTooBig = (month: { after: number } | null) =>
+	month !== null && month.after < 0;
+
 /** How a bucket is doing: "all there", "just started" (nothing in yet), "on track". */
 export function bucketPace(b: TripBucket): string {
 	if (b.putAside >= b.target) return "all there";
@@ -200,6 +204,9 @@ export const tripCopy = {
 	month: "What it does to your month",
 	bucketNote: "Moosa keeps count. Your money stays where it is.",
 	startBucket: "Start the bucket",
+	/** When the bucket would take more than is left before payday. */
+	startAnyway: "Start it anyway",
+	makeItFit: "Or cut a line above to make it fit.",
 	bucket: "The bucket",
 	putAside: "I put some aside",
 	putAsideTitle: "How much did you put aside?",
