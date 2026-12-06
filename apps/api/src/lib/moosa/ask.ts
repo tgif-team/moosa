@@ -406,7 +406,15 @@ function turnOf(m: ThreadMessage, userId: string): HistoryTurn | null {
 			text: `${card.body} ${card.title}${card.detail && !bare ? ` (${card.detail})` : ""}`,
 		};
 	}
-	if (card?.type === "result") return { from: "moosa", text: card.body };
+	if (card?.type === "result")
+		return {
+			from: "moosa",
+			text: !card.ok
+				? card.body
+				: card.undid !== undefined
+					? "(The user took that change back. Don't propose it again unless they ask.)"
+					: `(The user confirmed the card, it is done: ${card.body})`,
+		};
 	try {
 		const a = moosaAnswerSchema.safeParse(JSON.parse(m.content));
 		return a.success && !a.data.body.startsWith(WHICH_MONEY_IN)
@@ -444,8 +452,17 @@ export function recentHistory(
 		chars += turn.text.length;
 		newer = t;
 	}
-	return out.reverse();
+	const turns = out.reverse();
+	const latest = turns.map((t) => t.from).lastIndexOf("moosa");
+	return turns.map((t, i) =>
+		t.from === "moosa" && i !== latest
+			? { ...t, text: t.text.replace(OFFER, "") || t.text }
+			: t,
+	);
 }
+
+const OFFER =
+	/\s*(?:(?:Do you )?want me to|Would you like(?: me)? to|Should I|Shall I|Szeretnéd|Akarod|Kéred)[^?.!]*\?\s*$/iu;
 
 export async function fetchThread(
 	userId: string,

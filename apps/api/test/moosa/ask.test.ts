@@ -975,7 +975,10 @@ test("a tap is not a question", () => {
 			from: "moosa",
 			text: "Save this? Wolt \u00b7 4 890 Ft \u00b7 yesterday (Planned it)",
 		},
-		{ from: "moosa", text: "Saved." },
+		{
+			from: "moosa",
+			text: "(The user confirmed the card, it is done: Saved.)",
+		},
 	]);
 });
 
@@ -1377,4 +1380,19 @@ test("sorting purchases delivers an answer that opens the question deck", async 
 	await askMoosa("u1", "help me sort my purchases", deps, at, 7);
 	const [answer] = sentAll(calls);
 	assert.equal(moosaAnswerSchema.parse(answer).open, "questions");
+});
+
+test("history keeps an offer only on Moosa's latest turn", () => {
+	const thread = [
+		mine(1, 5 * 60_000, "how much at Cooltour Bar?"),
+		moosa(2, 4 * 60_000, "12 000 Ft. Want me to file Cooltour Bar under bars?"),
+		mine(3, 3 * 60_000, "how much at Wolt?"),
+		moosa(4, 2 * 60_000, "8 000 Ft. Should I set a delivery limit?"),
+	];
+	assert.deepEqual(recentHistory(thread, "u1", at), [
+		{ from: "user", text: "how much at Cooltour Bar?" },
+		{ from: "moosa", text: "12 000 Ft." },
+		{ from: "user", text: "how much at Wolt?" },
+		{ from: "moosa", text: "8 000 Ft. Should I set a delivery limit?" },
+	]);
 });
