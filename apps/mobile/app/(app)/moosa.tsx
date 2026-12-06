@@ -11,7 +11,6 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
-	type ElementRef,
 	Fragment,
 	useCallback,
 	useEffect,
@@ -23,17 +22,37 @@ import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ActionCard } from "@/components/moosa/ActionCard";
 import { ChatBubble } from "@/components/moosa/ChatBubble";
 import { ChatComposer } from "@/components/moosa/ChatComposer";
+import { ConversationDrawer } from "@/components/moosa/ConversationDrawer";
 import { StarterChip } from "@/components/moosa/StarterChip";
 import {
 	useFieldScroller,
 	useKeyboardHeight,
 } from "@/components/onboarding/keyboard";
 import { ScrollIntoViewContext } from "@/components/onboarding/ScrollContext";
-import { Button, GlassSheet, Icon, Loading, Text } from "@/components/ui";
+import {
+	Button,
+	GlassSheet,
+	Icon,
+	type IconName,
+	Loading,
+	Text,
+} from "@/components/ui";
 import { useFreshAfter } from "@/components/ui/RevealText";
 import { authClient } from "@/lib/auth-client";
+import {
+	type Conversation,
+	deleteConversationsNow,
+	listTime,
+	resumeTarget,
+	UNDO_MS,
+	useConversations,
+	useDeleteConversations,
+	usePersonalSuggestions,
+	useStartConversation,
+} from "@/lib/conversations";
 import { localDate } from "@/lib/display";
 import { goalsKey, useGoals } from "@/lib/goals";
+import { tap } from "@/lib/haptics";
 import {
 	actionFor,
 	awaitingAnswer,
@@ -48,7 +67,7 @@ import {
 	threadItems,
 	touchedBy,
 } from "@/lib/inbox";
-import { useClearInbox, useInboxId } from "@/lib/moosa";
+import { useClearInbox } from "@/lib/moosa";
 import { type MoosaViewing, viewingFrom } from "@/lib/moosa-context";
 import { draftGoal, sentGoal } from "@/lib/moosa-goal-edit";
 import { firstName, greeting, startersFor } from "@/lib/moosa-suggestions";
@@ -58,11 +77,14 @@ import { colors, space } from "@/lib/theme";
 import { transactionsKey } from "@/lib/transactions";
 import { dateOf } from "@/lib/week";
 
-// Moosa (#236): the one conversation, as a dark glass layer over whatever
-// screen you opened it from. It knows that screen (the chip above the input,
-// which you can remove), answers questions about your own money and days,
-// and changes goals and purchases with a card you confirm. The thread loads
-// older messages as you scroll up and follows the newest one otherwise.
+// Moosa (#236, #263): a dark glass layer over whatever screen you opened it
+// from. It knows that screen (the chip above the input, which you can
+// remove), answers questions about your own money and days, and changes goals
+// and purchases with a card you confirm. Each conversation is its own room,
+// so Moosa only reads the one that is open: the list (top right) reopens an
+// older one, the pencil starts a new one, and "From Moosa" holds its nudges
+// and notes. The thread loads older messages as you scroll up and follows the
+// newest one otherwise.
 
 const TYPING_MS = 20_000;
 const BUSY_MS = 20_000;
@@ -106,6 +128,10 @@ function useGeneralSuggestions(): string[] {
 
 type Close = (then?: () => void) => void;
 
+// How long the empty thread waits for personal questions before it shows
+// the ready-made ones instead.
+const SUGGEST_WAIT_MS = 2_500;
+
 function Thread({
 	inbox,
 	about,
@@ -113,6 +139,9 @@ function Thread({
 	setText,
 	sendRef,
 	onSending,
+	notes,
+	recent,
+	onPick,
 }: {
 	inbox: string;
 	about: MoosaViewing | null;
@@ -120,6 +149,11 @@ function Thread({
 	setText: (t: string | ((cur: string) => string)) => void;
 	sendRef: { current: ((t: string) => void) | null };
 	onSending: (busy: boolean, failed: boolean) => void;
+	/** The "From Moosa" room: nudges and notes, no suggested questions. */
+	notes: boolean;
+	/** Other recent conversations, offered in an empty thread. */
+	recent: Conversation[];
+	onPick: (id: string) => void;
 }) {
 	const router = useRouter();
 	const { data: session } = authClient.useSession();
@@ -175,7 +209,18 @@ function Thread({
 	);
 	const queryClient = useQueryClient();
 	const general = useGeneralSuggestions();
-	const starters = startersFor(about, general);
+	const empty = !connecting && items.length === 0;
+	const personal = usePersonalSuggestions(about, inbox, empty && !notes);
+	const [waited, setWaited] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setWaited(true), SUGGEST_WAIT_MS);
+		return () => clearTimeout(timer);
+	}, []);
+	const starters: string[] | null = personal.data?.length
+		? personal.data
+		: personal.isError || personal.data || waited
+			? startersFor(about, general)
+			: null;
 	const reloaded = useRef(new Set<number>());
 	const [busy, setBusy] = useState<Map<number, number>>(new Map());
 
@@ -308,14 +353,69 @@ function Thread({
 				) : null}
 				{connecting ? (
 					<Loading delay={400} />
+				) : items.length === 0 && notes ? (
+					<ChatBubble
+						from="moosa"
+						text="My nudges, Pause notes and questions for you land here. Reply to any of them, or start a new conversation for anything else."
+					/>
 				) : items.length === 0 ? (
-					<ChatBubble from="moosa" text={greeting(name)}>
-						<View style={styles.starters}>
-							{starters.map((s) => (
-								<StarterChip key={s} label={s} onPress={() => submit(s)} />
-							))}
-						</View>
-					</ChatBubble>
+					<>
+						<ChatBubble from="moosa" text={greeting(name)}>
+							<View style={styles.starters}>
+								{starters
+									? starters.map((s) => (
+											<StarterChip
+												key={s}
+												label={s}
+												onPress={() => submit(s)}
+											/>
+										))
+									: [0, 1, 2, 3].map((i) => (
+											<View
+												key={i}
+												style={[styles.ghost, { width: 150 + ((i * 47) % 90) }]}
+											/>
+										))}
+							</View>
+						</ChatBubble>
+						{recent.length > 0 ? (
+							<View style={styles.recent}>
+								<Text variant="label" tone="onDarkMuted">
+									Pick up where you left off
+								</Text>
+								{recent.map((c) => (
+									<Pressable
+										key={c.id}
+										accessibilityRole="button"
+										accessibilityLabel={`Open ${c.title ?? "conversation"}`}
+										onPress={() => onPick(c.id)}
+										style={({ pressed }) => [
+											styles.recentRow,
+											pressed && styles.pressed,
+										]}
+									>
+										<Icon
+											name="arrow.uturn.backward"
+											size={13}
+											weight="semibold"
+											color={colors.onDarkMuted}
+										/>
+										<Text
+											variant="amount"
+											tone="onDark"
+											numberOfLines={1}
+											style={styles.recentTitle}
+										>
+											{c.title ?? "New conversation"}
+										</Text>
+										<Text variant="label" tone="onDarkMuted">
+											{listTime(c.lastAt, Date.now())}
+										</Text>
+									</Pressable>
+								))}
+							</View>
+						) : null}
+					</>
 				) : (
 					items.map((item) => {
 						const card = item.card;
@@ -388,120 +488,303 @@ function Thread({
 }
 
 export default function Moosa() {
-	const params = useLocalSearchParams<{ about?: string; text?: string }>();
-	const [about, setAbout] = useState(() => viewingFrom(params.about));
+	const params = useLocalSearchParams<{
+		about?: string;
+		text?: string;
+		fresh?: string;
+	}>();
+	// The screen Moosa was opened from: every new conversation starts with it.
+	const [opened] = useState(() => viewingFrom(params.about));
+	const [about, setAbout] = useState(opened);
 	const [text, setText] = useState(params.text ?? "");
 	const [state, setState] = useState({ busy: false, failed: false });
 	const sendRef = useRef<((t: string) => void) | null>(null);
-	const inbox = useInboxId().data;
+	const list = useConversations();
+	const start = useStartConversation();
+	const remove = useDeleteConversations();
+	const [room, setRoom] = useState<string | null>(null);
+	const [drawer, setDrawer] = useState(false);
+	const [hidden, setHidden] = useState<string[]>([]);
+	const [undo, setUndo] = useState<string | null>(null);
+	const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+	const notes = list.data?.notes ?? null;
+	const inNotes = room !== null && room === notes;
+	const conversations = useMemo(
+		() =>
+			(list.data?.conversations ?? []).filter((c) => !hidden.includes(c.id)),
+		[list.data, hidden],
+	);
 	const clear = useClearInbox();
 	const caption = clear.isError
 		? "Couldn't clear. Try again."
 		: clear.isSuccess
 			? clearedLine(clear.data)
 			: null;
+
+	const startNew = useCallback(
+		(reattach: boolean) => {
+			start.mutate(undefined, {
+				onSuccess: (id) => {
+					setRoom(id);
+					if (reattach) setAbout(opened);
+					setState({ busy: false, failed: false });
+				},
+				onError: () => setState({ busy: false, failed: true }),
+			});
+		},
+		[start, opened],
+	);
+
+	// Once, on open: pick up the latest conversation or start a new one (D2).
+	const decided = useRef(false);
+	useEffect(() => {
+		if (decided.current || (!list.data && !list.isError)) return;
+		decided.current = true;
+		const target = list.data
+			? resumeTarget(
+					list.data.conversations,
+					opened,
+					Date.now(),
+					params.fresh === "1",
+				)
+			: null;
+		if (target) setRoom(target);
+		else startNew(false);
+	}, [list.data, list.isError, opened, params.fresh, startNew]);
+
+	// Deletes wait for Undo; closing the sheet sends the waiting ones at once.
+	useEffect(() => {
+		const waiting = timers.current;
+		return () => {
+			const ids = [...waiting.keys()];
+			for (const t of waiting.values()) clearTimeout(t);
+			if (ids.length) void deleteConversationsNow(ids).catch(() => {});
+		};
+	}, []);
+
+	function pick(id: string) {
+		tap();
+		setDrawer(false);
+		if (id !== room) {
+			setRoom(id);
+			setText("");
+			setState({ busy: false, failed: false });
+		}
+	}
+
+	function startFresh() {
+		tap();
+		setDrawer(false);
+		setText("");
+		startNew(true);
+	}
+
+	function deleteOne(id: string) {
+		setHidden((h) => [...h, id]);
+		setUndo(id);
+		const timer = setTimeout(() => {
+			timers.current.delete(id);
+			setUndo((u) => (u === id ? null : u));
+			remove.mutate([id]);
+		}, UNDO_MS);
+		timers.current.set(id, timer);
+		if (id === room) startNew(true);
+	}
+
+	function undoDelete() {
+		if (!undo) return;
+		const timer = timers.current.get(undo);
+		if (timer) clearTimeout(timer);
+		timers.current.delete(undo);
+		const id = undo;
+		setHidden((h) => h.filter((x) => x !== id));
+		setUndo(null);
+	}
+
+	function deleteAll() {
+		for (const t of timers.current.values()) clearTimeout(t);
+		timers.current.clear();
+		setUndo(null);
+		setHidden(conversations.map((c) => c.id));
+		remove.mutate("all");
+		if (!inNotes) startNew(true);
+	}
+
 	function confirmClear() {
 		Alert.alert(
-			"Clear this conversation?",
-			"Your questions and everything Moosa wrote here are removed for good. Moosa's card on Today is emptied too.",
+			"Clear From Moosa?",
+			"Moosa's nudges, notes and your replies here are removed for good. Moosa's card on Today is emptied too. Your conversations stay.",
 			[
 				{ text: "Cancel", style: "cancel" },
 				{ text: "Clear", style: "destructive", onPress: () => clear.mutate() },
 			],
 		);
 	}
+
+	const recent = conversations.filter((c) => c.id !== room).slice(0, 2);
+
 	return (
 		<GlassSheet
 			variant="full"
-			title="Moosa"
+			title={inNotes ? "From Moosa" : "Moosa"}
 			scroll={false}
 			barEnd={
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Clear conversation"
-					disabled={!inbox || clear.isPending}
-					onPress={confirmClear}
-					style={({ pressed }) => [
-						styles.clear,
-						(pressed || clear.isPending) && styles.pressed,
-					]}
-				>
-					<Icon
-						name="trash"
-						size={16}
-						weight="semibold"
-						color={colors.onDark}
+				<View style={styles.barEnd}>
+					<BarButton
+						icon="clock.arrow.circlepath"
+						label="Conversations"
+						onPress={() => {
+							tap();
+							void list.refetch();
+							setDrawer((d) => !d);
+						}}
 					/>
-				</Pressable>
-			}
-			footer={
-				<View style={styles.footer}>
-					{about ? (
-						<View style={styles.aboutRow}>
-							<View style={styles.about}>
-								<Icon name="scope" size={13} color={colors.onDarkMuted} />
-								<Text
-									variant="label"
-									tone="onDarkMuted"
-									numberOfLines={1}
-									style={styles.aboutText}
-								>
-									{about.label}
-								</Text>
-								<Pressable
-									accessibilityRole="button"
-									accessibilityLabel={`Don't ask about ${about.label}`}
-									hitSlop={12}
-									onPress={() => setAbout(null)}
-								>
-									<Icon
-										name="xmark"
-										size={11}
-										weight="bold"
-										color={colors.onDarkFaint}
-									/>
-								</Pressable>
-							</View>
-						</View>
-					) : null}
-					{state.failed ? (
-						<Text variant="label" tone="danger">
-							Couldn't send. Try again.
-						</Text>
-					) : null}
-					<ChatComposer
-						value={text}
-						onChange={setText}
-						onSend={() => sendRef.current?.(text)}
-						busy={state.busy || !inbox}
-						placeholder="Ask Moosa"
-						maxLength={MOOSA_QUESTION_MAX}
+					<BarButton
+						icon="square.and.pencil"
+						label="New conversation"
+						disabled={start.isPending}
+						onPress={startFresh}
 					/>
 				</View>
 			}
+			footer={
+				drawer ? null : (
+					<View style={styles.footer}>
+						{about && !inNotes ? (
+							<View style={styles.aboutRow}>
+								<View style={styles.about}>
+									<Icon name="scope" size={13} color={colors.onDarkMuted} />
+									<Text
+										variant="label"
+										tone="onDarkMuted"
+										numberOfLines={1}
+										style={styles.aboutText}
+									>
+										{about.label}
+									</Text>
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel={`Don't ask about ${about.label}`}
+										hitSlop={12}
+										onPress={() => setAbout(null)}
+									>
+										<Icon
+											name="xmark"
+											size={11}
+											weight="bold"
+											color={colors.onDarkFaint}
+										/>
+									</Pressable>
+								</View>
+							</View>
+						) : null}
+						{state.failed ? (
+							<Text variant="label" tone="danger">
+								Couldn't send. Try again.
+							</Text>
+						) : null}
+						<ChatComposer
+							value={text}
+							onChange={setText}
+							onSend={() => sendRef.current?.(text)}
+							busy={state.busy || !room}
+							placeholder={inNotes ? "Reply to Moosa" : "Ask Moosa"}
+							maxLength={MOOSA_QUESTION_MAX}
+						/>
+					</View>
+				)
+			}
 		>
 			{(close) => (
-				<>
-					{caption ? (
-						<Text variant="label" tone="onDarkMuted" style={styles.caption}>
-							{caption}
-						</Text>
+				<View style={styles.fill}>
+					{inNotes ? (
+						<View style={styles.notesBar}>
+							<Text variant="label" tone="onDarkMuted" style={styles.fill}>
+								{caption ??
+									"Moosa's nudges and notes, kept until you clear them."}
+							</Text>
+							<Pressable
+								accessibilityRole="button"
+								disabled={clear.isPending}
+								onPress={confirmClear}
+								hitSlop={8}
+								style={({ pressed }) => [
+									styles.clearPill,
+									(pressed || clear.isPending) && styles.pressed,
+								]}
+							>
+								<Text variant="label" tone="onDark">
+									Clear
+								</Text>
+							</Pressable>
+						</View>
 					) : null}
-					{inbox ? (
+					{room ? (
 						<Thread
-							inbox={inbox}
-							about={about}
+							key={room}
+							inbox={room}
+							about={inNotes ? null : about}
 							close={close}
 							setText={setText}
 							sendRef={sendRef}
 							onSending={(busy, failed) => setState({ busy, failed })}
+							notes={inNotes}
+							recent={recent}
+							onPick={pick}
 						/>
+					) : state.failed ? (
+						<Text variant="body" tone="onDarkMuted" style={styles.caption}>
+							Couldn't reach Moosa. Close and open it again.
+						</Text>
 					) : (
 						<Loading delay={400} />
 					)}
-				</>
+					<ConversationDrawer
+						open={drawer}
+						onClose={() => setDrawer(false)}
+						conversations={conversations}
+						current={room}
+						notesOpen={inNotes}
+						onPick={pick}
+						onNotes={() => notes && pick(notes)}
+						onDelete={deleteOne}
+						onDeleteAll={deleteAll}
+						undo={
+							undo
+								? { label: "Conversation deleted", onUndo: undoDelete }
+								: null
+						}
+					/>
+				</View>
 			)}
 		</GlassSheet>
+	);
+}
+
+function BarButton({
+	icon,
+	label,
+	onPress,
+	disabled,
+}: {
+	icon: IconName;
+	label: string;
+	onPress: () => void;
+	disabled?: boolean;
+}) {
+	return (
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel={label}
+			disabled={disabled}
+			onPress={onPress}
+			style={({ pressed }) => [
+				styles.clear,
+				(pressed || disabled) && styles.pressed,
+			]}
+		>
+			<Icon name={icon} size={17} weight="semibold" color={colors.onDark} />
+		</Pressable>
 	);
 }
 
@@ -516,7 +799,41 @@ const styles = StyleSheet.create({
 	separator: { alignSelf: "center" },
 	starters: { gap: space.sm, alignItems: "flex-start", marginTop: space.xs },
 	card: { width: "85%" },
-	caption: { alignSelf: "center", marginTop: space.sm },
+	caption: { alignSelf: "center", marginTop: space.sm, textAlign: "center" },
+	barEnd: { flexDirection: "row", gap: space.sm },
+	ghost: {
+		height: 44,
+		borderRadius: 999,
+		backgroundColor: colors.onDarkTrack,
+		opacity: 0.6,
+	},
+	recent: { gap: space.sm, marginTop: space.sm },
+	recentRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: space.sm,
+		minHeight: 44,
+		paddingHorizontal: space.md,
+		borderRadius: 14,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: colors.onDarkLine,
+	},
+	recentTitle: { flex: 1 },
+	notesBar: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: space.md,
+		paddingHorizontal: space.screen,
+		paddingVertical: space.sm,
+	},
+	clearPill: {
+		paddingHorizontal: space.md,
+		paddingVertical: space.xs + 2,
+		borderRadius: 999,
+		backgroundColor: colors.onDarkTrack,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: colors.onDarkLine,
+	},
 	clear: {
 		width: CLEAR,
 		height: CLEAR,

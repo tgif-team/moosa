@@ -52,13 +52,14 @@ const GENERAL = [
 	"Lidl yesterday was planned",
 ];
 
-test("first questions start with the screen's own, then fill up to three", () => {
+test("first questions start with the screen's own, then fill up to four", () => {
 	assert.deepEqual(
 		startersFor({ screen: "purchase", label: "Lidl · 3 450 Ft" }, GENERAL),
 		[
 			"This one was planned",
 			"How often do I buy there?",
 			"Why did yesterday score the way it did?",
+			"How did this week go?",
 		],
 	);
 	assert.deepEqual(startersFor(null, GENERAL), GENERAL);
