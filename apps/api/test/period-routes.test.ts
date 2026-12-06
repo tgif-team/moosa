@@ -257,7 +257,7 @@ test("the story is the rules' headline without a model key", {
 	assert.equal(r.status, 200, JSON.stringify(r.body));
 	const story = periodStorySchema.parse(r.body);
 	assert.equal(story.source, "rules");
-	assert.match(story.text, /^13 500 Ft on everyday spending/);
+	assert.match(story.text, /^Groceries ran 5 000 Ft past your usual\./);
 });
 
 test("the story route refuses the same bad periods", { skip }, async () => {

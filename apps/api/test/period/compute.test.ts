@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type PurchaseContextKind, periodSummarySchema } from "@moosa/shared";
+import {
+	type PeriodUsual,
+	type PurchaseContextKind,
+	periodSummarySchema,
+} from "@moosa/shared";
 import { rangeWords } from "../../src/lib/moosa/lookup";
 import {
 	type ComputeInput,
@@ -8,6 +12,7 @@ import {
 	type DayContext,
 	type PeriodIn,
 	type PeriodTx,
+	whyLines,
 } from "../../src/lib/period/compute";
 import { addDays } from "../../src/lib/score/util";
 
@@ -253,7 +258,9 @@ test("with too little history there is no usual at all", () => {
 		assert.equal(s.delta, null);
 		assert.equal(s.categories[0]?.usual, null);
 		assert.equal(s.categories[0]?.status, null);
-		assert.match(s.why.headline, /^2 000 Ft on everyday spending\.?/);
+		// No usual, so nothing to compare against: the headline is just the
+		// reason, never "more/less than" or "about the same as".
+		assert.equal(s.why.headline, "Groceries took the most, 100 %.");
 		assert.doesNotMatch(s.why.headline, /than|same as/);
 	}
 });
@@ -574,9 +581,11 @@ test("why: the category furthest above its usual, and how many were on long days
 		s.why.categories,
 		"Coffee ran 2 500 Ft past your usual, 4 of 6 on long or deadline days.",
 	);
+	// The headline leads with the reasons: the category line, then the days
+	// line. The amount and delta are on the screen's hero.
 	assert.equal(
 		s.why.headline,
-		"5 000 Ft on everyday spending, 2 500 Ft more than your last 8 weeks. Coffee ran 2 500 Ft past your usual, 4 of 6 on long or deadline days.",
+		"Coffee ran 2 500 Ft past your usual, 4 of 6 on long or deadline days. On your 2 long or deadline days you spent 1 000 Ft a day, 2.0× your other days.",
 	);
 });
 
@@ -605,7 +614,59 @@ test("why: a late-night category, and a category under its usual", () => {
 	);
 });
 
-test("why: headline says 'about the same' when the change is small", () => {
+// whyLines called directly: a period with a usual but no reason at all (no
+// category line, no days line), which a real period with spending never has.
+const noReason = (spent: number, median: number | null) =>
+	whyLines({
+		currency: "HUF",
+		spent,
+		median,
+		usual: { against: "your last 8 weeks" } as PeriodUsual,
+		everyday: [],
+		categories: [],
+		catTxs: new Map(),
+		impulseTx: [],
+		impulseTotal: 0,
+		unanswered: 0,
+		bySource: [],
+		sent: 0,
+		back: 0,
+		days: new Map(),
+		said: new Map(),
+		from: FROM,
+		to: TO,
+		through: TO,
+		today: null,
+	});
+
+test("why: with no reason the headline says 'about the same' when the change is small", () => {
+	const w = noReason(2400, 2000);
+	assert.equal(w.categories, null);
+	assert.equal(w.days, null);
+	assert.equal(
+		w.headline,
+		"2 400 Ft on everyday spending, about the same as your last 8 weeks.",
+	);
+});
+
+test("why: with no reason the headline says more or less against the usual", () => {
+	assert.equal(
+		noReason(5000, 2500).headline,
+		"5 000 Ft on everyday spending, 2 500 Ft more than your last 8 weeks.",
+	);
+	assert.equal(
+		noReason(3000, 5000).headline,
+		"3 000 Ft on everyday spending, 2 000 Ft less than your last 8 weeks.",
+	);
+	// A real period with nothing spent: the usual is the only thing to say.
+	const s = run({ txs: history({ groceries: 5000 }) });
+	assert.equal(
+		s.why.headline,
+		"0 Ft on everyday spending, 5 000 Ft less than your last 8 weeks.",
+	);
+});
+
+test("why: the headline leads with the reason, not the amount", () => {
 	const s = run({
 		txs: [
 			...history({ groceries: 2000, coffee: 500 }),
@@ -613,19 +674,13 @@ test("why: headline says 'about the same' when the change is small", () => {
 			tx("2026-12-01", 400, { category: "coffee" }),
 		],
 	});
-	assert.equal(
-		s.why.headline,
-		"2 400 Ft on everyday spending, about the same as your last 8 weeks.",
-	);
-});
-
-test("why: headline says less when spending is well under the usual", () => {
-	const s = run({
+	assert.equal(s.why.headline, s.why.categories);
+	const less = run({
 		txs: [...history({ groceries: 5000 }), tx("2026-12-01", 3000)],
 	});
-	assert.match(
-		s.why.headline,
-		/^3 000 Ft on everyday spending, 2 000 Ft less than your last 8 weeks\./,
+	assert.equal(
+		less.why.headline,
+		"Groceries came in 2 000 Ft under your usual.",
 	);
 });
 
@@ -822,7 +877,12 @@ test("why: while the period runs, today is left out of the long-day comparison",
 		["2026-12-04", light("2026-12-04")],
 		["2026-12-05", light("2026-12-05")],
 	]);
-	const running = run({ txs: t, days, through: "2026-12-05" });
+	const running = run({
+		txs: t,
+		days,
+		through: "2026-12-05",
+		today: "2026-12-05",
+	});
 	assert.equal(
 		running.why.days,
 		"On your 2 long or deadline days you spent 3 000 Ft a day, 3.0× your other days.",
@@ -830,4 +890,43 @@ test("why: while the period runs, today is left out of the long-day comparison",
 	// Finished period: the 5th counts as a light day.
 	const done = run({ txs: t, days, through: TO });
 	assert.match(done.why.days ?? "", /^Busy days didn't push|^Your biggest/);
+});
+
+test("why: a period ending today leaves today out of the long-day comparison", () => {
+	const t = [
+		tx("2026-11-30", 1000),
+		tx("2026-12-01", 3000),
+		tx("2026-12-02", 3000),
+		tx("2026-12-03", 1000),
+		tx("2026-12-04", 1000),
+		tx("2026-12-05", 90000),
+	];
+	const days = new Map([
+		["2026-11-30", light("2026-11-30")],
+		["2026-12-01", heavy("2026-12-01")],
+		["2026-12-02", heavy("2026-12-02")],
+		["2026-12-03", light("2026-12-03")],
+		["2026-12-04", light("2026-12-04")],
+		["2026-12-05", light("2026-12-05")],
+	]);
+	const ending = run({
+		txs: t,
+		days,
+		to: "2026-12-05",
+		through: "2026-12-05",
+		today: "2026-12-05",
+	});
+	assert.equal(
+		ending.why.days,
+		"On your 2 long or deadline days you spent 3 000 Ft a day, 3.0× your other days.",
+	);
+	// Same period, but today is a later day: the 5th is complete and counts.
+	const past = run({
+		txs: t,
+		days,
+		to: "2026-12-05",
+		through: "2026-12-05",
+		today: "2026-12-06",
+	});
+	assert.match(past.why.days ?? "", /^Busy days didn't push|^Your biggest/);
 });

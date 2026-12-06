@@ -310,6 +310,7 @@ export async function getPeriod(
 		from,
 		to,
 		through,
+		today,
 		unit,
 		dataStart,
 		txs,

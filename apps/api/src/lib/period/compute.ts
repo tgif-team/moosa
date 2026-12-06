@@ -78,6 +78,8 @@ export type ComputeInput = {
 	from: string;
 	to: string;
 	through: string;
+	/** Today's date; its day is still filling up. */
+	today?: string;
 	unit: PeriodUnit;
 	/** The user's first day with any purchase; null with none. */
 	dataStart: string | null;
@@ -487,6 +489,7 @@ export function computePeriod(input: ComputeInput): PeriodSummary {
 		from,
 		to,
 		through,
+		today: input.today ?? null,
 	});
 
 	return {
@@ -546,6 +549,8 @@ type WhyInput = {
 	from: string;
 	to: string;
 	through: string;
+	/** Today, when the period reaches it: its spending isn't all in yet. */
+	today: string | null;
 };
 
 /** Days that differ from the usual enough to say so: 10 % and 1 000 Ft. */
@@ -579,9 +584,9 @@ export function whyLines(w: WhyInput): PeriodWhy {
 	const perDay = new Map<string, number>();
 	for (const t of w.everyday)
 		perDay.set(t.date, (perDay.get(t.date) ?? 0) + t.amount);
-	// A period still running leaves today out: its spending isn't in yet.
+	// Today is left out: its spending isn't all in yet.
 	const known = [...w.days.values()].filter((d) =>
-		w.through < w.to ? d.date < w.through : d.date <= w.through,
+		w.today === w.through ? d.date < w.through : d.date <= w.through,
 	);
 	const heavyDays = known.filter((d) => d.heavy);
 	const lightDays = known.filter((d) => !d.heavy);
@@ -683,7 +688,8 @@ export function whyLines(w: WhyInput): PeriodWhy {
 						: `You sent friends ${m(w.sent)}; nothing came back yet.`;
 	}
 
-	// Headline: the amount against the usual, then the clearest reason.
+	// Headline: the screen's hero already says how much and against what,
+	// so the headline leads with why: the clearest reason, then the next.
 	let headline = `${m(w.spent)} on everyday spending`;
 	if (w.median !== null && w.usual) {
 		const diff = w.spent - w.median;
@@ -691,8 +697,10 @@ export function whyLines(w: WhyInput): PeriodWhy {
 			? `, ${m(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${w.usual.against}.`
 			: `, about the same as ${w.usual.against}.`;
 	} else headline += ".";
-	const reason = above ? categories : days;
-	if (reason) headline += ` ${reason}`;
+	const reasons = [above ? categories : null, days, above ? null : categories]
+		.filter((r): r is string => Boolean(r))
+		.slice(0, 2);
+	if (reasons.length) headline = reasons.join(" ");
 
 	return { headline, days, categories, impulse, moneyIn, friends };
 }
