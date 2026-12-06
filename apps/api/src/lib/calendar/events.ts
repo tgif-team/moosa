@@ -1,4 +1,8 @@
-import { CALENDAR_LIMITS, type DeviceCalendarEvent } from "@moosa/shared";
+import {
+	CALENDAR_LIMITS,
+	cutChars,
+	type DeviceCalendarEvent,
+} from "@moosa/shared";
 import { normalise } from "../score/util";
 import {
 	addDaysWall,
@@ -98,9 +102,9 @@ export function toRows(events: ImportedEvent[]): EventRow[] {
 export type StoredEventRow = EventRow & { id: string };
 
 /**
- * Half an emoji (a lone surrogate), left when a long title is cut at
- * `maxTitleLength`. Node's UTF-8 encoding turns it into U+FFFD on the way to
- * the database, so the stored title has U+FFFD there.
+ * Half an emoji (a lone surrogate), left in rows stored before #279 cut on
+ * whole characters, or sent by a phone. Node's UTF-8 encoding turns it into
+ * U+FFFD on the way to the database, so the stored title has U+FFFD there.
  */
 const LONE_SURROGATE =
 	/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
@@ -183,7 +187,7 @@ export function fromDevice(
 		}
 		if (end < lo || start > hi) continue;
 		out.push({
-			title: e.title.slice(0, CALENDAR_LIMITS.maxTitleLength).trim(),
+			title: cutChars(e.title, CALENDAR_LIMITS.maxTitleLength).trim(),
 			start: new Date(start),
 			end: new Date(end),
 			allDay: e.allDay,

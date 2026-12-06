@@ -66,6 +66,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 6 Dec | "<thing>, N less per week" (e.g. "car maintenance, 15000 less per week"): a saving goal or a spending limit? | Decided in #230: a limit, and Moosa asks when the model guesses saving (`docs/MVP.md` decision 18). The build was issue #248, now part of #262. "N less" read as a cut from current spending, not a cap: issue #249, covered by #240. The recurring saving goal left in #226 is on `main` in 15fb4d9; #229 asked to be ticked and closed |
 | 6 Dec | Calendar changes made on the phone (new, moved, deleted events) should reach Moosa, and Google Calendar should connect too | Phone calendar: issue #275 (sent again each time the app opens). A real Google Calendar connection: Tier 2 L32 |
 | 6 Dec | Clean shop names and meaning groups, people paid shown as transfer, spot-check script | `docs/CONSENT.md`, `docs/SCORE.md`, issue #264, branch `feat/264-clean-purchases` |
+| 6 Dec | Version the demo seed: keep the 5 Dec persona as v1, the up-to-date one is v2 | Issue #291 (`packages/db/src/seed/v1`, `v2`; `pnpm db:seed <email> [v1\|v2]`) |
 
 ## Tier 1: makes the demo much stronger
 

@@ -1,3 +1,4 @@
+import { cutChars } from "@moosa/shared";
 import {
 	addDaysWall,
 	CALENDAR_TIME_ZONE,
@@ -457,7 +458,7 @@ export function parseIcs(text: string, opts: IcsOptions): IcsResult {
 		overridden.set(e.uid, set);
 	}
 
-	const title = (s: string) => s.slice(0, opts.maxTitleLength);
+	const title = (s: string) => cutChars(s, opts.maxTitleLength);
 	const push = (t: string, start: number, end: number, allDay: boolean) => {
 		if (end < start) return;
 		// Zero-length events (a Moodle due date) still belong to their instant.
