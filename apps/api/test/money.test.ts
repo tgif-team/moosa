@@ -89,6 +89,21 @@ test("a counterparty's name never reaches a saved row", () => {
 	assert.doesNotMatch(JSON.stringify([p, i]), /Kov|Anna/);
 });
 
+test("a vault move with no counterparty name keeps one destination", () => {
+	const [p] = toPurchases([
+		entry({
+			credit_debit_indicator: "DBIT",
+			remittance_information: ["To pocket HUF Ski"],
+		}),
+	]);
+	const [i] = toIncomes([
+		entry({ remittance_information: ["Pocket withdrawal HUF Ski"] }),
+	]);
+	assert.ok(p && i);
+	assert.equal(p.merchantName, "Ski");
+	assert.equal(keyOf(p), i.payerKey);
+});
+
 test("a vault destination has one key in both directions", () => {
 	assert.equal(
 		savingDestination("To pocket HUF Ski").key,

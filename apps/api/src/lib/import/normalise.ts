@@ -313,7 +313,9 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 		const fixed = FIXED.find(([re]) => re.test(folded));
 		const transferish =
 			TRANSFER_TYPE.test(typeKey) || TRANSFER_TEXT.test(folded);
-		const savingText = texts.filter((t) => isSaving(fold(t))).join(" ");
+		const savingText = [
+			...new Set(texts.filter((t) => isSaving(fold(t)))),
+		].join(" ");
 		const saving = isSaving(folded) ? savingDestination(savingText) : null;
 		if (!outgoing) {
 			// Money in: from someone else is income; between own pots is a transfer.
