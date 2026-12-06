@@ -7,6 +7,7 @@ import {
 } from "@moosa/shared";
 import { z } from "zod";
 import { moneyQuestionsFor } from "../../categorise/questions";
+import { sizedDraft } from "../../goal-size";
 import {
 	type ActContext,
 	type Acted,
@@ -137,7 +138,10 @@ export function writeTools(
 			"Proposes adding a new goal; the user confirms it with a tap. draft is the whole goal.",
 			z.object({ draft: createGoalSchema }),
 			async (a, ctx) =>
-				written(goalCards([a.draft], [...ctx.refs.goals.values()])),
+				// #240: sized from the user's real spending (lib/goal-size.ts).
+				sizedDraft(ctx, a.draft, (draft) =>
+					written(goalCards([draft], [...ctx.refs.goals.values()])),
+				),
 		),
 		tool(
 			"goal_update",
@@ -146,7 +150,10 @@ export function writeTools(
 			async (a, ctx) => {
 				const target = ctx.refs.goals.get(a.goal);
 				return target
-					? { card: goalUpdateCard(a.draft, target) }
+					? // #240: sized from the user's real spending (lib/goal-size.ts).
+						sizedDraft(ctx, a.draft, (draft) => ({
+							card: goalUpdateCard(draft, target),
+						}))
 					: { ask: ASK_WHICH_GOAL };
 			},
 		),

@@ -103,3 +103,27 @@ export async function sizeGoal(
 		null;
 	return sizeLimit(goal, usual);
 }
+
+/**
+ * For Moosa's goal tools (#262): the draft sized from the user's spending,
+ * handed to `then` for the card, or Moosa's one question instead. When
+ * Moosa's last turn asked for the usual, this message's amount is it.
+ */
+export async function sizedDraft<R>(
+	ctx: {
+		userId: string;
+		at: Date;
+		question: string;
+		history: { from: string; text: string }[];
+	},
+	draft: CreateGoal,
+	then: (goal: CreateGoal) => R | Promise<R>,
+): Promise<R | { ask: string }> {
+	const asked = ctx.history.at(-1);
+	const usualSaid =
+		asked && asked.from !== "user" && asked.text.startsWith(USUAL_QUESTION)
+			? (amountsIn(plain(ctx.question))[0] ?? null)
+			: null;
+	const sized = await sizeGoal(ctx.userId, draft, { usualSaid, now: ctx.at });
+	return "ask" in sized ? { ask: sized.ask } : then(sized.goal);
+}
