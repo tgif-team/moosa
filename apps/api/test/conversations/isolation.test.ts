@@ -14,8 +14,6 @@ import {
 	type AskDeps,
 	askMoosa,
 	buildPack,
-	NO_ACTION,
-	NO_LOOKUP,
 	NO_REFS,
 	type ThreadMessage,
 } from "../../src/lib/moosa/ask";
@@ -104,33 +102,27 @@ const review = {
 const pack = buildPack(now, review, [] as never, []);
 
 const askFakes = () => {
-	const asked: Record<string, unknown>[] = [];
+	const asked: { role: string; content: string }[][] = [];
 	const deps: Partial<AskDeps> = {
 		aiOn: async () => true,
-		decide: (async () => ({
-			topic: {
-				type: "choice",
-				choice: "own",
-				confidence: 0.9,
-				probabilities: {},
-			},
-		})) as unknown as AskDeps["decide"],
 		loadPack: async () => ({ pack, refs: NO_REFS }),
-		ask: async (input) => {
-			asked.push(input);
+		tools: () => [],
+		chat: (async (opts: { messages: { role: string; content: string }[] }) => {
+			asked.push(opts.messages.slice(1));
 			return {
-				kind: "answer",
-				body: "Last week you spent less.",
-				lookup: NO_LOOKUP,
-				action: NO_ACTION,
+				content: "",
+				toolCalls: [
+					{
+						id: "call1",
+						name: "reply",
+						arguments: JSON.stringify({
+							body: "Last week you spent less.",
+							suggestions: [],
+						}),
+					},
+				],
 			};
-		},
-		reportData: async () => ({
-			rows: [],
-			firstDay: null,
-			days: new Map(),
-			specialDays: [],
-		}),
+		}) as unknown as AskDeps["chat"],
 	};
 	return { asked, deps };
 };
@@ -155,9 +147,10 @@ test("a question in room A sees only room A's history and is answered in room A"
 	const seen = JSON.stringify(asked[0]);
 	assert.match(seen, /coffee/i);
 	assert.doesNotMatch(seen, /lidl/i);
-	assert.deepEqual(asked[0].history, [
-		{ from: "user", text: "How much coffee did I buy?" },
-		{ from: "moosa", text: "Coffee came to 5 000 Ft." },
+	assert.deepEqual(asked[0], [
+		{ role: "user", content: "How much coffee did I buy?" },
+		{ role: "assistant", content: "Coffee came to 5 000 Ft." },
+		{ role: "user", content: "and last week?" },
 	]);
 	assert.ok(reads.length > 0);
 	assert.ok(reads.every((r) => r.roomId === "A"));

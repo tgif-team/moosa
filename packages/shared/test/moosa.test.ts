@@ -302,3 +302,16 @@ test("a confirm may carry the edited goal, and old confirms stay valid", () => {
 	assert.equal(half?.type, "confirm");
 	assert.deepEqual(half?.type === "confirm" && half.goal, { type: "x" });
 });
+
+test("an answer body of 1200 passes and 1201 fails", () => {
+	assert.equal(
+		moosaAnswerSchema.safeParse({ type: "answer", body: "a".repeat(1200) })
+			.success,
+		true,
+	);
+	assert.equal(
+		moosaAnswerSchema.safeParse({ type: "answer", body: "a".repeat(1201) })
+			.success,
+		false,
+	);
+});

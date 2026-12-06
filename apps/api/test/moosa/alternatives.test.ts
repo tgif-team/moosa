@@ -56,11 +56,14 @@ describe("places list", () => {
 		assert.ok(PLACES.length >= 16);
 		assert.equal(new Set(PLACES.map((p) => p.id)).size, PLACES.length);
 		for (const p of PLACES) {
-			assert.equal(p.checkedOn, "2026-12-05");
+			assert.ok(["2026-12-05", "2026-12-06"].includes(p.checkedOn), p.id);
 			if (p.priceSource) assert.match(p.priceSource.url, /^https:/);
 			if (p.priceRange) {
 				assert.match(p.priceRange.source.url, /^https:/);
-				assert.equal(p.priceRange.source.checkedOn, "2026-12-05");
+				assert.ok(
+					["2026-12-05", "2026-12-06"].includes(p.priceRange.source.checkedOn),
+					p.id,
+				);
 				assert.ok(p.priceRange.min <= p.priceRange.max, p.id);
 			}
 			assert.match(p.hoursSource.url, /^https:/);
@@ -340,7 +343,7 @@ describe("merchant history", () => {
 		});
 		assert.deepEqual(
 			picks.map((p) => p.placeId),
-			["leves-vamhaz-korut", "pasta-kalvin"],
+			["leves-vamhaz-korut", "hummusbar-egyetem-ter"],
 		);
 	});
 
@@ -356,7 +359,7 @@ describe("merchant history", () => {
 		const picks = pickAlternatives({ ...demo, knownMerchants: ["Tesco"] });
 		assert.deepEqual(
 			picks.map((p) => p.placeId),
-			["leves-vamhaz-korut", "pasta-kalvin"],
+			["leves-vamhaz-korut", "hummusbar-egyetem-ter"],
 		);
 	});
 });

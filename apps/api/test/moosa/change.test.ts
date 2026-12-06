@@ -18,7 +18,8 @@ import {
 	CHANGE_WHAT,
 	type ChangeDeps,
 	type ChangeReply,
-	changeFor,
+	candidatesFor,
+	cardsForChanges,
 	MONEY_IN_NONE,
 	NOTHING_TO_UNDO,
 } from "../../src/lib/moosa/change";
@@ -144,17 +145,28 @@ type Seen = Record<string, unknown> & {
 	}[];
 	groups: unknown[];
 };
-let seenByModel: Seen = { purchases: [], groups: [] };
+let seen: Seen = { purchases: [], groups: [] };
 
 async function run(
 	question: string,
 	changes: ChangeReply["changes"],
 	over: Partial<ChangeDeps> = {},
 	given = setup(),
-	followUp: string | null = null,
 ): Promise<Acted> {
-	seenByModel = { purchases: [], groups: [] };
-	return changeFor(
+	const deps = { ...fakes(), ...over };
+	const found = await candidatesFor(
+		"u1",
+		question,
+		given.pack,
+		given.refs,
+		at,
+		deps,
+	);
+	seen = {
+		purchases: found.purchases,
+		groups: found.groups.map(({ ref, name }) => ({ ref, name })),
+	};
+	return cardsForChanges(
 		{
 			userId: "u1",
 			question,
@@ -163,14 +175,8 @@ async function run(
 			refs: given.refs,
 			at,
 		},
-		{
-			...fakes(),
-			ask: async (input) => {
-				seenByModel = input as Seen;
-				return { changes, followUp };
-			},
-			...over,
-		},
+		changes,
+		deps,
 	);
 }
 
@@ -209,14 +215,6 @@ test("a re-categorisation becomes one card built from the database", async () =>
 			note: "The Mammut purchase was protein for the gym",
 		},
 	});
-	assert.deepEqual(Object.keys(seenByModel).sort(), [
-		"categories",
-		"groups",
-		"history",
-		"purchases",
-		"question",
-		"today",
-	]);
 });
 
 test("a friend named by the user is matched on the server and never sent", async () => {
@@ -227,12 +225,12 @@ test("a friend named by the user is matched on the server and never sent", async
 	assert.equal(cardOf(acted).detail, "Filed under Ski trip");
 	assert.equal(cardOf(acted).confirm, "Save it");
 	assert.equal(
-		JSON.stringify([seenByModel.purchases, seenByModel.groups])
+		JSON.stringify([seen.purchases, seen.groups])
 			.toLowerCase()
 			.includes("bence"),
 		false,
 	);
-	assert.equal(seenByModel.purchases.find((p) => p.ref === "c1")?.named, true);
+	assert.equal(seen.purchases.find((p) => p.ref === "c1")?.named, true);
 	assert.equal(cardOf(acted).title.toLowerCase().includes("bence"), false);
 });
 
@@ -253,10 +251,7 @@ test("a manual purchase named like a person is a friend to the model and on the 
 		{ purchases: async () => [...RECENT, manual] },
 	);
 	assert.equal(cardOf(acted).title, "a friend · 12 000 Ft · Sat 28 Nov");
-	assert.equal(
-		JSON.stringify(seenByModel).toLowerCase().includes("kovacs"),
-		false,
-	);
+	assert.equal(JSON.stringify(seen).toLowerCase().includes("kovacs"), false);
 });
 
 test("an invented ref, category or group gives a question, not a card", async () => {
@@ -305,14 +300,8 @@ test("the purchase open on screen passes without being named", async () => {
 		viewed,
 	);
 	assert.equal(cardOf(acted).title, "Uber · 4 671 Ft · Friday");
-	assert.equal(
-		seenByModel.purchases.find((p) => p.ref === "p2")?.viewing,
-		true,
-	);
-	assert.equal(
-		seenByModel.purchases.find((p) => p.ref === "p1")?.viewing,
-		undefined,
-	);
+	assert.equal(seen.purchases.find((p) => p.ref === "p2")?.viewing, true);
+	assert.equal(seen.purchases.find((p) => p.ref === "p1")?.viewing, undefined);
 });
 
 test("two purchases at one shop on one day: Moosa asks which", async () => {
@@ -389,8 +378,8 @@ test("money in is found by amount in code; two matches ask", async () => {
 		confirm: "Save it",
 		action: { type: "payment_set", side: "in", id: ID.in1, category: "salary" },
 	});
-	assert.equal("moneyIn" in seenByModel, false);
-	assert.equal(JSON.stringify(seenByModel).includes("Szabo"), false);
+	assert.equal("moneyIn" in seen, false);
+	assert.equal(JSON.stringify(seen).includes("Szabo"), false);
 	const older = {
 		...salary,
 		id: ID.in2,
@@ -404,6 +393,7 @@ test("money in is found by amount in code; two matches ask", async () => {
 	assert.deepEqual(lineOf(two), {
 		line: `${WHICH_MONEY_IN} 50 000 Ft on 1 Dec or 50 000 Ft on 3 Nov?`,
 		reason: "clarify",
+		picker: true,
 	});
 	const dated = await run(
 		"That 50 000 was my salary the one on 3 Nov",
@@ -438,9 +428,7 @@ test("a masked row's stand-in name never counts as named", async () => {
 		},
 		given,
 	);
-	const candidate = seenByModel.purchases.find(
-		(p) => p.merchant === "a friend",
-	);
+	const candidate = seen.purchases.find((p) => p.merchant === "a friend");
 	assert.ok(candidate);
 	assert.equal(candidate.named, undefined);
 });
@@ -511,7 +499,7 @@ test("undo that becomes a card that points at the result", async () => {
 	assert.equal(card?.undoes, 13);
 	assert.equal(card?.title, "Done. Mammut · 8 990 Ft · Friday: Fitness.");
 	assert.deepEqual(card?.action, undo);
-	const told = JSON.stringify([seenByModel, recentHistory(thread, "u1", at)]);
+	const told = JSON.stringify([seen, recentHistory(thread, "u1", at)]);
 	for (const secret of ["secret words note", "Secret trip", "Langos Bufe"])
 		assert.equal(told.includes(secret), false, secret);
 	const changed = await run("undo that", [{ ...EMPTY, what: "undo" }], {
@@ -634,29 +622,9 @@ test("a check-in, a budget and a group rename are checked against the words", as
 	});
 });
 
-test("no card: a guarded follow-up question, else the set line; no model is unavailable", async () => {
-	const asked = await run(
-		"that was a gift",
-		[],
-		{},
-		setup(),
-		"Which purchase was the gift?",
-	);
-	assert.deepEqual(lineOf(asked), {
-		line: "Which purchase was the gift?",
+test("no change gives the set line", async () => {
+	assert.deepEqual(lineOf(await run("that was a gift", [])), {
+		line: CHANGE_WHAT,
 		reason: "clarify",
 	});
-	const invented = await run(
-		"that was a gift",
-		[],
-		{},
-		setup(),
-		"Was it the 77 777 Ft one?",
-	);
-	assert.deepEqual(lineOf(invented), { line: CHANGE_WHAT, reason: "clarify" });
-	const down = await changeFor(
-		{ userId: "u1", question: "x", history: [], ...setup(), at },
-		{ ...fakes(), ask: async () => null },
-	);
-	assert.equal("line" in down && down.reason, "unavailable");
 });

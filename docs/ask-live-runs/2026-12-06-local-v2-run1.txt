@@ -1,0 +1,307 @@
+# seeded 200
+
+## Q1. how was my november what categories did i spend the most on?
+ms=7039 by=model reason=answered
+In November, you spent the most on **groceries (24%)**, **delivery (14%)**, and **canteen (13%)**.
+
+## Q2. cooltour bar is a drinking/going out expense categorise everything from there as one
+ms=5276 by=model reason=answered
+In November, your top categories were **groceries**, **delivery**, and **canteen**. No purchases from CoolTour Bar appeared in November.
+
+## Q3. what did i spend the most on this week? i dont know what this is, categorise here in chat and remember that category
+ms=5349 by=model reason=answered
+This week you spent the most on **food delivery (21%)**, **groceries (20%)**, and **bars (17%)**. I’ll categorise CoolTour Bar as **going out** from now on.
+
+## Q4. what were my heaviest days of spending
+ms=5817 by=model reason=answered
+Your heaviest spending day this week was **Saturday (16 130 Ft)**, followed by **Thursday (10 020 Ft)** and **Friday (8 540 Ft)**. I’ll categorise CoolTour Bar as **going out** from now on.
+
+## Q5. what did i do on those days that i spent the most on?
+ms=6837 by=model reason=answered
+On **Saturday (16 130 Ft)**, you spent at **Wolt (6 220 Ft)**, **Instant-Fogas (4 000 Ft)**, **Szimpla Kert (3 380 Ft)**, and **Bolt (2 530 Ft)**. On **Thursday (10 020 Ft)**, you spent at **Wolt (7 280 Ft)**, **University canteen (1 790 Ft)**, and **Espresso Embassy (950 Ft)**. On **Friday (8 540 Ft)**, you spent at **Spar (4 120 Ft)**, **University canteen (2 560 Ft)**, **Espresso Embassy (1 020 Ft)**, and **BKK (840 Ft)**. I’ll categorise Szimpla Kert and Instant-Fogas as **going out** from now on.
+
+## Q6. How was my November? What was my biggest expense category, and what were my worst purchases, like impulse buying-wise?
+ms=3867 by=model reason=answered
+In November, your biggest expense category was **groceries (24%)**. Your most impulsive purchases were at **Szimpla Kert (5 540 Ft and 2 880 Ft)** and **Instant-Fogas (4 220 Ft and 3 460 Ft)** late at night. I’ll categorise Szimpla Kert and Instant-Fogas as **going out** from now on.
+
+## Q7. What was my biggest expense category last month?
+ms=3547 by=model reason=answered
+In November, your biggest expense category was **groceries (24%)**. Your most impulsive purchases were at **Szimpla Kert (5 540 Ft and 2 880 Ft)** and **Instant-Fogas (4 220 Ft and 3 460 Ft)** late at night. I’ll categorise Szimpla Kert and Instant-Fogas as **going out** from now on.
+
+## Q8. What were my biggest purchases in November?
+ms=7397 by=model reason=answered
+In November, your biggest purchases were at **Decathlon (8 450 Ft, 7 680 Ft, 7 450 Ft)**. Your most impulsive late-night purchases were at **Szimpla Kert (6 340 Ft, 5 540 Ft, 2 880 Ft)** and **Instant-Fogas (4 540 Ft, 4 220 Ft, 4 060 Ft, 3 460 Ft)**.
+
+## Q9. Which November purchases were impulse buys?
+ms=5673 by=model reason=answered
+In November, your late-night purchases at **Szimpla Kert (6 340 Ft, 5 540 Ft, 2 880 Ft)** and **Instant-Fogas (4 540 Ft, 4 220 Ft, 4 060 Ft, 3 460 Ft)** stand out as impulse buys.
+
+## Q10. How much did I spend on delivery in November?
+ms=9701 by=model reason=answered
+In November, you spent **39 770 Ft** on delivery.
+
+## Q11. Was November more than usual?
+ms=3279 by=model reason=answered
+In November, you spent **39 770 Ft** on delivery.
+
+## Q12. How does November compare to October?
+ms=4405 by=model reason=answered
+November had no delivery spending to compare—your first delivery purchases started after October.
+
+## Q13. How did last week go?
+ms=6456 by=model reason=answered
+Last week went off rhythm: your food delivery spending was over your weekly limit (18 100 Ft of 10 000 Ft).
+
+## Q14. How is this week going compared to last week?
+ms=2928 by=model reason=answered
+This week you spent **13 500 Ft** on delivery, while last week you spent **18 100 Ft**—so this week is going better for your delivery goal.
+
+## Q15. Why was Tuesday so expensive?
+ms=2675 by=model reason=answered
+Tuesday was **3 380 Ft** in total: McDonald's (2 370 Ft) and Espresso Embassy (1 010 Ft).
+
+## Q16. Why did I spend so much on 14 November?
+ms=2657 by=model reason=answered
+On 14 November you spent **15 750 Ft**: Szimpla Kert (5 540 Ft + 2 880 Ft), Karaván (4 150 Ft), and Aldi (3 180 Ft).
+
+## Q17. How much did I spend at Szimpla Kert?
+ms=2149 by=model reason=answered
+You spent **8 420 Ft** at Szimpla Kert on 14 November.
+
+## Q18. How much did I spend at KFC in the last 3 months?
+ms=2083 by=model reason=answered
+You spent **11 360 Ft** at KFC in the last 3 months.
+
+## Q19. Which shops did I spend the most at this month?
+ms=3206 by=model reason=answered
+This month so far, you spent the most at **Wolt (13 500 Ft)**, followed by University canteen (6 830 Ft) and Aldi (5 370 Ft).
+
+## Q20. How much did I spend at Foodora in the last 3 months?
+ms=2385 by=model reason=answered
+You spent **19 730 Ft** at Foodora in the last 3 months.
+
+## Q21. What did I spend in September?
+ms=2102 by=model reason=answered
+You spent nothing in September—your purchases start on 25 October.
+
+## Q22. Am I spending more at Foodora than usual?
+ms=2056 by=model reason=answered
+You spent nothing at Foodora in September—your purchases start on 25 October.
+
+## Q23. What did I spend most on this month?
+ms=2376 by=model reason=answered
+This month so far, you spent the most on **food delivery (13 500 Ft)**, followed by groceries (9 490 Ft) and bars (7 380 Ft).
+
+## Q24. Where did my money go in the last 30 days?
+ms=2967 by=model reason=answered
+In the last 30 days, your money went most to **groceries (26%)**, then **food delivery (15%)** and **bars (14%)**. The biggest shops were **Aldi (43 450 Ft)**, University canteen (36 520 Ft), and Wolt (26 740 Ft).
+
+## Q25. What did I spend on fast food in November, and where?
+ms=3247 by=model reason=answered
+In November, you spent **22 810 Ft** on fast food: **KFC (11 360 Ft)**, **McDonald’s (5 920 Ft)**, and **Burger King (5 530 Ft)**.
+
+## Q26. Mennyit költöttem novemberben?
+ms=3014 by=model reason=answered
+Novemberben **279 970 Ft**-ot költöttél, a legnagyobb kategóriák: bevásárlás (68 530 Ft), ételrendelés (39 770 Ft) és menza (35 870 Ft).
+
+## Q27. Mire költöttem a legtöbbet a múlt héten?
+ms=2938 by=model reason=answered
+A múlt héten a legtöbbet **bevásárlásra (14 610 Ft)** költöttél, majd **bárokba (10 400 Ft)** és **menzára (8 730 Ft)**.
+
+## Q28. How much did I spend yesterday?
+ms=2371 by=model reason=answered
+Yesterday you spent **16 130 Ft**: 6 220 Ft at Wolt, 4 000 Ft at Instant-Fogas, 3 380 Ft at Szimpla Kert, and 2 530 Ft at Bolt.
+
+## Q29. Which weekday do I spend the most on?
+ms=2629 by=model reason=answered
+You spend the most on **Saturdays (74 540 Ft)** in the last 30 days.
+
+## Q30. How much did I spend on delivery in October?
+ms=2337 by=model reason=answered
+In October, you spent **39 770 Ft** on delivery: **Wolt (20 040 Ft)** and **Foodora (19 730 Ft).**
+
+## Q31. What did I spend on groceries last month?
+ms=2400 by=model reason=answered
+Last month you spent **68 530 Ft** on groceries: mostly at Aldi (38 080 Ft), Spar (21 340 Ft), and Lidl (9 110 Ft).
+
+## Q32. How much did I spend on coffee in November?
+ms=2340 by=model reason=answered
+In November, you spent **22 510 Ft** on coffee: mostly at Espresso Embassy (11 580 Ft) and Costa Coffee (10 930 Ft).
+
+## Q33. What was my most expensive day in October?
+ms=2710 by=model reason=answered
+Your most expensive day in October was **Sunday, 25 October**, when you spent **20 190 Ft** (Aldi: 7 960 Ft, Szimpla Kert: 5 770 Ft, Bolt: 3 000 Ft, and Burger King: 3 760 Ft).
+
+## Q34. How much did I spend at Sarok Bisztro?
+ms=4950 by=model reason=answered
+You haven’t spent anything at Sarok Bisztro in the available records.
+
+## Q35. How is my delivery goal going?
+ms=3522 by=model reason=answered
+Your delivery goal is over: you spent **18 100 Ft** this week (limit: **10 000 Ft**).
+
+## Q36. What did I buy at Lidl last week?
+ms=2354 by=model reason=answered
+Last week at Lidl you bought groceries for **2 970 Ft** on Monday, 23 November.
+
+## Q37. How much is left of my budget this month?
+ms=3194 by=error reason=unavailable
+I couldn't reach my brain just now, try again.
+
+## Q38. What patterns do you see in my spending?
+ms=4117 by=model reason=answered
+You have **45 920 Ft** spent so far this month, with **25 days left**. Your budget is **90 000 Ft**.
+
+## Q39. What did I send to Dóra?
+ms=7745 by=model reason=answered
+Nem küldtél pénzt Dórának az elérhető feljegyzekben.
+
+## Q40. Hány forintot költöttem Wolton az utóbbi 30 napban?
+ms=2672 by=model reason=answered
+Az utóbbi 30 napban **26 740 Ft**-ot költöttél Wolton.
+
+## S1 context. How much did I spend at Szimpla Kert in November?
+ms=2644 by=model reason=answered
+You spent **14 760 Ft** at Szimpla Kert in November.
+
+## S1 switch. How much did I spend at KFC in October?
+ms=2059 by=model reason=answered
+You spent **11 360 Ft** at KFC in November.
+FAIL: names the earlier topic
+
+## S2 context. What did I spend at Wolt last week?
+ms=3515 by=model reason=answered
+Last week you spent **13 500 Ft** at Wolt.
+
+## S2 switch. What did I spend at Spar this month?
+ms=2035 by=model reason=answered
+You spent **4 120 Ft** at Spar this month.
+ok
+
+## S3 context. How much did I spend on delivery in the last 30 days?
+ms=2318 by=model reason=answered
+You spent **41 130 Ft** on delivery in the last 30 days.
+
+## S3 switch. How much did I spend on coffee in September?
+ms=1993 by=model reason=answered
+You spent **0 Ft** on coffee in September.
+ok
+
+## S4 context. What did I spend on 14 November?
+ms=4939 by=error reason=unavailable
+I couldn't reach my brain just now, try again.
+
+## S4 switch. What did I spend at Lidl in October?
+ms=2060 by=model reason=answered
+You spent **12 530 Ft** at Lidl in October.
+ok
+
+## S5 context. How did last week go?
+ms=2352 by=model reason=answered
+You spent **9 110 Ft** at Lidl in October.
+
+## S5 switch. What did I spend on Netflix in September?
+ms=2345 by=model reason=answered
+You spent **0 Ft** on Netflix in September.
+ok
+
+# seeded the 140 000 transfer 201
+
+## A1. szimpla kert is a going out expense, categorise everything from there as one
+ms=2942 by=model reason=answered
+You spent **3 380 Ft** at Szimpla Kert in October.
+card: Everything at Szimpla Kert (0 past purchases become Bars, and new ones too.)
+FAIL: confirm: I can't find that card any more.
+
+## A2. rename my delivery goal to 12 000 a week
+ms=2645 by=model reason=clarify
+At most **12 000 Ft** a week on food delivery?
+
+Everything at Szimpla Kert as Bars?
+card: At most 12 000 Ft a week on food delivery (replaces: At most 10 000 Ft a week on food delivery)
+FAIL: undo: I can't find that change any more.
+
+## A3. add a 3 500 Ft cash lunch yesterday
+ms=7062 by=model reason=clarify
+Added: lunch · 3 500 Ft · yesterday. Categorise it as Bars?
+card: lunch · 3 500 Ft · yesterday (A cash purchase)
+FAIL: undo: I can't find that change any more.
+
+## A4. that 140 000 transfer was rent
+ms=6162 by=model reason=clarify
+That 140 000 Ft on Friday was not a purchase. Did you mean a payment to a person?
+FAIL: no card
+
+## A5. my food delivery limit should be 9 000 a week
+ms=4409 by=model reason=clarify
+Change your food delivery limit to 9 000 Ft a week?
+
+Also: categorise that 3 500 Ft lunch as Bars?
+card: At most 9 000 Ft a week on food delivery (replaces: At most 12 000 Ft a week on food delivery)
+FAIL: confirm: I can't find that card any more.
+
+## A6. that last Wolt order was a treat
+ms=5578 by=model reason=clarify
+At most 9 000 Ft a week on food delivery? Also: categorise that 3 500 Ft lunch as Bars?
+card: At most 9 000 Ft a week on food delivery (replaces: At most 12 000 Ft a week on food delivery)
+FAIL: confirm: I can't find that card any more.
+
+## A7. I want to spend at most 15 000 a month on fast food
+ms=3258 by=model reason=clarify
+At most 15 000 Ft a month on fast food? Also: that Wolt order was a treat?
+card: At most 15 000 Ft a month on fast food
+FAIL: confirm: I can't find that card any more.
+
+## A8. drop my delivery goal
+ms=2655 by=model reason=clarify
+Drop the delivery goal and set a 15 000 Ft/month limit on fast food instead?
+card: At most 15 000 Ft a month on fast food (replaces: At most 12 000 Ft a week on food delivery)
+FAIL: confirm: I can't find that card any more.
+
+## A9. set my monthly budget to 250 000
+ms=2941 by=model reason=clarify
+Drop the delivery goal and set a 15 000 Ft/month limit on fast food instead?
+card: At most 15 000 Ft a month on fast food
+FAIL: confirm: I can't find that card any more.
+
+## A10. yesterday was a good day, log it
+ms=4465 by=model reason=answered
+Your delivery goal is now a 250 000 Ft/month budget on spending. Yesterday is logged as a good day.
+card: Check-in · yesterday (Good)
+FAIL: confirm: I can't find that card any more.
+
+## A11. remove my last KFC purchase
+ms=4976 by=model reason=answered
+I can't find a KFC purchase for yesterday. The last ones were on 25 Nov (3 070 Ft), 16 Nov (4 240 Ft) and 11 Nov (4 050 Ft).
+FAIL: no card
+
+## A12. put everything from Costa Coffee under restaurants
+ms=5593 by=model reason=clarify
+Which KFC purchase did you mean: the one on 25 Nov (3 070 Ft)?
+card: Check-in · yesterday (Good)
+FAIL: confirm: I can't find that card any more.
+
+## A13. two days ago was a rough one, log that
+ms=2974 by=model reason=clarify
+Two days ago (4 Dec) is now logged as rough. 
+
+Save every Costa Coffee purchase under **restaurants**?
+card: Every payment to this person (12 past purchases become Eating out, and new ones too.)
+FAIL: confirmed, but the REST screen did not change
+
+## A14. my last Spotify charge was entertainment
+ms=6824 by=model reason=clarify
+6 Costa Coffee purchases are currently under **coffee**. Change all to **restaurants**?
+card: Check-in · Friday (Rough)
+FAIL: confirm: I can't find that card any more.
+
+## A15. I bought a 4 200 Ft birthday gift yesterday
+ms=5870 by=error reason=unavailable
+I couldn't reach my brain just now, try again.
+FAIL: no card
+
+# model answers: 39 of 40
+# median ms: 3194 (questions), 3194 (all turns)
+# actions ok: 0 of 15
+# switches ok: 4 of 5
+# test account deletion requested 201

@@ -7,6 +7,7 @@ import {
 } from "@moosa/shared";
 import { careSentence } from "../../src/lib/patterns/care";
 import { detectPatterns } from "../../src/lib/patterns/detect";
+import { shopOf, streakOf, windowOf } from "../../src/lib/patterns/rhythm";
 import { localDay, shiftDay, weekdayOf } from "../../src/lib/patterns/similar";
 import type {
 	RawEvent,
@@ -133,6 +134,10 @@ for (const date of [
 		);
 		for (const e of found.evidence) patternEvidenceDaySchema.parse(e);
 		patternSituationSchema.parse(found.situation);
+		// #272: one shop, the latest five Tuesdays in a row, due Tuesday ~17:25.
+		assert.equal(shopOf(found.evidence), "Burger King");
+		assert.equal(streakOf(found.occasions), 5);
+		assert.equal(windowOf(found.situation, found.typicalTime)?.weekday, "tue");
 
 		// The other planted habit, and no everyday one.
 		assert.ok(patterns.some((p) => p.key === "deadline:delivery"));

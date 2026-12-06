@@ -6,6 +6,7 @@ import { StyleSheet } from "react-native";
 import Animated from "react-native-reanimated";
 import { SavingFor } from "@/components/money/SavingFor";
 import { SplitOffer } from "@/components/money/SplitOffer";
+import { ChoiceEcho } from "@/components/nudges/ChoiceEcho";
 import { CheckIn } from "@/components/today/CheckIn";
 import { DayCard, useDayQuestions } from "@/components/today/DayCard";
 import { MoosaCard } from "@/components/today/MoosaCard";
@@ -135,6 +136,8 @@ export default function Today() {
 					entering={waited.current ? fadeIn : undefined}
 					style={styles.rest}
 				>
+					{/* #272: the pick from a nudge, said once. */}
+					<ChoiceEcho />
 					<MoosaCard
 						step={step}
 						date={isReviewDay(day) ? shown : null}

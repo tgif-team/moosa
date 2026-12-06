@@ -1,5 +1,7 @@
+import type { Pattern } from "@moosa/shared";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { PatternNudgeCard } from "@/components/nudges/PatternNudgeCard";
 import {
 	BigNumber,
 	Button,
@@ -35,6 +37,35 @@ import { base, colors, radius, space } from "@/lib/theme";
 // Open with moosa:///ui (or exp://<mac-ip>:8081/--/ui in Expo Go).
 
 const RANGES = ["Today", "Week", "Month"] as const;
+
+// The demo's pattern (#272), so the nudge card can be seen without the API.
+const SAMPLE_PATTERN: Pattern = {
+	id: "00000000-0000-4000-8000-000000000272",
+	situation: {
+		kind: "long_weekday",
+		weekday: "tue",
+		timeOfDay: "afternoon",
+		label: "long Tuesdays",
+	},
+	category: "fast_food",
+	matched: 5,
+	of: 6,
+	typicalTime: "17:25",
+	usualCost: { amount: "3300.00", currency: "HUF" },
+	weeklyCost: { amount: "3300.00", currency: "HUF" },
+	evidence: [],
+	occasions: [false, true, true, true, true, true].map((happened, i) => ({
+		date: `2026-11-0${i + 1}`,
+		happened,
+	})),
+	sentence: "Burger King on 5 of your last 6 long Tuesdays.",
+	verdict: "none",
+	coveredByGoalId: null,
+	uses: ["calendar"],
+	shop: "Burger King",
+	streak: 5,
+	window: { weekday: "tue", time: "17:25" },
+};
 const BOUNDARY_SCORES = [0, 39, 40, 66, 67, 100];
 // Motion (#104): up and down, across a tier, and across a change of digits.
 const MOTION_SCORES = [7, 38, 72, 96, 100];
@@ -118,6 +149,10 @@ export default function UiPreview() {
 	return (
 		<View style={styles.fill}>
 			<Screen hero={hero} tabBar={false} dock={false}>
+				<Text variant="caption" tone="muted" style={styles.section}>
+					Nudge (#272)
+				</Text>
+				<PatternNudgeCard pattern={SAMPLE_PATTERN} />
 				<Text variant="caption" tone="muted" style={styles.section}>
 					Motion
 				</Text>
