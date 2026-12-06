@@ -124,7 +124,7 @@ export async function storeIncomes(
 	return rows.length;
 }
 
-const bankPurchases = (userId: string) =>
+export const bankPurchases = (userId: string) =>
 	db
 		.select({
 			id: transactions.id,
@@ -214,8 +214,10 @@ export async function setLabel(
 	now = new Date(),
 ): Promise<number> {
 	const values = {
-		category: label.category,
+		// #235: "" keeps the user's words without an answer (nothing filed).
+		category: label.category || null,
 		note: label.note?.trim() || null,
+		goalId: label.category ? (label.goalId ?? null) : null,
 		snoozedUntil: null,
 		updatedAt: now,
 	};
@@ -500,6 +502,31 @@ export async function peopleFor(userId: string) {
 		name: names.get(labelId(l.key, l.direction))?.name ?? null,
 		count: names.get(labelId(l.key, l.direction))?.count ?? 0,
 	}));
+}
+
+/**
+ * #235: purchases at a shop the user said serves one of their goals. They
+ * count as planned (a conscious choice) unless the user said otherwise on
+ * the purchase itself.
+ */
+export async function towardGoalIds(
+	userId: string,
+	rows: {
+		id: string;
+		source: string;
+		merchantName: string | null;
+		merchantRaw: string;
+	}[],
+): Promise<string[]> {
+	const keys = new Set(
+		[...(await labelsOf(userId)).values()]
+			.filter((l) => l.direction === "out" && l.goalId && l.category)
+			.map((l) => l.key),
+	);
+	if (!keys.size) return [];
+	return rows
+		.filter((r) => r.source === "bank" && keys.has(keyOf(r)))
+		.map((r) => r.id);
 }
 
 /** Keys whose names an AI must not see: unknown or answered bank payees. */
