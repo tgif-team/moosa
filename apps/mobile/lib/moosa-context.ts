@@ -45,11 +45,20 @@ export function useMoosaContext(viewing: MoosaViewing | null) {
 	);
 }
 
-/** Open Moosa, about `viewing` or else about whatever is on screen now. */
-export function openMoosa(viewing?: MoosaViewing | null, text?: string) {
+/**
+ * Open Moosa, about `viewing` or else about whatever is on screen now.
+ * `fresh` always starts a new conversation (#263); otherwise Moosa picks up
+ * the latest one when it is recent and about the same thing.
+ */
+export function openMoosa(
+	viewing?: MoosaViewing | null,
+	text?: string,
+	fresh = false,
+) {
 	const about = viewing === undefined ? current : viewing;
 	const params: Record<string, string> = {};
 	if (about) params.about = JSON.stringify(about);
 	if (text) params.text = text;
+	if (fresh) params.fresh = "1";
 	router.push({ pathname: "/moosa", params });
 }

@@ -6,9 +6,11 @@ import { refreshBankOnOpen } from "./lib/bank/refresh";
 import { account } from "./routes/account";
 import { balance } from "./routes/balance";
 import { bank } from "./routes/bank";
+import { breakdown } from "./routes/breakdown";
 import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
 import { checkin } from "./routes/checkin";
+import { commitments } from "./routes/commitments";
 import { days } from "./routes/days";
 import { deck } from "./routes/deck";
 import { demo } from "./routes/demo";
@@ -46,8 +48,10 @@ export const app = new Hono()
 	.route("/balance", balance)
 	.route("/calendar", calendar)
 	.route("/bank", bank)
+	.route("/breakdown", breakdown)
 	.route("/chat", chat)
 	.route("/checkin", checkin)
+	.route("/commitments", commitments)
 	.route("/days", days)
 	.route("/deck", deck)
 	.route("/demo", demo)

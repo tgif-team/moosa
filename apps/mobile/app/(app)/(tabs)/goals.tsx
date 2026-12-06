@@ -31,6 +31,7 @@ export default function Goals() {
 
 	return (
 		<Screen
+			refresh={goals.refetch}
 			hero={
 				<Hero height={Math.round(HERO_HEIGHT * 0.62)}>
 					<View style={styles.top}>
