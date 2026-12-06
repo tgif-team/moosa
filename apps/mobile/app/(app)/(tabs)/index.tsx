@@ -204,7 +204,7 @@ function useTask(
 			/>
 		);
 	else if (now === "who")
-		node = <WhoIsThis one onIdle={() => setWhoRunning(false)} />;
+		node = <WhoIsThis onIdle={() => setWhoRunning(false)} />;
 	else if (now === "checkin")
 		node = (
 			<CheckIn

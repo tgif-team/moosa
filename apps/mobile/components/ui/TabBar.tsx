@@ -72,7 +72,11 @@ export function TabBar({ state, descriptors, navigateToTab }: TabBarProps) {
 				{ paddingBottom: Math.max(insets.bottom - space.sm, 0) + space.sm },
 			]}
 		>
-			<MoosaStrip viewing={viewing} />
+			{/* Today already has Moosa's own line in the page (#237): no second
+			    one in the dock there. */}
+			<MoosaStrip
+				viewing={state.routes[state.index]?.name === "index" ? null : viewing}
+			/>
 			<View style={styles.row}>
 				<View accessibilityRole="tablist" style={[base.pill, styles.bar]}>
 					{state.routes.map((route, i) => {

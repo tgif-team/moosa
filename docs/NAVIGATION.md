@@ -25,7 +25,7 @@ One structure for the whole app. Decided by Péter on 6 Dec 2026. Build into thi
 
 ## Moosa's line
 
-- When Moosa has something useful to say about the screen you're on, one short line appears in the dock, above the tab bar (on an opened screen: left of the Moosa button). Tap it to ask Moosa about it; the x hides it until Moosa has something new. It comes from `GET /api/moosa-line` for the current context, so a screen that sets `useMoosaContext` gets the right line for free.
+- When Moosa has something useful to say about the screen you're on (not on Today, which has Moosa's own line in the page), one short line appears in the dock, above the tab bar (on an opened screen: left of the Moosa button). Tap it to ask Moosa about it; the x hides it until Moosa has something new. It comes from `GET /api/moosa-line` for the current context, so a screen that sets `useMoosaContext` gets the right line for free.
 
 ## Headers
 
