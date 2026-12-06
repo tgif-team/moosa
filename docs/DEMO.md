@@ -128,7 +128,7 @@ Moosa steps in **before** the decision. Built to slot into [DEMO_FLOW.md](DEMO_F
 
 | Time | Screen | Do | Say |
 | --- | --- | --- | --- |
-| 0:00 | Your days | Scroll to the card "Burger King on long Tuesdays", "Around 17:24, 5 weeks in a row", the dots, "Tue: I'll check in at 16:39" | "Moosa noticed this on its own: Burger King on long Tuesdays, five weeks in a row. She never told it." |
+| 0:00 | Your days | Under "What your days do to your money", the first card: "Burger King, on long Tuesdays. Around 17:24, 5 weeks in a row", the dots, "Next: Tue. I'll nudge you at 16:39." | "Moosa noticed this on its own: Burger King on long Tuesdays, five weeks in a row. She never told it." |
 | 0:10 | Demo controls | Long-press the avatar, **Demo controls**, **Play Tuesday 16:40**. Lock the phone (or stay: the banner shows in the app too) | "Let's jump to next Tuesday, 45 minutes before." |
 | 0:20 | Lock screen | It buzzes in about 10 s: "Before Burger King today?", "Leves, 3 min walk, 1 890 Ft / Tesco Expressz Kálvin tér, 4 min walk, 1 199 Ft / Either keeps 1 460 Ft for your Japan trip." | "Before the decision, not after. Two real places a few minutes from where she usually buys, and what it means for her own goal." |
 | 0:30 | Place card | Long-press the notification, **Show me**. Map with Burger King and Leves, "1 460 Ft", "toward your Japan trip", "About 6 300 Ft a month if Tuesdays go this way". Tap **I'll go here** | "No guilt, no blocking. A better option, and the choice is hers." |
@@ -139,7 +139,7 @@ Numbers are from the v2 seed on Sun 6 Dec (local API, rules only): usual Burger 
 
 **Before going on stage (nudge):**
 
-- [ ] Expo Go has notifications allowed, and in iOS Settings, Notifications, Expo Go, **Show Previews: Always**. Otherwise a locked Face ID phone shows only "Notification". Focus / Do Not Disturb off
+- [ ] Expo Go has notifications allowed at the iOS level (the simulator check on 6 Dec found Expo Go reporting "granted" while iOS said denied; Demo controls then shows the reason), and in iOS Settings, Notifications, Expo Go, **Show Previews: Always**. Otherwise a locked Face ID phone shows only "Notification". Focus / Do Not Disturb off
 - [ ] Reset to seed, then open Your days once (it stores the patterns the nudge needs)
 - [ ] One "Play Tuesday" run after the reset, then reset again: "I'll go here" and "It's fine" stay saved until the next reset, and "It's fine" stops this nudge for good
 - [ ] The first time, the Your days card asks "Turn on" before iOS asks for notifications: tap it in rehearsal, not on stage
