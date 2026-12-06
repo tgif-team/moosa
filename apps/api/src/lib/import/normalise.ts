@@ -361,7 +361,9 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 		const merchantRaw =
 			transferish && !saving
 				? `${(fixed?.[1] ?? "bill").replace(/^./, (c) => c.toUpperCase())} (bank transfer)`
-				: scrubDescription(description || type);
+				: scrubDescription(
+						saving ? savingText || saving.name : description || type,
+					);
 		if (!merchantRaw) {
 			skipped.unparsable++;
 			continue;
