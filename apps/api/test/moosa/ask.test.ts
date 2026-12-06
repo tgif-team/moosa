@@ -5,44 +5,36 @@ import {
 	type DailyReview,
 	type Goal,
 	MOOSA_QUESTION_MAX,
+	type MoosaCard,
 	moosaAnswerSchema,
 	moosaProposalSchema,
 } from "@moosa/shared";
-import type { Answer } from "../../src/lib/decide";
+import { z } from "zod";
+import type { chatWithTools } from "../../src/lib/llm";
 import { maskPeople } from "../../src/lib/money/store";
-import { ASK_WHICH_KIND } from "../../src/lib/moosa/act";
 import {
 	ASK_AI_OFF,
 	ASK_BUSY,
-	ASK_FALLBACK,
-	ASK_GOAL_CLARIFY,
+	ASK_ERROR,
 	ASK_LIMIT,
-	ASK_NO_ADVICE,
-	ASK_NO_DATA,
-	ASK_NOT_IN_DATA,
-	ASK_REDIRECT,
 	ASK_TOO_LONG,
 	ASK_WINDOW_MS,
 	type AskDeps,
-	type AskReply,
-	answerFor,
 	askMoosa,
 	buildPack,
 	guardAnswer,
 	HISTORY_GAP_MS,
+	HISTORY_MAX_CHARS,
 	HISTORY_MAX_TURNS,
-	NO_ACTION,
-	NO_LOOKUP,
+	inLang,
 	NO_REFS,
 	recentHistory,
 	recentQuestions,
 	shortAmounts,
-	suggestionsFor,
-	todayPending,
 	type ViewedRow,
 } from "../../src/lib/moosa/ask";
-import { runLookup } from "../../src/lib/moosa/lookup";
 import type { NowContext } from "../../src/lib/moosa/now";
+import type { AnyTool, ToolCtx } from "../../src/lib/moosa/tools/types";
 
 const now = {
 	at: "2026-12-05T17:00:00.000Z",
@@ -103,43 +95,70 @@ const week = [
 
 const pack = buildPack(now, review, week, ["I order in after training"]);
 
-const topic = (choice: string, confidence = 0.9) =>
-	(async () => ({
-		topic: { type: "choice", choice, confidence, probabilities: {} },
-	})) as unknown as AskDeps["decide"];
+type Opts = Parameters<typeof chatWithTools>[0];
+type Round = Awaited<ReturnType<typeof chatWithTools>>;
 
-function fakes(over: Partial<AskDeps> = {}) {
+let n = 0;
+const call = (name: string, args: unknown = {}) => ({
+	id: `call${++n}`,
+	name,
+	arguments: JSON.stringify(args),
+});
+const round = (...toolCalls: Round["toolCalls"]): Round => ({
+	content: "",
+	toolCalls,
+});
+const reply = (body: string, suggestions: string[] = []) =>
+	round(call("reply", { body, suggestions }));
+
+const ANSWER =
+	"Delivery took 4 890 Ft of your 10 000 Ft weekly limit yesterday.";
+
+function fakes(over: Partial<AskDeps> = {}, rounds: Round[] = [reply(ANSWER)]) {
 	const calls = {
-		asked: [] as Record<string, unknown>[],
+		chats: [] as Opts[],
 		sent: [] as string[],
 	};
 	const deps: Partial<AskDeps> = {
 		thread: async () => [],
 		aiOn: async () => true,
-		decide: topic("own"),
 		loadPack: async () => ({ pack, refs: NO_REFS }),
-		ask: async (input) => {
-			calls.asked.push(input);
-			return {
-				kind: "answer",
-				body: "Delivery took 4 890 Ft of your 10 000 Ft weekly limit yesterday.",
-				lookup: NO_LOOKUP,
-				action: NO_ACTION,
-			};
-		},
 		deliver: async (_u, c) => {
 			calls.sent.push(c);
 		},
-		reportData: async () => ({
-			rows: [],
-			firstDay: null,
-			days: new Map(),
-			specialDays: [],
-		}),
+		tools: () => [],
+		chat: (async (opts: Opts) => {
+			calls.chats.push({ ...opts, messages: structuredClone(opts.messages) });
+			const next = rounds.shift();
+			if (!next) throw new Error("unexpected chat call");
+			return next;
+		}) as typeof chatWithTools,
 		...over,
 	};
 	return { calls, deps };
 }
+
+const contextOf = (calls: { chats: Opts[] }): Record<string, unknown> => {
+	const messages = calls.chats[0]?.messages ?? [];
+	return {
+		question: messages.at(-1)?.content,
+		...JSON.parse(
+			String(messages[0]?.content ?? "")
+				.split("\n")
+				.at(-1) ?? "{}",
+		),
+	};
+};
+
+const historyOf = (calls: { chats: Opts[] }) =>
+	(calls.chats[0]?.messages ?? []).slice(1, -1).map((m) => [m.role, m.content]);
+
+const throwing = (async () => {
+	throw new Error("http 503");
+}) as typeof chatWithTools;
+
+const sentAll = (calls: { sent: string[] }) =>
+	calls.sent.map((s) => JSON.parse(s));
 
 const sentBody = (calls: { sent: string[] }) =>
 	moosaAnswerSchema.parse(JSON.parse(calls.sent[0])).body;
@@ -203,56 +222,69 @@ test("history is the run of close messages before the question", () => {
 	);
 });
 
-test("history is capped by turns and by characters", () => {
-	const many = Array.from({ length: 10 }, (_, i) =>
-		mine(i + 1, (10 - i) * 1000, `q${i}`),
+test("history keeps 10 turns within 30 minutes", async () => {
+	assert.deepEqual(
+		[HISTORY_MAX_TURNS, HISTORY_MAX_CHARS, HISTORY_GAP_MS],
+		[10, 4000, 30 * 60_000],
 	);
-	const turns = recentHistory(many, "u1", at);
-	assert.equal(turns.length, HISTORY_MAX_TURNS);
-	assert.equal(turns.at(-1)?.text, "q9");
-	const long = [mine(1, 2000, "a".repeat(700)), mine(2, 1000, "b".repeat(700))];
+	const thread = Array.from({ length: 12 }, (_, i) =>
+		i % 2 === 0
+			? mine(i + 1, (12 - i) * 25 * 60_000, `q${i}`)
+			: moosa(i + 1, (12 - i) * 25 * 60_000, `a${i}`),
+	);
+	const { calls, deps } = fakes({ thread: async () => thread });
+	await askMoosa("u1", "and now?", deps, at, 13);
+	const turns = historyOf(calls);
+	assert.equal(turns.length, 10);
+	assert.deepEqual(turns[0], ["user", "q2"]);
+	assert.deepEqual(turns.at(-1), ["assistant", "a11"]);
+	assert.deepEqual(
+		recentHistory(
+			[mine(1, 61 * 60_000, "cut"), mine(2, 30 * 60_000, "kept")],
+			"u1",
+			at,
+		).map((t) => t.text),
+		["kept"],
+	);
+	const long = [
+		mine(1, 3000, "a".repeat(1500)),
+		mine(2, 2000, "b".repeat(1500)),
+		mine(3, 1000, "c".repeat(1500)),
+	];
 	assert.deepEqual(
 		recentHistory(long, "u1", at).map((t) => t.text[0]),
-		["b"],
+		["b", "c"],
 	);
 });
 
-test("the model and the topic check both get the history", async () => {
-	const seen: Record<string, unknown>[] = [];
-	const decide = (async (req: { state: Record<string, unknown> }) => {
-		seen.push(req.state);
-		return {
-			topic: {
-				type: "choice",
-				choice: "own",
-				confidence: 0.9,
-				probabilities: {},
-			},
-		};
-	}) as unknown as AskDeps["decide"];
-	const { calls, deps } = fakes({
-		decide,
-		thread: async () => [
-			mine(3, 60_000, "Why was yesterday red?"),
-			moosa(4, 30_000, "Delivery went over."),
-			mine(5, 0, "why?"),
-		],
-	});
-	await askMoosa("u1", "why?", deps, at, 5);
-	assert.deepEqual(calls.asked[0].history, [
-		{ from: "user", text: "Why was yesterday red?" },
-		{ from: "moosa", text: "Delivery went over." },
+test("topic switch carries nothing", async () => {
+	const thread = [
+		mine(1, 120_000, "how was my november?"),
+		moosa(2, 90_000, "In November you spent 204 024 Ft, most on groceries."),
+		mine(3, 60_000, "and the biggest shop?"),
+		moosa(4, 30_000, "Lidl, 61 200 Ft."),
+	];
+	const { calls, deps } = fakes({ thread: async () => thread });
+	await askMoosa("u1", "what about my gym goal", deps, at, 5);
+	assert.deepEqual(historyOf(calls), [
+		["user", "how was my november?"],
+		["assistant", "In November you spent 204 024 Ft, most on groceries."],
+		["user", "and the biggest shop?"],
+		["assistant", "Lidl, 61 200 Ft."],
 	]);
-	assert.deepEqual(seen[0], {
-		message: "why?",
-		earlier: ["Why was yesterday red?"],
-	});
+	const context = contextOf(calls);
+	assert.deepEqual(
+		Object.keys(context).sort(),
+		["question", "language", ...Object.keys(pack)].sort(),
+	);
+	assert.equal(context.question, "what about my gym goal");
+	assert.ok(!/november|lidl|biggest/i.test(JSON.stringify(context)));
 });
 
 test("a thread that cannot be read still gets an answer", async () => {
 	const { calls, deps } = fakes({ thread: async () => [] });
 	assert.match((await askMoosa("u1", "Why?", deps, at)) ?? "", /4 890/);
-	assert.deepEqual(calls.asked[0].history, []);
+	assert.deepEqual(historyOf(calls), []);
 });
 
 test("the pack holds the day's amounts and no ids or private text", () => {
@@ -411,25 +443,17 @@ test("an answer from the user's data is sent with its real amounts", async () =>
 	const body = await askMoosa("u1", " Why was yesterday red? ", deps);
 	assert.match(body ?? "", /4 890 Ft/);
 	assert.equal(sentBody(calls), body);
-	assert.equal(calls.asked[0].question, "Why was yesterday red?");
-	assert.deepEqual(calls.asked[0].yesterday, pack.yesterday);
+	assert.equal(contextOf(calls).question, "Why was yesterday red?");
+	assert.equal(contextOf(calls).language, "en");
+	assert.deepEqual(contextOf(calls).yesterday, pack.yesterday);
 });
 
-test("a number that is not in the pack drops the answer", async () => {
-	const { calls, deps } = fakes({
-		ask: async () => ({
-			kind: "answer",
-			body: "You spent 9 999 Ft.",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		}),
-	});
-	assert.equal(await askMoosa("u1", "How much?", deps), ASK_FALLBACK);
-	assert.equal(sentBody(calls), ASK_FALLBACK);
+test("the guard reads numbers against the facts and allows 1200 characters", () => {
 	assert.ok(!guardAnswer("3000 Ft fits.", pack));
 	assert.ok(guardAnswer("You have 2 300 Ft left.", pack));
 	assert.ok(!guardAnswer("That was a bad day.", pack));
-	assert.ok(!guardAnswer("x".repeat(601), pack));
+	assert.ok(guardAnswer("x".repeat(1200), pack));
+	assert.ok(!guardAnswer("x".repeat(1201), pack));
 	assert.ok(!guardAnswer("A deadline in 48 hours.", pack));
 	assert.ok(
 		!guardAnswer("That was 12 Ft.", { items: [{ ref: "p12", amount: 5 }] }),
@@ -458,50 +482,6 @@ test("the guard accepts whole forints of a pack amount and nothing else", () => 
 	assert.ok(!guardAnswer("You have 3 334 Ft for today.", odd));
 });
 
-test("no data is said in the model's words, off topic gets the redirect", async () => {
-	const noData = fakes({
-		ask: async () => ({
-			kind: "no_data",
-			body: "I can't see your rent, only your everyday purchases.",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		}),
-	});
-	assert.match(
-		(await askMoosa("u1", "What is my rent?", noData.deps)) ?? "",
-		/can't see/,
-	);
-	const offTopic = fakes({
-		ask: async () => ({
-			kind: "off_topic",
-			body: "Paris.",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		}),
-	});
-	assert.equal(
-		await askMoosa("u1", "Capital of France?", offTopic.deps),
-		ASK_REDIRECT,
-	);
-});
-
-test("Clef's topic decides before the model is asked", async () => {
-	const other = fakes({ decide: topic("other") });
-	assert.equal(
-		await askMoosa("u1", "Tell me a joke", other.deps),
-		ASK_REDIRECT,
-	);
-	assert.equal(other.calls.asked.length, 0);
-	const advice = fakes({ decide: topic("advice") });
-	assert.equal(
-		await askMoosa("u1", "Should I buy bitcoin?", advice.deps),
-		ASK_NO_ADVICE,
-	);
-	assert.equal(advice.calls.asked.length, 0);
-	const unsure = fakes({ decide: topic("other", 0.2) });
-	assert.match((await askMoosa("u1", "hm?", unsure.deps)) ?? "", /4 890/);
-});
-
 const coffee = {
 	type: "limit",
 	originalWords: "coffee",
@@ -510,114 +490,7 @@ const coffee = {
 	period: "week",
 } as const;
 
-const goalAct = () => ({
-	kind: "act" as const,
-	body: "x",
-	lookup: NO_LOOKUP,
-	action: { ...NO_ACTION, type: "goal_draft" as const },
-});
-
-test("a goal request is drafted in the thread", async () => {
-	const f = fakes({
-		decide: topic("goal"),
-		ask: async () => goalAct(),
-		draft: async () => ({ goals: [coffee] }),
-	});
-	await askMoosa("u1", "less coffee please", f.deps, at);
-	const card = moosaProposalSchema.parse(JSON.parse(f.calls.sent[0]));
-	assert.equal(card.action.type, "goal_add");
-	const ask = fakes({
-		ask: async () => goalAct(),
-		draft: async () => ({ followUp: "By when?" }),
-	});
-	assert.equal(
-		await askMoosa("u1", "save some money", ask.deps, at),
-		"By when?",
-	);
-	assert.equal(sent(ask.calls).body, "By when?");
-});
-
-test("a drafter follow-up is guarded before it is sent", async () => {
-	const bad = fakes({
-		ask: async () => goalAct(),
-		draft: async () => ({ followUp: "Try saving 987654 Ft." }),
-	});
-	assert.equal(
-		await askMoosa("u1", "save some money", bad.deps, at),
-		ASK_GOAL_CLARIFY,
-	);
-	assert.equal(sent(bad.calls).body, ASK_GOAL_CLARIFY);
-	assert.equal(sent(bad.calls).reason, "clarify");
-	const guarded = await answerFor("u1", "save some money", bad.deps, at);
-	assert.equal(guarded.by, "guard");
-	const echo = fakes({
-		ask: async () => goalAct(),
-		draft: async () => ({
-			followUp: "By when would you like to have 100 000 Ft saved?",
-		}),
-	});
-	await askMoosa("u1", "save 100 000 Ft for a trip", echo.deps, at);
-	assert.equal(sent(echo.calls).reason, "clarify");
-	assert.equal(
-		sent(echo.calls).body,
-		"By when would you like to have 100 000 Ft saved?",
-	);
-	const passed = await answerFor(
-		"u1",
-		"save 100 000 Ft for a trip",
-		echo.deps,
-		at,
-	);
-	assert.equal(passed.by, "mistral");
-	const own = fakes({
-		ask: async () => goalAct(),
-		draft: async () => ({
-			followUp: "How much a week would you like to spend on coffee?",
-		}),
-	});
-	await askMoosa("u1", "less coffee", own.deps, at);
-	assert.equal(sent(own.calls).reason, "clarify");
-});
-
-test("a card that does not fit its shape is not sent", async () => {
-	const f = fakes({
-		decide: topic("goal"),
-		ask: async () => goalAct(),
-		draft: async () => ({
-			goals: [{ ...coffee, subject: "c".repeat(400) }],
-		}),
-	});
-	await askMoosa("u1", "less coffee please", f.deps, at);
-	assert.equal(f.calls.sent.length, 1);
-	const answer = sent(f.calls);
-	assert.equal(answer.body, ASK_FALLBACK);
-	assert.equal(answer.reason, "blocked");
-});
-
-test("a goal request still works when the model is down", async () => {
-	let drafted = 0;
-	const f = fakes({
-		decide: topic("goal"),
-		ask: async () => null,
-		draft: async () => {
-			drafted++;
-			return { goals: [coffee] };
-		},
-	});
-	await askMoosa("u1", "less coffee please", f.deps, at);
-	assert.equal(drafted, 1);
-	assert.equal(
-		moosaProposalSchema.parse(JSON.parse(f.calls.sent[0])).action.type,
-		"goal_add",
-	);
-	const own = fakes({ ask: async () => null });
-	assert.equal(
-		await askMoosa("u1", "less coffee please", own.deps, at),
-		ASK_FALLBACK,
-	);
-});
-
-test("a goal card is replayed as the goal", () => {
+test("a goal card is replayed as a sentence, like every other card", () => {
 	const thread = [
 		{
 			seq: 2,
@@ -637,54 +510,176 @@ test("a goal card is replayed as the goal", () => {
 	assert.deepEqual(recentHistory(thread, "u1", at), [
 		{
 			from: "moosa",
-			text: JSON.stringify([
-				{
-					type: "limit",
-					subject: "coffee",
-					cap: { amount: "5000", currency: "HUF" },
-					period: "week",
-				},
-			]),
+			text: "Add this goal? At most 5 000 Ft a week on coffee",
 		},
 	]);
 });
 
-test("model off, a crash and a failed delivery all stay calm", async () => {
-	const off = fakes({ ask: async () => null });
-	assert.equal(await askMoosa("u1", "Why?", off.deps), ASK_FALLBACK);
+const ID1 = "33333333-3333-4333-8333-333333333333";
+const ID2 = "44444444-4444-4444-8444-444444444444";
+const cardFor = (id: string, category: string): MoosaCard => ({
+	body: `Mark it as ${category}?`,
+	title: `Wolt · ${category}`,
+	detail: null,
+	confirm: "Yes",
+	action: { type: "payment_set", side: "out", id, category },
+});
+const categorise: AnyTool = {
+	kind: "write",
+	name: "categorise",
+	description: "Categorise a purchase",
+	args: z.object({ purchase: z.string(), category: z.string() }),
+	card: async (a: { purchase: string; category: string }) => ({
+		card: cardFor(a.purchase === "p1" ? ID1 : ID2, a.category),
+	}),
+};
+
+test("answer then cards in order", async () => {
+	const { calls, deps } = fakes({ tools: () => [categorise] }, [
+		round(
+			call("categorise", { purchase: "p1", category: "groceries" }),
+			call("categorise", { purchase: "p2", category: "gift" }),
+		),
+		reply("Here are both to confirm.", ["What else did I buy at Wolt?"]),
+	]);
+	const body = await askMoosa(
+		"u1",
+		"the first was groceries, the second a gift",
+		deps,
+		at,
+		41,
+	);
+	assert.equal(body, "Here are both to confirm.");
+	const [answer, ...cards] = sentAll(calls);
+	assert.deepEqual(moosaAnswerSchema.parse(answer), {
+		type: "answer",
+		body: "Here are both to confirm.",
+		reason: "answered",
+		suggestions: ["What else did I buy at Wolt?"],
+	});
+	assert.deepEqual(
+		cards.map((c) => moosaProposalSchema.parse(c)),
+		[
+			{ type: "proposal", asked: 41, ...cardFor(ID1, "groceries") },
+			{ type: "proposal", asked: 41, ...cardFor(ID2, "gift") },
+		],
+	);
+	assert.deepEqual(
+		calls.chats[0]?.tools.map((t) => t.function.name),
+		["categorise", "reply"],
+	);
+});
+
+test("picker is delivered as clarify", async () => {
+	const PICKER = "Which one: 50 000 Ft on 1 Dec or 50 000 Ft on 3 Nov?";
+	const moneyIn: AnyTool = {
+		kind: "write",
+		name: "money_in_set",
+		description: "What a payment in was",
+		args: z.object({ category: z.string() }),
+		card: async () => ({ picker: PICKER }),
+	};
+	const { calls, deps } = fakes({ tools: () => [moneyIn] }, [
+		round(call("money_in_set", { category: "salary" })),
+	]);
+	assert.equal(
+		await askMoosa("u1", "That 50 000 was my salary", deps, at, 3),
+		PICKER,
+	);
+	assert.deepEqual(sentAll(calls), [
+		{ type: "answer", body: PICKER, reason: "clarify" },
+	]);
+	assert.equal(calls.chats.length, 1);
+	const next = fakes(
+		{
+			thread: async () => [
+				mine(3, 60_000, "That 50 000 was my salary"),
+				{
+					seq: 4,
+					senderId: "moosa",
+					time: ago(50_000),
+					content: calls.sent[0],
+				},
+			],
+		},
+		[reply("Here it is to confirm.")],
+	);
+	await askMoosa("u1", "the one on 3 Nov", next.deps, at, 5);
+	assert.deepEqual(historyOf(next.calls), [
+		["user", "That 50 000 was my salary"],
+	]);
+	assert.equal(contextOf(next.calls).question, "the one on 3 Nov");
+	assert.ok(!JSON.stringify(next.calls.chats).includes("1 Dec"));
+});
+
+test("error delivers ASK_ERROR", async () => {
+	assert.equal(ASK_ERROR, "I couldn't reach my brain just now, try again.");
+	const down = fakes({ chat: throwing });
+	assert.equal(await askMoosa("u1", "Why?", down.deps, at), ASK_ERROR);
+	assert.deepEqual(sentAll(down.calls), [
+		{ type: "answer", body: ASK_ERROR, reason: "unavailable" },
+	]);
+	const invented = fakes({}, [
+		reply("You spent 9 999 Ft."),
+		reply("You spent 9 999 Ft."),
+	]);
+	assert.equal(await askMoosa("u1", "How much?", invented.deps, at), ASK_ERROR);
+	assert.equal(invented.calls.chats.length, 2);
 	const crash = fakes({
 		loadPack: async () => {
 			throw new Error("db down");
 		},
 	});
-	assert.equal(await askMoosa("u1", "Why?", crash.deps), ASK_FALLBACK);
-	assert.equal(sentBody(crash.calls), ASK_FALLBACK);
-	const undelivered = fakes({
-		deliver: async () => {
-			throw new Error("dotwire down");
+	assert.equal(await askMoosa("u1", "Why?", crash.deps, at), ASK_ERROR);
+	assert.equal(sentBody(crash.calls), ASK_ERROR);
+	assert.equal(crash.calls.chats.length, 0);
+	const hu = fakes({ chat: throwing });
+	const said = await askMoosa("u1", "Mennyit költöttem tegnap?", hu.deps, at);
+	assert.equal(said, inLang("hu", ASK_ERROR));
+	assert.notEqual(said, ASK_ERROR);
+});
+
+test("gates busy, too long and ai off are unchanged and reach no model", async () => {
+	const busy = Array.from({ length: ASK_LIMIT + 1 }, (_, i) => ({
+		seq: i + 1,
+		senderId: "u1",
+		time: ago(0),
+		content: "q",
+	}));
+	const gates: [Partial<AskDeps>, string, string, string][] = [
+		[{ thread: async () => busy }, "Why?", ASK_BUSY, "busy"],
+		[{}, "a".repeat(MOOSA_QUESTION_MAX + 1), ASK_TOO_LONG, "too_long"],
+		[{ aiOn: async () => false }, "Why?", ASK_AI_OFF, "ai_off"],
+	];
+	for (const [over, question, line, reason] of gates) {
+		const f = fakes(over);
+		assert.equal(await askMoosa("u1", question, f.deps, at), line);
+		assert.deepEqual(sentAll(f.calls), [
+			{ type: "answer", body: line, reason },
+		]);
+		assert.equal(f.calls.chats.length, 0);
+	}
+	const empty = fakes();
+	assert.equal(await askMoosa("u1", "   ", empty.deps, at), null);
+	assert.equal(empty.calls.sent.length + empty.calls.chats.length, 0);
+});
+
+test("with the AI switch off nothing is loaded", async () => {
+	const boom = async () => {
+		throw new Error("must not run");
+	};
+	const f = fakes({
+		aiOn: async () => false,
+		loadPack: boom,
+		chat: boom as unknown as typeof chatWithTools,
+		tools: () => {
+			throw new Error("must not run");
 		},
 	});
-	assert.match((await askMoosa("u1", "Why?", undelivered.deps)) ?? "", /4 890/);
+	assert.equal(await askMoosa("u1", "Why?", f.deps, at), ASK_AI_OFF);
 });
 
-test("the AI setting off, a long question and an empty one reach no model", async () => {
-	let decided = 0;
-	const counting = (async () => {
-		decided++;
-		return {} as Record<string, Answer>;
-	}) as unknown as AskDeps["decide"];
-	const aiOff = fakes({ aiOn: async () => false, decide: counting });
-	assert.equal(await askMoosa("u1", "Why?", aiOff.deps), ASK_AI_OFF);
-	const long = fakes({ decide: counting });
-	assert.equal(await askMoosa("u1", "a".repeat(301), long.deps), ASK_TOO_LONG);
-	const empty = fakes({ decide: counting });
-	assert.equal(await askMoosa("u1", "   ", empty.deps), null);
-	assert.equal(empty.calls.sent.length, 0);
-	assert.equal(decided, 0);
-	assert.equal(aiOff.calls.asked.length + long.calls.asked.length, 0);
-});
-
-test("the rate limit counts the user's own recent messages", async () => {
+test("the rate limit counts the user's own recent messages", () => {
 	const msg = (senderId: string, ago: number) => ({
 		senderId,
 		time: new Date(at.getTime() - ago).toISOString(),
@@ -697,44 +692,27 @@ test("the rate limit counts the user's own recent messages", async () => {
 		msg("u", ASK_WINDOW_MS + 1),
 	];
 	assert.equal(recentQuestions([...own, ...noise], "u", at), ASK_LIMIT);
-	assert.ok(recentQuestions([...own, ...noise], "u", at) <= ASK_LIMIT);
 	assert.ok(recentQuestions([...own, msg("u", 9)], "u", at) > ASK_LIMIT);
-	const busy = fakes({
-		thread: async () =>
-			Array.from({ length: ASK_LIMIT + 1 }, (_, i) => ({
-				seq: i + 1,
-				senderId: "u1",
-				time: ago(0),
-				content: "q",
-			})),
-	});
-	assert.equal(await askMoosa("u1", "Why?", busy.deps, at), ASK_BUSY);
-	assert.equal(busy.calls.asked.length, 0);
 });
 
 test("every outcome carries its reason", async () => {
-	const reasonOf = async (over: Partial<AskDeps>, q = "Why?") => {
-		const f = fakes(over);
+	const reasonOf = async (
+		over: Partial<AskDeps>,
+		rounds?: Round[],
+		q = "Why?",
+	) => {
+		const f = fakes(over, rounds);
 		await askMoosa("u1", q, f.deps, at);
 		return sent(f.calls).reason;
 	};
 	assert.equal(await reasonOf({}), "answered");
-	assert.equal(await reasonOf({ aiOn: async () => false }), "ai_off");
-	assert.equal(await reasonOf({}, "a".repeat(301)), "too_long");
-	assert.equal(await reasonOf({ decide: topic("advice") }), "advice");
-	assert.equal(await reasonOf({ decide: topic("other") }), "off_topic");
-	assert.equal(await reasonOf({ ask: async () => null }), "unavailable");
 	assert.equal(
-		await reasonOf({
-			ask: async () => ({
-				kind: "answer",
-				body: "You spent 9 999 Ft.",
-				lookup: NO_LOOKUP,
-				action: NO_ACTION,
-			}),
-		}),
-		"blocked",
+		await reasonOf({}, [reply("Which purchase do you mean, Wolt or Lidl?")]),
+		"clarify",
 	);
+	assert.equal(await reasonOf({ aiOn: async () => false }), "ai_off");
+	assert.equal(await reasonOf({}, undefined, "a".repeat(301)), "too_long");
+	assert.equal(await reasonOf({}, []), "unavailable");
 	assert.equal(
 		await reasonOf({
 			loadPack: async () => {
@@ -745,166 +723,90 @@ test("every outcome carries its reason", async () => {
 	);
 });
 
-test("a made-up claim is told what the data shows, not that it is off topic", async () => {
-	const f = fakes({
-		ask: async () => ({
-			kind: "unsupported_claim",
-			body: "x",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
+test("only suggestions that fit are delivered, at most 3", async () => {
+	const long = "x".repeat(MOOSA_QUESTION_MAX + 1);
+	const { calls, deps } = fakes({}, [
+		reply(ANSWER, ["And last week?", long, "Where did I spend most?"]),
+	]);
+	await askMoosa("u1", "Why?", deps, at);
+	assert.deepEqual(sent(calls).suggestions, [
+		"And last week?",
+		"Where did I spend most?",
+	]);
+	const none = fakes({}, [reply(ANSWER, [long])]);
+	await askMoosa("u1", "Why?", none.deps, at);
+	assert.ok(!("suggestions" in JSON.parse(none.calls.sent[0] ?? "{}")));
+});
+
+test("a card or an answer that does not fit its shape is not sent", async () => {
+	const bad: AnyTool = {
+		...categorise,
+		card: async () => ({
+			card: { ...cardFor(ID1, "groceries"), title: "t".repeat(400) },
 		}),
+	};
+	const f = fakes({ tools: () => [bad] }, [
+		round(call("categorise", { purchase: "p1", category: "groceries" })),
+		reply("Here it is to confirm."),
+	]);
+	await askMoosa("u1", "that was groceries", f.deps, at);
+	assert.deepEqual(sentAll(f.calls), [
+		{ type: "answer", body: ASK_ERROR, reason: "unavailable" },
+	]);
+	const list = fakes({}, [reply("1. a\n".repeat(241))]);
+	await askMoosa("u1", "list it", list.deps, at);
+	assert.deepEqual(sentAll(list.calls), [
+		{ type: "answer", body: ASK_ERROR, reason: "unavailable" },
+	]);
+});
+
+test("a failed delivery still returns the answer", async () => {
+	const { deps } = fakes({
+		deliver: async () => {
+			throw new Error("dotwire down");
+		},
 	});
-	assert.equal(
-		await askMoosa("u1", "i spent 1000000 on sides today", f.deps, at),
-		ASK_NOT_IN_DATA,
-	);
-	assert.equal(sent(f.calls).reason, "not_in_data");
-	const echo = fakes({
-		ask: async () => ({
-			kind: "answer",
-			body: "You spent 1000000 on sides.",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		}),
-	});
-	// #224 D9: refused twice, the answer comes from the report, never the echo.
-	const echoed = await askMoosa(
+	assert.match((await askMoosa("u1", "Why?", deps, at)) ?? "", /4 890/);
+});
+
+test("the log line says how the turn went and holds no words", async (t) => {
+	const spending: AnyTool = {
+		kind: "read",
+		name: "spending",
+		description: "Spending over a period",
+		args: z.object({}),
+		run: async () => ({ total: "61 200 Ft" }),
+	};
+	const info = t.mock.method(console, "info", () => {});
+	const { deps } = fakes({ tools: () => [spending] }, [
+		round(call("spending")),
+		reply("You spent 61 200 Ft at Wolt."),
+	]);
+	await askMoosa("u1", "how much at wolt", deps, at);
+	await askMoosa("u1", "how much at wolt", fakes({ chat: throwing }).deps, at);
+	await askMoosa(
 		"u1",
-		"i spent 1000000 on sides today",
-		echo.deps,
+		"how much at wolt",
+		fakes({ aiOn: async () => false }).deps,
 		at,
 	);
-	assert.ok(!echoed?.includes("1000000"));
-	const earlier = fakes({
-		thread: async () => [
-			mine(1, 60_000, "i spent 1000000 on sides today"),
-			mine(2, 0, "so?"),
-		],
-		ask: async () => ({
-			kind: "answer",
-			body: "That 1000000 was a lot.",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		}),
-	});
-	const followUp = await askMoosa("u1", "so?", earlier.deps, at, 2);
-	assert.ok(!followUp?.includes("1000000"));
-});
-
-test("today gets a set reply with what was spent so far", async () => {
-	const f = fakes({
-		ask: async () => ({
-			kind: "today_pending",
-			body: "x",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		}),
-	});
-	const body = await askMoosa("u1", "why was i in the red today", f.deps, at);
-	assert.equal(
-		body,
-		"Today isn't scored yet; that happens once the day is over. So far you've spent 2 300 Ft today.",
-	);
-	assert.equal(sent(f.calls).reason, "today_pending");
-	assert.equal(
-		todayPending({
-			...pack,
-			now: { ...pack.now, spentToday: { amount: "0.00", currency: "HUF" } },
-		} as never),
-		"Today isn't scored yet; that happens once the day is over.",
-	);
-});
-
-test("no data never asks the user to hand something over", async () => {
-	const asks = fakes({
-		ask: async () => ({
-			kind: "no_data",
-			body: "Could you share yesterday's review?",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		}),
-	});
-	assert.equal(await askMoosa("u1", "Why?", asks.deps, at), ASK_NO_DATA);
-	assert.equal(sent(asks.calls).reason, "no_data");
-	const plain = fakes({
-		ask: async () => ({
-			kind: "no_data",
-			body: "I can't see your rent, only everyday purchases.",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		}),
-	});
+	const lines = info.mock.calls
+		.map((c) => c.arguments.join(" "))
+		.filter((l) => /^\[moosa\] ask \S+ by=/.test(l));
+	assert.equal(lines.length, 3);
 	assert.match(
-		(await askMoosa("u1", "Rent?", plain.deps, at)) ?? "",
-		/can't see your rent/,
+		lines[0] ?? "",
+		/^\[moosa\] ask answered by=model steps=2 tools=spending ms=\d+$/,
 	);
-});
-
-test("suggestions come from what the data holds", () => {
-	assert.deepEqual(suggestionsFor(pack), [
-		"Why did yesterday score the way it did?",
-		"How much room do I have left for food delivery?",
-		"How did this week go?",
-	]);
-	assert.deepEqual(suggestionsFor(buildPack(now, null, [], [])), [
-		"How much have I spent today?",
-	]);
-	assert.deepEqual(
-		suggestionsFor(
-			buildPack({ ...now, spentToday: null } as NowContext, null, [], []),
-		),
-		[],
+	assert.match(
+		lines[1] ?? "",
+		/^\[moosa\] ask unavailable by=error steps=1 tools= ms=\d+$/,
 	);
-});
-
-test("the limit suggestion reads the subject as words and respects the length cap", () => {
-	const withSubject = (subject: string) =>
-		buildPack(
-			now,
-			{
-				...review,
-				goalCheckIns: [{ ...(review.goalCheckIns[0] as object), subject }],
-			} as unknown as DailyReview,
-			[],
-			[],
-		);
-	assert.ok(
-		suggestionsFor(withSubject("fast_food")).includes(
-			"How much room do I have left for fast food?",
-		),
+	assert.match(
+		lines[2] ?? "",
+		/^\[moosa\] ask ai_off by=gate steps=0 tools= ms=\d+$/,
 	);
-	assert.ok(
-		!suggestionsFor(withSubject("a".repeat(MOOSA_QUESTION_MAX))).some((q) =>
-			q.startsWith("How much room"),
-		),
-	);
-});
-
-test("a refusal offers questions that work, an answer does not", async () => {
-	const off = fakes({ decide: topic("other") });
-	await askMoosa("u1", "Tell me a joke", off.deps, at);
-	assert.deepEqual(sent(off.calls).suggestions, suggestionsFor(pack));
-	const fine = fakes();
-	await askMoosa("u1", "Why?", fine.deps, at);
-	assert.ok(!("suggestions" in JSON.parse(fine.calls.sent[0])));
-	const gate = fakes({ aiOn: async () => false });
-	await askMoosa("u1", "Why?", gate.deps, at);
-	assert.ok(!("suggestions" in JSON.parse(gate.calls.sent[0])));
-});
-
-test("a refusal with no chips leaves the suggestions key out", async () => {
-	const bare = buildPack(
-		{ ...now, spentToday: null } as NowContext,
-		null,
-		[],
-		[],
-	);
-	const off = fakes({
-		decide: topic("other"),
-		loadPack: async () => ({ pack: bare, refs: NO_REFS }),
-	});
-	await askMoosa("u1", "Tell me a joke", off.deps, at);
-	assert.ok(!("suggestions" in JSON.parse(off.calls.sent[0])));
+	assert.ok(!lines.some((l) => /wolt/i.test(l)));
 });
 
 test("history can be built with another room's turn mapper", () => {
@@ -1023,161 +925,6 @@ const withWolt = (): Awaited<ReturnType<AskDeps["loadPack"]>> => ({
 		]),
 	},
 });
-const actReply = (over: Partial<AskReply["action"]>) => ({
-	kind: "act" as const,
-	body: "Got it, saved.",
-	lookup: NO_LOOKUP,
-	action: { ...NO_ACTION, ...over },
-});
-
-test("an action is delivered as a card that names the question", async () => {
-	const f = fakes({
-		loadPack: async () => withWolt(),
-		ask: async () =>
-			actReply({ type: "purchase_context", ref: "p2", contextKind: "planned" }),
-	});
-	const out = await askMoosa(
-		"u1",
-		"yesterday's Wolt was planned",
-		f.deps,
-		at,
-		41,
-	);
-	assert.equal(out, "Save this?");
-	assert.equal(f.calls.sent.length, 1);
-	const card = moosaProposalSchema.parse(JSON.parse(f.calls.sent[0] ?? ""));
-	assert.equal(card.asked, 41);
-	assert.equal(card.title, "Wolt \u00b7 4 890 Ft \u00b7 yesterday");
-});
-
-const NO_CHANGE = {
-	what: "payment" as const,
-	ref: null,
-	category: null,
-	group: null,
-	mine: null,
-	amount: null,
-	date: null,
-	merchant: null,
-	feel: null,
-	tags: null,
-};
-
-test("a change goes to the change step and comes back as its cards", async () => {
-	const changeInputs: Record<string, unknown>[] = [];
-	const f = fakes({
-		loadPack: async () => withWolt(),
-		ask: async () => actReply({ type: "change" }),
-		change: async (input) => {
-			changeInputs.push(input);
-			return {
-				changes: [
-					{ ...NO_CHANGE, what: "payment", ref: "p2", category: "gift" },
-				],
-				followUp: null,
-			};
-		},
-	});
-	const out = await answerFor("u1", "yesterday's Wolt was a gift", f.deps, at);
-	assert.equal(out.cards?.length, 1);
-	assert.equal(out.cards?.[0]?.detail, "Food delivery → Gift");
-	assert.deepEqual(Object.keys(changeInputs[0] ?? {}).sort(), [
-		"categories",
-		"groups",
-		"history",
-		"purchases",
-		"question",
-		"today",
-	]);
-	const down = await answerFor(
-		"u1",
-		"yesterday's Wolt was a gift",
-		fakes({
-			loadPack: async () => withWolt(),
-			ask: async () => actReply({ type: "change" }),
-			change: async () => null,
-		}).deps,
-		at,
-	);
-	assert.equal(down.body, ASK_FALLBACK);
-	assert.equal(down.reason, "unavailable");
-});
-
-test("a reply to Moosa's money-in question goes straight to the change step", async () => {
-	let asked = false;
-	let words: unknown;
-	const f = fakes({
-		thread: async () => [
-			mine(3, 60_000, "That 50 000 was my salary"),
-			{
-				seq: 4,
-				senderId: "moosa",
-				time: ago(50_000),
-				content: JSON.stringify({
-					type: "answer",
-					body: "Which one: 50 000 Ft on 1 Dec or 50 000 Ft on 3 Nov?",
-					reason: "clarify",
-				}),
-			},
-		],
-		ask: async () => {
-			asked = true;
-			return null;
-		},
-		change: async (input) => {
-			words = input.question;
-			return { changes: [], followUp: null };
-		},
-	});
-	const out = await answerFor("u1", "the one on 3 Nov", f.deps, at, 5);
-	assert.equal(asked, false);
-	assert.equal(words, "That 50 000 was my salary the one on 3 Nov");
-	assert.equal(out.reason, "clarify");
-});
-
-test("a reply to Moosa's own question skips the topic check", async () => {
-	const clarify = {
-		seq: 4,
-		senderId: "moosa",
-		time: ago(50_000),
-		content: JSON.stringify({
-			type: "answer",
-			body: "Which purchase do you mean?",
-			reason: "clarify",
-		}),
-	};
-	const f = fakes({
-		thread: async () => [mine(3, 60_000, "that was planned"), clarify],
-		decide: (async () => {
-			throw new Error("decide must not run");
-		}) as unknown as AskDeps["decide"],
-	});
-	await askMoosa("u1", "the Wolt one", f.deps, at, 5);
-	assert.equal(f.calls.asked.length, 1);
-});
-
-test("the topic check sees only the user's earlier words", async () => {
-	let earlier: unknown;
-	const f = fakes({
-		thread: async () => [
-			mine(1, 60_000, "that was planned"),
-			moosa(2, 50_000, "Which purchase do you mean? Lidl today."),
-		],
-		decide: (async (a: { state: { earlier: string[] } }) => {
-			earlier = a.state.earlier;
-			return {
-				topic: {
-					type: "choice",
-					choice: "own",
-					confidence: 0.9,
-					probabilities: {},
-				},
-			};
-		}) as unknown as AskDeps["decide"],
-	});
-	await askMoosa("u1", "ok", f.deps, at, 3);
-	assert.deepEqual(earlier, ["that was planned"]);
-});
 
 test("a tap is not a question", () => {
 	const taps = Array.from({ length: 9 }, (_, i) => ({
@@ -1227,7 +974,10 @@ test("a tap is not a question", () => {
 			from: "moosa",
 			text: "Save this? Wolt \u00b7 4 890 Ft \u00b7 yesterday (Planned it)",
 		},
-		{ from: "moosa", text: "Saved." },
+		{
+			from: "moosa",
+			text: "(The user confirmed the card, it is done: Saved.)",
+		},
 	]);
 });
 
@@ -1286,288 +1036,6 @@ test("do and undo taps, money-in details and the money-in question stay out of t
 	);
 });
 
-test("with the AI switch off nothing is loaded", async () => {
-	const boom = async () => {
-		throw new Error("must not run");
-	};
-	const f = fakes({ aiOn: async () => false, loadPack: boom, ask: boom });
-	assert.equal(await askMoosa("u1", "Why?", f.deps, at), ASK_AI_OFF);
-});
-
-const octoberRow = (id: string, amount: string, day: string) => ({
-	id,
-	amount,
-	currency: "HUF",
-	shop: "Wolt",
-	category: "delivery",
-	occurredAt: new Date(`${day}T18:00:00Z`),
-	dateOnly: false,
-	fixedCost: false,
-});
-const octoberData = {
-	rows: [
-		octoberRow("o1", "40000.00", "2026-10-10"),
-		octoberRow("o2", "21240.00", "2026-10-20"),
-	],
-	firstDay: "2026-10-01",
-	days: new Map(),
-	specialDays: [],
-};
-
-const lookupReply = (): AskReply => ({
-	kind: "lookup",
-	body: "x",
-	lookup: { ...NO_LOOKUP, what: "purchases" },
-	action: NO_ACTION,
-});
-
-test("a lookup is run and the model answers from what was found", async () => {
-	const replies: AskReply[] = [
-		lookupReply(),
-		{
-			kind: "answer",
-			body: "2 orders, 61 240 Ft in all.",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		},
-	];
-	const f = fakes({ reportData: async () => octoberData });
-	f.deps.ask = async (input) => {
-		f.calls.asked.push(input);
-		return replies.shift() ?? null;
-	};
-	await askMoosa("u1", "what did I spend in October?", f.deps, at);
-	assert.equal(sent(f.calls).body, "2 orders, 61 240 Ft in all.");
-	assert.equal(f.calls.asked[1].lookupDone, true);
-	const found = f.calls.asked[1].found as { count: number; spent: string };
-	assert.equal(found.count, 2);
-	assert.equal(found.spent, "61 240 Ft");
-});
-
-test("a second lookup is answered from the report in code (#224)", async () => {
-	const f = fakes({ reportData: async () => octoberData });
-	f.deps.ask = async (input) => {
-		f.calls.asked.push(input);
-		return lookupReply();
-	};
-	await askMoosa("u1", "what did I spend in October?", f.deps, at);
-	assert.equal(sent(f.calls).reason, "answered");
-	assert.match(sent(f.calls).body, /^From 1–31 October you spent 61 240 Ft/);
-	assert.equal(f.calls.asked.length, 2);
-	const none = fakes();
-	none.deps.ask = async () => lookupReply();
-	await askMoosa("u1", "what's the weather like", none.deps, at);
-	assert.equal(sent(none.calls).body, ASK_NO_DATA);
-});
-
-test("a number that is in neither the pack nor what was found is blocked", async () => {
-	const replies: AskReply[] = [
-		lookupReply(),
-		{
-			kind: "answer",
-			body: "99 999 Ft in all.",
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		},
-	];
-	const f = fakes({ reportData: async () => octoberData });
-	f.deps.ask = async () => replies.shift() ?? null;
-	await askMoosa("u1", "what did I spend in October?", f.deps, at);
-	// #224 D9: blocked, retried, then answered from the report in code.
-	assert.ok(!sent(f.calls).body.includes("99 999"));
-	assert.match(sent(f.calls).body, /61 240 Ft/);
-	const off = fakes();
-	off.deps.ask = async () => ({
-		kind: "answer",
-		body: "99 999 Ft in all.",
-		lookup: NO_LOOKUP,
-		action: NO_ACTION,
-	});
-	await askMoosa("u1", "tell me a story", off.deps, at);
-	assert.equal(sent(off.calls).reason, "blocked");
-	assert.equal(sent(off.calls).body, ASK_FALLBACK);
-});
-
-test("a card after the question ends the clarify reply", async () => {
-	const decided: number[] = [];
-	const f = fakes({
-		thread: async () => [
-			mine(3, 90_000, "that was planned"),
-			{
-				seq: 4,
-				senderId: "moosa",
-				time: ago(80_000),
-				content: JSON.stringify({
-					type: "answer",
-					body: "Which purchase do you mean?",
-					reason: "clarify",
-				}),
-			},
-			{
-				seq: 5,
-				senderId: "moosa",
-				time: ago(50_000),
-				content: JSON.stringify({
-					type: "result",
-					seq: 4,
-					ok: true,
-					body: "Saved.",
-					action: "purchase_context",
-				}),
-			},
-		],
-		decide: (async () => {
-			decided.push(1);
-			return {
-				topic: {
-					type: "choice",
-					choice: "own",
-					confidence: 0.9,
-					probabilities: {},
-				},
-			};
-		}) as unknown as AskDeps["decide"],
-	});
-	await askMoosa("u1", "and the Lidl one?", f.deps, at, 6);
-	assert.equal(decided.length, 1);
-});
-
-const lookupAsk = (over: Partial<AskReply["lookup"]> = {}) => ({
-	kind: "lookup" as const,
-	body: "",
-	lookup: {
-		...NO_LOOKUP,
-		what: "purchases" as const,
-		category: "delivery",
-		...over,
-	},
-	action: NO_ACTION,
-});
-const answerReply = (body: string) => ({
-	kind: "answer" as const,
-	body,
-	lookup: NO_LOOKUP,
-	action: NO_ACTION,
-});
-
-test("the words fix the lookup dates, even when the model sent none or wrong ones", async () => {
-	for (const sentDates of [
-		{ from: null, to: null },
-		{ from: "2026-01-01", to: "2026-01-31" },
-	]) {
-		// #224: a purchases lookup is answered with a report for that period.
-		const seen: Record<string, unknown>[] = [];
-		let calls = 0;
-		const f = fakes({
-			ask: async (input) => {
-				if (input.found) seen.push(input.found as Record<string, unknown>);
-				return ++calls === 1
-					? lookupAsk(sentDates)
-					: answerReply("Delivery was quiet.");
-			},
-		});
-		await askMoosa(
-			"u1",
-			"what did I spend on delivery last month?",
-			f.deps,
-			at,
-		);
-		assert.equal(seen.length, 1);
-		assert.equal(seen[0]?.from, "2026-11-01");
-		assert.equal(seen[0]?.to, "2026-11-30");
-	}
-});
-
-test("a lookup whose words name no range keeps the model's dates", async () => {
-	const seen: Record<string, unknown>[] = [];
-	let calls = 0;
-	const f = fakes({
-		ask: async (input) => {
-			if (input.found) seen.push(input.found as Record<string, unknown>);
-			return ++calls === 1
-				? lookupAsk({ from: "2026-11-10", to: "2026-11-12" })
-				: answerReply("Delivery was quiet.");
-		},
-	});
-	await askMoosa("u1", "how much on delivery on the 10th", f.deps, at);
-	assert.equal(seen[0]?.from, "2026-11-10");
-	assert.equal(seen[0]?.to, "2026-11-12");
-});
-
-const goalClarify = (body: string, reason = "clarify") => ({
-	seq: 4,
-	senderId: "moosa",
-	time: ago(50_000),
-	content: JSON.stringify({ type: "answer", body, reason }),
-});
-const noData = {
-	kind: "no_data" as const,
-	body: "",
-	lookup: NO_LOOKUP,
-	action: NO_ACTION,
-};
-const juneGoal = {
-	type: "save_toward",
-	originalWords: "x",
-	target: { amount: "100000", currency: "HUF" },
-	by: "2027-06-30",
-} as const;
-
-test("a reply to a goal follow-up goes to the goal drafter, not the no-data line", async () => {
-	let drafted = 0;
-	const f = fakes({
-		thread: async () => [
-			mine(3, 60_000, "I want to save 100k"),
-			goalClarify("By when would you like to save 100 000 Ft?"),
-		],
-		ask: async () => noData,
-		draft: async () => {
-			drafted++;
-			return { goals: [juneGoal] };
-		},
-	});
-	const out = await answerFor("u1", "by the end of June", f.deps, at, 5);
-	assert.equal(drafted, 1);
-	assert.notEqual(out.body, ASK_NO_DATA);
-	assert.ok(out.cards?.length);
-});
-
-test("the goal drafter also runs when the model is down after a goal follow-up", async () => {
-	let drafted = 0;
-	const f = fakes({
-		thread: async () => [
-			goalClarify("By when would you like to save 100 000 Ft?"),
-		],
-		ask: async () => null,
-		draft: async () => {
-			drafted++;
-			return { goals: [juneGoal] };
-		},
-	});
-	await answerFor("u1", "by the end of June", f.deps, at, 5);
-	assert.equal(drafted, 1);
-});
-
-test("after a clarify that is not about a goal, no_data stays the no-data line", async () => {
-	for (const body of [
-		"Which purchase do you mean? The latest is Wolt.",
-		ASK_WHICH_KIND,
-	]) {
-		let drafted = 0;
-		const f = fakes({
-			thread: async () => [goalClarify(body)],
-			ask: async () => noData,
-			draft: async () => {
-				drafted++;
-				return { goals: [juneGoal] };
-			},
-		});
-		const out = await answerFor("u1", "by the end of June", f.deps, at, 5);
-		assert.equal(drafted, 0);
-		assert.equal(out.body, ASK_NO_DATA);
-	}
-});
-
 test("guardAnswer: numbers inside ISO dates in the facts are no licence, clock times are", () => {
 	const facts = { today: "2026-12-05", recent: [{ time: "21:40" }] };
 	assert.ok(!guardAnswer("That was in 2026.", facts));
@@ -1580,18 +1048,6 @@ test("shortAmounts reads k, m and e as plain numbers", () => {
 	assert.deepEqual(shortAmounts("1.5m"), ["1500000"]);
 	assert.deepEqual(shortAmounts("20e"), ["20000"]);
 	assert.deepEqual(shortAmounts("nothing here"), []);
-});
-
-test("a goal follow-up may write the amount in full when the question said 100k", async () => {
-	const f = fakes({
-		ask: async () => goalAct(),
-		draft: async () => ({
-			followUp: "By when would you like to save 100 000 Ft?",
-		}),
-	});
-	const out = await answerFor("u1", "save 100k by june", f.deps, at);
-	assert.equal(out.by, "mistral");
-	assert.equal(out.body, "By when would you like to save 100 000 Ft?");
 	assert.ok(guardAnswer("Save 100 000 Ft.", { question: "save 100k" }));
 });
 
@@ -1617,7 +1073,7 @@ test("calendar switch off: no calendar facts in the pack", () => {
 const viewingAt = (over: Record<string, unknown> = {}) =>
 	askEnvelope("was this planned?", {
 		screen: "purchase",
-		label: "Wolt \u00b7 9 999 Ft",
+		label: "Wolt · 9 999 Ft",
 		...over,
 	});
 
@@ -1637,11 +1093,15 @@ test("an ask envelope reaches the model as its text, and history never shows JSO
 	]);
 	const { calls, deps } = fakes({ thread: async () => thread });
 	await askMoosa("u1", env, deps, at, 5);
-	assert.equal(calls.asked[0].question, "was this planned?");
-	assert.deepEqual(calls.asked[0].viewing, {
+	assert.equal(contextOf(calls).question, "was this planned?");
+	assert.deepEqual(contextOf(calls).viewing, {
 		screen: "purchase",
-		label: "Wolt \u00b7 9 999 Ft",
+		label: "Wolt · 9 999 Ft",
 	});
+	assert.deepEqual(historyOf(calls), [
+		["user", "why so much?"],
+		["assistant", "Delivery went over."],
+	]);
 	assert.equal(recentQuestions([mine(1, 0, env)], "u1", at), 1);
 });
 
@@ -1677,9 +1137,9 @@ test("a viewed purchase in recent keeps its ref and the date passes through", as
 		at,
 	);
 	assert.equal(looked, 0);
-	assert.deepEqual(calls.asked[0].viewing, {
+	assert.deepEqual(contextOf(calls).viewing, {
 		screen: "purchase",
-		label: "Wolt \u00b7 9 999 Ft",
+		label: "Wolt · 9 999 Ft",
 		purchase: "p2",
 		date: "2026-12-04",
 	});
@@ -1698,11 +1158,11 @@ test("a transaction that isn't the user's is ignored", async () => {
 	});
 	await askMoosa("u1", viewingAt({ transactionId: OTHER_ID }), deps, at);
 	assert.deepEqual(asked, [["u1", OTHER_ID]]);
-	assert.deepEqual(calls.asked[0].viewing, {
+	assert.deepEqual(contextOf(calls).viewing, {
 		screen: "purchase",
-		label: "Wolt \u00b7 9 999 Ft",
+		label: "Wolt · 9 999 Ft",
 	});
-	assert.equal((calls.asked[0].recent as unknown[]).length, 1);
+	assert.equal((contextOf(calls).recent as unknown[]).length, 1);
 });
 
 const older: ViewedRow = {
@@ -1719,64 +1179,82 @@ const older: ViewedRow = {
 	said: null,
 } as unknown as ViewedRow;
 
+const planned = (seen: ToolCtx[]): AnyTool => ({
+	kind: "write",
+	name: "purchase_context",
+	description: "Why a purchase was made",
+	args: z.object({ purchase: z.string() }),
+	card: async (a: { purchase: string }, ctx: ToolCtx) => {
+		seen.push(ctx);
+		const p = ctx.refs.purchases.get(a.purchase);
+		return p
+			? {
+					card: {
+						body: "Save this?",
+						title: p.title,
+						detail: "Planned it",
+						confirm: "Save it",
+						action: {
+							type: "purchase_context",
+							transactionId: p.id,
+							kind: "planned",
+							note: null,
+						},
+					},
+				}
+			: { ask: "Which purchase do you mean?" };
+	},
+});
+
 test("a viewed purchase outside recent is loaded from the user's rows and can be acted on", async () => {
-	const { calls, deps } = fakes({
-		loadPack: async () => withWolt(),
-		findPurchase: async () => ({
-			...older,
-			occurredAt: new Date("2026-12-03T15:30:00.000Z"),
-		}),
-		ask: async (input) => {
-			calls.asked.push(input);
-			return actReply({
-				type: "purchase_context",
-				ref: "v2",
-				contextKind: "planned",
-			});
+	const seen: ToolCtx[] = [];
+	const { calls, deps } = fakes(
+		{
+			loadPack: async () => withWolt(),
+			findPurchase: async () => ({
+				...older,
+				occurredAt: new Date("2026-12-03T15:30:00.000Z"),
+			}),
+			tools: () => [planned(seen)],
 		},
-	});
-	const out = await askMoosa(
-		"u1",
-		viewingAt({ transactionId: OTHER_ID }),
-		deps,
-		at,
-		9,
+		[
+			round(call("purchase_context", { purchase: "v2" })),
+			reply("Here it is to confirm."),
+		],
 	);
-	const input = calls.asked[0];
-	assert.equal((input.viewing as { purchase?: string }).purchase, "v2");
-	const added = (input.recent as { ref: string; amount: string }[]).at(-1);
+	await askMoosa("u1", viewingAt({ transactionId: OTHER_ID }), deps, at, 9);
+	const context = contextOf(calls);
+	assert.equal((context.viewing as { purchase?: string }).purchase, "v2");
+	const added = (context.recent as { ref: string; amount: string }[]).at(-1);
 	assert.deepEqual([added?.ref, added?.amount], ["v2", "12500.00"]);
-	assert.equal(out, "Save this?");
-	const card = moosaProposalSchema.parse(JSON.parse(calls.sent[0] ?? ""));
+	assert.equal(seen[0]?.refs.purchases.get("v2")?.settled, false);
+	const card = moosaProposalSchema.parse(JSON.parse(calls.sent[1] ?? ""));
+	assert.equal(card.asked, 9);
 	assert.equal(card.action.type, "purchase_context");
 	assert.equal(
 		card.action.type === "purchase_context" && card.action.transactionId,
 		OTHER_ID,
 	);
+	assert.equal(NO_REFS.purchases.size, 0);
 });
 
 test("an older viewed purchase is settled, and its amount is a fact but the label's is not", async () => {
-	const { deps } = fakes({
-		loadPack: async () => withWolt(),
-		findPurchase: async () => older,
-		ask: async () =>
-			actReply({ type: "purchase_context", ref: "v2", contextKind: "planned" }),
-	});
-	assert.notEqual(
-		await askMoosa("u1", viewingAt({ transactionId: OTHER_ID }), deps, at),
-		"Save this?",
-	);
-	const say = (body: string) =>
-		fakes({
+	const seen: ToolCtx[] = [];
+	const { deps } = fakes(
+		{
 			loadPack: async () => withWolt(),
 			findPurchase: async () => older,
-			ask: async () => ({
-				kind: "answer" as const,
-				body,
-				lookup: NO_LOOKUP,
-				action: NO_ACTION,
-			}),
-		}).deps;
+			tools: () => [planned(seen)],
+		},
+		[round(call("purchase_context", { purchase: "v2" })), reply("Here it is.")],
+	);
+	await askMoosa("u1", viewingAt({ transactionId: OTHER_ID }), deps, at);
+	assert.equal(seen[0]?.refs.purchases.get("v2")?.settled, true);
+	const say = (...bodies: string[]) =>
+		fakes(
+			{ loadPack: async () => withWolt(), findPurchase: async () => older },
+			bodies.map((b) => reply(b)),
+		).deps;
 	assert.equal(
 		await askMoosa(
 			"u1",
@@ -1787,12 +1265,17 @@ test("an older viewed purchase is settled, and its amount is a fact but the labe
 		"IKEA was 12 500 Ft.",
 	);
 	assert.equal(
-		await askMoosa("u1", viewingAt(), say("Wolt was 9 999 Ft."), at),
-		ASK_FALLBACK,
+		await askMoosa(
+			"u1",
+			viewingAt(),
+			say("Wolt was 9 999 Ft.", "Wolt was 9 999 Ft."),
+			at,
+		),
+		ASK_ERROR,
 	);
 });
 
-test("told words reach the model, a told lookup is run and answered", async () => {
+test("told words reach the model", async () => {
 	const line = {
 		ref: "w1",
 		words: "my half of the skiing trip",
@@ -1805,98 +1288,11 @@ test("told words reach the model, a told lookup is run and answered", async () =
 		told: [line],
 	});
 	assert.deepEqual(withTold.told, [line]);
-	const replies: AskReply[] = [
-		{
-			kind: "lookup",
-			body: "",
-			lookup: { ...NO_LOOKUP, what: "told", told: ["w1"] },
-			action: NO_ACTION,
-		},
-		answerReply("You spent 72 000 Ft on the ski trip."),
-	];
-	const f = fakes({
+	const { calls, deps } = fakes({
 		loadPack: async () => ({ pack: withTold, refs: NO_REFS }),
-		lookup: async () => ({ what: "told", count: 3, total: "72000.00" }),
 	});
-	f.deps.ask = async (input) => {
-		f.calls.asked.push(input);
-		return replies.shift() ?? null;
-	};
-	const out = await answerFor(
-		"u1",
-		"How much were my skiing expenses?",
-		f.deps,
-		at,
-	);
-	assert.equal(out.body, "You spent 72 000 Ft on the ski trip.");
-	assert.equal(out.reason, "answered");
-	assert.deepEqual(f.calls.asked[0].told, [line]);
-});
-
-test("a told question runs the told lookup even when the model picks purchases", async () => {
-	const line = {
-		ref: "w1",
-		words: "my half of the skiing trip",
-		about: "payments to a friend (3, 55 000 Ft)",
-	};
-	const pack = buildPack(now, review, week, [], [], {
-		at,
-		recent: [],
-		patterns: [],
-		told: [line],
-	});
-	const refs = {
-		...NO_REFS,
-		told: new Map([
-			[
-				"w1",
-				{
-					words: line.words,
-					purchases: ["a", "b", "c"],
-					moneyIn: [] as string[],
-				},
-			],
-		]),
-	};
-	const replies: AskReply[] = [
-		{
-			kind: "lookup",
-			body: "",
-			lookup: {
-				...NO_LOOKUP,
-				what: "purchases",
-				from: "2026-10-05",
-				to: "2026-12-05",
-			},
-			action: NO_ACTION,
-		},
-		answerReply("You spent 55 000 Ft on the ski trip."),
-	];
-	const asked: string[][] = [];
-	const f = fakes({
-		loadPack: async () => ({ pack, refs }),
-		lookup: (userId, lookup, when, r) =>
-			runLookup(userId, lookup, when, r, {
-				byIds: async (_u, ids) => {
-					asked.push(ids);
-					return [];
-				},
-				moneyIn: async () => [],
-			}),
-	});
-	f.deps.ask = async (input) => {
-		f.calls.asked.push(input);
-		return replies.shift() ?? null;
-	};
-	const out = await answerFor(
-		"u1",
-		"How much were my skiing expenses in the past couple of months?",
-		f.deps,
-		at,
-	);
-	assert.deepEqual(asked, [["a", "b", "c"]]);
-	assert.equal((f.calls.asked[1].found as { what: string }).what, "told");
-	assert.equal(out.body, "You spent 55 000 Ft on the ski trip.");
+	await askMoosa("u1", "How much were my skiing expenses?", deps, at);
+	assert.deepEqual(contextOf(calls).told, [line]);
 });
 
 test("no payee name reaches the model input", async () => {
@@ -1937,23 +1333,9 @@ test("no payee name reaches the model input", async () => {
 		loadPack: async () => ({ pack: labelled, refs: NO_REFS }),
 	});
 	await askMoosa("u1", "How much were my skiing expenses?", f.deps, at);
-	const input = JSON.stringify(f.calls.asked[0]);
+	const input = JSON.stringify(f.calls.chats);
 	assert.ok(!/Kovács|Anna/.test(input));
 	assert.match(input, /my half of the skiing trip/);
-});
-
-test("a no_data body that asks a question passes through", async () => {
-	const body =
-		"I can see your transport total, not the trip. Which payments were for it?";
-	const f = fakes({
-		ask: async () => ({
-			kind: "no_data",
-			body,
-			lookup: NO_LOOKUP,
-			action: NO_ACTION,
-		}),
-	});
-	assert.equal(await askMoosa("u1", "What about the trip?", f.deps, at), body);
 });
 
 test("your days reach the pack only with the calendar switch on (#239)", () => {
@@ -1980,4 +1362,93 @@ test("your days reach the pack only with the calendar switch on (#239)", () => {
 		"days" in buildPack(now, null, [], [], [], { ...more, days: null }),
 		false,
 	);
+});
+
+test("sorting purchases delivers an answer that opens the question deck", async () => {
+	const openDeck: AnyTool = {
+		kind: "write",
+		name: "open_deck",
+		description: "Open the deck",
+		args: z.object({}),
+		card: async () => ({ open: "questions" }),
+	};
+	const { calls, deps } = fakes({ tools: () => [openDeck] }, [
+		round(call("open_deck")),
+		reply("Swipe through them here."),
+	]);
+	await askMoosa("u1", "help me sort my purchases", deps, at, 7);
+	const [answer] = sentAll(calls);
+	assert.equal(moosaAnswerSchema.parse(answer).open, "questions");
+});
+
+test("history keeps an offer only on Moosa's latest turn", () => {
+	const thread = [
+		mine(1, 5 * 60_000, "how much at Cooltour Bar?"),
+		moosa(2, 4 * 60_000, "12 000 Ft. Want me to file Cooltour Bar under bars?"),
+		mine(3, 3 * 60_000, "how much at Wolt?"),
+		moosa(4, 2 * 60_000, "8 000 Ft. Should I set a delivery limit?"),
+	];
+	assert.deepEqual(recentHistory(thread, "u1", at), [
+		{ from: "user", text: "how much at Cooltour Bar?" },
+		{ from: "moosa", text: "12 000 Ft." },
+		{ from: "user", text: "how much at Wolt?" },
+		{ from: "moosa", text: "8 000 Ft. Should I set a delivery limit?" },
+	]);
+});
+
+test("the answer to the money in picker reaches the write tools with the question before it", async () => {
+	const PICKER = "Which one: 50 000 Ft on 1 Dec or 50 000 Ft on 3 Nov?";
+	const seen: ToolCtx[] = [];
+	const moneyIn: AnyTool = {
+		kind: "write",
+		name: "money_in_set",
+		description: "What a payment in was",
+		args: z.object({ category: z.string() }),
+		card: async (_a, ctx) => {
+			seen.push(ctx);
+			return { ask: "which?" };
+		},
+	};
+	const thread = [
+		mine(3, 60_000, "That 50 000 was my salary"),
+		moosa(4, 50_000, PICKER),
+	];
+	const next = fakes({ thread: async () => thread, tools: () => [moneyIn] }, [
+		round(call("money_in_set", { category: "salary" })),
+		reply("Which one do you mean?"),
+	]);
+	await askMoosa("u1", "the one on 3 Nov", next.deps, at, 5);
+	assert.equal(seen[0]?.earlier, "That 50 000 was my salary");
+	assert.equal(seen[0]?.question, "the one on 3 Nov");
+	assert.ok(!JSON.stringify(next.calls.chats).includes("1 Dec"));
+
+	const later = fakes(
+		{
+			thread: async () => [
+				...thread,
+				mine(5, 40_000, "the one on 3 Nov"),
+				moosa(6, 30_000, "Here it is to confirm."),
+			],
+			tools: () => [moneyIn],
+		},
+		[round(call("money_in_set", { category: "salary" })), reply("Okay.")],
+	);
+	await askMoosa("u1", "and what about rent", later.deps, at, 7);
+	assert.equal(seen[1]?.earlier, undefined);
+});
+
+test("cards made before the honest error are still delivered", async () => {
+	const { calls, deps } = fakes({ tools: () => [categorise] }, [
+		round(call("categorise", { purchase: "p1", category: "groceries" })),
+		reply("You spent 9 999 Ft."),
+		reply("You spent 9 999 Ft."),
+	]);
+	assert.equal(
+		await askMoosa("u1", "the Wolt one was groceries", deps, at, 8),
+		ASK_ERROR,
+	);
+	assert.deepEqual(sentAll(calls), [
+		{ type: "answer", body: ASK_ERROR, reason: "unavailable" },
+		{ type: "proposal", asked: 8, ...cardFor(ID1, "groceries") },
+	]);
 });

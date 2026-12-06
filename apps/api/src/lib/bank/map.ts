@@ -103,7 +103,20 @@ export function refHashes(entries: EbTransaction[]): string[] {
 	});
 }
 
-export type BankPurchase = Candidate & { refHash: string; pending: boolean };
+export type BankPurchase = Candidate & {
+	refHash: string;
+	pending: boolean;
+	/** The account's balance right after it, when the bank gives one (#307). */
+	balanceAfter: string | null;
+};
+
+/** The bank's balance after an entry, as a plain amount, or null. */
+export function balanceAfterOf(t: EbTransaction | undefined): string | null {
+	const raw = t?.balance_after_transaction?.amount;
+	if (raw === undefined || raw === null || raw === "") return null;
+	const n = Number(raw);
+	return Number.isFinite(n) ? n.toFixed(2) : null;
+}
 
 // A card payment shows as pending (or a hold) first, booked later. Cancelled,
 // rejected and scheduled entries are not purchases.
@@ -137,6 +150,7 @@ export function toPurchases(entries: EbTransaction[]): BankPurchase[] {
 			fixedCost: c.fixedCost || FIXED_CATEGORIES.has(known ?? ""),
 			refHash: refs[i] as string,
 			pending: PENDING.has(entries[i]?.status ?? ""),
+			balanceAfter: balanceAfterOf(entries[i]),
 		};
 	});
 }
@@ -150,6 +164,8 @@ export type BankIncome = {
 	payerKey: string;
 	category: string | null;
 	occurredAt: Date;
+	/** The account's balance right after it, when the bank gives one (#307). */
+	balanceAfter: string | null;
 };
 
 // Words that say what money in is; anything else is asked about (#199).
@@ -213,6 +229,7 @@ export function toIncomes(entries: EbTransaction[]): BankIncome[] {
 				payerKey,
 				category: saving ? "from_savings" : (rule?.[1] ?? null),
 				occurredAt: toInstant(day, "12:00"),
+				balanceAfter: balanceAfterOf(t),
 			},
 		];
 	});

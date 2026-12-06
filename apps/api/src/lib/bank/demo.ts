@@ -93,6 +93,7 @@ export function demoClient(
 						uid: `demo-${today}`,
 						currency: "HUF",
 						identification_hash: "moosa-test-account",
+						cash_account_type: "CACC",
 					},
 				],
 			};

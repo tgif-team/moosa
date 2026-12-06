@@ -154,7 +154,7 @@ const defaultDeps: ConfirmDeps = {
 		const { dotwire, inboxRoomId } = await import("../../dotwire");
 		const { messages } = await dotwire.getMessages(inboxRoomId(userId), {
 			asUserId: userId,
-			beforeSeq: seq + 1,
+			afterSeq: seq - 1,
 			limit: 1,
 		});
 		return messages.find((m) => m.seq === seq) ?? null;

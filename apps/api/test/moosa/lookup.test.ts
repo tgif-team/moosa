@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_LOOKUP, NO_REFS } from "../../src/lib/moosa/ask";
+import { NO_REFS } from "../../src/lib/moosa/ask";
 import {
 	clampRange,
+	NO_LOOKUP,
 	rangeFromWords,
 	rangeWords,
 	runLookup,
