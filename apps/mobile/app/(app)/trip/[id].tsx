@@ -214,7 +214,13 @@ function TripBody({ trip, onRemoved }: { trip: Trip; onRemoved: () => void }) {
 	}
 
 	const gap = trip.actual ? biggestGap(trip.actual) : null;
-	const purchases = [...trip.purchases].sort((a, b) =>
+	// A purchase just taken out keeps its place while its undo lasts, so
+	// nothing shifts under the finger and the undo is where the tap was.
+	const shown =
+		undo && !trip.purchases.some((p) => p.id === undo.id)
+			? [...trip.purchases, undo]
+			: trip.purchases;
+	const purchases = [...shown].sort((a, b) =>
 		b.occurredAt.localeCompare(a.occurredAt),
 	);
 
@@ -395,45 +401,50 @@ function TripBody({ trip, onRemoved }: { trip: Trip; onRemoved: () => void }) {
 					</Card>
 					{purchases.length > 0 ? (
 						<Group>
-							{purchases.map((p) => (
-								<GroupRow
-									key={p.id}
-									title={p.title}
-									detail={purchaseDay(p.occurredAt)}
-									trailing={
-										<View style={styles.paid}>
-											<Text variant="amount">{money(p.amount)}</Text>
-											{p.auto ? (
-												<SmallButton
-													label={tripCopy.notTrip}
-													a11y={tripCopy.notPart(trip.title)}
-													onPress={() => takeOut(p)}
-												/>
-											) : null}
-										</View>
-									}
-								/>
-							))}
+							{purchases.map((p) => {
+								const out = undo?.id === p.id;
+								return (
+									<GroupRow
+										key={p.id}
+										title={p.title}
+										detail={
+											out
+												? tripCopy.takenOut(trip.title)
+												: purchaseDay(p.occurredAt)
+										}
+										trailing={
+											<View
+												style={styles.paid}
+												accessibilityLiveRegion={out ? "polite" : undefined}
+											>
+												<Text variant="amount" tone={out ? "muted" : undefined}>
+													{money(p.amount)}
+												</Text>
+												{out ? (
+													<SmallButton
+														label={tripCopy.undo}
+														a11y={`Put ${p.title} back in ${trip.title}`}
+														strong
+														onPress={() => putBack(p)}
+													/>
+												) : (
+													<SmallButton
+														label={tripCopy.notTrip}
+														a11y={tripCopy.notPart(trip.title)}
+														onPress={() => takeOut(p)}
+													/>
+												)}
+											</View>
+										}
+									/>
+								);
+							})}
 						</Group>
 					) : (
 						<Text variant="label" tone="muted">
 							{tripCopy.noneYet}
 						</Text>
 					)}
-					{undo ? (
-						<View style={styles.undo} accessibilityLiveRegion="polite">
-							<Text variant="label" tone="muted" style={styles.flex}>
-								{`${tripCopy.takenOut(trip.title)} · `}
-								<Text variant="label">{undo.title}</Text>
-							</Text>
-							<SmallButton
-								label={tripCopy.undo}
-								a11y={`Put ${undo.title} back in ${trip.title}`}
-								strong
-								onPress={() => putBack(undo)}
-							/>
-						</View>
-					) : null}
 				</Section>
 			) : null}
 
@@ -521,7 +532,6 @@ const styles = StyleSheet.create({
 	smallSoft: { backgroundColor: colors.surfaceAlt },
 	pressed: { opacity: 0.6 },
 	spent: { gap: space.sm },
-	undo: { flexDirection: "row", alignItems: "center", gap: space.md },
 	paid: { alignItems: "flex-end", gap: 2 },
 	remove: { marginTop: space.xl, gap: space.sm },
 	center: { textAlign: "center" },
