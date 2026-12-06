@@ -23,6 +23,8 @@ import { colors, HERO_HEIGHT, radius, space } from "@/lib/theme";
 // by talking to Moosa: each card's "Adjust with Moosa" opens the one Moosa
 // with that goal in view. A trip's bucket (#269) sits in GoalsBucketSlot.
 
+const ORDER = { limit: 0, swap: 1, save_toward: 2 } as const;
+
 const EXAMPLES = ["Spend less on food delivery", "Save for a trip by summer"];
 
 export default function Goals() {
@@ -30,7 +32,10 @@ export default function Goals() {
 	const progress = useGoalProgress();
 	// The shell only shows the tabs once goals have loaded, so the list is here
 	// from the first frame; a failed refresh keeps showing the last good list.
-	const list = goals.data ?? [];
+	// Limits first: they move every day; savings move slowly.
+	const list = [...(goals.data ?? [])].sort(
+		(a, b) => ORDER[a.type] - ORDER[b.type],
+	);
 	const byId = new Map((progress.data ?? []).map((p) => [p.id, p]));
 	const today = isoToday();
 

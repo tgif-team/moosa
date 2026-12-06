@@ -186,9 +186,6 @@ function Trend({ p }: { p: Extract<GoalProgress, { type: "limit" }> }) {
 				Last {p.trend.length} {unit}
 			</Text>
 			<View style={styles.trend}>
-				<View
-					style={[styles.capLine, { bottom: Math.min(1, cap) * TREND_HEIGHT }]}
-				/>
 				{bars.map((h, i) => {
 					const now = i === bars.length - 1;
 					return (
@@ -220,6 +217,9 @@ function Trend({ p }: { p: Extract<GoalProgress, { type: "limit" }> }) {
 						</View>
 					);
 				})}
+				<View
+					style={[styles.capLine, { bottom: Math.min(1, cap) * TREND_HEIGHT }]}
+				/>
 			</View>
 		</View>
 	);
@@ -399,6 +399,7 @@ const styles = StyleSheet.create({
 	},
 	capLine: {
 		position: "absolute",
+		zIndex: 1,
 		left: 0,
 		right: 0,
 		marginBottom: 18,
