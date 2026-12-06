@@ -6,6 +6,7 @@ import {
 	useCallback,
 	useEffect,
 	useRef,
+	useState,
 } from "react";
 import {
 	Keyboard,
@@ -110,6 +111,7 @@ export function GlassSheet({
 }) {
 	const full = variant === "full";
 	const router = useRouter();
+	const [endWidth, setEndWidth] = useState(CLOSE);
 	const insets = useSafeAreaInsets();
 	const { height: screen } = useWindowDimensions();
 	const reduced = useReduceMotion();
@@ -254,22 +256,25 @@ export function GlassSheet({
 				>
 					<GestureDetector gesture={pan}>
 						<View style={styles.bar}>
-							<Pressable
-								onPress={() => close()}
-								accessibilityRole="button"
-								accessibilityLabel="Close"
-								style={({ pressed }) => [
-									styles.close,
-									pressed && styles.closePressed,
-								]}
-							>
-								<Icon
-									name="xmark"
-									size={16}
-									weight="semibold"
-									color={colors.onDark}
-								/>
-							</Pressable>
+							{/* As wide as the end side, so the title stays centred. */}
+							<View style={{ width: Math.max(CLOSE, endWidth) }}>
+								<Pressable
+									onPress={() => close()}
+									accessibilityRole="button"
+									accessibilityLabel="Close"
+									style={({ pressed }) => [
+										styles.close,
+										pressed && styles.closePressed,
+									]}
+								>
+									<Icon
+										name="xmark"
+										size={16}
+										weight="semibold"
+										color={colors.onDark}
+									/>
+								</Pressable>
+							</View>
 							{title ? (
 								<Text
 									variant="title"
@@ -281,7 +286,12 @@ export function GlassSheet({
 									{title}
 								</Text>
 							) : null}
-							{barEnd ?? <View style={styles.barEnd} />}
+							<View
+								style={styles.barEndSlot}
+								onLayout={(e) => setEndWidth(e.nativeEvent.layout.width)}
+							>
+								{barEnd ?? <View style={styles.barEnd} />}
+							</View>
 						</View>
 					</GestureDetector>
 					<OnDark.Provider value>
@@ -428,6 +438,7 @@ const styles = StyleSheet.create({
 	closePressed: { transform: [{ scale: 0.95 }], opacity: 0.8 },
 	barTitle: { flex: 1, textAlign: "center" },
 	barEnd: { width: CLOSE },
+	barEndSlot: { flexDirection: "row", justifyContent: "flex-end" },
 	fullBody: {
 		paddingHorizontal: space.screen,
 		paddingTop: space.sm,

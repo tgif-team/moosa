@@ -22,6 +22,7 @@ export { ScoreBar } from "./ScoreBar";
 export { ScoreColumn } from "./ScoreColumn";
 export { Screen } from "./Screen";
 export { Section } from "./Section";
+export { SPLIT_STRENGTH, SplitBar, SplitSwatch } from "./SplitBar";
 export { Stat } from "./Stat";
 export { Empty, ErrorState, Loading } from "./States";
 export {

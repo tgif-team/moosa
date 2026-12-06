@@ -16,6 +16,8 @@ export const addCopy = {
 	title: "Add",
 	purchase: "A purchase",
 	purchaseDetail: "Cash, or one your bank missed",
+	event: "An event",
+	eventDetail: "One your calendar missed, or one you're planning",
 	day: "How your day is going",
 	dayDetail: "A quick check-in, just for context",
 	dayDetailSaved: (feel: string) => `Today feels ${feel}. Tap to change`,

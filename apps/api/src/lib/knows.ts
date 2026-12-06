@@ -17,13 +17,24 @@ import {
 	PURCHASE_CONTEXT_LABELS,
 	type PurchaseContextKind,
 } from "@moosa/shared";
+import { recentCommitments } from "./commitments/service";
+import {
+	ADDED_DAYS,
+	type Added,
+	groupAddedEvents,
+	loadAdded,
+	sumAddedPurchases,
+	WEEK_DAYS,
+} from "./days/added";
 import { habitRows } from "./habits/store";
 import { userSummary } from "./import/history";
 import { formatMoney } from "./money";
 import { budgetFor } from "./money/budget";
 import { groupsFor, learnedPairs } from "./money/payment-reads";
 import { peopleFor } from "./money/store";
+import { shiftDay } from "./patterns/similar";
 import { dbPatternStore } from "./patterns/store";
+import { todayIn } from "./review/dates";
 
 export const ANSWERS_MIN = 3;
 export const ANSWERS_DAYS = 90;
@@ -59,6 +70,8 @@ export type KnowsInput = {
 	budget: Budget | null;
 	groups: { id: string; name: string; count: number; total: Money | null }[];
 	pairs: { shop: string; with: string | null; count: number }[];
+	/** #268: what the user added in Your days, as of `today`. */
+	days: { today: string; added: Added } | null;
 };
 
 const cut = (s: string, n: number) =>
@@ -264,6 +277,8 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 		}
 	}
 
+	if (input.days) lines.push(...daysLines(input.days.today, input.days.added));
+
 	const s = input.summary;
 	if (s?.currency && s.learning.stage !== "learning") {
 		const { currency } = s;
@@ -316,6 +331,83 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 	return { lines, asking };
 }
 
+const DAYS_SOURCE = "What you added in Your days.";
+const ADDED_EVENTS_MAX = 3;
+const TOLD_MAX = 3;
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const shortDate = (date: string) =>
+	`${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+const timesWord = (n: number) => (n === 1 ? "once" : `${n} times`);
+
+/** #268: events added outside the calendar, purchases typed in, sentences told. */
+export function daysLines(today: string, added: Added): KnowsLine[] {
+	const lines: KnowsLine[] = [];
+	const groups = groupAddedEvents(added.events, today)
+		.filter((g) => g.week >= 2 || g.month >= 3)
+		.slice(0, ADDED_EVENTS_MAX);
+	for (const g of groups) {
+		const title = cut(g.title, 60);
+		const recent = g.week >= 2;
+		lines.push({
+			id: `days:event:${g.title.toLowerCase().slice(0, 60)}`,
+			kind: "days",
+			text: recent
+				? `You added “${title}” ${timesWord(g.week)} this week. It wasn't in your calendar.`
+				: `You added “${title}” ${timesWord(g.month)} in the last ${ADDED_DAYS} days. It wasn't in your calendar.`,
+			evidence: recent
+				? `${timesWord(g.month)} in the last ${ADDED_DAYS} days`
+				: null,
+			source: DAYS_SOURCE,
+			effect: "Counts like a calendar event in your days and patterns.",
+			remove: null,
+			link: null,
+		});
+	}
+	const typed = sumAddedPurchases(
+		added.purchases,
+		shiftDay(today, -(ADDED_DAYS - 1)),
+		today,
+	);
+	if (typed?.count) {
+		const week = sumAddedPurchases(
+			added.purchases,
+			shiftDay(today, -(WEEK_DAYS - 1)),
+			today,
+		);
+		const n = typed.count;
+		lines.push({
+			id: "days:purchases",
+			kind: "days",
+			text: `You added ${n} ${n === 1 ? "purchase" : "purchases"} by hand in the last ${ADDED_DAYS} days, ${formatMoney(typed.total, typed.currency)} in all.`,
+			evidence: cut(
+				[
+					week?.count ? `${week.count} this week` : "",
+					`latest: ${[...new Set(typed.whats)].slice(0, 3).join(", ")}`,
+				]
+					.filter(Boolean)
+					.join(", "),
+				120,
+			),
+			source: DAYS_SOURCE,
+			effect: null,
+			remove: null,
+			link: null,
+		});
+	}
+	for (const [i, t] of added.told.slice(0, TOLD_MAX).entries())
+		lines.push({
+			id: `days:told:${i}`,
+			kind: "days",
+			text: cut(`You told Moosa: “${t.words.trim()}”`, 200),
+			evidence: shortDate(t.date),
+			source: DAYS_SOURCE,
+			effect: "Moosa uses it for that day.",
+			remove: null,
+			link: null,
+		});
+	return lines;
+}
+
 export type KnowsDeps = {
 	[K in keyof KnowsInput]: (userId: string) => Promise<KnowsInput[K]>;
 };
@@ -358,6 +450,10 @@ const defaults: KnowsDeps = {
 			total: g.totals[0] ?? null,
 		})),
 	pairs: learnedPairs,
+	days: async (userId) => {
+		const today = todayIn(new Date());
+		return { today, added: await loadAdded(userId, today, TOLD_MAX) };
+	},
 };
 
 const EMPTY: KnowsInput = {
@@ -370,11 +466,14 @@ const EMPTY: KnowsInput = {
 	budget: null,
 	groups: [],
 	pairs: [],
+	days: null,
 };
 
 export async function knowsFor(
 	userId: string,
-	deps: Partial<KnowsDeps> = {},
+	deps: Partial<KnowsDeps> & {
+		commitments?: typeof recentCommitments;
+	} = {},
 ): Promise<KnowsResponse> {
 	const use = { ...defaults, ...deps };
 	const names = Object.keys(EMPTY) as (keyof KnowsInput)[];
@@ -389,7 +488,30 @@ export async function knowsFor(
 			}
 		}),
 	);
-	return buildKnows(
+	const knows = buildKnows(
 		Object.fromEntries(names.map((n, i) => [n, values[i]])) as KnowsInput,
 	);
+	// #266: the steps you answered on Today, and how they went.
+	const promised = await (deps.commitments ?? recentCommitments)(userId).catch(
+		(error: unknown) => {
+			console.warn("[knows] commitments not read", error);
+			return [];
+		},
+	);
+	return {
+		...knows,
+		lines: [
+			...promised.map((c) => ({
+				id: `commitment:${c.id}`,
+				kind: "commitment" as const,
+				text: c.text.slice(0, 200),
+				evidence: c.evidence,
+				source: "Moosa's step on Today",
+				effect: null,
+				remove: null,
+				link: null,
+			})),
+			...knows.lines,
+		],
+	};
 }
