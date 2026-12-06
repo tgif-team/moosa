@@ -91,7 +91,7 @@ export function PersonPicker({
 					{moneyCopy.guess(categoryLabel(guess.category), guess.why)}
 				</Text>
 			) : null}
-			{aidsOpen ? (
+			{aidsOpen && direction === "out" && !saved ? (
 				<View style={styles.aids}>
 					{aids.data?.purchases.map((aid) => {
 						const l = aidLines(aid);

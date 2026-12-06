@@ -13,7 +13,6 @@ import {
 	REVIEW_TIME_ZONE,
 } from "./display";
 
-/** The quick answers, in order, for money out or in; the guess goes first. */
 export function choicesFor(direction: Direction, guess?: CategoryGuess | null) {
 	const list =
 		direction === "out"
@@ -48,7 +47,6 @@ function dayLabel(iso: string): string {
 	return `${p.weekday} ${p.day} ${p.month}`;
 }
 
-/** One remembered purchase as up to three plain lines. */
 export function aidLines(aid: MemoryAid) {
 	const date = dayLabel(aid.occurredAt);
 	const when = [
