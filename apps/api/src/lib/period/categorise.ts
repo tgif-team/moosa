@@ -2,11 +2,11 @@
 // from shops the merchant list doesn't know ("Gozsdu Bar", "Foodpanda",
 // "IKEA") would all read as "Other", and "where it went" would say nothing.
 // Before a period is counted, each such shop gets a category once: by its
-// own words first, then by the category model, and the answer is saved on
-// every purchase from that shop. A payee that reads like a person, or one the
-// user answered about, is never sent anywhere: "Who's this?" asks the user.
+// own words, and the answer is saved on
+// every purchase from that shop. Nothing here calls an AI: shops the words
+// don't know go to the shared categoriser (#253), which keeps to the user's
+// AI setting.
 import { CATEGORY_PRESETS } from "@moosa/shared";
-import { type Answer, decide } from "../decide";
 import { fold } from "../import/normalise";
 import { looksLikePerson } from "../money/store";
 
@@ -66,31 +66,6 @@ export type AskModel = (
 	name: string,
 ) => Promise<{ category: string; confidence: number } | null>;
 
-/** The category model's guess for one shop name, null when it isn't sure. */
-export const askModel: AskModel = async (name) => {
-	const { category } = await decide({
-		state: { merchant: name },
-		questions: {
-			category: {
-				type: "choice",
-				instructions:
-					"Which spending category does this shop or service from a Hungarian bank statement belong to?",
-				criteria: Object.fromEntries(CATEGORY_PRESETS.map((c) => [c, null])),
-			},
-		},
-		fallback: {
-			category: {
-				type: "choice",
-				choice: "other",
-				confidence: 0,
-				probabilities: {},
-			},
-		},
-	});
-	const a = category as Extract<Answer, { type: "choice" }>;
-	return { category: a.choice, confidence: a.confidence };
-};
-
 export const MODEL_MIN_CONFIDENCE = 0.5;
 export const MODEL_MAX_SHOPS = 12;
 export const MODEL_BUDGET_MS = 3000;
@@ -102,7 +77,8 @@ export const MODEL_BUDGET_MS = 3000;
  */
 export async function sortShops(
 	shops: Unsorted[],
-	ask: AskModel = askModel,
+	/** The model step; the period screen passes none (#253 shares one). */
+	ask: AskModel,
 	budgetMs = MODEL_BUDGET_MS,
 ): Promise<Map<string, string>> {
 	const out = new Map<string, string>();

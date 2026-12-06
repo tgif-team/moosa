@@ -19,6 +19,7 @@ import {
 	type PeriodUnit,
 	type PurchaseContextKind,
 } from "@moosa/shared";
+import { fillSharedLater } from "../categorise/shared";
 import { FIXED_CATEGORIES, fold } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
 import { keyOf, labelsOf, looksLikePerson } from "../money/store";
@@ -252,6 +253,7 @@ async function loadDays(
  * saved on their purchases so every screen agrees from then on.
  */
 async function sortUnsorted(
+	userId: string,
 	txs: PeriodTx[],
 	deps: { sort?: typeof sortShops } = {},
 ) {
@@ -263,9 +265,13 @@ async function sortUnsorted(
 		shops.set(t.key, s);
 	}
 	if (shops.size === 0) return;
+	// Words only here: the AI step is the shared one (#253), which keeps to
+	// the user's AI setting and asks each shop once for everyone.
 	const sorted = await (deps.sort ?? sortShops)(
 		[...shops].map(([key, s]) => ({ key, name: s.name })),
+		async () => null,
 	).catch(() => new Map<string, string>());
+	if (sorted.size < shops.size) fillSharedLater(userId);
 	for (const [key, category] of sorted) {
 		const ids = shops.get(key)?.ids ?? [];
 		if (ids.length === 0) continue;
@@ -301,7 +307,7 @@ export async function getPeriod(
 		loadLooks(userId),
 		loadDays(userId, from, through),
 	]);
-	await sortUnsorted(txs);
+	await sortUnsorted(userId, txs);
 	const said = await loadSaid(
 		userId,
 		txs.filter((t) => t.date >= from).map((t) => t.id),
