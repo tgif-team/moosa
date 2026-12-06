@@ -234,6 +234,6 @@ Monday weekly report against your 3-week averages, a slower 14-day trend label t
 
 ## Saved money and saving goals
 
-- **"Saved / invested" is left out of the score** like "Not spending": money moved to a vault or broker is neither a purchase nor a reward.
+- **"Saved / invested" is left out of the score** like a person payment marked "Not spending" (both are fixed-cost categories, so they are not flexible spending): money moved to a vault or broker is neither a purchase nor a reward.
 - **Saving goals show progress** ("On track" / "Behind") and never move the score. A goal whose saving is in another currency stays untracked.
-- **"Don't remember" counts like "Other"** in every rule above.
+- **"Don't remember" counts like "Other" when Moosa looks for habits and patterns:** it is not a category those rules count. In the score and in goal checks it is not treated as "Other".
