@@ -35,6 +35,7 @@ import { draftGoals } from "../goal-draft";
 import { confirmedHabits } from "../habits/store";
 import { FIXED_CATEGORIES } from "../import/normalise";
 import { localDay } from "../import/values";
+import type { chatWithTools } from "../llm";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
 import { budgetFor, budgetForAi } from "../money/budget";
@@ -61,6 +62,7 @@ import {
 	WHICH_MONEY_IN,
 	WHICH_PURCHASE,
 } from "./act";
+import { runAgent } from "./agent";
 import {
 	CHANGE_TASK,
 	CHANGE_WHAT,
@@ -104,6 +106,9 @@ import {
 } from "./report";
 import { loadReportData } from "./report-load";
 import { loadTold, type ToldLine, type ToldLink, toldRefsFor } from "./told";
+import { readTools } from "./tools/read";
+import type { AnyTool } from "./tools/types";
+import { writeTools } from "./tools/write";
 
 export const ASK_LIMIT = 8;
 /** #224 D10: the strongest Mistral model writes the answer. */
@@ -116,7 +121,7 @@ export const ASK_BUDGET_MS = 25_000;
 export const ASK_WINDOW_MS = 10 * 60_000;
 export const TOPIC_CONFIDENCE = 0.7;
 /** The stored answer's own limit (moosaAnswerSchema). */
-const MAX_ANSWER_CHARS = 600;
+const MAX_ANSWER_CHARS = 1200;
 
 export const ASK_GOAL_CLARIFY = "What would you like to change, and by when?";
 export const ASK_FALLBACK =
@@ -130,6 +135,7 @@ export const ASK_BUSY =
 export const ASK_TOO_LONG = "That's a long one. Can you ask it in a sentence?";
 export const ASK_AI_OFF =
 	'I can only answer while "Let the AI read your purchase details" is on in Settings.';
+export const ASK_ERROR = "I couldn't reach my brain just now, try again.";
 
 export const ASK_NOT_IN_DATA =
 	"I don't see that in your purchases. I can only go by what's in your data.";
@@ -541,9 +547,9 @@ export type ThreadMessage = {
 };
 export type HistoryTurn = { from: "user" | "moosa"; text: string };
 
-export const HISTORY_GAP_MS = 5 * 60_000;
-export const HISTORY_MAX_TURNS = 6;
-export const HISTORY_MAX_CHARS = 1200;
+export const HISTORY_GAP_MS = 30 * 60_000;
+export const HISTORY_MAX_TURNS = 10;
+export const HISTORY_MAX_CHARS = 4000;
 
 function turnOf(m: ThreadMessage, userId: string): HistoryTurn | null {
 	const card = parseMoosaCard(m.content);
@@ -730,33 +736,15 @@ export type Loaded = {
 export type AskDeps = {
 	thread: (userId: string) => Promise<ThreadMessage[]>;
 	aiOn: (userId: string) => Promise<boolean>;
-	decide: typeof decide;
 	loadPack: (userId: string, at: Date) => Promise<Loaded>;
-	ask: (
-		input: Record<string, unknown>,
-	) => Promise<z.infer<typeof askSchema> | null>;
-	lookup: (
-		userId: string,
-		lookup: AskReply["lookup"],
-		at: Date,
-		refs: AskRefs,
-	) => Promise<Record<string, unknown>>;
 	deliver: (userId: string, content: string) => Promise<unknown>;
-	draft: typeof draftGoals;
-	change: (input: Record<string, unknown>) => Promise<ChangeReply | null>;
 	/** One purchase of this user's, or null when it isn't theirs or is gone. */
 	findPurchase: (
 		userId: string,
 		transactionId: string,
 	) => Promise<ViewedRow | null>;
-	/** #224: purchases and day facts for a period report. */
-	reportData: (
-		userId: string,
-		from: string,
-		to: string,
-		daysFrom: string,
-		calendar: boolean,
-	) => Promise<ReportData>;
+	tools: () => AnyTool[];
+	chat?: typeof chatWithTools;
 };
 
 export type ViewedRow = PurchaseRow & { said: PackPurchase["said"] };
@@ -1012,28 +1000,10 @@ export async function loadPack(userId: string, at: Date): Promise<Loaded> {
 const defaults: AskDeps = {
 	thread: fetchThread,
 	aiOn: aiUsesPurchaseDetails,
-	decide,
 	loadPack,
-	ask: (input) =>
-		askOrNull({
-			task: ASK_TASK,
-			input,
-			schema: askSchema,
-			model: ASK_MODEL,
-			budgetMs: ASK_BUDGET_MS,
-		}),
-	lookup: runLookup,
-	draft: draftGoals,
-	change: (input) =>
-		askOrNull({
-			task: CHANGE_TASK,
-			input,
-			schema: changeSchema,
-			model: ASK_MODEL,
-		}),
 	deliver: deliverAsMoosa,
 	findPurchase,
-	reportData: loadReportData,
+	tools: () => [...readTools(), ...writeTools()],
 };
 
 /** The real dependencies, for the live-model benchmark runner. */
@@ -1046,10 +1016,11 @@ const topicFallback = {
 export type AskOutcome = {
 	body: string;
 	reason: MoosaAnswerReason;
-	by: "gate" | "clef" | "mistral" | "guard" | "error" | "rules";
+	by: "model" | "gate" | "error" | "code";
+	steps: number;
+	tools: string[];
+	suggestions?: string[];
 	cards?: MoosaCard[];
-	/** #224 D8: what this user can ask next, from their own data. */
-	chips?: string[];
 };
 
 export const asksUser = (body: string) =>
@@ -1071,17 +1042,26 @@ const HU_LINES: Record<string, string> = {
 	[ASK_AI_OFF]:
 		'Csak akkor tudok válaszolni, ha a Beállításokban be van kapcsolva a „Let the AI read your purchase details".',
 	[ASK_GOAL_CLARIFY]: "Mit szeretnél megváltoztatni, és mikorra?",
+	[ASK_ERROR]: "Most nem sikerült elérnem az agyamat, próbáld újra.",
 };
 
 export const inLang = (lang: Lang, line: string): string =>
 	lang === "hu" ? (HU_LINES[line] ?? line) : line;
+
+const failed = (lang: Lang, steps = 0, tools: string[] = []): AskOutcome => ({
+	body: inLang(lang, ASK_ERROR),
+	reason: "unavailable",
+	by: "error",
+	steps,
+	tools,
+});
 
 /** At most `MAX_ANSWER_CHARS`: whole sentences dropped from the end. */
 function clip(text: string): string {
 	let out = text.trim();
 	while (out.length > MAX_ANSWER_CHARS) {
 		const cut = out.slice(0, -1).lastIndexOf(". ");
-		if (cut <= 0) return out.slice(0, MAX_ANSWER_CHARS - 1).trimEnd() + "…";
+		if (cut <= 0) return `${out.slice(0, MAX_ANSWER_CHARS - 1).trimEnd()}…`;
 		out = out.slice(0, cut + 1);
 	}
 	return out;
@@ -1162,292 +1142,67 @@ export async function answerFor(
 	at: Date,
 	seq?: number,
 	viewing: MoosaViewing | null = null,
-): Promise<AskOutcome & { pack?: AskPack }> {
+): Promise<AskOutcome> {
 	const lang = languageOf(question);
-	const say = (line: string) => inLang(lang, line);
+	const gate = (line: string, reason: MoosaAnswerReason): AskOutcome => ({
+		body: inLang(lang, line),
+		reason,
+		by: "gate",
+		steps: 0,
+		tools: [],
+	});
 	const thread = await d.thread(userId);
 	if (recentQuestions(thread, userId, at) > ASK_LIMIT)
-		return { body: say(ASK_BUSY), reason: "busy", by: "gate" };
+		return gate(ASK_BUSY, "busy");
 	if (question.length > MOOSA_QUESTION_MAX)
-		return { body: say(ASK_TOO_LONG), reason: "too_long", by: "gate" };
-	if (!(await d.aiOn(userId)))
-		return { body: say(ASK_AI_OFF), reason: "ai_off", by: "gate" };
+		return gate(ASK_TOO_LONG, "too_long");
+	if (!(await d.aiOn(userId))) return gate(ASK_AI_OFF, "ai_off");
 	const history = recentHistory(thread, userId, at, seq);
-	const topicSkipped = repliesToClarify(thread, seq);
-	const goalReply = repliesToGoalClarify(thread, seq);
-	const today = todayIn(at);
-	const userTurns = history.filter((t) => t.from === "user").map((t) => t.text);
-	const { period } = askedPeriod(question, userTurns, today);
-	const range = dataRange(period, today);
-	// A short follow-up ("and in October?", "why?") keeps the topic of the
-	// user's last question.
-	const lastAsked = userTurns.at(-1);
-	const own =
-		ownDataQuestion(question, today) ||
-		(lastAsked !== undefined &&
-			!adviceLike(question) &&
-			ownDataQuestion(lastAsked, today) &&
-			isFollowUp(question));
-	const [answers, loaded, data] = await Promise.all([
-		topicSkipped
-			? topicFallback
-			: d.decide({
-					state: {
-						message: question,
-						earlier: userTurns,
-					},
-					questions: {
-						topic: {
-							type: "choice",
-							instructions:
-								'A user wrote this message to their personal money companion. What is the message about? earlier holds the previous messages of the conversation, for context only: a short follow-up like "why?" continues their topic.',
-							criteria: {
-								own: "their own spending, purchases, goals, limits, how much room or budget they have left, score, habits or how their days went, or a statement about their own spending, even an unlikely one",
-								goal: "wants to set up, change or remove a goal or spending limit, says they want to spend less or save toward something, or asks for saving tips, a saving plan or how much to save",
-								advice:
-									"asks for advice on investing, loans, financial products, health, or what to buy",
-								other: "anything else",
-							},
-						},
-					},
-					fallback: topicFallback,
-				}),
-		d.loadPack(userId, at),
-		d.reportData(userId, range.from, today, range.daysFrom, true).catch(() => {
-			console.warn("[moosa] report not read");
-			return null;
-		}),
-	]);
-	// #236: what the user had open, resolved from their own data.
-	const viewed = await withViewing(userId, viewing, loaded, at, d.findPurchase);
-	const { pack } = viewed;
-	const facts = factsOf(pack);
-	const refs: AskRefs = {
-		...viewed.refs,
-		purchases: new Map(viewed.refs.purchases),
-	};
-	const calendar = loaded.calendar !== false;
-	const refFor = reportRefs(refs, today);
-	const lastUser = userTurns.at(-1);
-	const ownPeriod = periodFromWords(question, today);
-	const focusOf = (rows: ReportRow[]) =>
-		focusIn(question, rows) ??
-		// A follow-up ("and in October?") keeps what the last question was about.
-		(lastUser && isFollowUp(question) ? focusIn(lastUser, rows) : null);
-	const report: Report | null = data
-		? buildReport(period, data, {
-				today,
+	const loaded = await d.loadPack(userId, at);
+	const { pack, refs } = await withViewing(
+		userId,
+		viewing,
+		loaded,
+		at,
+		d.findPurchase,
+	);
+	const out = await runAgent(
+		{
+			ctx: {
+				userId,
+				at,
+				today: todayIn(at),
 				lang,
-				refFor,
-				focus: focusOf(data.rows),
-				calendar,
-			})
-		: null;
-	const chips = data ? chipsFor(data, today, lang, question) : undefined;
-	const out = (
-		body: string,
-		reason: MoosaAnswerReason,
-		by: AskOutcome["by"],
-	): AskOutcome & { pack?: AskPack } => ({
-		body,
-		reason,
-		by,
-		pack,
-		...(chips && { chips }),
-	});
-	// #224 D9: the report's own answer, when the model can't give one.
-	const fromReport = () =>
-		own && report
-			? out(clip(templateAnswer(report, lang)), "answered", "rules")
-			: null;
-	const { choice, confidence } = answers.topic;
-	const sure = confidence >= TOPIC_CONFIDENCE;
-	const clefGoal = sure && choice === "goal";
-	// #224: a plain question about the user's own money is never turned away.
-	if (!own && sure && choice === "advice")
-		return out(say(ASK_NO_ADVICE), "advice", "clef");
-	if (!own && sure && choice === "other")
-		return out(say(ASK_REDIRECT), "off_topic", "clef");
-	const base = {
-		question,
-		history,
-		language: lang,
-		...pack,
-		...(report && { report }),
-	};
-	const fromActed = (acted: Acted) => {
-		if ("line" in acted) return out(say(acted.line), acted.reason, "mistral");
-		const [first] = acted.cards;
-		return first
-			? { ...out(first.body, "answered", "mistral"), cards: acted.cards }
-			: out(say(ASK_FALLBACK), "blocked", "guard");
-	};
-	const changeIt = async (words: string) =>
-		fromActed(
-			await changeFor(
-				{ userId, question: words, history, pack, refs, at },
-				{ ask: d.change, thread: d.thread },
-			),
-		);
-	const earlier = moneyInAsked(thread, userId, seq);
-	if (earlier !== null) return changeIt(`${earlier} ${question}`);
-	let input: Record<string, unknown> = base;
-	let drafted = await d.ask(input);
-	// #253: a question that matches what the user told Moosa reads it.
-	const toldRefs = toldRefsFor(question, pack.told ?? []);
-	if (
-		drafted &&
-		toldRefs.length > 0 &&
-		(drafted.kind === "no_data" ||
-			(drafted.kind === "lookup" && drafted.lookup.what !== "told"))
-	)
-		drafted = {
-			...drafted,
-			kind: "lookup",
-			lookup: { ...NO_LOOKUP, what: "told", told: toldRefs },
-		};
-	let allowed: unknown = { pack: facts, report };
-	if (drafted?.kind === "lookup" && drafted.lookup.what !== "none") {
-		const asked = drafted.lookup;
-		let found: Record<string, unknown> | null = null;
-		if (asked.what === "purchases") {
-			const words = rangeFromWords(question, today);
-			const p = words
-				? lookupPeriod(words.from, words.to, today)
-				: lookupPeriod(asked.from, asked.to, today);
-			console.info(
-				"[moosa] lookup purchases",
-				p.from,
-				p.to,
-				words ? "dates:words" : asked.from ? "dates:model" : "dates:default",
-				asked.category ?? "-",
-				asked.merchant ? "merchant" : "-",
-			);
-			const r = dataRange(p, today);
-			const more = await d
-				.reportData(userId, r.from, today, r.daysFrom, true)
-				.catch(() => null);
-			if (more) {
-				const focus = asked.category
-					? ({ what: "category", key: asked.category } as const)
-					: asked.merchant
-						? ({ what: "shop", name: asked.merchant } as const)
-						: focusOf(more.rows);
-				found = {
-					what: "purchases",
-					...buildReport(p, more, { today, lang, refFor, focus, calendar }),
-				};
-			}
-		}
-		if (!found) {
-			console.info(
-				"[moosa] lookup",
-				asked.what,
-				asked.from ?? "-",
-				asked.to ?? "-",
-			);
-			found = await d.lookup(userId, asked, at, refs);
-		}
-		allowed = { pack: facts, report, found };
-		input = { ...base, lookupDone: true, found };
-		drafted = await d.ask(input);
-	}
-	const userGoals = [...refs.goals.values()];
-	const draftIt = async () => {
-		const result = await d.draft(question, localDate(at), history);
-		if ("followUp" in result) {
-			const said = result.followUp.trim();
-			if (
-				!guardAnswer(said, { pack: facts, question, history }) ||
-				asksUser(said)
-			)
-				return out(say(ASK_GOAL_CLARIFY), "clarify", "guard");
-			return out(said, /\?$/.test(said) ? "clarify" : "answered", "mistral");
-		}
-		const acted = goalCards(result.goals, userGoals);
-		if ("line" in acted) return out(acted.line, acted.reason, "mistral");
-		const [first] = acted.cards;
-		return first
-			? { ...out(first.body, "answered", "mistral"), cards: acted.cards }
-			: out(say(ASK_FALLBACK), "blocked", "guard");
-	};
-	// #224 D9: a refused answer gets one more try, told why; then the report.
-	const checked = async (body: string, reason: MoosaAnswerReason) => {
-		const why =
-			guardWhy(body, allowed) ??
-			(asksUser(body) ? "it asks the user to share something" : null);
-		if (why === null) return out(body.trim(), reason, "mistral");
-		console.info("[moosa] guard", why.split(":")[0]);
-		const again = await d.ask({
-			...input,
-			refused: {
-				answer: body,
-				why: `${why}. Use only numbers written in report or found, exactly as written, in at most 4 short sentences.`,
+				calendar: loaded.calendar !== false,
+				question,
+				history,
+				pack: factsOf(pack),
+				refs: { ...refs, purchases: new Map(refs.purchases) },
 			},
-		});
-		if (
-			again &&
-			(again.kind === "answer" || again.kind === "no_data") &&
-			guardWhy(again.body, allowed) === null &&
-			!asksUser(again.body)
-		)
-			return out(
-				again.body.trim(),
-				again.kind === "no_data" ? "no_data" : "answered",
-				"mistral",
-			);
-		return reason === "no_data"
-			? out(say(ASK_NO_DATA), "no_data", "guard")
-			: (fromReport() ?? out(say(ASK_FALLBACK), "blocked", "guard"));
-	};
-	if (!drafted)
-		return clefGoal || goalReply
-			? draftIt()
-			: (fromReport() ?? out(say(ASK_FALLBACK), "unavailable", "mistral"));
-	// #197: after "By when…?", a reply the model can't place ("by the end of
-	// June") is the rest of the goal: the goal drafter reads it with history.
-	if (
-		goalReply &&
-		(["no_data", "off_topic", "unsupported_claim", "lookup"].includes(
-			drafted.kind,
-		) ||
-			(drafted.kind === "act" && drafted.action.type === "none"))
-	)
-		return draftIt();
-	switch (drafted.kind) {
-		case "off_topic":
-			return own
-				? (fromReport() ?? out(say(ASK_REDIRECT), "off_topic", "mistral"))
-				: out(say(ASK_REDIRECT), "off_topic", "mistral");
-		case "lookup":
-			return fromReport() ?? out(say(ASK_NO_DATA), "no_data", "mistral");
-		case "act": {
-			if (drafted.action.type === "none")
-				return (
-					(own ? fromReport() : null) ??
-					out(say(ASK_FALLBACK), "blocked", "guard")
-				);
-			if (drafted.action.type === "goal_draft") return draftIt();
-			if (drafted.action.type === "change") return changeIt(question);
-			return fromActed(
-				proposalsFor(drafted.action, {
-					question,
-					pack,
-					refs,
-					goals: userGoals,
-					history,
-				}),
-			);
-		}
-		case "unsupported_claim":
-			return out(say(ASK_NOT_IN_DATA), "not_in_data", "mistral");
-		case "today_pending":
-			return out(todayPending(pack, lang), "today_pending", "mistral");
-		case "no_data":
-			return checked(drafted.body, "no_data");
-		default:
-			return checked(drafted.body, "answered");
+			tools: d.tools(),
+			context: { language: lang, ...pack },
+		},
+		{ chat: d.chat },
+	);
+	const { steps, tools } = out;
+	if (out.by === "error") {
+		console.warn("[moosa] ask failed", out.why.split(":")[0]);
+		return failed(lang, steps, tools);
 	}
+	if (out.by === "code")
+		return { body: out.body, reason: "clarify", by: "code", steps, tools };
+	const body = out.body.trim();
+	return {
+		body,
+		reason: body.endsWith("?") ? "clarify" : "answered",
+		by: "model",
+		steps,
+		tools,
+		suggestions: out.suggestions
+			.filter((s) => s.length > 0 && s.length <= MOOSA_QUESTION_MAX)
+			.slice(0, 3),
+		cards: out.cards,
+	};
 }
 
 export async function askMoosa(
@@ -1461,56 +1216,46 @@ export async function askMoosa(
 	const { text, viewing } = parseUserMessage(content);
 	const question = text.trim();
 	if (!question) return null;
-	let outcome: AskOutcome & { pack?: AskPack };
+	const start = Date.now();
+	const lang = languageOf(question);
+	const asked = seq ?? 0;
+	let outcome: AskOutcome;
 	try {
 		outcome = await answerFor(userId, question, d, at, seq, viewing);
 	} catch (e) {
 		console.warn("[moosa] ask failed", e instanceof Error ? e.name : "error");
-		outcome = {
-			body: inLang(languageOf(question), ASK_FALLBACK),
-			reason: "unavailable",
-			by: "error",
-		};
+		outcome = failed(lang);
 	}
+	const answerOf = (o: AskOutcome): MoosaAnswer => ({
+		type: "answer",
+		body: o.body,
+		reason: o.reason,
+		...(o.suggestions?.length ? { suggestions: o.suggestions } : {}),
+	});
 	if (
+		!moosaAnswerSchema.safeParse(answerOf(outcome)).success ||
 		outcome.cards?.some(
 			(card) =>
-				!moosaProposalSchema.safeParse({
-					type: "proposal",
-					asked: seq ?? 0,
-					...card,
-				}).success,
+				!moosaProposalSchema.safeParse({ type: "proposal", asked, ...card })
+					.success,
 		)
 	)
-		outcome = {
-			body: inLang(languageOf(question), ASK_FALLBACK),
-			reason: "blocked",
-			by: "guard",
-		};
-	const { body, reason, by, pack } = outcome;
-	console.info("[moosa] ask", reason, by);
+		outcome = failed(lang, outcome.steps, outcome.tools);
+	const { reason, by, steps, tools } = outcome;
+	console.info(
+		`[moosa] ask ${reason} by=${by} steps=${steps} tools=${tools.join(",")} ms=${Date.now() - start}`,
+	);
 	try {
-		if (outcome.cards) {
-			for (const card of outcome.cards)
-				await d.deliver(
-					userId,
-					JSON.stringify({ type: "proposal", asked: seq ?? 0, ...card }),
-				);
-		} else {
-			const answer: MoosaAnswer = { type: "answer", body, reason };
-			// #224 D8: after every answer, what this user can ask next.
-			const chips =
-				(outcome.chips?.length ? outcome.chips : null) ??
-				(pack && SUGGESTION_REASONS.includes(reason)
-					? suggestionsFor(pack)
-					: []);
-			if (chips.length > 0) answer.suggestions = chips;
-			await d.deliver(userId, JSON.stringify(answer));
-		}
+		await d.deliver(userId, JSON.stringify(answerOf(outcome)));
+		for (const card of outcome.cards ?? [])
+			await d.deliver(
+				userId,
+				JSON.stringify({ type: "proposal", asked, ...card }),
+			);
 	} catch {
 		console.warn("[moosa] answer undelivered");
 	}
-	return body;
+	return outcome.body;
 }
 
 export function askLater(userId: string, content: string, seq?: number): void {
