@@ -87,7 +87,7 @@ test("a ski weekend forecasts travel, stay, food and the lift pass", () => {
 		],
 	);
 	assert.equal(lines[1]?.basis, "2 nights × 16 000 Ft");
-	assert.equal(lines[2]?.basis, "Your usual day × 1.5, 3 days");
+	assert.equal(lines[2]?.basis, "3 days × 7 500 Ft, your usual day × 1.5");
 	assert.equal(lines[3]?.basis, "2 days × 18 000 Ft");
 	assert.equal(forecastTotal(lines), 106_500);
 });
@@ -149,6 +149,23 @@ test("lines past trips ran over are raised, inside bounds; the user's own lines 
 	const food = raised.find((l) => l.key === "food");
 	assert.equal(food?.amount, 17_000);
 	assert.match(food?.basis ?? "", /raised from your last trips/);
+	// Every "N × X Ft" basis adds up to its amount, ratio or not.
+	for (const l of forecastLines({
+		kind: "city",
+		from: "2027-06-05",
+		to: "2027-06-07",
+		currency: "HUF",
+		usualDay: 4_000,
+		ratios: { extras: 0.7, stay: 1.3, food: 1.4 },
+	})) {
+		const m = l.basis?.match(/^(\d+) (?:days?|nights?) × ([\d ]+) Ft/);
+		if (m)
+			assert.equal(
+				Number(m[1]) * Number(m[2]?.replace(/ /g, "")),
+				l.amount,
+				l.basis ?? "",
+			);
+	}
 });
 
 test("spans count both days", () => {
@@ -246,6 +263,47 @@ test("purchases on the trip's days count, bills and transfers don't, 'Not the tr
 		[["lunch", true]],
 	);
 	assert.deepEqual(asks.map((p) => p.id).sort(), ["hotel", "train"]);
+});
+
+test("a booking that belongs to another trip is never asked about", () => {
+	const { asks } = matchTrip({
+		from: "2027-01-15",
+		to: "2027-01-17",
+		keys: ["travel", "stay", "food", "pass"],
+		currency: "HUF",
+		purchases: [
+			buy({
+				id: "balaton-train",
+				day: "2026-11-14",
+				title: "MÁV",
+				amount: 5_980,
+				category: "transport",
+			}),
+			buy({
+				id: "house",
+				day: "2026-11-16",
+				title: "Balaton house",
+				amount: 18_000,
+				category: "other",
+			}),
+			buy({
+				id: "hotel",
+				day: "2026-12-10",
+				title: "Booking.com",
+				amount: 32_000,
+				category: "other",
+			}),
+		],
+		answers: new Map(),
+		others: {
+			spans: [{ from: "2026-11-14", to: "2026-11-15" }],
+			taken: new Set(["house"]),
+		},
+	});
+	assert.deepEqual(
+		asks.map((p) => p.id),
+		["hotel"],
+	);
 });
 
 test("a purchase said to be part of the trip counts wherever it is", () => {

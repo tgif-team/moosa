@@ -218,6 +218,15 @@ export function forecastLines(input: {
 	const { kind, currency } = input;
 	const { days, nights } = spanOf(input.from, input.to);
 	const money = (n: number) => formatMoney(n, currency);
+	const ratios = input.ratios ?? {};
+	// A past ratio scales the unit, so "2 days × 18 000 Ft" always adds up.
+	const scaled = (key: TripLineKey, unit: number) => {
+		const r = ratios[key];
+		return {
+			unit: roundLine(unit * (r ?? 1), currency),
+			note: r ? `, ${r > 1 ? "raised" : "lowered"} from your last trips` : "",
+		};
+	};
 	const lines: TripLine[] = [];
 	for (const d of DEFAULTS[kind]) {
 		const count =
@@ -229,47 +238,34 @@ export function forecastLines(input: {
 						? days
 						: Math.max(1, days - 1);
 		if (count === 0) continue;
-		const each = roundLine(fromHuf(d.huf, currency), currency);
+		const { unit, note } = scaled(d.key, fromHuf(d.huf, currency));
 		const basis =
 			d.per === "trip"
 				? d.basis
-				: d.per === "night"
-					? `${plural(count, "night")} × ${money(each)}`
-					: `${plural(count, "day")} × ${money(each)}`;
+				: `${plural(count, d.per === "night" ? "night" : "day")} × ${money(unit)}`;
 		lines.push({
 			key: d.key,
 			label: d.label,
-			amount: each * count,
-			basis,
+			amount: unit * count,
+			basis: `${basis}${note}`,
 			edited: false,
 		});
 	}
-	const foodDay =
-		input.usualDay && input.usualDay > 0
-			? input.usualDay * FOOD_FACTOR
-			: fromHuf(FOOD_DEFAULT_HUF, currency);
+	const usual = input.usualDay && input.usualDay > 0 ? input.usualDay : null;
+	const food = scaled(
+		"food",
+		usual ? usual * FOOD_FACTOR : fromHuf(FOOD_DEFAULT_HUF, currency),
+	);
 	// Food sits after travel, stay and a ticket, before the pass and extras.
 	const at = lines.findIndex((l) => l.key === "pass" || l.key === "extras");
 	lines.splice(at === -1 ? lines.length : at, 0, {
 		key: "food",
 		label: "Food",
-		amount: roundLine(foodDay * days, currency),
-		basis:
-			input.usualDay && input.usualDay > 0
-				? `Your usual day × 1.5, ${plural(days, "day")}`
-				: `${plural(days, "day")} × ${money(roundLine(foodDay, currency))}`,
+		amount: food.unit * days,
+		basis: `${plural(days, "day")} × ${money(food.unit)}${usual ? ", your usual day × 1.5" : ""}${food.note}`,
 		edited: false,
 	});
-	const ratios = input.ratios ?? {};
-	return lines.map((l) => {
-		const r = ratios[l.key];
-		if (!r) return l;
-		return {
-			...l,
-			amount: roundLine(l.amount * r, currency),
-			basis: `${l.basis}, ${r > 1 ? "raised" : "lowered"} from your last trips`,
-		};
-	});
+	return lines;
 }
 
 export const forecastTotal = (lines: readonly TripLine[]) =>
