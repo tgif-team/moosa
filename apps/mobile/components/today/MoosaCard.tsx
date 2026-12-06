@@ -1,11 +1,13 @@
 import { useRouter } from "expo-router";
 import { type ReactNode, useEffect, useReducer, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Card, Icon, Logo, PressScale, Text, Unfold } from "@/components/ui";
+import Animated from "react-native-reanimated";
+import { Card, Icon, Logo, PressScale, Text } from "@/components/ui";
 import { RevealText } from "@/components/ui/RevealText";
 import { formatMoney } from "@/lib/display";
 import { relativeTime, useInboxId, useMoosaInbox } from "@/lib/moosa";
 import { moosaCardStep, NEW_CARD } from "@/lib/moosa-card";
+import { fadeIn, timing } from "@/lib/motion";
 import { colors, radius, space } from "@/lib/theme";
 import { isFresh } from "@/lib/today-flow";
 
@@ -22,6 +24,16 @@ function Inbox({ inbox, fallback }: { inbox: string; fallback: ReactNode }) {
 			latest: latestId ? latestRef.current : null,
 		});
 	}, [latestId]);
+	// Dismissed: the card leaves, and the next one, if any, comes.
+	const closing = !state.open;
+	useEffect(() => {
+		if (!closing) return;
+		const done = setTimeout(
+			() => dispatch({ type: "closed", latest: latestRef.current }),
+			timing.fade.duration,
+		);
+		return () => clearTimeout(done);
+	}, [closing]);
 	const shown = state.shown;
 	// An old message is no longer Moosa's word for today: the step is.
 	if (!shown || !(shown.live || isFresh(shown.message.createdAt)))
@@ -30,11 +42,10 @@ function Inbox({ inbox, fallback }: { inbox: string; fallback: ReactNode }) {
 	const noticed = message.kind === "noticed";
 	const option = message.option;
 	return (
-		<Unfold
+		<Animated.View
 			key={message.id}
-			open={state.open}
-			gap={space.rowGap}
-			onClosed={() => dispatch({ type: "closed", latest: latestRef.current })}
+			entering={fadeIn}
+			style={closing ? styles.gone : null}
 		>
 			<PressScale
 				accessibilityRole="button"
@@ -93,7 +104,7 @@ function Inbox({ inbox, fallback }: { inbox: string; fallback: ReactNode }) {
 					) : null}
 				</Card>
 			</PressScale>
-		</Unfold>
+		</Animated.View>
 	);
 }
 
@@ -136,6 +147,7 @@ function MoosaStep({ step }: { step: { label: string; text: string } }) {
 
 const styles = StyleSheet.create({
 	card: { gap: space.sm },
+	gone: { opacity: 0 },
 	step: { fontSize: 16, lineHeight: 22, fontWeight: "500" },
 	header: { flexDirection: "row", alignItems: "center", gap: space.sm },
 	label: { flex: 1 },

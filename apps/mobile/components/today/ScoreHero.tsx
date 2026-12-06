@@ -28,6 +28,10 @@ import {
 	isReviewDay,
 } from "@/lib/week";
 
+// The hero grows with its sentence; without the old figures row it needs
+// less room than the shared default.
+const TODAY_HERO_HEIGHT = 280;
+
 export type ScoreHeroProps = {
 	/** Yesterday, Today, or an older day picked from the week. */
 	day: DaySelection;
@@ -55,7 +59,7 @@ export function ScoreHero({
 	// waits, so it never shows finished first and then starts again from 0.
 	const known = revealed !== undefined || day !== "Yesterday";
 	return (
-		<Hero>
+		<Hero height={TODAY_HERO_HEIGHT}>
 			<View style={styles.top}>
 				<PillTabs
 					options={REVIEW_DAYS}

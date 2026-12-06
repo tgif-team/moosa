@@ -2,9 +2,11 @@ import type { TodayResponse } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Group, GroupRow, Icon, ScoreBar, Unfold } from "@/components/ui";
+import Animated from "react-native-reanimated";
+import { Group, GroupRow, Icon, ScoreBar } from "@/components/ui";
 import { biggestPull, checkInCard } from "@/lib/display";
 import { useBudget } from "@/lib/money";
+import { fadeIn } from "@/lib/motion";
 import { colors, space } from "@/lib/theme";
 import { pullLine } from "@/lib/today-copy";
 import {
@@ -52,13 +54,13 @@ export function TodayRows({
 						/>
 					</Group>
 					{shaped ? (
-						<Unfold open gap={space.rowGap}>
+						<Animated.View entering={fadeIn}>
 							<Contributors
 								contributors={review.contributors}
 								tier={review.tier}
 								day={day}
 							/>
-						</Unfold>
+						</Animated.View>
 					) : null}
 				</>
 			) : null}
