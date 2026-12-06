@@ -137,15 +137,29 @@ React Native can't draw the zigzag without a library, so these are PNGs rendered
 
 In `app.json`: the splash `backgroundColor` and Android adaptive icon `backgroundColor` become `#070A18` and `#3A2FB0`. `userInterfaceStyle` becomes `"light"`, since there's no dark theme yet.
 
-## Today (#237)
+## The morning flow (#315)
+
+The first open of each calendar day plays a short flow over Today (`app/(app)/start.tsx`, rules in `lib/daily-start.ts`), one thing per screen, in the onboarding frame (`StepScreen`: night sky, progress dots, Skip top right, one white primary):
+
+1. **Your Saturday** (yesterday): the score counts up (this is the day's reveal; Today's hero doesn't count up again), the tier tag, the bar, the one sentence, then **What moved it**: up to three rows, each a part of the score led by its biggest purchase, with its signed points against the typical day (`MovedList`: "−14  Wolt, 22:40  6 220 Ft"). Points are each part's share of the gap from 60 and add up to it. Warm peach for what pulled it down, cool ice for what lifted it; never red or green.
+2. **Fill in yesterday**: the purchases still waiting (at most 3, one at a time, the deck's `QuestionCard`, a tap on an answer saves it), a "Yesterday 35 → 38" pill when an answer moves the score, then **How did the day feel?**: five round taps, one tap saves, "+ Add a word or a line" opens the tags and the line. Left out when there is nothing to fill in.
+3. **Your Sunday** (today): Moosa's step card ("I'll try it" / "Not for me") and two figures, safe to spend today and the goal's room today. **Start my day** closes it.
+
+Finished or skipped, it waits for tomorrow (the date is kept on the phone, `lib/daily-start-store.ts`; the demo reset clears it). A skipped flow leaves one slim row on Today, "2 things left for yesterday", that opens it on step 2.
+
+## The score sheet (#266, #315)
+
+Opened from the big number. The number and tier, then how far the day is from your typical one ("22 below your typical day"). **Pulled it down** and **Lifted it**: the same signed rows as the flow, each opening its purchase; under them, in one sparkle line, what would have helped most (the engine's own maths). **Move today's score**: at most two rows (Moosa's step, the goal's room today or what is safe to spend). Parts that didn't count are one quiet line ("Didn't count this time: day fit."). A day where nothing counted says so ("Nothing moved it: 60 is your typical day.") and offers **Make today count** (a first goal, the purchases to sort). Ask Moosa last, as a secondary button.
+
+## Today (#237, calmer in #315)
 
 A 20-second daily ritual, not a dashboard. Top to bottom, and nothing else:
 
 1. **The score** (hero): tier word, the number, the bar. How the day went.
 2. **One sentence on why** (hero, under the bar): what moved the day, naming a real purchase or goal ("Unplanned food delivery against a goal, at Wolt."). Written by the server; no figures row under it.
-3. **One task card**: the one thing that teaches Moosa most right now, in a fixed order: the question row, then the morning check-in, then "Your week is ready", then "Did you train today?" (Today only). Answered, the next one comes; never two at once. The question row (#265) is one slim row, "2 quick ones before your score settles", only for purchases that still move today's or yesterday's score; it opens the question deck on just those. Every other question ("Who's this?", older purchases) lives in the deck, reached from Money ("Moosa has 7 questions") and from Moosa, never on Today.
+3. **One task row**: the one thing that teaches Moosa most right now, in a fixed order: on Yesterday, "N things left for yesterday" when the morning flow was skipped (#315; the check-in card no longer lives on Today); on Today, the question row; then "Your week is ready", then "Did you train today?" (Today only). Answered, the next one comes; never two at once. The question row (#265) is one slim row, "2 quick ones before your score settles", only for purchases that still move today's or yesterday's score; it opens the question deck on just those. Every other question ("Who's this?", older purchases) lives in the deck, reached from Money ("Moosa has 7 questions") and from Moosa, never on Today.
 4. **Moosa's line**: a fresh message from Moosa (under 36 hours), else the day's step ("For today: if Wolt is on your mind, decide before 22:00."). It names something real of this user or it isn't there.
-5. **Three quiet rows**: What shaped it (opens the breakdown in place), Your goals (the goal needing most attention, with a small bar; opens Goals), the day's money (purchases and the month's budget; opens the money history).
+5. **Three quiet rows**: What moved it (the two biggest movers with their points; opens the score sheet), Your goals (the goal needing most attention, with a small bar; opens Goals), the day's money (purchases and the month's budget; opens the money history).
 
 Moved off Today: the week strip and the purchase and money-in lists (to the money history, #238), Your pauses (Settings), Ask Moosa (the Moosa button on every screen, #236). Cut: the hero's Spent / Room today / Days left figures.
 
