@@ -25,8 +25,8 @@ import { timing, useReduceMotion } from "@/lib/motion";
 import { colors, radius, space } from "@/lib/theme";
 
 // The conversations list (#263), a drawer from the left over the open
-// conversation, like ChatGPT's. "From Moosa" (nudges, Pause notes, habit
-// questions) is pinned on top; your conversations follow, newest first, in
+// conversation, like ChatGPT's. "From Moosa" (nudges and Pause notes) is
+// pinned on top; your conversations follow, newest first, in
 // day groups. Swipe one left to delete it; Undo stays for a few seconds.
 
 const ICONS: Record<string, IconName> = {
@@ -37,7 +37,7 @@ const ICONS: Record<string, IconName> = {
 	purchase: "bag",
 	pauses: "pause.circle",
 	week: "chart.bar",
-	day: "calendar.day.timeline.left",
+	day: "calendar",
 };
 
 export function ConversationDrawer({
@@ -131,7 +131,7 @@ export function ConversationDrawer({
 					<Row
 						icon="sparkles"
 						title="From Moosa"
-						subtitle="Nudges, Pause notes and questions Moosa asked you"
+						subtitle="Nudges and Pause notes"
 						selected={notesOpen}
 						onPress={onNotes}
 					/>

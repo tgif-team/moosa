@@ -41,6 +41,7 @@ import { useFreshAfter } from "@/components/ui/RevealText";
 import { authClient } from "@/lib/auth-client";
 import {
 	type Conversation,
+	conversationsKey,
 	deleteConversationsNow,
 	listTime,
 	resumeTarget,
@@ -210,6 +211,17 @@ function Thread({
 	const queryClient = useQueryClient();
 	const general = useGeneralSuggestions();
 	const empty = !connecting && items.length === 0;
+	// A new message changes the list row (time, preview, the title written
+	// after the first answer), so the list is read again shortly after.
+	const newest = items.at(-1)?.seq;
+	useEffect(() => {
+		if (newest === undefined) return;
+		const timer = setTimeout(
+			() => queryClient.invalidateQueries({ queryKey: conversationsKey }),
+			1_500,
+		);
+		return () => clearTimeout(timer);
+	}, [newest, queryClient]);
 	const personal = usePersonalSuggestions(about, inbox, empty && !notes);
 	const [waited, setWaited] = useState(false);
 	useEffect(() => {
@@ -356,7 +368,7 @@ function Thread({
 				) : items.length === 0 && notes ? (
 					<ChatBubble
 						from="moosa"
-						text="My nudges, Pause notes and questions for you land here. Reply to any of them, or start a new conversation for anything else."
+						text="My nudges and Pause notes land here. Reply to any of them, or start a new conversation for anything else."
 					/>
 				) : items.length === 0 ? (
 					<>
@@ -526,13 +538,14 @@ export default function Moosa() {
 			start.mutate(undefined, {
 				onSuccess: (id) => {
 					setRoom(id);
+					void list.refetch();
 					if (reattach) setAbout(opened);
 					setState({ busy: false, failed: false });
 				},
 				onError: () => setState({ busy: false, failed: true }),
 			});
 		},
-		[start, opened],
+		[start, opened, list.refetch],
 	);
 
 	// Once, on open: pick up the latest conversation or start a new one (D2).
