@@ -7,7 +7,7 @@ import Animated from "react-native-reanimated";
 import { SavingFor } from "@/components/money/SavingFor";
 import { SplitOffer } from "@/components/money/SplitOffer";
 import { ChoiceEcho } from "@/components/nudges/ChoiceEcho";
-import { CheckIn } from "@/components/today/CheckIn";
+import { FinishRow } from "@/components/start/FinishRow";
 import { DayCard, useDayQuestions } from "@/components/today/DayCard";
 import { MoosaCard } from "@/components/today/MoosaCard";
 import { ScoreHero } from "@/components/today/ScoreHero";
@@ -17,6 +17,8 @@ import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen } from "@/components/ui";
 import { useCheckin } from "@/lib/checkin";
 import { commitmentsKey } from "@/lib/commitments";
+import { startDue } from "@/lib/daily-start";
+import { useDailyStart } from "@/lib/daily-start-store";
 import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
 import { useWorkoutToday } from "@/lib/gym";
@@ -42,7 +44,8 @@ import {
 import { useWeekAnswers } from "@/lib/week-data";
 
 /**
- * Today (#237): a 20-second daily ritual. The score and one sentence on
+ * Today (#237, calmer in #315): the first open of the day plays the
+ * morning flow over it (app/(app)/start.tsx); after that, Today is calm. The score and one sentence on
  * why (the hero), the one thing to do (the task card), one line from
  * Moosa, then three quiet rows for whoever wants more. Every element has
  * its job written in lib/today-flow.ts; nothing else is on the screen.
@@ -102,6 +105,22 @@ export default function Today() {
 	);
 
 	const task = useTask(day, today);
+
+	// #315: the first open of the day starts with the morning flow, once
+	// yesterday's review is there. Finished or skipped, it waits for tomorrow.
+	const router = useRouter();
+	const { done } = useDailyStart();
+	const yesterdayReady =
+		dayFrom(query.data, dateOf("Yesterday", today)) !== undefined;
+	const opened = useRef<string | null>(null);
+	useFocusEffect(
+		useCallback(() => {
+			if (opened.current === today) return;
+			if (!startDue({ done, today, ready: yesterdayReady })) return;
+			opened.current = today;
+			router.push("/start");
+		}, [done, today, yesterdayReady, router]),
+	);
 
 	return (
 		<Screen
@@ -167,36 +186,23 @@ function useTask(selection: DaySelection, todayDate: string) {
 	const goalIds = (useGoals().data ?? []).map((g) => g.id);
 	const week = useWeekAnswers(checkInWeekStart(todayDate));
 	const [held, setHeld] = useState<TaskKey | null>(null);
-	const [checkinOpen, setCheckinOpen] = useState(true);
+	const unfelt = checkin.isSuccess && checkin.data.checkin === null;
 	const pending = pendingTasks({
-		day: questions > 0,
-		checkin:
-			selection === "Yesterday" &&
-			checkin.isSuccess &&
-			checkin.data.checkin === null,
+		// #315: on Yesterday, what the skipped morning flow left, as one row.
+		finish: selection === "Yesterday" && (questions > 0 || unfelt),
+		day: selection === "Today" && questions > 0,
 		week: week.ready && showWeekCard(new Date(), goalIds, week.answers),
 		trained:
 			selection === "Today" &&
 			!!workout?.potentiallyTrains &&
 			workout.trained !== "recorded",
 	});
-	const now = currentTask(pending, held, (k) =>
-		k === "checkin" ? checkinOpen && selection === "Yesterday" : false,
-	);
-	if (now !== held) {
-		setHeld(now);
-		if (now === "checkin") setCheckinOpen(true);
-	}
+	const now = currentTask(pending, held, () => false);
+	if (now !== held) setHeld(now);
 	let node: ReactNode = null;
-	if (now === "day") node = <DayCard />;
-	else if (now === "checkin")
-		node = (
-			<CheckIn
-				key={`checkin-${yesterday}`}
-				date={yesterday}
-				onDone={() => setCheckinOpen(false)}
-			/>
-		);
+	if (now === "finish")
+		node = <FinishRow left={questions + (unfelt ? 1 : 0)} />;
+	else if (now === "day") node = <DayCard />;
 	else if (now === "week")
 		node = <WeekReadyCard onPress={() => router.push("/week")} />;
 	else if (now === "trained") node = <TrainedToday />;
