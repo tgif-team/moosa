@@ -7,7 +7,9 @@ import type {
 	GoalState,
 } from "@moosa/shared";
 import { daysUntil, toCents } from "./balance/math";
+import { initialsOf, logoOf } from "./period/logos";
 import { loadStoredWindow, scoreInputFor } from "./review/load";
+import { nextDue } from "./score/checkin";
 import { dayOf, type Prepared, type Purchase, prepare } from "./score/days";
 import { matching, periodOf, swapHits } from "./score/goals";
 import { addDays, daysBetween, toMoney } from "./score/util";
@@ -38,13 +40,19 @@ function subjectIn(p: Prepared, goalId: string, start: string, end: string) {
 
 const total = (xs: Purchase[]) => xs.reduce((a, x) => a + x.amount, 0);
 
-const moverOf = (x: Purchase, side?: "avoid" | "prefer"): GoalMover => ({
-	id: x.t.id,
-	name: x.t.merchantName ?? x.t.merchantRaw,
-	money: x.t.money,
-	at: x.t.occurredAt,
-	...(side ? { side } : {}),
-});
+const moverOf = (x: Purchase, side?: "avoid" | "prefer"): GoalMover => {
+	const name = x.t.merchantName ?? x.t.merchantRaw;
+	return {
+		id: x.t.id,
+		name,
+		logo: logoOf(name),
+		initials: initialsOf(name),
+		category: x.t.category ?? null,
+		money: x.t.money,
+		at: x.t.occurredAt,
+		...(side ? { side } : {}),
+	};
+};
 
 const biggest = (xs: Purchase[]) =>
 	[...xs].sort(
@@ -167,9 +175,11 @@ export function swapProgress(
 	};
 }
 
-/** Saved is behind once it is under this share of a straight line to the date. */
-const BEHIND_SHARE = 0.9;
-
+/**
+ * A saving goal against a straight line from when its saving started to its
+ * date, the same test as the score's check-in (`goalCheckIns`), so Today and
+ * Goals never disagree. A recurring goal is measured to its next due date.
+ */
 export function saveProgress(
 	p: Prepared,
 	g: SaveGoal,
@@ -177,18 +187,23 @@ export function saveProgress(
 ): GoalProgress {
 	const cur = g.target.currency;
 	const target = Number(g.target.amount);
-	const days = Math.max(1, daysUntil(today, g.by));
+	const by = nextDue(g.by, g.every, today, g.until);
+	const days = Math.max(1, daysUntil(today, by));
 	// The same spread as safe to spend (#270): the target over the days left.
-	const perDay = g.by > today ? toCents(g.target.amount) / days / 100 : 0;
+	const perDay = by > today ? toCents(g.target.amount) / days / 100 : 0;
 	const seen = p.saving?.[g.id];
-	const saved = seen ? Number(seen.saved) : null;
+	const tracked = seen !== undefined && seen.from <= today;
+	const saved = tracked ? Math.max(0, Number(seen.saved)) : null;
 	const left = Math.max(0, target - (saved ?? 0));
-	const perWeek = g.by > today ? (left * 7) / days : left;
+	const perWeek = by > today ? (left * 7) / days : left;
 	let state: GoalState = "learning";
-	if (seen && saved !== null) {
-		const span = Math.max(1, daysBetween(seen.from, g.by));
-		const expected = (target * daysBetween(seen.from, today)) / span;
-		state = saved >= expected * BEHIND_SHARE ? "on_track" : "behind";
+	if (tracked && saved !== null) {
+		const span = daysBetween(seen.from, by) + 1;
+		const share =
+			span > 0
+				? Math.min(1, Math.max(0, (daysBetween(seen.from, today) + 1) / span))
+				: 1;
+		state = saved >= target * share ? "on_track" : "behind";
 	}
 	return {
 		type: "save_toward",
@@ -196,7 +211,7 @@ export function saveProgress(
 		state,
 		saved: saved === null ? null : toMoney(saved, cur),
 		target: g.target,
-		by: g.by,
+		by,
 		perWeek: toMoney(Math.round(perWeek / 100) * 100, cur),
 		perDay: toMoney(Math.round(perDay / 10) * 10, cur),
 	};

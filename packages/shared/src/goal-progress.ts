@@ -8,6 +8,10 @@ import { dateSchema, idSchema, moneySchema } from "./common";
 export const goalMoverSchema = z.object({
 	id: idSchema,
 	name: z.string(),
+	/** A known shop's logo (GET /api/logo/:slug); null: initials. */
+	logo: z.string().nullable(),
+	initials: z.string(),
+	category: z.string().nullable(),
 	money: moneySchema,
 	at: z.string(),
 	/** "avoid" or "prefer" on a swap goal; absent on a limit. */

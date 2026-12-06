@@ -199,15 +199,15 @@ test("saving progress: on track against a straight line, and what a week needs",
 		transactions: [],
 		contexts: [],
 		goals: [japan],
-		saving: { [japan.id]: { saved: "62400.00", from: "2026-10-12" } },
+		saving: { [japan.id]: { saved: "70000.00", from: "2026-10-12" } },
 	});
 	const got = saveProgress(p, japan as never, TODAY);
 	assert.equal(got.type, "save_toward");
 	if (got.type !== "save_toward") return;
 	assert.equal(got.state, "on_track");
-	assert.equal(got.saved?.amount, "62400");
-	// 237 600 left over 207 days ≈ 8 035 a week.
-	assert.equal(got.perWeek.amount, "8000");
+	assert.equal(got.saved?.amount, "70000");
+	// 230 000 left over 207 days ≈ 7 778 a week.
+	assert.equal(got.perWeek.amount, "7800");
 	// Untracked: no savings seen.
 	const none = saveProgress(
 		prepare({ date: TODAY, transactions: [], contexts: [], goals: [japan] }),
