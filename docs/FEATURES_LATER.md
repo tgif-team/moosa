@@ -72,6 +72,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 6 Dec | A daily start flow (yesterday, fill in, today) and a score sheet you can act on; Today calmer | Issue #315 |
 | 6 Dec | Sort unknown expenses from Where it went and Other; one "What was it?" control; link payments to trips at any date; all-time history per shop or person; answer each payment to a person separately | Sorting builder's own issue (opened with its PR); trips side agreed with #269 |
 | 6 Dec | Follow-ups seen in the #315 walk-through: the hero's big number slid under the status-bar clock when Today scrolled, and "Yesterday's money" cut its safe-to-spend line (both fixed in #315); a first tap is sometimes dropped right after a screen appears (cause not found; presenter note in DEMO.md) | Péter, 6 Dec: no issue; the tap one stays here |
+| 6 Dec | Two #317 gaps (people's unanswered payments in the feed, sorting money in) and the dropped first tap | Tier 3, L33 to L35 (Péter: later, no new additions now) |
 
 ## Tier 1: makes the demo much stronger
 
@@ -117,6 +118,9 @@ This file is a running list. Any new idea goes through the same three questions:
 | L23 | Pattern decay [P5] | |
 | L25 | Profile photo | Upload your own picture for the Settings avatar. Needs an upload endpoint, storage and an image picker. Initials until then (#73). |
 | L29 | Patterns you set aside | A small "Set aside" section at the bottom of the Patterns tab listing the categories answered "Fine for me", each with **Bring back**. The API already supports it (`verdict: "none"`, #94). Decided by Péter on 5 Dec: after the demo. Until then, Undo shows right after answering. |
+| L33 | Unanswered payments to people in the money list | Today they show as "Not spending" in the feed while Where it went counts them as "to sort" (#317). Show them as "to sort" in the feed too. |
+| L34 | Sort money coming in | A payment someone sent you (e.g. a parent) has its all-time history but no "What was it?" card (#317). Add the card for money in. |
+| L35 | First tap sometimes ignored | Seen a few times in the simulator right after a screen appears (#315 walk-through); cause not found. DEMO.md has a presenter note. |
 
 Moved into the MVP on 5 Dec: CSV import of spending history [D8], as the onboarding head start.
 
