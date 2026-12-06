@@ -109,7 +109,7 @@ test("Balaton: forecast against actual and the line Moosa learned", {
 				sql`${paymentPurposes.groupId} is not null`,
 			),
 		);
-	assert.ok(grouped.length >= 9, `grouped ${grouped.length}`);
+	assert.ok(grouped.length >= 8, `grouped ${grouped.length}`);
 });
 
 test("a new ski trip learns from Balaton, and the bucket is a saving goal", {
@@ -165,10 +165,10 @@ test("'Not the trip' takes a purchase out", { skip }, async () => {
 	const list = await svc.listTrips(ME, now);
 	const id = list.find((t) => t.title === "Balaton weekend")?.id as string;
 	const trip = await svc.readTrip(ME, id, now);
-	const pub = trip.purchases.find((p) => p.title === "Kakas Kocsma");
+	const pub = trip.purchases.find((p) => p.title === "Vitorlás bérlés");
 	assert.ok(pub);
 	const out = await svc.answerMatch(ME, id, pub.id, "out", now);
-	assert.equal(out.spent, trip.spent - 3_200);
+	assert.equal(out.spent, trip.spent - 4_000);
 	const back = await svc.answerMatch(ME, id, pub.id, "in", now);
 	assert.equal(back.spent, trip.spent);
 });

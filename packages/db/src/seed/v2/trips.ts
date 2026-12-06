@@ -107,8 +107,7 @@ export function buildTrips(now: Date = new Date()) {
 			"15:40",
 			"entertainment",
 		),
-		spent("fish", "Halsütő", 6_800, balatonFrom, "19:20", "restaurant"),
-		spent("pub", "Kakas Kocsma", 3_200, balatonFrom, "22:05", "bars"),
+		spent("fish", "Halsütő", 10_000, balatonFrom, "19:20", "restaurant"),
 		spent("spar", "Spar Balatonfüred", 3_900, balatonTo, "10:05", "groceries"),
 		spent("train-back", "MÁV", 5_980, balatonTo, "17:30", "transport"),
 	];

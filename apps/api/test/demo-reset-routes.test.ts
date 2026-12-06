@@ -131,9 +131,18 @@ test("a reset leaves exactly the demo goals and nothing from a rehearsal", {
 	const seeded = await json("POST", "/api/demo/reset");
 	assert.ok((seeded as { transactions: number }).transactions > 0);
 
+	const seededGoals = (
+		(await json("GET", "/api/goals")) as Record<string, unknown>[]
+	).map(({ id: _id, ...g }) => g);
+	// #269: the ski weekend's bucket, a saving goal dated to the trip.
+	const bucket = seededGoals.find((g) =>
+		String(g.originalWords).startsWith("Skiing in Jasná"),
+	);
+	assert.equal(bucket?.type, "save_toward");
+	assert.deepEqual(bucket?.target, { amount: "86000", currency: "HUF" });
 	assert.deepEqual(
-		((await json("GET", "/api/goals")) as Record<string, unknown>[])
-			.map(({ id: _id, ...g }) => g)
+		seededGoals
+			.filter((g) => g !== bucket)
 			.sort((a, b) => String(a.type).localeCompare(String(b.type))),
 		[
 			{
@@ -167,5 +176,6 @@ test("two resets give the same goal and the same day", { skip }, async () => {
 	await json("POST", "/api/demo/reset");
 	assert.deepEqual(await json("GET", "/api/goals"), goals1);
 	assert.deepEqual(await json("GET", "/api/review"), day1);
-	assert.equal(await count(goals), 2);
+	// Delivery, Japan and the ski weekend's bucket (#269).
+	assert.equal(await count(goals), 3);
 });
