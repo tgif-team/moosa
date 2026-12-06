@@ -143,7 +143,40 @@ export function movedRows(review: TodayResponse): MovedRow[] {
 			transactionId: lead?.id ?? null,
 		});
 	}
-	return rows.sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
+	return mergeSamePurchase(rows).sort(
+		(a, b) => Math.abs(b.points) - Math.abs(a.points),
+	);
+}
+
+/**
+ * One purchase can move two parts (a late Wolt order is both over the
+ * goal and unplanned). Shown twice it reads like a duplicate, so parts led
+ * by the same single purchase become one row: their points added, the
+ * reason of the part that moved it most. A part spread over several
+ * purchases ("Wolt and 2 more") stays its own row.
+ */
+export function mergeSamePurchase(rows: readonly MovedRow[]): MovedRow[] {
+	const out: MovedRow[] = [];
+	for (const r of rows) {
+		const same = r.transactionId
+			? out.find(
+					(o) => o.transactionId === r.transactionId && o.title === r.title,
+				)
+			: undefined;
+		if (!same) {
+			out.push({ ...r });
+			continue;
+		}
+		const lead = Math.abs(r.points) > Math.abs(same.points) ? r : same;
+		Object.assign(same, {
+			key: lead.key,
+			detail: lead.detail,
+			title: lead.title,
+			amount: lead.amount,
+			points: same.points + r.points,
+		});
+	}
+	return out.filter((r) => r.points !== 0);
 }
 
 /** "Wolt, 22:40", or "Wolt and 2 more" when a part holds several purchases. */

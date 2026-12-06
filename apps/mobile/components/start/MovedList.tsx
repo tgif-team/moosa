@@ -45,9 +45,7 @@ export function MovedList({
 							<Text variant="amount" tone="onDark" numberOfLines={1}>
 								{r.title}
 							</Text>
-							<Text variant="label" numberOfLines={2}>
-								{keepAmountsTogether(r.detail)}
-							</Text>
+							<Text variant="label">{keepAmountsTogether(r.detail)}</Text>
 						</View>
 						{r.amount ? (
 							<Text variant="amount" tone="onDark">

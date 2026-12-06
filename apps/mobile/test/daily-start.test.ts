@@ -239,3 +239,37 @@ test("a day where nothing counted offers ways to make today count", () => {
 		],
 	);
 });
+
+test("one purchase moving two parts is one row, its points added", () => {
+	const wolt = item("t1", "Wolt", "6220.00");
+	const rows = movedRows(
+		review(
+			34,
+			[
+				part("goals", 0, 0.4, ["t1"]),
+				part("conscious_choices", 30, 0.2, ["t1"]),
+			],
+			[wolt],
+		),
+	);
+	assert.equal(rows.length, 1);
+	assert.equal(rows[0].key, "goals");
+	assert.equal(rows[0].points, -26);
+});
+
+test("a part spread over several purchases stays its own row", () => {
+	const wolt = item("t1", "Wolt", "6220.00");
+	const kfc = item("t2", "KFC", "2000.00");
+	const rows = movedRows(
+		review(
+			34,
+			[
+				part("goals", 0, 0.4, ["t1"]),
+				part("spending_rhythm", 40, 0.25, ["t1", "t2"]),
+			],
+			[wolt, kfc],
+		),
+	);
+	assert.equal(rows.length, 2);
+	assert.equal(rows[1].title, "Wolt and 1 more");
+});
