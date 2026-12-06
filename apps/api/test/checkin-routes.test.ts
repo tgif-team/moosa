@@ -125,7 +125,8 @@ test("a check-in never moves the score, rewrites the day's insight, and its sent
 	const realFetch = globalThis.fetch;
 	const realKey = process.env.MISTRAL_API_KEY;
 	const sentToAi: string[] = [];
-	let answer = "Your day. Try tomorrow: keep the same rhythm.";
+	let answer =
+		"Your day at Wolt. Try tomorrow: let one purchase like Wolt wait a day.";
 	process.env.MISTRAL_API_KEY = "test-key";
 	globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
 		sentToAi.push(String(init?.body ?? ""));
@@ -177,7 +178,8 @@ test("a check-in never moves the score, rewrites the day's insight, and its sent
 		assert.ok(!sent.includes("Deadline at the agency"));
 
 		// An answer that reflects the day in the user's terms is kept.
-		answer = "A tiring, rushed day. Try tomorrow: one slow coffee at home.";
+		answer =
+			"A tiring, rushed day with Wolt. Try tomorrow: let one purchase like Wolt wait a day.";
 		assert.equal((await save({ feel: "rough", tags: ["tired"] })).status, 200);
 		const kept = await getDailyReview(ME, day);
 		assert.equal(kept.cache, "miss");

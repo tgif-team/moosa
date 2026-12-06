@@ -55,7 +55,8 @@ test("overlapping reviews of a day share one insight call", {
 		calls++;
 		const n = calls;
 		await new Promise((r) => setTimeout(r, 500));
-		return `A calm day, take ${n === 1 ? "first" : "later"}. Try tomorrow: keep it simple.`;
+		// The day has no step in the draft, so none here; Lidl is the name kept.
+		return `A calm day with just Lidl, take ${n === 1 ? "first" : "later"}.`;
 	};
 
 	const [a, b] = await Promise.all([

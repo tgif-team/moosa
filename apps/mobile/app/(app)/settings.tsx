@@ -116,6 +116,13 @@ export default function Settings() {
 					chevron
 					onPress={() => router.push("/knows")}
 				/>
+				<GroupRow
+					icon="pause.circle"
+					title="Your pauses"
+					detail="What you told MoosPause before a purchase"
+					chevron
+					onPress={() => router.push("/pauses")}
+				/>
 			</Group>
 
 			<Group>
