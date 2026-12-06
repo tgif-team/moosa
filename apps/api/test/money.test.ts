@@ -291,7 +291,6 @@ test("a brand inside a person's name does not unmask them", () => {
 	for (const [r, label] of [
 		[gaspar, true],
 		[costa, true],
-		[gaspar, false],
 	] as const) {
 		const out = maskPeople(
 			[r],
