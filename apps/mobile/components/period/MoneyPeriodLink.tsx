@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { ListRow } from "@/components/ui";
-import { moneyParams, type Period, periodOf } from "@/lib/period-dates";
+import { moneyHref, type Period } from "@/lib/period-dates";
 
 /**
  * The way into the Money tab at a given period (#238). Today, a tab or anything else drops
@@ -19,17 +19,11 @@ export function MoneyPeriodLink({
 	subtitle?: string;
 }) {
 	const router = useRouter();
-	const target = period ?? (date ? periodOf("day", date) : null);
 	return (
 		<ListRow
 			title={title}
 			subtitle={subtitle}
-			onPress={() =>
-				router.navigate({
-					pathname: "/money",
-					params: target ? moneyParams(target) : {},
-				})
-			}
+			onPress={() => router.navigate(moneyHref({ date, period }))}
 		/>
 	);
 }

@@ -182,6 +182,18 @@ export const moneyParams = (p: Period) => ({
 	to: p.to,
 });
 
+/**
+ * Where to send someone for a period of money: the Money tab at a day
+ * (`date`), at a `period`, or at this week. For `router.navigate(...)`.
+ */
+export function moneyHref(at: { date?: string; period?: Period } = {}) {
+	const target = at.period ?? (at.date ? periodOf("day", at.date) : null);
+	return {
+		pathname: "/money" as const,
+		params: target ? moneyParams(target) : {},
+	};
+}
+
 /** Reads `/money`'s params back, falling back to this week. */
 export function periodFromParams(
 	params: { unit?: string; from?: string; to?: string; date?: string },
