@@ -234,6 +234,32 @@ test("a shop's name finds the payment when the ref is missing or a guess", async
 	);
 });
 
+test("a demo shop with a two-word name keeps its name on the shop-wide card", async () => {
+	const embassy = {
+		...row(
+			uuid(20),
+			"Espresso Embassy",
+			"1020.00",
+			"coffee",
+			"2026-11-20T10:00:00Z",
+		),
+		source: "seed",
+	} as PurchaseRow;
+	const card = cardOf(
+		await call(
+			"categorise_shop",
+			{ shop: "Espresso Embassy", category: "restaurant" },
+			ctxFor("put everything from Espresso Embassy under restaurants"),
+			{ purchases: async () => [...RECENT, embassy] },
+		),
+	);
+	assert.equal(card.title, "Everything at Espresso Embassy");
+	assert.equal(
+		card.action.type === "rule_set" && card.action.like.id,
+		uuid(20),
+	);
+});
+
 test("purchase_remove makes a card for a cash purchase and says no for a bank one", async () => {
 	const ctx = ctxFor("remove my last Uber purchase");
 	const uber = RECENT.filter((r) => r.id === ID.uber);

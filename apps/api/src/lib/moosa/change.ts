@@ -34,7 +34,7 @@ import {
 	WHICH_MONEY_IN,
 	whichPurchase,
 } from "./act";
-import { shopLike, stampOf, stateOf } from "./actions";
+import { shopLike, shopRow, stampOf, stateOf } from "./actions";
 import {
 	type AskDeps,
 	type AskPack,
@@ -197,7 +197,9 @@ const personLike = (r: { merchantName: string | null; merchantRaw: string }) =>
 
 function friendly(row: PurchaseRow): PurchaseRow {
 	const { source } = row as PurchaseRow & { source?: string };
-	return source !== "bank" && source !== "import" && personLike(row)
+	return source !== "bank" &&
+		source !== "import" &&
+		!shopRow({ ...row, source })
 		? { ...row, merchantName: FRIEND, merchantRaw: FRIEND }
 		: row;
 }

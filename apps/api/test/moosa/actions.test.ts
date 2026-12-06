@@ -244,15 +244,19 @@ test("rule_set: a person's payment stores shop false, a shop's stores shop true"
 test("a bank payment with a spending category is a shop, whatever its name looks like", {
 	skip,
 }, async () => {
-	const [shop, person, sent] = [randomUUID(), randomUUID(), randomUUID()];
+	const [shop, demo, person, sent] = Array.from({ length: 4 }, () =>
+		randomUUID(),
+	);
 	await db
 		.insert(transactions)
 		.values([
 			purchase(shop, "Espresso Embassy", "coffee", "bank"),
+			purchase(demo, "Espresso Embassy", "coffee", "seed"),
 			purchase(person, "Nagy Anna", null, "bank"),
 			purchase(sent, "Szabo Peter", "transfer", "bank"),
 		]);
 	assert.equal(await shopLike(ME, shop), true);
+	assert.equal(await shopLike(ME, demo), true);
 	assert.equal(await shopLike(ME, person), false);
 	assert.equal(await shopLike(ME, sent), false);
 });

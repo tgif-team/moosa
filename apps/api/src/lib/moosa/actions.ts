@@ -234,19 +234,28 @@ async function namesOf(userId: string, transactionId: string) {
 	return row ?? null;
 }
 
+export function shopRow(row: {
+	merchantName: string | null;
+	merchantRaw: string;
+	category: string | null;
+	source?: string;
+}): boolean {
+	return (
+		isBusiness(row) ||
+		!looksLikePerson(row.merchantName ?? row.merchantRaw) ||
+		(row.source !== "manual" &&
+			row.category !== null &&
+			row.category !== "transfer")
+	);
+}
+
 export async function shopLike(
 	userId: string,
 	transactionId: string,
 ): Promise<boolean> {
 	const row = await namesOf(userId, transactionId);
 	if (!row || (await hiddenKeys(userId)).has(keyOf(row))) return false;
-	return (
-		isBusiness(row) ||
-		!looksLikePerson(row.merchantName ?? row.merchantRaw) ||
-		((row.source === "bank" || row.source === "import") &&
-			row.category !== null &&
-			row.category !== "transfer")
-	);
+	return shopRow(row);
 }
 
 async function exampleKey(
