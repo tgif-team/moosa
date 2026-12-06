@@ -95,6 +95,7 @@ async function main() {
 	const asked = new Set<string>();
 	const queue = [...LIVE_QUESTIONS, ...suggestions.suggestions];
 	let ok = 0;
+	let byModel = 0;
 	let n = 0;
 	while (queue.length > 0) {
 		const q = queue.shift() as string;
@@ -107,28 +108,35 @@ async function main() {
 			reason?: string;
 			suggestions?: string[];
 		} | null = null;
-		for (let i = 0; i < 60 && !reply; i++) {
+		// Only Moosa's answer or card counts, not a habit notice or a nudge.
+		for (let i = 0; i < 120 && !reply; i++) {
 			await sleep(1000);
 			const page = await client.getHistory(inbox, { afterSeq: seq, limit: 10 });
-			const m = page.messages.find(
-				(x) => x.seq > seq && x.senderId === "moosa",
-			);
-			if (m) {
+			for (const m of page.messages) {
+				if (m.seq <= seq || m.senderId !== "moosa") continue;
 				try {
-					reply = JSON.parse(m.content);
-				} catch {
-					reply = { body: m.content };
-				}
+					const json = JSON.parse(m.content);
+					if (json.type === "answer" || json.type === "proposal") {
+						reply = json;
+						break;
+					}
+				} catch {}
 			}
 		}
-		const body = reply?.body ?? "(no reply in 60 s)";
+		const body = reply?.body ?? "(no reply in 120 s)";
+		// The answer written in code (when the model failed) has a fixed shape.
+		const fromCode =
+			/bills left out\.|számlák nélkül\)|^For .* I have nothing|^(Yesterday|Today|\w{3} \d{1,2} \w{3}|[A-Z][a-z]+day) you spent .* on \d+ purchases?\./.test(
+				body,
+			);
 		const good =
 			reply !== null &&
 			reply.reason === "answered" &&
 			!FALLBACKS.some((f) => body.startsWith(f));
 		if (good) ok++;
+		if (good && !fromCode) byModel++;
 		console.log(
-			`\n## ${n}. ${q}\n${good ? "OK" : "CHECK"} [${reply?.reason ?? "-"}] ${body}`,
+			`\n## ${n}. ${q}\n${good ? (fromCode ? "OK-CODE" : "OK-AI") : "CHECK"} [${reply?.reason ?? "-"}] ${body}`,
 		);
 		if (reply?.suggestions?.length)
 			console.log(`chips: ${reply.suggestions.join(" | ")}`);
@@ -137,7 +145,9 @@ async function main() {
 		// Stay under Ask Moosa's limit of 8 questions in 10 minutes.
 		if (n % 8 === 0) await sleep(10 * 60_000 + 5_000);
 	}
-	console.log(`\n# ${ok} of ${n} answered from data`);
+	console.log(
+		`\n# ${ok} of ${n} answered from data, ${byModel} written by the AI`,
+	);
 	const del = await api("/account/deletion", { method: "POST" });
 	console.log("# test account deletion requested", del.status);
 	client.dispose();
