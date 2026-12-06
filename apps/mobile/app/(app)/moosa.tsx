@@ -135,6 +135,7 @@ function Thread({
 	close,
 	setText,
 	sendRef,
+	autoSend,
 	onSending,
 	notes,
 	recent,
@@ -145,6 +146,7 @@ function Thread({
 	close: Close;
 	setText: (t: string | ((cur: string) => string)) => void;
 	sendRef: { current: ((t: string) => void) | null };
+	autoSend: { current: string | undefined };
 	onSending: (busy: boolean, failed: boolean) => void;
 	/** The "From Moosa" room: nudges and notes, no suggested questions. */
 	notes: boolean;
@@ -320,6 +322,12 @@ function Thread({
 		}
 	}
 	sendRef.current = submit;
+	useEffect(() => {
+		if (status !== "ready" || !autoSend.current) return;
+		const t = autoSend.current;
+		autoSend.current = undefined;
+		void submit(t);
+	});
 
 	const hint = typing ? null : hintItem(items);
 	const action = hint ? actionFor(hint.reason) : null;
@@ -555,11 +563,13 @@ export default function Moosa() {
 		about?: string;
 		text?: string;
 		fresh?: string;
+		send?: string;
 	}>();
 	// The screen Moosa was opened from: every new conversation starts with it.
 	const [opened] = useState(() => viewingFrom(params.about));
 	const [about, setAbout] = useState(opened);
-	const [text, setText] = useState(params.text ?? "");
+	const autoSend = useRef(params.send === "1" ? params.text : undefined);
+	const [text, setText] = useState(autoSend.current ? "" : (params.text ?? ""));
 	const [state, setState] = useState({ busy: false, failed: false });
 	const sendRef = useRef<((t: string) => void) | null>(null);
 	const list = useConversations();
@@ -791,6 +801,7 @@ export default function Moosa() {
 							close={close}
 							setText={setText}
 							sendRef={sendRef}
+							autoSend={autoSend}
 							onSending={(busy, failed) => setState({ busy, failed })}
 							notes={inNotes}
 							recent={recent}

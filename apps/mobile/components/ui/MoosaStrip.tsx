@@ -69,7 +69,7 @@ export function MoosaStrip({ viewing }: { viewing: MoosaViewing | null }) {
 				accessibilityHint="Opens Moosa about this"
 				onPress={() => {
 					tap();
-					openMoosa(viewing);
+					openMoosa(viewing, data.line ?? undefined, false, true);
 				}}
 				style={({ pressed }) => [styles.body, pressed && styles.pressed]}
 			>

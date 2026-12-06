@@ -54,11 +54,13 @@ export function openMoosa(
 	viewing?: MoosaViewing | null,
 	text?: string,
 	fresh = false,
+	send = false,
 ) {
 	const about = viewing === undefined ? current : viewing;
 	const params: Record<string, string> = {};
 	if (about) params.about = JSON.stringify(about);
 	if (text) params.text = text;
 	if (fresh) params.fresh = "1";
+	if (send && text) params.send = "1";
 	router.push({ pathname: "/moosa", params });
 }
