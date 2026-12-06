@@ -2,6 +2,7 @@ import {
 	CHECKIN_FEELS,
 	CHECKIN_TAGS,
 	createGoalSchema,
+	OUT_CATEGORIES,
 	PURCHASE_CONTEXT_KINDS,
 } from "@moosa/shared";
 import { z } from "zod";
@@ -30,6 +31,7 @@ import type { ToolCtx, WriteResult, WriteTool } from "./types";
 
 const ref = z.string().min(1).max(20);
 const amount = z.union([z.number(), z.string().max(40)]);
+const category = z.enum(OUT_CATEGORIES as [string, ...string[]]);
 
 const NONE: ChangeReply["changes"][number] = {
 	what: "undo",
@@ -78,8 +80,8 @@ export function writeTools(
 	return [
 		tool(
 			"categorise",
-			"Proposes changing what one payment was (its category key); the user confirms it with a tap. purchase is a purchase ref.",
-			z.object({ purchase: ref, category: z.string().max(40) }),
+			'Proposes changing what one payment was (its category key), like "my last Spotify charge was entertainment"; the user confirms it with a tap. purchase is the ref of that payment: one whose shop, amount or day the user named, never a guess.',
+			z.object({ purchase: ref, category }),
 			(a, ctx) =>
 				change(ctx, {
 					...NONE,
@@ -90,8 +92,8 @@ export function writeTools(
 		),
 		tool(
 			"categorise_shop",
-			"Proposes filing every past and future payment at the same shop or person under one category key; the user confirms it with a tap. purchase is a ref of any payment there.",
-			z.object({ purchase: ref, category: z.string().max(40) }),
+			"Proposes filing every past and future payment at the same shop or person under one category key, only when the user says everything, all or always there; the user confirms it with a tap. purchase is a ref of a payment at that very shop: when the context lists none, find one with purchases first.",
+			z.object({ purchase: ref, category }),
 			(a, ctx) =>
 				change(ctx, {
 					...NONE,
@@ -177,7 +179,7 @@ export function writeTools(
 			z.object({
 				amount,
 				merchant: z.string().min(1).max(60),
-				category: z.string().max(40).nullish(),
+				category: category.nullish(),
 				date: z.string().max(10).nullish(),
 			}),
 			(a, ctx) =>

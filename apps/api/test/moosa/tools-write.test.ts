@@ -186,13 +186,17 @@ test("categorise_shop makes a rule card", async () => {
 		note: null,
 	});
 	assert.equal(card.title, "Everything at Cooltour Bar");
-	const invented = await call(
-		"categorise_shop",
-		{ purchase: "p1", category: "going_out" },
-		ctx,
-	);
-	assert.ok("ask" in invented);
-	assert.equal(invented.ask.includes("going_out"), false);
+	const invented = writeTools()
+		.find((t) => t.name === "categorise_shop")
+		?.args.safeParse({ purchase: "p1", category: "going_out" });
+	assert.equal(invented?.success, false);
+});
+
+test("categorise_shop refuses a purchase the user named only by its category word", async () => {
+	const ctx = ctxFor("put everything from Transport Cafe under bars");
+	const args = { purchase: "p2", category: "bars" };
+	assert.ok("card" in (await call("categorise", args, ctx)));
+	assert.ok("ask" in (await call("categorise_shop", args, ctx)));
 });
 
 test("amount not in words is refused", async () => {

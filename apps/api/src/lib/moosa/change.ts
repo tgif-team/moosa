@@ -372,13 +372,14 @@ async function grounded(
 		const [row] = await d.purchasesByIds(userId, [id]).catch(() => []);
 		return row && { ref, ...packPurchase(friendly(row), today) };
 	};
-	const pick = async (ref: string | null) => {
+	const pick = async (ref: string | null, byShop = false) => {
 		const entry = ref ? found.refs.purchases.get(ref) : undefined;
 		if (!ref || !entry) return null;
 		const c =
 			found.purchases.find((p) => p.ref === ref) ??
 			(await fromRefs(ref, entry.id));
-		if (!c || !(c.viewing || points(c))) return null;
+		if (!c || !(c.viewing || points(byShop ? { ...c, category: null } : c)))
+			return null;
 		const twin =
 			!c.viewing &&
 			!heard.amount(c) &&
@@ -461,7 +462,7 @@ async function grounded(
 				};
 			}
 			case "everything_at": {
-				const hit = await pick(change.ref);
+				const hit = await pick(change.ref, true);
 				if (!hit) return which;
 				const { category } = change;
 				if (!category || !OUT_CATEGORIES.includes(category)) return null;
