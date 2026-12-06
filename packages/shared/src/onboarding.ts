@@ -13,6 +13,7 @@ import { createGoalSchema } from "./goal";
 export const ONBOARDING_STEPS = [
 	"goal",
 	"purchases",
+	"balance",
 	"spending",
 	"day",
 	"left_over",

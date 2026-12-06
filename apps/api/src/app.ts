@@ -4,6 +4,7 @@ import { auth } from "./auth";
 import { dotwire } from "./dotwire";
 import { refreshBankOnOpen } from "./lib/bank/refresh";
 import { account } from "./routes/account";
+import { balance } from "./routes/balance";
 import { bank } from "./routes/bank";
 import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
@@ -38,6 +39,7 @@ export const app = new Hono()
 	.post("/dotwire/presend", (c) => dotwire.handlePresendWebhook(c.req.raw))
 	.post("/dotwire/postsend", (c) => dotwire.handlePostSendWebhook(c.req.raw))
 	.route("/account", account)
+	.route("/balance", balance)
 	.route("/calendar", calendar)
 	.route("/bank", bank)
 	.route("/chat", chat)

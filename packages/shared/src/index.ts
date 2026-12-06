@@ -1,3 +1,4 @@
+export * from "./balance";
 export * from "./bank";
 export * from "./calendar";
 export * from "./chat";
@@ -5,6 +6,7 @@ export * from "./checkin";
 export * from "./common";
 export * from "./context";
 export * from "./days";
+export * from "./feed";
 export * from "./goal";
 export * from "./goal-chat";
 export * from "./gym";
