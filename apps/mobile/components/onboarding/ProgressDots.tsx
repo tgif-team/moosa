@@ -4,7 +4,7 @@ import { colors, radius, space } from "@/lib/theme";
 
 export type ProgressDotsProps = { current: number; total: number };
 
-// "1 of 4" on the hero: done steps are soft white dots, the current one a wider
+// "1 of 5" on the hero: done steps are soft white dots, the current one a wider
 // white pill, the rest faint. The words sit beside it for clarity.
 export function ProgressDots({ current, total }: ProgressDotsProps) {
 	return (

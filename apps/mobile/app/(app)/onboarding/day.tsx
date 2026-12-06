@@ -1,4 +1,3 @@
-import * as Calendar from "expo-calendar";
 import { useEffect, useState } from "react";
 import { AppState, Linking, Pressable, StyleSheet, View } from "react-native";
 import { Field } from "@/components/onboarding/Field";
@@ -10,10 +9,12 @@ import {
 	type CalendarSource,
 	checkCalendarLink,
 	connectedLine,
-	syncWindow,
-	toDeviceEvents,
 } from "@/lib/onboarding/calendar";
 import { calendarAiSetting } from "@/lib/onboarding/calendar-ai";
+import {
+	phoneCalendarGranted,
+	readPhoneCalendar,
+} from "@/lib/onboarding/phone-calendar";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
 import { useSavePrivacySettings } from "@/lib/settings";
 import { space } from "@/lib/theme";
@@ -49,11 +50,13 @@ export default function DayStep() {
 		if (device !== "denied") return;
 		const sub = AppState.addEventListener("change", (state) => {
 			if (state !== "active") return;
-			Calendar.getCalendarPermissions()
-				.then((p) => {
-					if (p.granted) setDevice("idle");
+			phoneCalendarGranted()
+				.then((granted) => {
+					if (granted) setDevice("idle");
 				})
-				.catch(() => {});
+				.catch((e) => {
+					if (__DEV__) console.warn("calendar connect:", e);
+				});
 		});
 		return () => sub.remove();
 	}, [device]);
@@ -72,7 +75,8 @@ export default function DayStep() {
 		try {
 			await saveSettings.mutateAsync(calendarAiSetting("ai"));
 			return true;
-		} catch {
+		} catch (e) {
+			if (__DEV__) console.warn("calendar connect:", e);
 			return false;
 		}
 	}
@@ -88,23 +92,17 @@ export default function DayStep() {
 		}
 		try {
 			// Asked only now, after the user tapped and read why.
-			const permission = await Calendar.requestCalendarPermissions();
-			if (!permission.granted) {
+			const read = await readPhoneCalendar();
+			if ("denied" in read) {
 				setDevice("denied");
 				return;
 			}
-			const calendars = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
-			const { from, to } = syncWindow();
-			const events = calendars.length
-				? await Calendar.listEvents(calendars, from, to)
-				: [];
-			const res = await onboardingApi.syncDeviceCalendar(
-				toDeviceEvents(events),
-			);
+			const res = await onboardingApi.syncDeviceCalendar(read.events);
 			if (!res.ok) throw new Error(String(res.status));
 			addSource(res.data.source);
 			setDevice("idle");
-		} catch {
+		} catch (e) {
+			if (__DEV__) console.warn("calendar connect:", e);
 			setDevice("idle");
 			setDeviceError(LATER);
 		}
@@ -130,6 +128,7 @@ export default function DayStep() {
 			addSource(res.source);
 			setLink("");
 		} catch (e) {
+			if (__DEV__) console.warn("calendar connect:", e);
 			setDeviceError(errorText(e, LATER));
 		} finally {
 			setLinking(false);

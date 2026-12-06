@@ -51,6 +51,7 @@ Consequences for #46:
 |---|---|
 | Statement file | File not kept. Purchases and import counts stored. For an unknown layout, column names and 3 masked rows can go to Mistral |
 | Phone calendar | Titles and times, last 90 and next 30 days, **stored on our server** |
+| What you do (onboarding step and Settings) | The chips you pick or type ("Studying", "Climbing") are stored on our server with your profile. They are not sent to any AI service and not yet used for the score: the only readers are the profile read and write and a flag that says whether any are saved. The step can be skipped |
 | Calendar link | The private link itself and its events are stored; the server fetches it again |
 | Pause (MoosPause) | Shop site, page title, items, total, the question, your reason and decision are stored |
 | Account | Name, email, hashed password; sign-in sessions keep IP address and browser details |

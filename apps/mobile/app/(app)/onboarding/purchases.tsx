@@ -13,15 +13,16 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { BankList, type BanksLoad } from "@/components/onboarding/BankPicker";
 import { BankLogo } from "@/components/onboarding/BankRow";
 import { HabitCard } from "@/components/onboarding/HabitCard";
+import { LoadingStep } from "@/components/onboarding/LoadingStep";
 import {
 	StepScreen,
 	type StepScreenProps,
 } from "@/components/onboarding/StepScreen";
-import { Card, Icon, Loading, OnDark, Text } from "@/components/ui";
+import { Card, Icon, OnDark, Text } from "@/components/ui";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
 	type AuthReturn,
-	accountLine,
+	accountEnding,
 	activeConnection,
 	type BankOutcome,
 	bankProblem,
@@ -382,6 +383,19 @@ export default function PurchasesStep() {
 	switch (phase.kind) {
 		case "main": {
 			const checking = state.bank === "checking";
+			if (checking) {
+				return (
+					<LoadingStep
+						scene={3}
+						label={bankConsent.connecting}
+						delay={400}
+						onBack={
+							state.imported ? () => dispatch({ type: "back" }) : step.goBack
+						}
+						onSkip={skip}
+					/>
+				);
+			}
 			return frame(
 				{
 					title: "Connect your bank",
@@ -393,64 +407,52 @@ export default function PurchasesStep() {
 						: step.goBack,
 					onSkip: skip,
 					error: [step.error, choiceError].filter(Boolean).join(" ") || null,
-					primary: checking
-						? undefined
-						: {
-								label: bankConsent.onboardingConnectButton,
-								onPress: () => chooseBank(true),
-								loading: choosing === true,
-								disabled: choosing === false,
-							},
-					secondary: checking
-						? undefined
-						: {
-								label: bankConsent.connectPlainButton,
-								onPress: () => chooseBank(false),
-								loading: choosing === false,
-								disabled: choosing === true,
-							},
+					primary: {
+						label: bankConsent.onboardingConnectButton,
+						onPress: () => chooseBank(true),
+						loading: choosing === true,
+						disabled: choosing === false,
+					},
+					secondary: {
+						label: bankConsent.connectPlainButton,
+						onPress: () => chooseBank(false),
+						loading: choosing === false,
+						disabled: choosing === true,
+					},
 				},
-				checking ? <Loading delay={400} quiet /> : null,
+				null,
 			);
 		}
 
-		case "file":
 		case "scanning":
+			return (
+				<LoadingStep
+					scene={3}
+					label="Reading your purchases. This takes a few seconds."
+				/>
+			);
+
+		case "file":
 			return frame(
 				{
 					title: available
 						? "Upload a statement file"
 						: "Your first score could be ready today",
 					why: "Most banks let you save your purchases as a file. It takes about a minute.",
-					onBack:
-						phase.kind === "scanning"
-							? undefined
-							: available
-								? () => dispatch({ type: "back" })
-								: step.goBack,
-					onSkip: phase.kind === "scanning" ? undefined : skip,
+					onBack: available ? () => dispatch({ type: "back" }) : step.goBack,
+					onSkip: skip,
 					primary: {
 						label: "Choose the file",
 						onPress: pick,
-						loading: phase.kind === "scanning",
 					},
-					secondary:
-						available && phase.kind === "file"
-							? {
-									label: "Connect your bank instead",
-									onPress: () => dispatch({ type: "choose_bank" }),
-								}
-							: undefined,
+					secondary: available
+						? {
+								label: "Connect your bank instead",
+								onPress: () => dispatch({ type: "choose_bank" }),
+							}
+						: undefined,
 				},
-				phase.kind === "scanning" ? (
-					<Loading
-						label="Reading your purchases. This takes a few seconds."
-						delay={0}
-						quiet
-					/>
-				) : (
-					<FileHowTo />
-				),
+				<FileHowTo />,
 			);
 
 		case "banks":
@@ -505,21 +507,15 @@ export default function PurchasesStep() {
 			);
 
 		case "reading":
-			return frame(
-				{
-					title: phase.bank
-						? `Connecting ${phase.bank}`
-						: "Connecting your bank",
-				},
-				<Loading
+			return (
+				<LoadingStep
+					scene={3}
 					label={
 						phase.slow
 							? "Still bringing them in. Your bank is sending a lot, so this can take a minute."
 							: bankConsent.connecting
 					}
-					delay={0}
-					quiet
-				/>,
+				/>
 			);
 
 		case "found": {
@@ -558,10 +554,10 @@ export default function PurchasesStep() {
 				},
 				<>
 					{source.kind === "bank" && source.connection ? (
-						<AccountCard connection={source.connection} />
+						<BankHeader connection={source.connection} />
 					) : null}
 					{empty ? (
-						<Card style={styles.gap}>
+						<Card>
 							<Text variant="body">
 								This account has no purchases from the last 3 months yet. New
 								ones will come in as you spend.
@@ -594,17 +590,15 @@ export default function PurchasesStep() {
 								onPress: () => removeConnection(phase.connection),
 							},
 				},
-				<AccountCard connection={phase.connection} />,
+				<BankHeader connection={phase.connection} />,
 			);
 
 		case "noticing":
-			return frame(
-				{ title: "Your history is in" },
-				<Loading
+			return (
+				<LoadingStep
+					scene={3}
 					label="Moosa is looking for a few habits in your purchases."
-					delay={0}
-					quiet
-				/>,
+				/>
 			);
 
 		case "habits":
@@ -612,7 +606,6 @@ export default function PurchasesStep() {
 				<StepScreen
 					scene={3}
 					title="Here's what Moosa noticed"
-					why="From your purchases. Tell Moosa what fits, or just carry on."
 					progress={step.progress}
 					onBack={() => dispatch({ type: "back" })}
 					primary={{
@@ -655,7 +648,7 @@ export default function PurchasesStep() {
 				},
 				<>
 					{state.connection ? (
-						<AccountCard connection={state.connection} />
+						<BankHeader connection={state.connection} />
 					) : null}
 					{state.imported ? <Found summary={state.imported} /> : null}
 				</>,
@@ -689,45 +682,59 @@ function FileHowTo() {
 	);
 }
 
-function AccountCard({ connection }: { connection: BankConnection }) {
+// Where the purchases came from: the bank's logo, its name in white and the
+// account line under it, straight on the night sky.
+function BankHeader({ connection }: { connection: BankConnection }) {
+	const ending = accountEnding(connection);
 	return (
-		<Card style={[styles.row, styles.gapMd]}>
-			<BankLogo bank={{ name: connection.bank, logo: null }} />
-			<Text variant="amount" style={styles.flex}>
-				{accountLine(connection)}
-			</Text>
-		</Card>
+		<View style={[styles.row, styles.gapMd]}>
+			{/* The logo's tile is light, so its letter draws in ink. */}
+			<OnDark.Provider value={false}>
+				<BankLogo bank={{ name: connection.bank, logo: null }} />
+			</OnDark.Provider>
+			<View style={styles.flex}>
+				<Text variant="amount" tone="onDark" accessibilityRole="header">
+					{connection.bank}
+				</Text>
+				{ending ? (
+					<Text variant="body" tone="onDarkMuted">
+						{ending}
+					</Text>
+				) : null}
+			</View>
+		</View>
 	);
 }
 
-// What the import found, one fact to a block: the headline, then the top
-// line, the usual month and each pattern. All white cards with ink text, the
-// highest contrast on the night sky (the alt card's lilac grey is a pastel).
+// What the import found: ONE white card, the headline large, then the top
+// line, the usual month and each pattern as rows under hairlines. Ink on white
+// is the highest contrast on the night sky.
 function Found({ summary }: { summary: HabitSummary }) {
 	const found = foundSummary(summary);
+	const rows = [
+		found.topLine,
+		found.usualMonthly
+			? `Your everyday spending is usually about ${found.usualMonthly} a month, rent and bills left out.`
+			: null,
+		...found.patterns,
+	]
+		.filter((r): r is string => Boolean(r))
+		// A key that stays unique even if two rows read the same.
+		.map((text, i, all) => ({
+			text,
+			key: `${text}-${all.slice(0, i).filter((t) => t === text).length}`,
+		}));
 	return (
-		<>
-			<Card>
+		<Card style={styles.foundCard}>
+			<View style={styles.foundHead}>
 				<Text variant="stat">{found.headline}</Text>
-			</Card>
-			{found.topLine ? (
-				<Card>
-					<Text variant="body">{found.topLine}</Text>
-				</Card>
-			) : null}
-			{found.usualMonthly ? (
-				<Card>
-					<Text variant="body">
-						{`Your everyday spending is usually about ${found.usualMonthly} a month, rent and bills left out.`}
-					</Text>
-				</Card>
-			) : null}
-			{found.patterns.map((p) => (
-				<Card key={p}>
-					<Text variant="body">{p}</Text>
-				</Card>
+			</View>
+			{rows.map(({ key, text }) => (
+				<View key={key} style={styles.foundRow}>
+					<Text variant="body">{text}</Text>
+				</View>
 			))}
-		</>
+		</Card>
 	);
 }
 
@@ -770,6 +777,14 @@ const styles = StyleSheet.create({
 	row: { flexDirection: "row", alignItems: "center" },
 	flex: { flex: 1 },
 	center: { textAlign: "center" },
+	// The one found card: no padding of its own, rows divided by a hairline.
+	foundCard: { padding: 0, overflow: "hidden" },
+	foundHead: { padding: space.lg },
+	foundRow: {
+		padding: space.lg,
+		borderTopWidth: 1,
+		borderTopColor: colors.line,
+	},
 	// At least 44pt tall, and wider than its words, centred under the title.
 	link: {
 		flexDirection: "row",

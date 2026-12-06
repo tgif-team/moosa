@@ -2,16 +2,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type CreateGoal, createGoalSchema } from "@moosa/shared";
 import {
+	addChipWords,
+	chipsToSave,
+	needsSave,
+	presetFor,
+} from "../lib/onboarding/chip-input.ts";
+import {
 	addMonths,
 	amountDigits,
 	cardErrors,
 	chipGoals,
 	cleanCard,
 	GOAL_CHIPS,
+	GOAL_OWN_LIMITS,
 	groupDigits,
 	isoToday,
 	knownChips,
 	monthEnd,
+	ownGoalChips,
+	ownGoalText,
+	ownGoalWords,
 	pickChip,
 	wholeAmount,
 } from "../lib/onboarding/goals.ts";
@@ -155,4 +165,112 @@ test("a clean card keeps whole-unit amounts and fits the shared schema", () => {
 		cardErrors({ ...save, by: TODAY }, TODAY).by,
 		"Pick a date in the future.",
 	);
+});
+
+test("own goal chips: goalText round trip, one per line", () => {
+	const own = ["a summer trip", "pay off the card"];
+	assert.equal(ownGoalText(own), "a summer trip\npay off the card");
+	assert.deepEqual(ownGoalChips(ownGoalText(own)), own);
+	assert.deepEqual(ownGoalChips("  a \n\n  b  \n"), ["a", "b"]);
+	assert.deepEqual(ownGoalChips(""), []);
+});
+
+test("own goal words for drafting are joined with a full stop", () => {
+	assert.equal(ownGoalWords(["a", "b"]), "a. b");
+	assert.equal(ownGoalWords([]), "");
+});
+
+test("adding your own goal chip: trims, ignores blanks and repeats", () => {
+	const lim = GOAL_OWN_LIMITS;
+	assert.deepEqual(addChipWords([], "  a   trip ", lim, GOAL_CHIPS), {
+		chips: ["a trip"],
+		error: null,
+	});
+	assert.deepEqual(addChipWords(["a trip"], "   ", lim, GOAL_CHIPS).chips, [
+		"a trip",
+	]);
+	assert.deepEqual(addChipWords(["a trip"], "A TRIP", lim, GOAL_CHIPS), {
+		chips: ["a trip"],
+		error: null,
+	});
+	// A preset chip's words are not added a second time.
+	assert.deepEqual(
+		addChipWords([], "save for something", lim, GOAL_CHIPS).chips,
+		[],
+	);
+});
+
+test("words that spell a preset find it, whatever the case or spacing", () => {
+	assert.equal(presetFor(GOAL_CHIPS, "  SAVE for   something "), GOAL_CHIPS[1]);
+	assert.equal(presetFor(GOAL_CHIPS, "a trip"), undefined);
+	assert.equal(presetFor(GOAL_CHIPS, "   "), undefined);
+});
+
+test("the full-list message comes from the caller's limits", () => {
+	const limits = { maxLength: 40, maxChips: 2, fullMessage: "Full." };
+	assert.equal(addChipWords(["a", "b"], "c", limits).error, "Full.");
+});
+
+test("adding your own goal chip: too long or full says why", () => {
+	const lim = GOAL_OWN_LIMITS;
+	const long = addChipWords([], "x".repeat(121), lim, GOAL_CHIPS);
+	assert.deepEqual(long.chips, []);
+	assert.equal(long.error, "Keep it to 120 characters or fewer.");
+	assert.equal(addChipWords([], "x".repeat(120), lim).error, null);
+	const full = addChipWords(["a", "b", "c"], "d", lim, GOAL_CHIPS);
+	assert.deepEqual(full.chips, ["a", "b", "c"]);
+	assert.equal(
+		full.error,
+		"You can add up to 3 of your own. Take one off first.",
+	);
+});
+
+const PRESETS = ["Studying", "Working", "Football"];
+const SAVE_LIMITS = { maxLength: 40, maxChips: 4, fullMessage: "Full." };
+
+test("chipsToSave: presets in preset order, then own chips", () => {
+	assert.deepEqual(
+		chipsToSave(["Football", "Studying"], ["Choir"], "", PRESETS, SAVE_LIMITS),
+		{ chips: ["Studying", "Football", "Choir"] },
+	);
+});
+
+test("chipsToSave: leftover typed words are added, a typed preset is picked", () => {
+	assert.deepEqual(
+		chipsToSave([], [], " night  shifts ", PRESETS, SAVE_LIMITS),
+		{
+			chips: ["night shifts"],
+		},
+	);
+	assert.deepEqual(
+		chipsToSave(["Football"], [], "studying", PRESETS, SAVE_LIMITS),
+		{
+			chips: ["Studying", "Football"],
+		},
+	);
+	assert.deepEqual(
+		chipsToSave(["Studying"], [], "STUDYING", PRESETS, SAVE_LIMITS),
+		{
+			chips: ["Studying"],
+		},
+	);
+});
+
+test("chipsToSave: a full list says so, also for a typed preset", () => {
+	assert.deepEqual(
+		chipsToSave(["Working"], ["a", "b", "c"], "Studying", PRESETS, SAVE_LIMITS),
+		{ full: "Full." },
+	);
+	assert.deepEqual(
+		chipsToSave(["Working"], ["a", "b", "c"], "d", PRESETS, SAVE_LIMITS),
+		{ full: "Full." },
+	);
+});
+
+test("needsSave: unchanged or empty-and-nothing-loaded skips, emptying saves", () => {
+	assert.equal(needsSave([], []), false);
+	assert.equal(needsSave(["Studying", "Choir"], ["Choir", "Studying"]), false);
+	assert.equal(needsSave(["Studying"], ["Studying", "Choir"]), true);
+	assert.equal(needsSave([], ["Studying"]), true);
+	assert.equal(needsSave(["Studying"], []), true);
 });

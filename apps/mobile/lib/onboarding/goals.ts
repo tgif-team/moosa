@@ -194,3 +194,28 @@ export function cleanCard(card: CreateGoal): CreateGoal {
 			};
 	}
 }
+
+/** Your own goal chips: up to three, each short. */
+export const GOAL_OWN_LIMITS = {
+	maxLength: 120,
+	maxChips: MAX_GOAL_CARDS,
+	fullMessage: `You can add up to ${MAX_GOAL_CARDS} of your own. Take one off first.`,
+};
+
+/** Your own chips as stored in goalText: one per line. */
+export function ownGoalText(own: readonly string[]): string {
+	return own.join("\n");
+}
+
+/** The stored goalText back into your own chips: trimmed, blanks dropped. */
+export function ownGoalChips(goalText: string): string[] {
+	return goalText
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+}
+
+/** What goes to goal drafting: your own chips as sentences, in order. */
+export function ownGoalWords(own: readonly string[]): string {
+	return own.join(". ");
+}

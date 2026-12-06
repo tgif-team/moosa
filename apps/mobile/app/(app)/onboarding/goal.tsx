@@ -4,12 +4,19 @@ import { GOAL_QUESTION, GoalWords } from "@/components/onboarding/GoalWords";
 import { StepScreen } from "@/components/onboarding/StepScreen";
 import { authClient } from "@/lib/auth-client";
 import { onboardingApi } from "@/lib/onboarding/api";
+import { addChipWords, presetFor } from "@/lib/onboarding/chip-input";
 import {
 	chipGoals,
 	cleanCard,
+	GOAL_CHIPS,
+	GOAL_OWN_LIMITS,
 	isoToday,
 	knownChips,
 	MAX_GOAL_CARDS,
+	ownGoalChips,
+	ownGoalText,
+	ownGoalWords,
+	pickChip,
 } from "@/lib/onboarding/goals";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
 
@@ -37,14 +44,29 @@ export default function GoalStep() {
 	const { answers, setAnswers } = useOnboarding();
 	const step = useStep("goal");
 	const [chips, setChips] = useState(() => knownChips(answers.draft.goalChips));
-	const [text, setText] = useState(answers.draft.goalText);
+	const [own, setOwn] = useState(() => ownGoalChips(answers.draft.goalText));
+	const [typed, setTyped] = useState("");
 	const [drafting, setDrafting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	async function keep() {
 		setError(null);
-		const goalCards = chipGoals(chips, isoToday());
-		const words = text.trim();
+		// Words still in the field count as added; a preset's words pick it.
+		const preset = presetFor(GOAL_CHIPS, typed);
+		const picked =
+			preset && !chips.includes(preset) ? pickChip(chips, preset) : chips;
+		const goalCards = chipGoals(picked, isoToday());
+		const added = addChipWords(
+			own,
+			preset ? "" : typed,
+			GOAL_OWN_LIMITS,
+			GOAL_CHIPS,
+		);
+		if (added.error) {
+			setError(added.error);
+			return;
+		}
+		const words = ownGoalWords(added.chips);
 		if (goalCards.length === 0 && !words) {
 			setError(NOTHING_YET);
 			return;
@@ -61,11 +83,15 @@ export default function GoalStep() {
 			return;
 		}
 		const draft = {
-			goalChips: chips,
-			goalText: text,
+			goalChips: picked,
+			goalText: ownGoalText(added.chips),
 			goalCards: goalCards.slice(0, MAX_GOAL_CARDS).map(cleanCard),
 		};
 		setAnswers({ draft });
+		// What was saved is what Back shows: the typed words are now a chip.
+		setChips(picked);
+		setOwn(added.chips);
+		setTyped("");
 		await step.goNext({ draft });
 	}
 
@@ -88,11 +114,11 @@ export default function GoalStep() {
 					setError(null);
 					setChips(next);
 				}}
-				text={text}
-				onTextChange={(next) => {
-					setError(null);
-					setText(next);
-				}}
+				own={own}
+				onOwnChange={setOwn}
+				typed={typed}
+				onTypedChange={setTyped}
+				onError={setError}
 			/>
 		</StepScreen>
 	);

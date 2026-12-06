@@ -6,6 +6,7 @@ import {
 	StyleSheet,
 	View,
 } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
 	Button,
@@ -18,8 +19,9 @@ import {
 	Text,
 } from "@/components/ui";
 import { colors, radius, space } from "@/lib/theme";
+import { Fold } from "./Fold";
 import { HeroError } from "./HeroError";
-import { useFieldScroller, useKeyboardHeight } from "./keyboard";
+import { useKeyboardFold } from "./keyboard";
 import { ProgressDots } from "./ProgressDots";
 import { ScrollIntoViewContext } from "./ScrollContext";
 
@@ -69,8 +71,9 @@ export type StepScreenProps = {
 // The frame every onboarding question uses: the night sky fills the whole
 // screen, with Back and the wordmark top left, Skip top right, the question
 // large, the answers under it, and the progress and buttons at the bottom.
-// While the keyboard is up the question and the progress fold away and the
-// footer keeps only the primary button, right above the keyboard.
+// While the keyboard is up the question, the progress, the notice and the
+// secondary fold away and the footer keeps only the primary button, right
+// above the keyboard (motion: useKeyboardFold in ./keyboard).
 export function StepScreen({
 	title,
 	why,
@@ -89,9 +92,8 @@ export function StepScreen({
 	children,
 }: StepScreenProps) {
 	const insets = useSafeAreaInsets();
-	const keyboard = useKeyboardHeight();
-	const typing = keyboard > 0;
-	const scroller = useFieldScroller(keyboard);
+	const keyboard = useKeyboardFold();
+	const { up, lift, room, scroller } = keyboard;
 	const align = centered ? styles.centerText : null;
 	const art =
 		visual ??
@@ -100,6 +102,20 @@ export function StepScreen({
 				<Icon name={icon} size={40} color={colors.onDark} />
 			</View>
 		) : null);
+	// The frame's bottom rides on the keyboard; the footer's own bottom
+	// space goes from above the home indicator to just above the keyboard as
+	// the parts around the primary fold away.
+	const frameStyle = useAnimatedStyle(() => ({ paddingBottom: lift.get() }));
+	const rest = insets.bottom + space.md;
+	const footerStyle = useAnimatedStyle(() => ({
+		paddingBottom: space.sm + (rest - space.sm) * room.get(),
+	}));
+	const dots = progress ? (
+		<View style={styles.dots}>
+			<ProgressDots {...progress} />
+		</View>
+	) : null;
+	const actions = Boolean(error || primary);
 
 	return (
 		<ScrollIntoViewContext.Provider value={scroller.scrollIntoView}>
@@ -108,14 +124,14 @@ export function StepScreen({
 			    body from scrolling when a drag started on a card. */}
 			<View
 				accessible={false}
-				onStartShouldSetResponder={() => typing}
+				onStartShouldSetResponder={() => up}
 				onResponderTerminationRequest={() => true}
 				onResponderRelease={() => Keyboard.dismiss()}
 				style={styles.flex}
 			>
 				<Hero fill scene={scene}>
 					<OnDark.Provider value>
-						<View style={[styles.frame, { paddingBottom: keyboard }]}>
+						<Animated.View style={[styles.frame, frameStyle]}>
 							<TopBar onBack={onBack} onSkip={onSkip} hideLogo={hideLogo} />
 							<ScrollView
 								ref={scroller.ref}
@@ -124,72 +140,77 @@ export function StepScreen({
 								contentContainerStyle={[
 									styles.body,
 									centered && styles.bodyCentered,
-									typing && styles.bodyTyping,
 								]}
 								keyboardShouldPersistTaps="handled"
 								keyboardDismissMode="on-drag"
 							>
 								{/* While typing, the question folds away so the field has room. */}
-								{typing ? null : (
-									<View style={centered ? styles.group : styles.head}>
-										{centered && art ? (
-											<View style={styles.art}>{art}</View>
-										) : null}
+								<Fold
+									fold={keyboard}
+									style={centered ? styles.group : styles.head}
+								>
+									{centered && art ? (
+										<View style={styles.art}>{art}</View>
+									) : null}
+									<Text
+										variant="display"
+										tone="onDark"
+										accessibilityRole="header"
+										style={align}
+									>
+										{title}
+									</Text>
+									{why ? (
 										<Text
-											variant="display"
-											tone="onDark"
-											accessibilityRole="header"
-											style={align}
+											variant="body"
+											tone="onDarkMuted"
+											style={[styles.why, align]}
 										>
-											{title}
+											{why}
 										</Text>
-										{why ? (
-											<Text
-												variant="body"
-												tone="onDarkMuted"
-												style={[styles.why, align]}
-											>
-												{why}
-											</Text>
-										) : null}
-									</View>
-								)}
+									) : null}
+								</Fold>
 								{children}
 							</ScrollView>
-							<View
-								style={[
-									styles.footer,
-									{
-										paddingBottom: typing ? space.sm : insets.bottom + space.md,
-									},
-								]}
-							>
-								{progress && !typing ? (
-									<View style={styles.dots}>
-										<ProgressDots {...progress} />
+							<Animated.View style={[styles.footer, footerStyle]}>
+								{dots || notice ? (
+									<Fold
+										fold={keyboard}
+										style={[
+											styles.stack,
+											(actions || secondary) && styles.beforeNext,
+										]}
+									>
+										{dots}
+										{notice}
+									</Fold>
+								) : null}
+								{actions ? (
+									<View style={styles.stack}>
+										{error ? <HeroError message={error} /> : null}
+										{primary ? (
+											<Button
+												label={primary.label}
+												onPress={primary.onPress}
+												disabled={primary.disabled}
+												loading={primary.loading}
+											/>
+										) : null}
 									</View>
 								) : null}
-								{typing ? null : notice}
-								{error ? <HeroError message={error} /> : null}
-								{primary ? (
-									<Button
-										label={primary.label}
-										onPress={primary.onPress}
-										disabled={primary.disabled}
-										loading={primary.loading}
-									/>
+								{secondary ? (
+									<Fold fold={keyboard} style={actions && styles.afterPrevious}>
+										<Button
+											variant="ghost"
+											label={secondary.label}
+											onPress={secondary.onPress}
+											loading={secondary.loading}
+											disabled={secondary.disabled}
+										/>
+									</Fold>
 								) : null}
-								{secondary && !typing ? (
-									<Button
-										variant="ghost"
-										label={secondary.label}
-										onPress={secondary.onPress}
-										loading={secondary.loading}
-										disabled={secondary.disabled}
-									/>
-								) : null}
-							</View>
-						</View>
+							</Animated.View>
+						</Animated.View>
 					</OnDark.Provider>
 				</Hero>
 			</View>
@@ -304,10 +325,11 @@ const styles = StyleSheet.create({
 	// Centred between the bar and the footer; the bottom padding lifts it a
 	// little above the exact middle, where the eye puts the centre.
 	bodyCentered: { flexGrow: 1, justifyContent: "center" },
-	bodyTyping: { paddingTop: space.md },
 	// The question sits lower than the bar, with more room above than below.
-	head: { marginTop: space.xxxl, marginBottom: space.md },
-	group: { marginBottom: space.md },
+	// Padding, not margin: the space folds away with the question, and the
+	// body's gap then keeps the answers just under the bar.
+	head: { paddingTop: space.xxxl, paddingBottom: space.md },
+	group: { paddingBottom: space.md },
 	art: { alignItems: "center", marginBottom: space.xxl },
 	tile: {
 		width: 88,
@@ -319,6 +341,12 @@ const styles = StyleSheet.create({
 	},
 	why: { marginTop: space.sm },
 	centerText: { textAlign: "center" },
-	footer: { paddingTop: space.md, gap: space.xs },
+	// The footer's parts sit xs apart. The space next to a folding part
+	// belongs to it, so it folds away with it and the primary keeps exactly
+	// the room it had.
+	footer: { paddingTop: space.md },
+	stack: { gap: space.xs },
+	beforeNext: { paddingBottom: space.xs },
+	afterPrevious: { paddingTop: space.xs },
 	dots: { alignItems: "center", marginBottom: space.sm },
 });
