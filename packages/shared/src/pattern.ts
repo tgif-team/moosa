@@ -129,6 +129,19 @@ export const patternSchema = z.object({
 	 * calendar events, "workouts" when it comes from training days.
 	 */
 	uses: z.array(z.enum(["calendar", "workouts"])).default([]),
+	/**
+	 * #272: the shop when one shop makes nearly all of it ("Burger King"),
+	 * how many occasions in a row it happened up to the latest one, and when
+	 * it is due again (weekday patterns with a usual time only).
+	 */
+	shop: z.string().min(1).nullish(),
+	streak: z.number().int().min(0).optional(),
+	window: z
+		.object({
+			weekday: z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]),
+			time: z.string().regex(/^\d{2}:\d{2}$/),
+		})
+		.nullish(),
 });
 
 export type Pattern = z.infer<typeof patternSchema>;

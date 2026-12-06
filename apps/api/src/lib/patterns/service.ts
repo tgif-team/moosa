@@ -29,6 +29,7 @@ import {
 	ruleSentence,
 	usesOf,
 } from "./explain";
+import { shopOf, streakOf, windowOf } from "./rhythm";
 import { enoughEvidence } from "./similar";
 import {
 	dbPatternStore,
@@ -134,6 +135,9 @@ function toWire(
 		verdict: row.verdict,
 		coveredByGoalId: coveringGoalId(row.data, goals),
 		uses: usesOf(row.data.situation),
+		shop: shopOf(row.data.evidence),
+		streak: streakOf(row.data.occasions),
+		window: windowOf(row.data.situation, row.data.typicalTime),
 	});
 	return parsed.success ? parsed.data : null;
 }
