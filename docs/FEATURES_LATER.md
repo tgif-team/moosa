@@ -69,6 +69,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 6 Dec | Clean shop names and meaning groups, people paid shown as transfer, spot-check script | `docs/CONSENT.md`, `docs/SCORE.md`, issue #264, branch `feat/264-clean-purchases` |
 | 6 Dec | Version the demo seed: keep the 5 Dec persona as v1, the up-to-date one is v2 | Issue #291 (`packages/db/src/seed/v1`, `v2`; `pnpm db:seed <email> [v1\|v2]`) |
 | 6 Dec | The onboarding swipe deck is not only for food taste: it should gather diverse data (food, shopping, going out, getting around, habits, money style) as fast as possible | Issue #283 widened (round 1 of 10 cards in about 25 seconds, full deck about a minute, breadth first, early exit; only food is read by #272 for now) |
+| 6 Dec | The swipe deck does not go into onboarding (bank and calendar already tell Moosa most of it; first score in under a minute). It is an optional block on Today you can play or close, food first, other topics one at a time | Issue #283 rewritten (Today's task slot, glass sheet, reopened from "What Moosa knows"); no new `docs/MVP.md` decision |
 
 ## Tier 1: makes the demo much stronger
 
