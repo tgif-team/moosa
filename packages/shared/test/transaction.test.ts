@@ -70,6 +70,7 @@ test("categorySchema is representable as JSON schema", () => {
 test("category keys read as words (#65)", () => {
 	assert.equal(categoryLabel("fast_food"), "Fast food");
 	assert.equal(categoryLabel("delivery"), "Food delivery");
+	assert.equal(categoryLabel("gift"), "Gift");
 	assert.equal(categoryLabel("night_snacks"), "Night snacks");
 	assert.equal(categoryWords("fast_food"), "fast food");
 	assert.equal(categoryWords("Wolt"), "Wolt");
