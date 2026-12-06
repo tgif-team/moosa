@@ -85,9 +85,10 @@ export function DayTimeline({ day }: { day: Day }) {
 						<View
 							key={p.event.id}
 							accessible
-							accessibilityLabel={`${p.event.title}, ${clock(p.event.startMin)} to ${clock(p.event.endMin)}${p.event.due ? ", a deadline" : ""}`}
+							accessibilityLabel={`${p.event.title}, ${clock(p.event.startMin)} to ${clock(p.event.endMin)}${p.event.due ? ", a deadline" : ""}${p.event.yours ? ", added by you" : ""}`}
 							style={[
 								styles.event,
+								p.event.yours && styles.yours,
 								{
 									top: p.top,
 									height: p.height - 2,
@@ -230,6 +231,11 @@ const styles = StyleSheet.create({
 		paddingHorizontal: space.sm,
 		paddingVertical: 4,
 		overflow: "hidden",
+	},
+	/** Added in Moosa (#268): the same block, drawn in indigo so it reads as yours. */
+	yours: {
+		backgroundColor: alpha(colors.lilac, 0.4),
+		borderLeftColor: colors.indigo,
 	},
 	workout: {
 		width: "100%",

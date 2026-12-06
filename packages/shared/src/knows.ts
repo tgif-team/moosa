@@ -15,6 +15,8 @@ export const knowsLineSchema = z.object({
 		"commitment",
 		"group",
 		"split",
+		// #268: what the user added in Your days.
+		"days",
 	]),
 	text: z.string().min(1).max(200),
 	evidence: z.string().max(120).nullable(),

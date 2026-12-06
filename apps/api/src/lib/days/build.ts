@@ -17,6 +17,8 @@ export type DaysInput = {
 		id?: string;
 		kind: "class" | "deadline" | "all_day";
 		title: string;
+		/** "you" for an event the user added in Moosa (#268). */
+		source?: string;
 		startsAt: Date;
 		endsAt: Date;
 	}[];
@@ -76,7 +78,15 @@ function eventsOn(date: string, input: DaysInput): DayEvent[] {
 						d.startsAt.getTime() === e.startsAt.getTime(),
 				));
 		const id = e.id ?? `${e.kind}:${e.startsAt.toISOString()}`;
-		out.push({ id, title: e.title, kind: e.kind, due, startMin, endMin });
+		out.push({
+			id,
+			title: e.title,
+			kind: e.kind,
+			due,
+			startMin,
+			endMin,
+			yours: e.source === "you",
+		});
 	}
 	return out.sort(
 		(a, b) =>
@@ -149,5 +159,6 @@ export function buildDay(
 		heaviness: load?.heaviness ?? null,
 		patternIds: has(input.patternDays),
 		comparisonIds: has(input.comparisonDays),
+		plan: null,
 	};
 }

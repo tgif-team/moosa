@@ -18,6 +18,7 @@ export * from "./tables/notifications";
 export * from "./tables/onboarding";
 export * from "./tables/patterns";
 export * from "./tables/payments";
+export * from "./tables/plans";
 export * from "./tables/posts";
 export * from "./tables/profile";
 export * from "./tables/purchase-check";
