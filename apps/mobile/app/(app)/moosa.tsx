@@ -45,7 +45,7 @@ import {
 import { Typing } from "@/components/ui/Typing";
 import { authClient } from "@/lib/auth-client";
 import { localDate } from "@/lib/display";
-import { goalsKey, useGoals } from "@/lib/goals";
+import { useGoals } from "@/lib/goals";
 import {
 	actionFor,
 	awaitingAnswer,
@@ -61,20 +61,13 @@ import {
 	touchedBy,
 } from "@/lib/inbox";
 import { useClearInbox, useInboxId } from "@/lib/moosa";
-import { patternsKey } from "@/lib/patterns-data";
-import { dayFrom, reviewKey, useReviewToday } from "@/lib/review";
+import { REFRESH_KEYS } from "@/lib/moosa-do";
+import { dayFrom, useReviewToday } from "@/lib/review";
 import { base, colors, HERO_HEIGHT, space } from "@/lib/theme";
-import { transactionsKey } from "@/lib/transactions";
 import { dateOf } from "@/lib/week";
 
 const TYPING_MS = 20_000;
 const BUSY_MS = 20_000;
-const KEYS = {
-	goals: goalsKey,
-	review: reviewKey,
-	transactions: transactionsKey,
-	patterns: patternsKey,
-};
 const LOAD_OLDER_PX = 200;
 const FILL_ITEMS = 12;
 const RETRY_OLDER_MS = 5_000;
@@ -176,7 +169,7 @@ function Thread({ inbox }: { inbox: string }) {
 			const card = parseMoosaCard(m.content);
 			if (card?.type !== "result" || !card.ok) continue;
 			for (const k of touchedBy(card.action))
-				queryClient.invalidateQueries({ queryKey: KEYS[k] });
+				queryClient.invalidateQueries({ queryKey: REFRESH_KEYS[k] });
 		}
 	}, [messages, fresh, queryClient]);
 
@@ -204,10 +197,25 @@ function Thread({ inbox }: { inbox: string }) {
 			// The query client outlives this screen, so leaving before the
 			// result arrives still refreshes goals and patterns.
 			scheduleRefresh(action, (k) =>
-				queryClient.invalidateQueries({ queryKey: KEYS[k] }),
+				queryClient.invalidateQueries({ queryKey: REFRESH_KEYS[k] }),
 			);
 		} catch (e) {
 			console.warn("ask moosa confirm failed", e);
+			setFailed(true);
+			releaseBusy(seq);
+		}
+	}
+
+	async function undo(seq: number) {
+		setFailed(false);
+		setBusy((cur) => new Map(cur).set(seq, 0));
+		setTimeout(() => releaseBusy(seq), BUSY_MS);
+		try {
+			await send(JSON.stringify({ type: "undo", seq }), {
+				idempotencyKey: `undo:${seq}`,
+			});
+		} catch (e) {
+			console.warn("ask moosa undo failed", e);
 			setFailed(true);
 			releaseBusy(seq);
 		}
@@ -334,6 +342,21 @@ function Thread({ inbox }: { inbox: string }) {
 										</Card>
 									)}
 								</Animated.View>
+								{item.undo === "can" ? (
+									<View style={styles.theirs}>
+										<Button
+											label="Undo"
+											variant="secondary"
+											loading={busy.has(item.seq)}
+											disabled={busy.has(item.seq)}
+											onPress={() => undo(item.seq)}
+										/>
+									</View>
+								) : item.undo === "done" ? (
+									<Text variant="caption" style={styles.theirs}>
+										Undone
+									</Text>
+								) : null}
 								{item === hint
 									? hint.suggestions?.map((s) => (
 											<Pressable
