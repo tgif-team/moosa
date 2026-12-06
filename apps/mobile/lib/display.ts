@@ -4,6 +4,7 @@ import {
 	type CreateGoal,
 	categoryWords,
 	type GoalCheckIn,
+	goalPurpose,
 	type Money,
 	type PauseHistoryItem,
 	readableKeys,
@@ -118,6 +119,24 @@ export function describeGoal(goal: CreateGoal): GoalText {
 					: `${formatMoney(goal.target)} by ${formatDate(goal.by)}`,
 			};
 	}
+}
+
+/**
+ * A saving goal's purpose (its short line), to show next to its amount line
+ * (#227). Null for limits and swaps, which already say what they are about,
+ * and when the short line is empty or repeats the label or the amount.
+ */
+export function savingPurpose(goal: CreateGoal): string | null {
+	if (goal.type !== "save_toward") return null;
+	const { kind, title } = describeGoal(goal);
+	return goalPurpose(goal.originalWords, kind, title);
+}
+
+/** A goal in one line: a saving goal's purpose, then its amount line. */
+export function goalName(goal: CreateGoal): string {
+	const { title } = describeGoal(goal);
+	const purpose = savingPurpose(goal);
+	return purpose ? `${purpose}, ${title}` : title;
 }
 
 // ---- Today screen (docs/SCORE.md) ----

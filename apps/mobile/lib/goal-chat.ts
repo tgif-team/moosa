@@ -35,8 +35,19 @@ export function canAdd(count: number): boolean {
 	return count < MAX_GOAL_CARDS;
 }
 
-/** Moosa's line once a card is saved: added, or in place of an older goal. */
-export function doneLine(title: string, replaced?: string): string {
+/**
+ * Moosa's line once a card is saved: added, or in place of an older goal. A
+ * saving goal says it is one (#227).
+ */
+export function doneLine(
+	title: string,
+	replaced?: string,
+	saving?: boolean,
+): string {
+	if (saving)
+		return replaced
+			? `Done. New saving goal: ${title}. It replaces “${replaced}”.`
+			: `Done. New saving goal: ${title}.`;
 	return replaced
 		? `Done. “${title}” replaces “${replaced}”.`
 		: `Done. “${title}” is one of your goals now.`;
@@ -70,7 +81,7 @@ export function goalThreadItems(
 					key,
 					seq: m.seq,
 					kind: "done",
-					text: doneLine(parsed.title, parsed.replaced),
+					text: doneLine(parsed.title, parsed.replaced, parsed.saving),
 					...timed,
 				});
 				const drafts = items.find(

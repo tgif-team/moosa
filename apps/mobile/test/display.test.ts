@@ -12,6 +12,7 @@ import {
 	formatDateTime,
 	formatMoney,
 	formatTime,
+	goalName,
 	injectedLine,
 	keepAmountsTogether,
 	learningFraction,
@@ -23,6 +24,7 @@ import {
 	purchaseWhen,
 	resetLine,
 	SAMPLE_NOTIFICATIONS,
+	savingPurpose,
 	scoreFraction,
 	scoreTier,
 	sourceLabel,
@@ -801,5 +803,59 @@ test("server amounts never break across lines (#65)", () => {
 	assert.equal(
 		splitInsight("Spent 9 680 Ft. Try tomorrow: rest.").summary,
 		"Spent 9 680 Ft.",
+	);
+});
+
+// #227: a saving goal shows what it is for next to its amount line.
+const carFund = {
+	type: "save_toward" as const,
+	originalWords: "Car maintenance fund",
+	target: { amount: "15000", currency: "HUF" },
+	by: "2026-12-13",
+	every: "week" as const,
+};
+
+test("savingPurpose gives a saving goal's short line, and nothing for other goals", () => {
+	assert.equal(savingPurpose(carFund), "Car maintenance fund");
+	assert.equal(savingPurpose({ ...carFund, originalWords: "  " }), null);
+	assert.equal(savingPurpose({ ...carFund, originalWords: "Saving" }), null);
+	assert.equal(
+		savingPurpose({ ...carFund, originalWords: "15 000 Ft every week" }),
+		null,
+	);
+	assert.equal(
+		savingPurpose({
+			type: "limit",
+			originalWords: "less delivery",
+			subject: "delivery",
+			cap: { amount: "10000", currency: "HUF" },
+			period: "week",
+		}),
+		null,
+	);
+});
+
+test("goalName puts a saving goal's purpose before its amount line", () => {
+	assert.equal(
+		goalName(carFund),
+		"Car maintenance fund, 15\u00A0000\u00A0Ft every week",
+	);
+	assert.equal(
+		goalName({ ...carFund, every: undefined, by: "2027-06-01" }),
+		"Car maintenance fund, 15\u00A0000\u00A0Ft by 1 June 2027",
+	);
+	assert.equal(
+		goalName({ ...carFund, originalWords: "" }),
+		"15\u00A0000\u00A0Ft every week",
+	);
+	assert.equal(
+		goalName({
+			type: "limit",
+			originalWords: "less delivery",
+			subject: "delivery",
+			cap: { amount: "10000", currency: "HUF" },
+			period: "week",
+		}),
+		"Up to 10\u00A0000\u00A0Ft a week on food delivery",
 	);
 });

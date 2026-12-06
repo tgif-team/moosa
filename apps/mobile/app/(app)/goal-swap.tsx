@@ -1,5 +1,5 @@
 import { GlassSheet, Group, GroupRow, Text } from "@/components/ui";
-import { describeGoal } from "@/lib/display";
+import { describeGoal, savingPurpose } from "@/lib/display";
 import { swapPick } from "@/lib/goal-chat";
 import { useGoals } from "@/lib/goals";
 
@@ -17,11 +17,12 @@ export default function GoalSwap() {
 				<Group>
 					{goals.map((old) => {
 						const { kind, title } = describeGoal(old);
+						const purpose = savingPurpose(old);
 						return (
 							<GroupRow
 								key={old.id}
 								title={title}
-								detail={kind}
+								detail={purpose ? `${kind}, ${purpose}` : kind}
 								onPress={() => {
 									const pick = swapPick.current;
 									swapPick.current = null;

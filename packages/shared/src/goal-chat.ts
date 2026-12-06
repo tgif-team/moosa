@@ -20,6 +20,8 @@ export const goalUsedSchema = z.object({
 	card: z.number().int().min(0).max(2),
 	title: z.string().min(1).max(300),
 	replaced: z.string().min(1).max(300).optional(),
+	/** The new goal is a saving goal: the done line says so (#227). */
+	saving: z.literal(true).optional(),
 });
 
 export const goalChatMessageSchema = z.discriminatedUnion("type", [

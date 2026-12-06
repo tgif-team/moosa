@@ -15,7 +15,7 @@ import {
 import { useFreshAfter } from "@/components/ui/RevealText";
 import { authClient } from "@/lib/auth-client";
 import { errorText, LATER } from "@/lib/connections-data";
-import { describeGoal } from "@/lib/display";
+import { describeGoal, goalName } from "@/lib/display";
 import {
 	awaitingReply,
 	canAdd,
@@ -145,8 +145,9 @@ export function useGoalChat(goals: Goal[], room: string) {
 		card: CreateGoal,
 		old?: Goal,
 	) {
-		const title = describeGoal(card).title.slice(0, 300);
-		const replaced = old ? describeGoal(old).title.slice(0, 300) : undefined;
+		// A saving goal is named with its purpose and says it is one (#227).
+		const title = goalName(card).slice(0, 300);
+		const replaced = old ? goalName(old).slice(0, 300) : undefined;
 		try {
 			await send(
 				JSON.stringify({
@@ -155,6 +156,7 @@ export function useGoalChat(goals: Goal[], room: string) {
 					card: i,
 					title,
 					...(replaced === undefined ? {} : { replaced }),
+					...(card.type === "save_toward" ? { saving: true } : {}),
 				}),
 			);
 		} catch (e) {

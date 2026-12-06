@@ -24,7 +24,13 @@ const used = {
 };
 
 test("each goal chat shape parses from its JSON", () => {
-	for (const m of [drafts, followUp, used, { ...used, replaced: "Old goal" }])
+	for (const m of [
+		drafts,
+		followUp,
+		used,
+		{ ...used, replaced: "Old goal" },
+		{ ...used, saving: true },
+	])
 		assert.deepEqual(parseGoalChat(JSON.stringify(m)), m);
 });
 

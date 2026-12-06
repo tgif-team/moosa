@@ -38,7 +38,13 @@ const moosa = (seq: number, json: unknown) => ({
 });
 const drafts = (seq: number, goals = [delivery]) =>
 	moosa(seq, { type: "goal_drafts", goals });
-const used = (seq: number, of: number, card = 0, replaced?: string) =>
+const used = (
+	seq: number,
+	of: number,
+	card = 0,
+	replaced?: string,
+	saving?: true,
+) =>
 	you(
 		seq,
 		JSON.stringify({
@@ -47,6 +53,7 @@ const used = (seq: number, of: number, card = 0, replaced?: string) =>
 			card,
 			title: "T",
 			...(replaced && { replaced }),
+			...(saving && { saving }),
 		}),
 	);
 
@@ -146,6 +153,31 @@ test("goal thread: a marker marks its card used and becomes the done line", () =
 		kind: "done",
 		text: doneLine("T"),
 	});
+});
+
+test("goal chat: a saved saving goal says it is a saving goal (#227)", () => {
+	assert.equal(
+		doneLine("Car maintenance fund, 15 000 Ft every week", undefined, true),
+		"Done. New saving goal: Car maintenance fund, 15 000 Ft every week.",
+	);
+	assert.equal(
+		doneLine("15 000 Ft every week", undefined, true),
+		"Done. New saving goal: 15 000 Ft every week.",
+	);
+	assert.equal(
+		doneLine(
+			"Car maintenance fund, 15 000 Ft every week",
+			"Up to 8 000 Ft a week on food delivery",
+			true,
+		),
+		"Done. New saving goal: Car maintenance fund, 15 000 Ft every week. It replaces “Up to 8 000 Ft a week on food delivery”.",
+	);
+});
+
+test("goal thread: a saving marker gets the saving done line", () => {
+	const items = goalThreadItems([drafts(2), used(3, 2, 0, "Old", true)], "u1");
+	assert.equal(items[1]?.text, doneLine("T", "Old", true));
+	assert.equal(items[1]?.text, "Done. New saving goal: T. It replaces “Old”.");
 });
 
 test("goal thread: a swap marker names the replaced goal", () => {
