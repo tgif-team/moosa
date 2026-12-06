@@ -7,6 +7,7 @@ export * from "./tables/calendar-sources";
 export * from "./tables/categorise";
 export * from "./tables/chat";
 export * from "./tables/checkins";
+export * from "./tables/commitments";
 export * from "./tables/goals";
 export * from "./tables/gym";
 export * from "./tables/habits";
