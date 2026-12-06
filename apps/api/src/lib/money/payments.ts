@@ -154,9 +154,24 @@ export async function setPurpose(
 			? db.update(transactions).set({ category }).where(eq(transactions.id, id))
 			: db.update(moneyIn).set({ category }).where(eq(moneyIn.id, id));
 
+	const label = await db.query.counterpartyLabels.findFirst({
+		where: and(
+			eq(counterpartyLabels.userId, userId),
+			eq(counterpartyLabels.key, payment.key),
+			eq(counterpartyLabels.direction, side),
+		),
+	});
+
 	if (was === null && next.category !== null)
 		await saveOrigins(userId, side, [
-			{ id, category: payment.category, fixedCost: payment.fixedCost },
+			{
+				id,
+				category:
+					label?.category && payment.category === label.category
+						? null
+						: payment.category,
+				fixedCost: payment.fixedCost,
+			},
 		]);
 	if (next.category !== null && next.category !== was) {
 		await writeCategory(next.category);
@@ -164,13 +179,6 @@ export async function setPurpose(
 			await setFixedCost(id, false);
 	}
 	if (was !== null && next.category === null) {
-		const label = await db.query.counterpartyLabels.findFirst({
-			where: and(
-				eq(counterpartyLabels.userId, userId),
-				eq(counterpartyLabels.key, payment.key),
-				eq(counterpartyLabels.direction, side),
-			),
-		});
 		if (label?.category) {
 			if (out) {
 				const [origin] = await db

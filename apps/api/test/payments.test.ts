@@ -30,7 +30,9 @@ const online = await db.execute(sql`select 1`).then(
 const skip = online ? false : "local database not running (pnpm db:up)";
 
 const ME = `test-payments-${randomUUID()}`;
-const [A1, A2, B1, S1, S2, M1] = Array.from({ length: 6 }, () => randomUUID());
+const [A1, A2, A3, B1, S1, S2, M1, M2] = Array.from({ length: 8 }, () =>
+	randomUUID(),
+);
 const keyOfA = keyOf({ merchantName: null, merchantRaw: "Kovacs Bence" });
 const keyOfB = keyOf({ merchantName: null, merchantRaw: "Nagy Bela" });
 const keyOfS = keyOf({ merchantName: null, merchantRaw: "Biotech Usa" });
@@ -51,6 +53,18 @@ const purchase = (
 	category,
 	occurredAt: new Date(),
 	source,
+});
+
+const income = (id: string, category: string | null) => ({
+	id,
+	userId: ME,
+	refHash: `ref-${id}`,
+	amount: "5000",
+	currency: "HUF",
+	payerName: "Kovacs Anna",
+	payerKey: keyOfM,
+	category,
+	occurredAt: new Date(),
 });
 
 before(async () => {
@@ -78,17 +92,7 @@ beforeEach(async () => {
 	await db
 		.insert(transactionFlags)
 		.values({ transactionId: B1, fixedCost: true });
-	await db.insert(moneyIn).values({
-		id: M1,
-		userId: ME,
-		refHash: `ref-${M1}`,
-		amount: "5000",
-		currency: "HUF",
-		payerName: "Kovacs Anna",
-		payerKey: keyOfM,
-		category: null,
-		occurredAt: new Date(),
-	});
+	await db.insert(moneyIn).values(income(M1, null));
 });
 
 after(async () => {
@@ -270,4 +274,36 @@ test("money in keeps its own category under the payer's answer and goes back whe
 	assert.equal(await incomeCategoryOf(M1), "allowance");
 	await removeLabel(ME, keyOfM, "in");
 	assert.equal(await incomeCategoryOf(M1), null);
+});
+
+test("income that arrived under the payer's answer goes back to nothing once the answer and the own category are gone", {
+	skip,
+}, async () => {
+	await setLabel(ME, keyOfM, {
+		direction: "in",
+		category: "allowance",
+		note: null,
+	});
+	await db.insert(moneyIn).values(income(M2, "allowance"));
+	await setPurpose(ME, "in", M2, { category: "paid_back" });
+	await removeLabel(ME, keyOfM, "in");
+	await setPurpose(ME, "in", M2, { category: null });
+	assert.equal(await incomeCategoryOf(M2), null);
+});
+
+test("a purchase that arrived under the person's answer goes back to nothing once the answer and the own category are gone", {
+	skip,
+}, async () => {
+	await setLabel(ME, keyOfA, {
+		direction: "out",
+		category: "transfer",
+		note: null,
+	});
+	await db
+		.insert(transactions)
+		.values(purchase(A3, "Kovacs Bence", "transfer", "bank"));
+	await setPurpose(ME, "out", A3, { category: "gift" });
+	await removeLabel(ME, keyOfA, "out");
+	await setPurpose(ME, "out", A3, { category: null });
+	assert.deepEqual(await categoriesOf([A3]), [null]);
 });
