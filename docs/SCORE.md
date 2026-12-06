@@ -37,7 +37,7 @@ Rules that keep it fair:
 
 - **Spending rhythm has a dead zone.** Within ±20% of your usual is neutral. Above it lowers the bar gradually. Below it never scores higher than "a little better than usual".
 - **A contributor with no data that day is left out** and its weight is shared among the others. A day with nothing relevant scores as a typical day, not a perfect one.
-- **Planned exceptions.** A calendar event that explains spending (trip, birthday, night out you planned) raises that day's expected spend.
+- **Planned exceptions.** A calendar event that explains spending (trip, birthday, night out you planned) raises that day's expected spend. A trip you add in Moosa (#269) does the same for each of its days, without a calendar: each day expects its share of the trip's forecast on top of the usual, and the baseline leaves those days out. A calendar exception on the same day wins.
 - **A conscious choice softens an off-goal purchase.** Continuing after a Pause with a written reason costs half as much as the same purchase made on impulse. Leaving it is a clear plus.
 - **Personal calibration.** The weighted result is shifted so that your own typical day over the last 28 days lands at 60. As your habits improve, your baseline moves with you, so the same day scores lower later: the score keeps asking a little more, the way strain does as you get fitter.
 

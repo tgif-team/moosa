@@ -28,6 +28,7 @@ import {
 	hardDayKinds,
 	hardDayMarks,
 } from "../score/hard-day";
+import type { ExceptionDay } from "../score/index";
 import {
 	BASELINE_MAX_DAYS,
 	CALIBRATION_WINDOW_DAYS,
@@ -37,6 +38,7 @@ import {
 } from "../score/index";
 import { addDays, localParts } from "../score/util";
 import { privacySettings } from "../settings";
+import { loadTripDays, withTripDays } from "../trips/score-days";
 import {
 	type AiDecideDeps,
 	type AiDecisionStore,
@@ -113,6 +115,8 @@ export type RawWindow = {
 	lateContextIds?: string[];
 	finePatterns?: FinePattern[];
 	saving?: SavingWindow | null;
+	/** #269: the user's trips, as planned exception days. */
+	tripDays?: ExceptionDay[];
 };
 
 export type StoredContext = {
@@ -159,6 +163,8 @@ export type ReviewWindow = {
 	 */
 	hardDayHabits?: HardDayHabit[];
 	saving?: SavingWindow | null;
+	/** #269: the user's trips, as planned exception days. */
+	tripDays?: ExceptionDay[];
 };
 
 export type ReviewSeams = {
@@ -248,6 +254,7 @@ export function buildWindow(
 			(raw.purchaseContexts ?? []).map((c) => [c.transactionId, c.kind]),
 		),
 		lateContextIds: new Set(raw.lateContextIds ?? []),
+		tripDays: raw.tripDays,
 		fine: raw.finePatterns,
 		saving: raw.saving ?? null,
 	};
@@ -291,9 +298,10 @@ export function scoreInputFor(
 			w,
 			transactions.map((t) => t.id),
 		),
-		exceptionDays: detectExceptions(w.events, REVIEW_TIME_ZONE).filter((e) =>
-			inDay(e.date),
-		),
+		exceptionDays: withTripDays(
+			detectExceptions(w.events, REVIEW_TIME_ZONE),
+			w.tripDays,
+		).filter((e) => inDay(e.date)),
 		fixedCosts: {
 			transactionIds: detectFixedCosts(transactions, REVIEW_TIME_ZONE),
 		},
@@ -455,6 +463,7 @@ export async function loadRawWindow(
 		console.warn("[review] savings not read");
 		return null;
 	});
+	const tripDays = await loadTripDays(userId, start, to).catch(() => []);
 	return {
 		transactions: transactions.map((t) => ({
 			...t,
@@ -470,6 +479,7 @@ export async function loadRawWindow(
 		lateContextIds,
 		finePatterns,
 		saving,
+		tripDays,
 	};
 }
 

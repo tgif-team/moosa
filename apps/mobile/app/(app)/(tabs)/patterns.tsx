@@ -7,6 +7,7 @@ import { DaysHero } from "@/components/days/DaysHero";
 import { DayTimeline } from "@/components/days/DayTimeline";
 import { InsightCard } from "@/components/days/InsightCard";
 import { PatternNudgeCard } from "@/components/nudges/PatternNudgeCard";
+import { DaysTrips } from "@/components/trips/TripsSection";
 import {
 	Button,
 	Card,
@@ -130,6 +131,8 @@ export default function YourDays() {
 					retrying={days.isFetching}
 				/>
 			) : null}
+
+			<DaysTrips />
 
 			{showPlan && p ? (
 				<DayPlanCard plan={p} today={today} goalWords={goalWords} />
