@@ -61,6 +61,8 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | A saving goal keeps its purpose and its weekly or monthly rhythm on the goal card: "15000 a week for car maintenance" now reads "Car maintenance fund, every week" under "15 000 Ft by 12 December 2026" | Issue #133, branch `feat/133-goal-purpose`. The model only says whether the amount is weekly or monthly; code sets the first date and writes the words into the goal's existing short line, so there is no database or app change. Not done: the recurring goal itself and the wording edge cases (new issue #226), and the screens that show a saving goal without its purpose (new issue #227) |
 | 5 Dec | A test bank on our own server, with seeded purchases, for accounts without real bank access, instead of Enable Banking's sandbox | Built: `apps/api/src/lib/bank/demo.ts` |
 | 6 Dec | One navigation (#236): a one-line AI summary strip above the Moosa button on some screens (Whoop-style), and one "+" to add a cash purchase or a note about your day | First parked as L30/L31, then built in #236 the same day (orchestrator: part of the exit gate). See `docs/NAVIGATION.md` |
+| 6 Dec | Money with friends: each payment can carry its own purpose, words and trip or event; a bill paid for others counts at the user's part and the money friends send back is not income; Moosa offers the split from the amounts and days, and offers the next one "like last time" | Issue #234, branch `feat/229-232-234-moosa-acts`; spec docs/superpowers/specs/2026-12-06-moosa-acts-and-friends-design.md. Four new tables, no amount rewritten; the rules are in `docs/SCORE.md` ("Shared purchases and own purposes"), the stored data in `docs/CONSENT.md` ("Stored per payment"). Not built: a push for a split offer, settling who owes whom, removing a whole trip in one step |
+| 6 Dec | Moosa changes anything from the conversation: one card and one tap for a payment's category, words or trip, every purchase at a shop, a split, money in, a cash purchase, a check-in, the budget, a trip's name, goals and patterns; every change is a message in the Moosa room and can be undone | Issue #232, branch `feat/229-232-234-moosa-acts`; same spec. Taps outside the chat (split offer, "For this payment") are room messages too, so they are logged and undoable; consent wording in `docs/CONSENT.md` (Ask Moosa row). Not built: changing settings, connections or noticed habits from the chat |
 
 ## Tier 1: makes the demo much stronger
 
@@ -97,7 +99,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | L15 | Weekly check-in [G5] | Score trend, goal outcomes, keep / adjust / drop. |
 | L16 | Score history [S2] | 7-day sparkline on Today. |
 | L17 | Analytics [S3] | Spend by category, income vs spend, monthly trend. |
-| L18 | Manual entry and recategorising [D7] | |
+| L18 | Manual entry and recategorising [D7] | Covered on 6 Dec by #232: adding a cash purchase and recategorising one payment, or every purchase at a shop, by telling Moosa. One payment can also be recategorised on its screen ("For this payment", #234), and a cash purchase added from the "+" sheet (#236). |
 | L19 | Income detection [D2] | |
 | L20 | Reflection journal | All your Pause reasons in one place, with what you decided. |
 | L21 | Privacy controls [§9.2] | Per-source off switch, one-tap delete my profile. |
