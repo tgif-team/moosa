@@ -34,6 +34,23 @@ test("threadItems turns an answer into a moosa item", () => {
 	]);
 });
 
+test("threadItems carries an answer's deck opener and drops an unknown one", () => {
+	const item = (open: string) =>
+		threadItems(
+			[
+				{
+					seq: 3,
+					senderId: "moosa",
+					content: JSON.stringify({ type: "answer", body: "Sure.", open }),
+				},
+			],
+			"u1",
+		)[0];
+	assert.equal(item("questions")?.open, "questions");
+	assert.equal(item("nope")?.open, undefined);
+	assert.equal(item("nope")?.body, "Sure.");
+});
+
 test("threadItems carries the reason and suggestions of an answer", () => {
 	const content = JSON.stringify({
 		type: "answer",

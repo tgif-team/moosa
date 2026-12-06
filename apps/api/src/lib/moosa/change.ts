@@ -96,7 +96,6 @@ export type Candidate = PackPurchase & {
 };
 
 export type ChangeDeps = {
-	ask?: (input: Record<string, unknown>) => Promise<ChangeReply | null>;
 	purchases: typeof loadPurchases;
 	purchasesByIds: typeof loadPurchasesByIds;
 	realNames: (

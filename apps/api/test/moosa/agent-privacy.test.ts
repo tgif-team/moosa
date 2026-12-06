@@ -197,9 +197,6 @@ const lookupDeps: Partial<LookupDeps> = {
 };
 
 const changeDeps = (moneyIn: typeof TWO): Partial<ChangeDeps> => ({
-	ask: async () => {
-		throw new Error("write tools never call the model");
-	},
 	purchases: async (_u, from, to) => inRange(masked(), from, to),
 	purchasesByIds: async (_u, ids) => masked().filter((r) => ids.includes(r.id)),
 	realNames: async () => new Map(RAW.map((r) => [r.id, r.merchantName ?? ""])),

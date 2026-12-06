@@ -104,9 +104,6 @@ const salary = {
 };
 
 const fakes = (over: Partial<ChangeDeps> = {}): Partial<ChangeDeps> => ({
-	ask: async () => {
-		throw new Error("write tools never call the model");
-	},
 	purchases: async () => RECENT,
 	purchasesByIds: async (_u, ids) => [RENT].filter((r) => ids.includes(r.id)),
 	realNames: async () => new Map([[ID.friend, "Kovacs Bence"]]),
