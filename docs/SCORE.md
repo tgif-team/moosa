@@ -231,3 +231,9 @@ No fixed hours anywhere. A long day that comes every week is your usual for that
 ## Later
 
 Monday weekly report against your 3-week averages, a slower 14-day trend label that one bad day cannot move, habit links, and a monthly review.
+
+## Saved money and saving goals
+
+- **"Saved / invested" is left out of the score** like "Not spending": money moved to a vault or broker is neither a purchase nor a reward.
+- **Saving goals show progress** ("On track" / "Behind") and never move the score. A goal whose saving is in another currency stays untracked.
+- **"Don't remember" counts like "Other"** in every rule above.
