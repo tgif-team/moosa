@@ -1,5 +1,6 @@
 import {
 	inboxRefreshSchema,
+	isGoalAction,
 	MOOSA_PROPOSAL_TTL_MS,
 	type MoosaActionType,
 	type MoosaAnswerReason,
@@ -141,7 +142,7 @@ export function touchedBy(
 ): ("goals" | "review" | "transactions" | "patterns")[] {
 	if (action === "purchase_context") return ["review", "transactions"];
 	if (action === "pattern_answer") return ["patterns", "review"];
-	if (action) return ["goals", "review"];
+	if (action && isGoalAction(action)) return ["goals", "review"];
 	return [];
 }
 

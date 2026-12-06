@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	demoNudgeSchema,
+	isGoalAction,
+	moosaActionSchema,
 	moosaAnswerSchema,
 	moosaMessageSchema,
+	moosaProposalSchema,
 	PURCHASE_CONTEXT_KINDS,
 	PURCHASE_CONTEXT_LABELS,
 	parseMoosaCard,
 	pushTokenSchema,
 } from "../src/index";
+
+const ID = "00000000-0000-4000-8000-000000000001";
 
 test("a Moosa message parses", () => {
 	const m = {
@@ -124,4 +129,116 @@ test("clarify is a reason, and the labels cover every kind", () => {
 		[...PURCHASE_CONTEXT_KINDS].sort(),
 	);
 	assert.equal(PURCHASE_CONTEXT_LABELS.treat, "A treat, on purpose");
+});
+
+test("each new action parses with its minimal object", () => {
+	const actions = [
+		{ type: "payment_set", side: "out", id: ID },
+		{
+			type: "rule_set",
+			like: { side: "in", id: ID },
+			category: "gift",
+			note: null,
+		},
+		{ type: "split", transactionId: ID, moneyInId: null, amount: "12.5" },
+		{ type: "split_remove", splitId: ID },
+		{ type: "group_set", groupId: ID, name: "Flatmates" },
+		{ type: "checkin_set", date: "2026-12-05", feel: null, tags: [] },
+		{
+			type: "purchase_add",
+			amount: { amount: "1290", currency: "HUF" },
+			merchant: "Bakery",
+			category: null,
+			date: "2026-12-05",
+		},
+		{ type: "purchase_remove", transactionId: ID },
+		{ type: "budget_set", amount: null, currency: "HUF" },
+		{ type: "purchase_context", transactionId: ID, kind: null, note: null },
+		{ type: "pattern_answer", patternId: ID, verdict: "none", restore: true },
+	];
+	for (const a of actions)
+		assert.equal(moosaActionSchema.safeParse(a).success, true, a.type);
+});
+
+test("a wrong action is refused", () => {
+	assert.equal(
+		moosaActionSchema.safeParse({
+			type: "split",
+			transactionId: ID,
+			moneyInId: null,
+			amount: "12,5",
+		}).success,
+		false,
+	);
+	assert.equal(
+		moosaActionSchema.safeParse({ type: "group_set", groupId: ID, name: " " })
+			.success,
+		false,
+	);
+	assert.equal(
+		moosaActionSchema.safeParse({
+			type: "payment_set",
+			side: "out",
+			id: ID,
+			note: "x".repeat(281),
+		}).success,
+		false,
+	);
+});
+
+test("do and undo messages parse", () => {
+	assert.equal(
+		parseMoosaCard(
+			'{"type":"do","action":{"type":"budget_set","amount":300000,"currency":"HUF"}}',
+		)?.type,
+		"do",
+	);
+	assert.equal(parseMoosaCard('{"type":"undo","seq":7}')?.type, "undo");
+	assert.equal(parseMoosaCard('{"type":"undo","seq":-1}'), null);
+});
+
+test("an old result parses, and a result can carry its undo", () => {
+	assert.equal(
+		parseMoosaCard(
+			'{"type":"result","seq":3,"ok":true,"body":"Done.","action":"goal_add"}',
+		)?.type,
+		"result",
+	);
+	const r = parseMoosaCard(
+		JSON.stringify({
+			type: "result",
+			seq: 4,
+			ok: true,
+			body: "Split.",
+			action: "split",
+			undo: { type: "split_remove", splitId: ID },
+			stamp: "2026-12-06T10:00:00.000Z",
+		}),
+	);
+	assert.equal(r?.type === "result" && r.undo?.type, "split_remove");
+	assert.equal(
+		moosaProposalSchema.safeParse({
+			type: "proposal",
+			asked: 5,
+			body: "Undo?",
+			title: "Split",
+			detail: null,
+			confirm: "Undo",
+			action: { type: "split_remove", splitId: ID },
+			undoes: 4,
+		}).success,
+		true,
+	);
+});
+
+test("no action carries a counterparty key, and only goal actions are goal actions", () => {
+	const rule = moosaActionSchema.options.find(
+		(o) => o.shape.type.value === "rule_set",
+	);
+	assert.ok(rule);
+	assert.equal(Object.keys(rule.shape).includes("key"), false);
+	for (const o of moosaActionSchema.options)
+		assert.equal(Object.keys(o.shape).includes("key"), false);
+	assert.equal(isGoalAction("split"), false);
+	assert.equal(isGoalAction("goal_update"), true);
 });

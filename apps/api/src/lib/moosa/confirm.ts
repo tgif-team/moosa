@@ -81,6 +81,7 @@ export async function runAction(
 	};
 	const action = card.action;
 	if (action.type === "purchase_context") {
+		if (action.kind === null) return { ok: false, body: ACT_FAILED };
 		const saved = await d.saveContext(
 			userId,
 			action.transactionId,
@@ -133,6 +134,7 @@ export async function runAction(
 		return { ok: true, body: `Removed \u201c${goalLine(goal)}\u201d.` };
 	}
 	if (action.type === "pattern_answer") {
+		if (action.verdict === "none") return { ok: false, body: ACT_FAILED };
 		const answered = await d.verdict(userId, action.patternId, action.verdict);
 		if (!answered) return { ok: false, body: PATTERN_GONE };
 		if (action.verdict === "fine" || !answered.draft)
