@@ -21,6 +21,7 @@ export * from "./moosa";
 export * from "./moosa-line";
 export * from "./moospause";
 export * from "./notification";
+export * from "./nudges";
 export * from "./onboarding";
 export * from "./pattern";
 export * from "./payments";

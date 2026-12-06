@@ -6,6 +6,7 @@ import { DayStory } from "@/components/days/DayStory";
 import { DaysHero } from "@/components/days/DaysHero";
 import { DayTimeline } from "@/components/days/DayTimeline";
 import { InsightCard } from "@/components/days/InsightCard";
+import { PatternNudgeCard } from "@/components/nudges/PatternNudgeCard";
 import {
 	Button,
 	Card,
@@ -181,6 +182,12 @@ export default function YourDays() {
 			) : null}
 
 			<Section title="What your days do to your money">
+				{/* #272: the habit Moosa nudges about, with when it will. */}
+				{patterns.data?.patterns
+					.filter((p) => p.nudgeAt)
+					.map((p) => (
+						<PatternNudgeCard key={`nudge-${p.id}`} pattern={p} />
+					))}
 				{insights.data?.insights.map((i) => (
 					<InsightCard key={i.id} insight={i} onOpenDay={setPicked} />
 				))}

@@ -111,6 +111,35 @@ export type Place = z.infer<typeof placeSchema>;
 
 export const PLACES: Place[] = z.array(placeSchema).parse(data.places);
 
+/**
+ * #272: where a usual purchase happens, by shop. "Nearby" for a nudge means
+ * near here, never near the user (P3): no position is read or stored.
+ */
+export const spotSchema = z.object({
+	id: z.string().min(1),
+	name: z.string().min(1),
+	merchantNames: z.array(z.string().min(1)).min(1),
+	address: z.string().min(1),
+	lat: z.number().min(-90).max(90),
+	lng: z.number().min(-180).max(180),
+	source: sourceSchema,
+	checkedOn: dateSchema,
+});
+
+export type Spot = z.infer<typeof spotSchema>;
+
+export const SPOTS: Spot[] = z
+	.array(spotSchema)
+	.parse((data as { spots?: unknown[] }).spots ?? []);
+
+/** The spot of a shop, matched like a bank line's merchant name. */
+export function spotFor(shop: string, spots: Spot[] = SPOTS): Spot | null {
+	return (
+		spots.find((s) => s.merchantNames.some((n) => isSameMerchant(shop, n))) ??
+		null
+	);
+}
+
 export type Alternative = {
 	placeId: string;
 	name: string;

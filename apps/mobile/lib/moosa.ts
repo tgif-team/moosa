@@ -112,6 +112,7 @@ export function usePushRegistration(enabled: boolean) {
 		done.current = true;
 		(async () => {
 			try {
+				// The foreground rules: lib/notifications.ts and lib/nudge-notifications.ts.
 				const Notifications = await import("expo-notifications");
 				await ensureNotificationChannel();
 				let { status } = await Notifications.getPermissionsAsync();
