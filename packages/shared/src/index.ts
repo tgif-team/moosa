@@ -1,4 +1,5 @@
 export * from "./bank";
+export * from "./breakdown";
 export * from "./calendar";
 export * from "./chat";
 export * from "./checkin";
