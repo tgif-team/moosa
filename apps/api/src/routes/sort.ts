@@ -26,6 +26,7 @@ import { labelsOf, removeLabel, setLabel } from "../lib/money/store";
 import { answerOf, TESTING, toSortFor } from "../lib/money/to-sort";
 import { refreshLater } from "../lib/moosa/refresh";
 import { periodError } from "../lib/period/load";
+import { logosFor } from "../lib/period/logos";
 import { todayIn } from "../lib/review/dates";
 import { freezeSettledForKey } from "../lib/review/freeze";
 
@@ -47,7 +48,8 @@ export const sort = new Hono()
 		const { from, to } = c.req.valid("query");
 		const error = periodError(from, to, todayIn(new Date()));
 		if (error) return c.json({ error }, 400);
-		return c.json(await toSortFor(me, from, to));
+		const out = await toSortFor(me, from, to);
+		return c.json({ ...out, logos: logosFor(out.items.map((i) => i.logo)) });
 	})
 	// Every trip and event, the empty ones too (a trip planned before its
 	// first payment), newest first.
