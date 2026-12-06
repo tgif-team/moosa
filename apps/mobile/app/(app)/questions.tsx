@@ -46,13 +46,19 @@ import { timing } from "@/lib/motion";
 import { useRemoveContext, useSaveContext } from "@/lib/purchase-context";
 import { CONTEXT_CHOICES } from "@/lib/purchase-context-copy";
 import { dayFrom, useReviewToday } from "@/lib/review";
+import { useSaveSort, useSplitWords } from "@/lib/sort";
 import { colors, radius, space } from "@/lib/theme";
 import { dateOf } from "@/lib/week";
 
 /** How long the receipt ("Filed as Software. Undo") stays, in ms. */
 const TOAST_MS = 4000;
 
-type Answer = { choice: DeckChoice | null; words: string | null };
+type Answer = {
+	choice: DeckChoice | null;
+	words: string | null;
+	/** #317: every payment was answered on its own (already saved). */
+	each?: boolean;
+};
 type Toast = { id: number; line: string; undo?: () => void; error?: boolean };
 
 /**
@@ -75,6 +81,8 @@ export default function Questions() {
 	const answerQuestion = useAnswerQuestion();
 	const forget = useForget();
 	const saveContext = useSaveContext();
+	const saveSort = useSaveSort();
+	const splitWords = useSplitWords();
 	const removeContext = useRemoveContext();
 
 	// Every item ever seen, so a card stays drawable after a refetch drops it.
@@ -133,6 +141,11 @@ export default function Questions() {
 	const commit = (item: DeckItem, a: Answer) => {
 		const label = a.choice?.label ?? null;
 		const late = item.kind === "older";
+		if (a.each) {
+			// #317: each payment was saved on its own as it was answered.
+			say({ line: "Each payment filed" });
+			return;
+		}
 		if (item.kind === "meaning") {
 			// #264: "accept" takes Moosa's offer, "fine" says it's fine. No undo.
 			answerQuestion.mutate(
@@ -331,6 +344,33 @@ export default function Questions() {
 											onWords={(words) =>
 												throwRight(item, { choice: null, words })
 											}
+											each={{
+												onLine: (id, choice) =>
+													saveSort
+														.mutateAsync({ id, category: choice.id })
+														.then(() => true)
+														.catch(() => false),
+												onSplit: async (ids, words) => {
+													const out = await splitWords.mutateAsync({
+														ids,
+														words,
+													});
+													// Moosa couldn't tell: the words are kept as each one's note.
+													if (!out.ai)
+														await Promise.all(
+															ids.map((id) =>
+																saveSort.mutateAsync({ id, note: words }),
+															),
+														).catch(() => {});
+													return out;
+												},
+												onDone: () =>
+													throwRight(item, {
+														choice: null,
+														words: null,
+														each: true,
+													}),
+											}}
 										/>
 									);
 								}}

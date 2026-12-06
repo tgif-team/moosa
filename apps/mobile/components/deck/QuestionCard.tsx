@@ -17,8 +17,10 @@ import {
 import { splitMoney } from "@/lib/display";
 import { tap } from "@/lib/haptics";
 import { timing, useReduceMotion } from "@/lib/motion";
+import { lineChoices, sortCopy } from "@/lib/sort-core";
 import { colors, radius, space, type } from "@/lib/theme";
 import { askReasonLine, askReasonsOf } from "@/lib/today-copy";
+import { EachPayment, type EachPaymentProps } from "./EachPayment";
 
 export type QuestionCardProps = {
 	item: DeckItem;
@@ -35,6 +37,11 @@ export type QuestionCardProps = {
 	onTyping: (typing: boolean) => void;
 	/** Under the top card: drawn, never touched. */
 	top: boolean;
+	/**
+	 * #317: answer each payment of a merged "Who's this?" card on its own.
+	 * Without it the card works as before (one answer for all).
+	 */
+	each?: Pick<EachPaymentProps, "onLine" | "onSplit" | "onDone">;
 };
 
 const grow = LinearTransition.duration(timing.enter.duration).easing(
@@ -57,9 +64,11 @@ export function QuestionCard({
 	onWords,
 	onTyping,
 	top,
+	each,
 }: QuestionCardProps) {
 	const reduced = useReduceMotion();
 	const [more, setMore] = useState(false);
+	const [eachMode, setEachMode] = useState(false);
 	const [allPayments, setAllPayments] = useState(false);
 	const [words, setWords] = useState("");
 	const money = splitMoney(amountOf(item));
@@ -73,6 +82,14 @@ export function QuestionCard({
 	const caption = captionOf(item);
 	const layout = reduced ? undefined : grow;
 	const list = more ? [...choices.shown, ...choices.more] : choices.shown;
+	const canEach =
+		each !== undefined &&
+		item.kind === "who" &&
+		item.ask.direction === "out" &&
+		payments.length > 1 &&
+		payments.every((p) => p.txId);
+	const splitting = canEach && eachMode && open;
+	const person = item.kind === "who" && item.ask.subject === "person";
 
 	// A white card on dark glass: its text draws in ink (see OnDark).
 	return (
@@ -115,7 +132,7 @@ export function QuestionCard({
 					{item.kind === "older" && item.purchase.reason ? (
 						<Text variant="label">{item.purchase.reason}</Text>
 					) : null}
-					{payments.length > 0 ? (
+					{payments.length > 0 && !splitting ? (
 						<View style={styles.payments}>
 							{shownPayments.map((p) => (
 								<View key={p.id} style={styles.payment}>
@@ -171,69 +188,105 @@ export function QuestionCard({
 						}
 						style={styles.answers}
 					>
-						<View style={styles.chips}>
-							{list.map((c) => {
-								const isGuess = guess?.id === c.id;
-								return (
-									<PressScale
-										key={c.id}
-										accessibilityRole="button"
-										accessibilityLabel={c.label}
-										onPress={() => onPick(c)}
-										style={[styles.chip, isGuess && styles.chipGuess]}
-									>
-										<Text
-											variant="amount"
-											tone={isGuess ? "onDark" : "default"}
-										>
-											{c.label}
-										</Text>
-									</PressScale>
-								);
-							})}
-							{choices.more.length > 0 && !more ? (
-								<PressScale
-									accessibilityRole="button"
-									onPress={() => setMore(true)}
-									style={[styles.chip, styles.chipQuiet]}
-								>
-									<Text variant="amount" tone="muted">
-										{deckCopy.somethingElse}
-									</Text>
-								</PressScale>
-							) : null}
-						</View>
-						<View style={styles.words}>
-							<TextInput
-								value={words}
-								onChangeText={setWords}
-								placeholder={deckCopy.wordsPlaceholder}
-								placeholderTextColor={colors.textFaint}
-								maxLength={280}
-								returnKeyType="done"
-								onFocus={() => onTyping(true)}
-								onBlur={() => onTyping(false)}
-								onSubmitEditing={() => {
-									if (words.trim()) onWords(words.trim());
+						{canEach ? (
+							<Pressable
+								hitSlop={8}
+								accessibilityRole="button"
+								onPress={() => {
+									tap();
+									setEachMode((x) => !x);
 								}}
-								style={styles.input}
+								style={styles.toggle}
+							>
+								<Icon
+									name={eachMode ? "square.stack" : "list.bullet"}
+									size={13}
+									color={colors.violet}
+								/>
+								<Text variant="label" style={styles.link}>
+									{eachMode ? sortCopy.sameForAll : sortCopy.differentEach}
+								</Text>
+							</Pressable>
+						) : null}
+						{splitting && each ? (
+							<EachPayment
+								lines={payments}
+								choices={lineChoices(
+									[...choices.shown, ...choices.more],
+									person,
+								)}
+								onLine={each.onLine}
+								onSplit={each.onSplit}
+								onDone={each.onDone}
+								onTyping={onTyping}
 							/>
-							{words.trim() ? (
-								<PressScale
-									accessibilityRole="button"
-									accessibilityLabel={deckCopy.send}
-									onPress={() => onWords(words.trim())}
-									style={styles.send}
-								>
-									<Icon
-										name="arrow.up"
-										size={16}
-										weight="bold"
-										color={colors.onDark}
+						) : (
+							<>
+								<View style={styles.chips}>
+									{list.map((c) => {
+										const isGuess = guess?.id === c.id;
+										return (
+											<PressScale
+												key={c.id}
+												accessibilityRole="button"
+												accessibilityLabel={c.label}
+												onPress={() => onPick(c)}
+												style={[styles.chip, isGuess && styles.chipGuess]}
+											>
+												<Text
+													variant="amount"
+													tone={isGuess ? "onDark" : "default"}
+												>
+													{c.label}
+												</Text>
+											</PressScale>
+										);
+									})}
+									{choices.more.length > 0 && !more ? (
+										<PressScale
+											accessibilityRole="button"
+											onPress={() => setMore(true)}
+											style={[styles.chip, styles.chipQuiet]}
+										>
+											<Text variant="amount" tone="muted">
+												{deckCopy.somethingElse}
+											</Text>
+										</PressScale>
+									) : null}
+								</View>
+								<View style={styles.words}>
+									<TextInput
+										value={words}
+										onChangeText={setWords}
+										placeholder={deckCopy.wordsPlaceholder}
+										placeholderTextColor={colors.textFaint}
+										maxLength={280}
+										returnKeyType="done"
+										onFocus={() => onTyping(true)}
+										onBlur={() => onTyping(false)}
+										onSubmitEditing={() => {
+											if (words.trim()) onWords(words.trim());
+										}}
+										style={styles.input}
 									/>
-								</PressScale>
-							) : null}
-						</View>
+									{words.trim() ? (
+										<PressScale
+											accessibilityRole="button"
+											accessibilityLabel={deckCopy.send}
+											onPress={() => onWords(words.trim())}
+											style={styles.send}
+										>
+											<Icon
+												name="arrow.up"
+												size={16}
+												weight="bold"
+												color={colors.onDark}
+											/>
+										</PressScale>
+									) : null}
+								</View>
+							</>
+						)}
 					</Animated.View>
 				) : null}
 			</Animated.View>
@@ -272,6 +325,13 @@ const styles = StyleSheet.create({
 	payment: { flexDirection: "row", alignItems: "center", gap: space.sm },
 	tabular: { fontVariant: ["tabular-nums"] },
 	link: { color: colors.violet },
+	toggle: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 6,
+		alignSelf: "flex-start",
+		minHeight: 32,
+	},
 	guess: {
 		flexDirection: "row",
 		alignItems: "center",
