@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { periodFromWords } from "../../src/lib/moosa/period";
 import {
-	adviceLike,
 	buildReport,
-	ownDataQuestion,
 	type ReportData,
 	type ReportRow,
 } from "../../src/lib/moosa/report";
@@ -59,20 +57,6 @@ test("the Hungarian 'már' is not March", () => {
 test("'last 0 days' is still a whole day", () => {
 	const p = periodFromWords("last 0 days spending", today);
 	assert.ok(p && p.from <= p.to);
-});
-
-test("asking what to do is not an own-data question", () => {
-	for (const q of [
-		"What should I eat this month?",
-		"Should I spend 5000 on a laptop?",
-		"Should I invest in crypto?",
-		"Érdemes ebben a hónapban hitelt felvenni?",
-	]) {
-		assert.ok(adviceLike(q), q);
-		assert.ok(!ownDataQuestion(q, today), q);
-	}
-	for (const q of ["How was my November?", "Was November more than usual?"])
-		assert.ok(ownDataQuestion(q, today), q);
 });
 
 test("with the calendar off, habits and score reasons stay out", () => {

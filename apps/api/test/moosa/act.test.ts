@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CreateGoal, Goal } from "@moosa/shared";
+import type { CreateGoal, Goal, PurchaseContextKind } from "@moosa/shared";
 import {
+	type ActContext,
+	type Acted,
 	ASK_GOALS_FULL,
 	ASK_ONLY_GOAL,
 	ASK_WHICH_GOAL,
@@ -9,15 +11,12 @@ import {
 	ASK_WHICH_PATTERN,
 	goalCards,
 	goalLine,
-	proposalsFor,
+	goalRemoveCard,
+	patternCard,
+	purchaseContextCard,
 	whichPurchase,
 } from "../../src/lib/moosa/act";
-import {
-	type AskPack,
-	type AskReply,
-	NO_ACTION,
-	NO_REFS,
-} from "../../src/lib/moosa/ask";
+import { type AskPack, NO_REFS } from "../../src/lib/moosa/ask";
 import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../../src/lib/purchase-context/rules";
 
 const WOLT_ID = "11111111-1111-4111-8111-111111111111";
@@ -116,8 +115,21 @@ const ctx = {
 	},
 };
 
-const act = (over: Partial<AskReply["action"]>) =>
-	proposalsFor({ ...NO_ACTION, ...over }, ctx);
+type Action = {
+	type: "purchase_context" | "goal_remove" | "pattern_answer";
+	ref: string | null;
+	contextKind?: PurchaseContextKind | "unclear";
+	verdict?: "none" | "yes" | "tweak" | "fine";
+};
+
+const cardFor = (a: Action, c: ActContext): Acted =>
+	a.type === "purchase_context"
+		? purchaseContextCard(a.ref, a.contextKind ?? "unclear", c)
+		: a.type === "goal_remove"
+			? goalRemoveCard(a.ref, c)
+			: patternCard(a.ref, a.verdict ?? "none", c);
+
+const act = (a: Action) => cardFor(a, ctx);
 
 test("a named purchase and a reason become one card", () => {
 	assert.deepEqual(
@@ -160,8 +172,8 @@ test("no purchase or no reason asks back instead of guessing", () => {
 });
 
 test("a long message is cut to a note of 280", () => {
-	const out = proposalsFor(
-		{ ...NO_ACTION, type: "purchase_context", ref: "p2", contextKind: "treat" },
+	const out = cardFor(
+		{ type: "purchase_context", ref: "p2", contextKind: "treat" },
 		{ ...ctx, question: `Wolt ${"x".repeat(300)}` },
 	);
 	assert.equal(
@@ -349,10 +361,10 @@ test("removing asks which, refuses the last, or offers a card", () => {
 		line: ASK_WHICH_GOAL,
 		reason: "clarify",
 	});
-	assert.deepEqual(
-		proposalsFor({ ...NO_ACTION, type: "goal_remove", ref: "g1" }, oneGoalCtx),
-		{ line: ASK_ONLY_GOAL, reason: "answered" },
-	);
+	assert.deepEqual(cardFor({ type: "goal_remove", ref: "g1" }, oneGoalCtx), {
+		line: ASK_ONLY_GOAL,
+		reason: "answered",
+	});
 	const out = act({ type: "goal_remove", ref: "g1" });
 	assert.ok(
 		"cards" in out &&
@@ -433,7 +445,6 @@ const namedCtx = (
 	},
 });
 const plannedP1 = {
-	...NO_ACTION,
 	type: "purchase_context" as const,
 	ref: "p1",
 	contextKind: "planned" as const,
@@ -447,20 +458,17 @@ const asks = (out: unknown) =>
 	out.reason === "clarify";
 
 test("a model ref alone is not enough: the words must name the purchase", () => {
-	assert.ok(asks(proposalsFor(plannedP1, namedCtx("that was planned"))));
+	assert.ok(asks(cardFor(plannedP1, namedCtx("that was planned"))));
 });
 
 test("the shop, a category word, or an earlier Moosa line names it", () => {
+	assert.ok("cards" in cardFor(plannedP1, namedCtx("the Wolt was planned")));
 	assert.ok(
-		"cards" in proposalsFor(plannedP1, namedCtx("the Wolt was planned")),
+		"cards" in cardFor(plannedP1, namedCtx("yesterday's delivery was planned")),
 	);
 	assert.ok(
 		"cards" in
-			proposalsFor(plannedP1, namedCtx("yesterday's delivery was planned")),
-	);
-	assert.ok(
-		"cards" in
-			proposalsFor(
+			cardFor(
 				plannedP1,
 				namedCtx("that was planned", [
 					{ from: "moosa", text: "You spent 5 090 Ft at Wolt yesterday." },
@@ -472,7 +480,7 @@ test("the shop, a category word, or an earlier Moosa line names it", () => {
 test("Moosa's own which-purchase question never names a purchase", () => {
 	assert.ok(
 		asks(
-			proposalsFor(
+			cardFor(
 				plannedP1,
 				namedCtx("that was planned", [
 					{
@@ -487,12 +495,12 @@ test("Moosa's own which-purchase question never names a purchase", () => {
 
 test("an amount in the words names a purchase", () => {
 	assert.ok(
-		"cards" in proposalsFor(plannedP1, namedCtx("the 5090 one was planned")),
+		"cards" in cardFor(plannedP1, namedCtx("the 5090 one was planned")),
 	);
 });
 
 test("a purchase already saved with that reason is said so, no card", () => {
-	const out = proposalsFor(
+	const out = cardFor(
 		plannedP1,
 		namedCtx("the Wolt was planned", [], [{ ...wolt, said: "planned" }, lidl]),
 	);
@@ -510,7 +518,7 @@ test("which-purchase lists unsaid purchases first", () => {
 });
 
 test("a settled purchase says the chat window is closed", () => {
-	const out = proposalsFor(
+	const out = cardFor(
 		plannedP1,
 		namedCtx("the Wolt was planned", [], [wolt, lidl], true),
 	);

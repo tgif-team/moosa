@@ -5,13 +5,14 @@ import {
 	goalPurpose,
 	type MoosaCard,
 	PURCHASE_CONTEXT_LABELS,
+	type PurchaseContextKind,
 } from "@moosa/shared";
 import { MAX_GOALS } from "../goals";
 import { formatMoney } from "../money";
 import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../purchase-context/rules";
 import { numbersIn } from "../review/insight";
 import { categoryKey } from "../score/days";
-import type { AskPack, AskRefs, AskReply, HistoryTurn } from "./ask";
+import type { AskPack, AskRefs, HistoryTurn } from "./ask";
 import type { PackPurchase } from "./purchases";
 
 export const ASK_WHICH_KIND =
@@ -195,7 +196,7 @@ export function purchaseNamed(
 
 export function purchaseContextCard(
 	ref: string | null,
-	kind: AskReply["action"]["contextKind"],
+	kind: PurchaseContextKind | "unclear",
 	ctx: ActContext,
 ): Acted {
 	const purchase = ref ? ctx.refs.purchases.get(ref) : null;
@@ -256,7 +257,7 @@ export function goalRemoveCard(ref: string | null, ctx: ActContext): Acted {
 
 export function patternCard(
 	ref: string | null,
-	verdict: AskReply["action"]["verdict"],
+	verdict: "none" | "yes" | "tweak" | "fine",
 	ctx: ActContext,
 ): Acted {
 	const pattern = ref ? ctx.refs.patterns.get(ref) : null;
@@ -277,20 +278,4 @@ export function patternCard(
 			},
 		],
 	};
-}
-
-export function proposalsFor(
-	action: AskReply["action"],
-	ctx: ActContext,
-): Acted {
-	switch (action.type) {
-		case "purchase_context":
-			return purchaseContextCard(action.ref, action.contextKind, ctx);
-		case "goal_remove":
-			return goalRemoveCard(action.ref, ctx);
-		case "pattern_answer":
-			return patternCard(action.ref, action.verdict, ctx);
-		default:
-			return { cards: [] };
-	}
 }
