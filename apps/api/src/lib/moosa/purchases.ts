@@ -12,12 +12,13 @@ import type { HabitRow } from "../habits/facts";
 import { FIXED_CATEGORIES } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
 import { formatMoney } from "../money";
+import { sharesOf, yourPart } from "../money/splits";
 import { hiddenKeys, maskPeople } from "../money/store";
 import { addDays, daysBetween } from "../score/util";
 
 export const RECENT_MAX = 40;
 
-export type PurchaseRow = HabitRow & { id: string };
+export type PurchaseRow = HabitRow & { id: string; paid?: string };
 export type SaidKinds = Map<string, PurchaseContextKind | null>;
 
 export type PackPurchase = {
@@ -28,6 +29,7 @@ export type PackPurchase = {
 	category: string | null;
 	amount: string;
 	currency: string;
+	paid?: string;
 	said?: PurchaseContextKind | null;
 };
 
@@ -68,6 +70,7 @@ export function packPurchase(row: PurchaseRow, today: string): PackPurchase {
 		category: row.category ? categoryWords(row.category) : null,
 		amount: row.amount,
 		currency: row.currency,
+		...(row.paid ? { paid: row.paid } : {}),
 	};
 }
 
@@ -127,8 +130,11 @@ async function readyForAi(
 ): Promise<PurchaseRow[]> {
 	// #199: a bank payment to someone Moosa doesn't know, or one the user
 	// labelled, is often a private person: their name never reaches an AI.
-	const hidden = await hiddenKeys(userId);
-	return maskPeople(rows, hidden).map((r) => ({
+	const [hidden, shares] = await Promise.all([
+		hiddenKeys(userId),
+		sharesOf(userId),
+	]);
+	return maskPeople(yourPart(rows, shares), hidden).map((r) => ({
 		...r,
 		fixedCost: (r.fixedCost ?? false) || FIXED_CATEGORIES.has(r.category ?? ""),
 		dateOnly: r.dateOnly ?? false,
