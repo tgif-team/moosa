@@ -18,6 +18,7 @@ import {
 	readPhoneCalendar,
 } from "./onboarding/phone-calendar";
 import { pickedFileError } from "./onboarding/purchases";
+import { startPhoneCalendarResync } from "./phone-calendar-resync";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
 
@@ -157,10 +158,11 @@ export function usePhoneCalendarSync() {
 const lastSent = new Map<string, string>();
 
 /**
- * Sends the phone's calendar again (#275), once when the signed-in app starts
- * and each time it comes back from the background, so events created, moved
- * or deleted on the phone reach Moosa (the server replaces the phone's events
- * on every send). Only for an account that connected the phone's calendar,
+ * Sends the phone's calendar again (#275), once when the signed-in app starts,
+ * each time it comes back to the foreground and every 30 seconds while it is
+ * open (see phone-calendar-resync.ts), so events created, moved or deleted on
+ * the phone reach Moosa (the server replaces the phone's events on every
+ * send). Only for an account that connected the phone's calendar,
  * only with access already granted (it never asks), and only when something
  * changed since the last send. A failure waits for the next time.
  */
@@ -177,6 +179,9 @@ export function usePhoneCalendarResync(enabled: boolean) {
 				const { sources } = await queryClient.fetchQuery({
 					queryKey: [...calendarKey, me],
 					queryFn: () => parseResponse(api.api.calendar.sources.$get()),
+					// Connecting or removing a source invalidates it; a tick in
+					// between does not need to ask the server again.
+					staleTime: 60_000,
 				});
 				if (!sources.some((s) => s.kind === "device")) return;
 				const events = await readGrantedPhoneCalendar();
@@ -190,23 +195,14 @@ export function usePhoneCalendarResync(enabled: boolean) {
 				refreshToday(queryClient);
 				void queryClient.invalidateQueries({ queryKey: calendarKey });
 			} catch (e) {
-				if (__DEV__) console.warn("calendar resync:", e);
+				console.warn("calendar resync:", e);
 			} finally {
 				running = false;
 			}
 		}
-		void resync(userId);
-		// Only after a real trip away (to the Calendar app, say): the
-		// permission prompt and Control Center pass through "inactive" only.
-		let away = false;
-		const sub = AppState.addEventListener("change", (next) => {
-			if (next === "background") away = true;
-			else if (next === "active" && away) {
-				away = false;
-				void resync(userId);
-			}
+		return startPhoneCalendarResync(() => void resync(userId), {
+			appState: AppState,
 		});
-		return () => sub.remove();
 	}, [enabled, userId, queryClient]);
 }
 

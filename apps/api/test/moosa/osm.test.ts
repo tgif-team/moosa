@@ -169,6 +169,7 @@ describe("placesAround", () => {
 			first.map((p) => p.name),
 			["Live"],
 		);
+		const afterFirst = calls;
 		const second = await placesAround("unknown-spot-c", FROM, {
 			fetch: fail,
 			now,
@@ -177,7 +178,31 @@ describe("placesAround", () => {
 			second.map((p) => p.name),
 			["Live"],
 		);
-		assert.equal(calls, 1);
+		assert.equal(calls, afterFirst);
+	});
+
+	it("a busy official server falls back to the other one", async () => {
+		const split = (async (url: string | URL | Request) =>
+			String(url).includes("overpass-api.de")
+				? new Response("at capacity", { status: 502 })
+				: new Response(
+						JSON.stringify({
+							elements: [
+								{
+									type: "node",
+									id: 6,
+									lat: 1,
+									lon: 2,
+									tags: { name: "Backup", amenity: "cafe" },
+								},
+							],
+						}),
+					)) as typeof fetch;
+		const out = await placesAround("unknown-spot-d", FROM, { fetch: split });
+		assert.deepEqual(
+			out.map((p) => p.name),
+			["Backup"],
+		);
 	});
 });
 
