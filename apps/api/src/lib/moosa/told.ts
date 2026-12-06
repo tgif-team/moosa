@@ -5,6 +5,8 @@ import {
 	eq,
 	inArray,
 	moneyIn,
+	paymentGroups,
+	paymentPurposes,
 	purchaseContext,
 	sql,
 	transactions,
@@ -42,18 +44,49 @@ export function toldLines(input: {
 		note: string;
 		updatedAt: Date;
 	}[];
+	purposes: {
+		id: string;
+		note: string;
+		updatedAt: Date;
+		purchase: PurchaseRow | null;
+	}[];
+	groups: {
+		name: string;
+		purchases: string[];
+		count: number;
+		total: string | null;
+		currency: string | null;
+		updatedAt: Date;
+	}[];
 	out: Money[];
 	incoming: Money[];
 	today: string;
 }): Told {
+	const purchaseAbout = (row: PurchaseRow | null) =>
+		row ? `a purchase: ${purchaseTitle(row, input.today)}` : "a purchase";
 	const items = [
 		...input.notes.map((n) => ({
 			at: n.updatedAt,
 			words: n.note,
-			about: n.purchase
-				? `a purchase: ${purchaseTitle(n.purchase, input.today)}`
-				: "a purchase",
+			about: purchaseAbout(n.purchase),
 			purchases: n.purchase ? [n.transactionId] : [],
+			moneyIn: [] as string[],
+		})),
+		...input.purposes.map((p) => ({
+			at: p.updatedAt,
+			words: p.note,
+			about: purchaseAbout(p.purchase),
+			purchases: [p.id],
+			moneyIn: [] as string[],
+		})),
+		...input.groups.map((g) => ({
+			at: g.updatedAt,
+			words: g.name,
+			about:
+				g.total && g.currency
+					? `${g.count} payments, ${formatMoney(Number(g.total), g.currency)}`
+					: `${g.count} payments`,
+			purchases: g.purchases,
 			moneyIn: [] as string[],
 		})),
 		...input.labels.map((l) => {
@@ -95,7 +128,7 @@ export function toldLines(input: {
 }
 
 export async function loadTold(userId: string, today: string): Promise<Told> {
-	const [noteRows, labelRows] = await Promise.all([
+	const [noteRows, labelRows, purposeRows] = await Promise.all([
 		db
 			.select({
 				transactionId: purchaseContext.transactionId,
@@ -118,16 +151,41 @@ export async function loadTold(userId: string, today: string): Promise<Told> {
 					sql`${counterpartyLabels.note} is not null`,
 				),
 			),
+		db
+			.select({
+				id: paymentPurposes.transactionId,
+				note: paymentPurposes.note,
+				updatedAt: paymentPurposes.updatedAt,
+				group: paymentGroups.name,
+			})
+			.from(paymentPurposes)
+			.leftJoin(paymentGroups, eq(paymentGroups.id, paymentPurposes.groupId))
+			.where(
+				and(
+					eq(paymentPurposes.userId, userId),
+					sql`${paymentPurposes.transactionId} is not null`,
+					sql`(${paymentPurposes.note} is not null or ${paymentPurposes.groupId} is not null)`,
+				),
+			),
 	]);
 	const notes = noteRows.filter((n) => n.note?.trim());
 	const labels = labelRows.filter((l) => l.note?.trim());
+	const purposes = purposeRows.filter((p) => p.note?.trim());
+	const byGroup = new Map<string, { ids: string[]; at: Date }>();
+	for (const p of purposeRows) {
+		if (!p.group) continue;
+		const g = byGroup.get(p.group) ?? { ids: [], at: p.updatedAt };
+		g.ids.push(p.id as string);
+		if (p.updatedAt > g.at) g.at = p.updatedAt;
+		byGroup.set(p.group, g);
+	}
 	const has = (direction: "in" | "out") =>
 		labels.some((l) => l.direction === direction);
 	const [purchases, bank, incoming] = await Promise.all([
-		loadPurchasesByIds(
-			userId,
-			notes.map((n) => n.transactionId),
-		),
+		loadPurchasesByIds(userId, [
+			...notes.map((n) => n.transactionId),
+			...purposeRows.map((p) => p.id as string),
+		]),
 		!has("out")
 			? []
 			: db
@@ -165,6 +223,24 @@ export async function loadTold(userId: string, today: string): Promise<Told> {
 			updatedAt: n.updatedAt,
 			purchase: byId.get(n.transactionId) ?? null,
 		})),
+		purposes: purposes.map((p) => ({
+			id: p.id as string,
+			note: (p.note as string).trim(),
+			updatedAt: p.updatedAt,
+			purchase: byId.get(p.id as string) ?? null,
+		})),
+		groups: [...byGroup].map(([name, g]) => {
+			const rows = g.ids.flatMap((id) => byId.get(id) ?? []);
+			const { currency, total } = mainCurrency(rows);
+			return {
+				name,
+				purchases: rows.map((r) => r.id),
+				count: rows.length,
+				total: currency ? total : null,
+				currency,
+				updatedAt: g.at,
+			};
+		}),
 		labels: labels.map((l) => ({
 			key: l.key,
 			direction: l.direction,

@@ -46,8 +46,13 @@ export function maskPeople<
 		category: string | null;
 		merchantName: string | null;
 		merchantRaw: string;
+		id?: string;
 	},
->(rows: T[], hidden: ReadonlyMap<string, string | null>): T[] {
+>(
+	rows: T[],
+	hidden: ReadonlyMap<string, string | null>,
+	own?: ReadonlyMap<string, string>,
+): T[] {
 	return rows.map((r) => {
 		if (r.source !== "bank" && r.source !== "import") return r;
 		const key = keyOf(r);
@@ -55,7 +60,7 @@ export function maskPeople<
 		const name = r.merchantName ?? r.merchantRaw;
 		if (isBusiness(r, answered)) return r;
 		if (!answered && !(r.category === null && looksLikePerson(name))) return r;
-		const note = hidden.get(key);
+		const note = (r.id && own?.get(r.id)) || hidden.get(key);
 		const alias = note
 			? note
 			: looksLikePerson(name)

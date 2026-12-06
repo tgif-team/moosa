@@ -12,6 +12,7 @@ import type { HabitRow } from "../habits/facts";
 import { FIXED_CATEGORIES } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
 import { formatMoney } from "../money";
+import { ownNotes } from "../money/payments";
 import { sharesOf, yourPart } from "../money/splits";
 import { hiddenKeys, maskPeople } from "../money/store";
 import { addDays, daysBetween } from "../score/util";
@@ -130,11 +131,12 @@ async function readyForAi(
 ): Promise<PurchaseRow[]> {
 	// #199: a bank payment to someone Moosa doesn't know, or one the user
 	// labelled, is often a private person: their name never reaches an AI.
-	const [hidden, shares] = await Promise.all([
+	const [hidden, shares, own] = await Promise.all([
 		hiddenKeys(userId),
 		sharesOf(userId),
+		ownNotes(userId),
 	]);
-	return maskPeople(yourPart(rows, shares), hidden).map((r) => ({
+	return maskPeople(yourPart(rows, shares), hidden, own).map((r) => ({
 		...r,
 		fixedCost: (r.fixedCost ?? false) || FIXED_CATEGORIES.has(r.category ?? ""),
 		dateOnly: r.dateOnly ?? false,
