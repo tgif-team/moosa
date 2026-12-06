@@ -8,7 +8,7 @@ import type { AnyTool, ToolCtx, ToolOutput } from "./tools/types";
 
 export const ASK_MODEL = "mistral-medium-latest";
 export const AGENT_MAX_ROUNDS = 4;
-export const AGENT_BUDGET_MS = 20_000;
+export const AGENT_BUDGET_MS = 45_000;
 const TEMPERATURE = 0.6;
 const TOOL_OUTPUT_CHARS = 4000;
 const LIST_MARKER = /^\s*\d+[.)]\s/gm;

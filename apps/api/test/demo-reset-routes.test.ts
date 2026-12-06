@@ -149,7 +149,7 @@ test("a reset leaves exactly the demo goals and nothing from a rehearsal", {
 				type: "limit",
 				originalWords: "spend less on delivery",
 				subject: "delivery",
-				cap: { amount: "10000", currency: "HUF" },
+				cap: { amount: "6500", currency: "HUF" },
 				period: "week",
 			},
 			// #272: the goal the Tuesday nudge speaks to.

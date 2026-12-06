@@ -1,6 +1,6 @@
 import { and, eq, gte, lt, notInArray } from "drizzle-orm";
 import { db } from "../../client";
-import { merchantAnswers } from "../../tables/categorise";
+import { merchantAnswers, savingDestinations } from "../../tables/categorise";
 import { checkins } from "../../tables/checkins";
 import { goals } from "../../tables/goals";
 import { budgets, counterpartyLabels, moneyIn } from "../../tables/money";
@@ -18,7 +18,7 @@ import { transactions } from "../../tables/transactions";
 import { tripMatches, trips } from "../../tables/trips";
 import { scoped, seedUser as seedUserV1 } from "../v1";
 import { at } from "../v1/persona";
-import { buildPersonaV2 } from "./persona";
+import { buildPersonaV2, JAPAN_POCKET, merchantKeyOf } from "./persona";
 import { buildTrips } from "./trips";
 
 const dayMonth = (date: string) =>
@@ -47,6 +47,7 @@ export async function seedUserV2(userId: string, now = new Date()) {
 			paymentGroups,
 			moneyQuestions,
 			teachGuesses,
+			savingDestinations,
 		]) {
 			await tx.delete(table).where(eq(table.userId, userId));
 		}
@@ -125,6 +126,12 @@ export async function seedUserV2(userId: string, now = new Date()) {
 			);
 		await tx.insert(checkins).values(p.checkins.map((c) => ({ ...c, userId })));
 		await tx.insert(budgets).values({ ...p.budget, userId });
+		// #240: the Japan pocket's transfers count toward the Japan goal.
+		await tx.insert(savingDestinations).values({
+			userId,
+			key: merchantKeyOf(JAPAN_POCKET),
+			goalId: id("goal-japan"),
+		});
 		await tx.insert(moneyQuestions).values(
 			p.questions.map((q) => ({
 				...q,

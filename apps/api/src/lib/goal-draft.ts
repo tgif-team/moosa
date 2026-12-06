@@ -57,7 +57,7 @@ const TASK = [
 	"You cannot see the user's spending, income or budget. When asked whether an amount is good, enough or better, say you can't see that here; never judge it. Never give advice on investing, loans, financial products or health: say that is not something you help with, and offer to shape a goal instead.",
 ].join("\n");
 
-const plain = (text: string) =>
+export const plain = (text: string) =>
 	text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 // [category, English and accent-free Hungarian words, suggested weekly cap]
@@ -73,7 +73,7 @@ const TOPICS: [string, RegExp, number][] = [
 ];
 
 /** Every money-sized number in order: "200000", "200 000", "200k", "200 ezer". */
-function amountsIn(text: string): number[] {
+export function amountsIn(text: string): number[] {
 	return [
 		...text.matchAll(/(\d{1,3}(?:[ .,]\d{3})+|\d+)\s*(k\b|ezer\b|ezret\b)?/g),
 	]
@@ -432,7 +432,42 @@ function completed(goals: Draft[], text: string, today: string): Draft[] {
 	];
 }
 
+/**
+ * #240/#249: sizes a drafted goal from the user's real spending
+ * (`sizeGoal` in goal-size.ts), or asks one question instead.
+ */
+export type SizeDraft = (
+	goal: CreateGoal,
+	usualSaid: number | null,
+) => Promise<{ goal: CreateGoal } | { ask: string }>;
+
+/** How `askUsual` (goal-size.ts) starts, so the next answer reads as the usual. */
+export const USUAL_QUESTION = "I don't know your usual on ";
+
 export async function draftGoals(
+	text: string,
+	today: string,
+	history: HistoryTurn[] = [],
+	size?: SizeDraft,
+): Promise<GoalDraftResult> {
+	const drafted = await draftUnsized(text, today, history);
+	if (!size || !("goals" in drafted) || !drafted.goals) return drafted;
+	// The answer to "About how much do you spend on it…?" is the usual.
+	const asked = history.at(-1);
+	const usualSaid =
+		asked && asked.from !== "user" && asked.text.startsWith(USUAL_QUESTION)
+			? amountIn(plain(text))
+			: null;
+	const goals: CreateGoal[] = [];
+	for (const goal of drafted.goals) {
+		const sized = await size(goal, usualSaid);
+		if ("ask" in sized) return { followUp: sized.ask };
+		goals.push(sized.goal);
+	}
+	return { ...drafted, goals };
+}
+
+async function draftUnsized(
 	text: string,
 	today: string,
 	history: HistoryTurn[] = [],

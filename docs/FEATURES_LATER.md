@@ -68,6 +68,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 6 Dec | Calendar changes made on the phone (new, moved, deleted events) should reach Moosa, and Google Calendar should connect too | Phone calendar: issue #275 (sent again each time the app opens). A real Google Calendar connection: Tier 2 L32 |
 | 6 Dec | Clean shop names and meaning groups, people paid shown as transfer, spot-check script | `docs/CONSENT.md`, `docs/SCORE.md`, issue #264, branch `feat/264-clean-purchases` |
 | 6 Dec | Version the demo seed: keep the 5 Dec persona as v1, the up-to-date one is v2 | Issue #291 (`packages/db/src/seed/v1`, `v2`; `pnpm db:seed <email> [v1\|v2]`) |
+| 6 Dec | Shop logos: are we allowed to show them, and from which source | Issue #308, PR #314. Péter chose: Google's favicon service for the demo, logo.dev before any public launch (accepted risk below) |
 
 ## Tier 1: makes the demo much stronger
 
@@ -125,3 +126,4 @@ Moved into the MVP on 5 Dec: CSV import of spending history [D8], as the onboard
 | Without an agreement with Enable Banking, real banks are limited to the registered person's own accounts | Márton (#54) | Sandbox test bank in the demo, said out loud; allow-list for the one real account. |
 | Extension checkout detection misses some shops | Lane D | Demo on 2–3 tested shops; list them in the demo script. |
 | Mistral latency during live demo | Lane B | Mock fallback and cached responses for the demo persona. |
+| Shop logos come from Google's undocumented favicon service, which has no terms of its own; trademark use and logo copyright are not yet checked by a lawyer (#308) | Márton (lawyer check), Péter (logo.dev account) | Demo only. Before any public launch: switch to logo.dev (`SHOP_LOGOS=logodev` + `LOGO_DEV_TOKEN`), add its attribution link if we count as commercial, and get the 5 "lawyer should confirm" points on #308 answered. `SHOP_LOGOS=off` turns logos off at once. |

@@ -71,8 +71,9 @@ const reasonOf = (r: Awaited<ReturnType<typeof review>>, key: string) =>
 
 test("demo: yesterday (Sat 5 Dec) is red, with the delivery over the weekly limit", async () => {
 	const r = await review("2026-12-05");
-	// 34 since #272 moved the one non-fast-food Tuesday to the oldest week.
-	assert.equal(r.score, 34);
+	// 34 since #272 moved the one non-fast-food Tuesday to the oldest week;
+	// 32 since #240 sized her delivery limit from her usual (6 500 Ft a week).
+	assert.equal(r.score, 32);
 	assert.equal(r.tier?.key, "red");
 	assert.match(
 		reasonOf(r, "goals"),

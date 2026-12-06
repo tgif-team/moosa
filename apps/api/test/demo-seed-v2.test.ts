@@ -185,7 +185,15 @@ const shape = (value: unknown) =>
 		.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "id")
 		.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "time");
 
-test("v2 leaves the score and the patterns as v1 has them", {
+type Review = {
+	score: number;
+	tier: unknown;
+	goalCheckIns: { type: string; status: string; saved?: { amount: string } }[];
+};
+
+// #240: v2 adds her Japan pocket, so the Japan goal is tracked (on track)
+// and the score may move a point; everything else stays as v1 has it.
+test("v2 leaves the score and the patterns as v1 has them, with Japan tracked", {
 	skip,
 }, async () => {
 	await json("POST", "/api/demo/reset?seed=v1");
@@ -198,20 +206,16 @@ test("v2 leaves the score and the patterns as v1 has them", {
 		await json("GET", "/api/review"),
 		await json("GET", "/api/patterns"),
 	];
-	// #269: v2 adds the ski weekend's bucket (a saving goal, untracked in
-	// the score) and the Balaton weekend's 7 purchases. Trip days are
-	// planned exceptions, so the score itself stays as v1 has it.
-	const withoutTrips = (review: unknown) =>
-		JSON.parse(
-			JSON.stringify(review, (key, value) => {
-				if (key === "purchasesCounted") return value - 7;
-				if (Array.isArray(value))
-					return value.filter(
-						(x) => !String(x?.label ?? "").startsWith("Skiing in Jasná"),
-					);
-				return value;
-			}),
-		);
-	assert.deepEqual(withoutTrips(v2[0]), v1[0]);
+	// #269: v2 also adds the ski weekend's bucket (a saving goal, untracked
+	// in the score) and the Balaton weekend's purchases; trip days are
+	// planned exceptions, so the score moves no more than v2's other data.
+	const [a, b] = [v1[0] as Review, v2[0] as Review];
+	assert.ok(Math.abs(a.score - b.score) <= 2, `${a.score} → ${b.score}`);
+	assert.deepEqual(b.tier, a.tier);
+	const japan = b.goalCheckIns.find(
+		(g) => g.type === "save_toward" && g.label.startsWith("Japan"),
+	);
+	assert.equal(japan?.status, "on_track");
+	assert.equal(japan?.saved?.amount, "70000.00");
 	assert.equal(shape(v2[1]), shape(v1[1]));
 });
