@@ -119,9 +119,10 @@ describe("planNudges: the demo Tuesday", () => {
 		const n = planNudges(input())[0];
 		assert.ok(n);
 		const body = plain(n.body);
-		const parts = body.split(" · ");
-		assert.equal(parts.length, 2);
-		for (const part of parts) assert.match(part, /^.+, \d+ min: \d[\d ]* Ft/);
+		const lines = body.split("\n");
+		assert.equal(lines.length, 3);
+		for (const line of lines.slice(0, 2))
+			assert.match(line, /^.+, \d+ min walk, \d[\d ]* Ft$/);
 		assert.match(body, /for your Japan trip\.$/);
 	});
 

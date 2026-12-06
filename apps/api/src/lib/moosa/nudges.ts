@@ -203,11 +203,22 @@ export async function demoNudge(
 	};
 }
 
-function whyLine(place: Place, saves: Money, usual: string): string {
-	const item = place.priceItem ?? place.priceRange?.label ?? "a proper meal";
-	const cap = item.charAt(0).toUpperCase() + item.slice(1);
-	return `${cap}, ${ft(saves)} less than ${usual}`;
+/** Why this place, said without money: the card's big number says that. */
+const WHY: Record<Place["kind"], string> = {
+	grocery: "Ready food on the shelf, in and out in two minutes",
+	bakery: "Fresh, quick, easy to eat on the way",
+	fast_food: "Just as quick as your usual, a lighter bite",
+	restaurant: "A proper sit-down meal after a long day",
+	canteen: "A full hot meal at student prices",
+	clothes: "The same basics for less",
+};
+
+function whyLine(place: Place): string {
+	return WHY[place.kind];
 }
+
+/** "a soup" → "soup": the card puts its own capital and price after it. */
+const bareItem = (item: string) => item.replace(/^(a|an|the)\s+/i, "");
 
 const routeUrl = (from: { lat: number; lng: number } | null, to: Place) => {
 	const daddr =
@@ -230,7 +241,7 @@ export function patternDetail(p: Pattern): string {
 	if (streak >= 2)
 		parts.push(`${streak} ${p.situation.weekday ? "weeks" : "times"} in a row`);
 	else parts.push(`${p.matched} of the last ${p.of}`);
-	return parts.join(" · ");
+	return parts.join(", ");
 }
 
 export async function cardFor(
@@ -272,14 +283,14 @@ export async function cardFor(
 		places: places.map((p) => ({
 			placeId: p.placeId,
 			name: p.name,
-			item: p.place.priceItem ?? p.place.priceRange?.label ?? "a meal",
+			item: bareItem(p.place.priceItem ?? p.place.priceRange?.label ?? "meal"),
 			price: p.price,
 			saves: p.saves,
 			walkMinutes: p.walkMinutes,
 			address: p.place.address,
 			lat: p.place.lat ?? null,
 			lng: p.place.lng ?? null,
-			why: whyLine(p.place, p.saves, usual),
+			why: whyLine(p.place),
 			monthSaves: {
 				amount: String(
 					Math.round((Number(p.saves.amount) * perMonth) / 100) * 100,

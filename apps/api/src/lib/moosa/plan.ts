@@ -281,16 +281,17 @@ export function nudgeBody(win: NudgeWindow): string {
 	const [a, b] = win.places;
 	if (!a) return "";
 	const line = (p: NudgeWindow["places"][number]) =>
-		`${p.name}, ${p.walkMinutes} min: ${ft(p.price)}`;
+		`${p.name}, ${p.walkMinutes} min walk, ${ft(p.price)}`;
 	const keep = win.places.reduce(
 		(min, p) => Math.min(min, Number(p.saves.amount)),
 		Number(a.saves.amount),
 	);
 	const goalLine =
 		win.goal.type === "save_toward"
-			? ` Either keeps ${ft(money(keep, a.saves.currency))} for ${goalShort(win.goal.originalWords)}.`
-			: ` Either is ${ft(money(keep, a.saves.currency))} less than usual.`;
-	return `${line(a)}${b ? ` · ${line(b)}` : ""}.${goalLine}`;
+			? `Either keeps ${ft(money(keep, a.saves.currency))} for ${goalShort(win.goal.originalWords)}.`
+			: `Either is ${ft(money(keep, a.saves.currency))} less than usual.`;
+	// One place per line: the lock screen shows three lines when expanded.
+	return [line(a), ...(b ? [line(b)] : []), goalLine].join("\n");
 }
 
 export const cardUrl = (patternId: string, at: Date) =>
