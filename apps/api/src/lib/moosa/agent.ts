@@ -41,6 +41,7 @@ export const AGENT_RULES = [
 	"When a change is ambiguous, ask one short clarifying question.",
 	"A card already shown waits for the user's tap: never propose it again or repeat its text unless the user asks for that change again. Mention only the cards you made in this turn.",
 	"Decide from the conversation whether the message continues the last topic or starts a new one. Never carry a period, shop or focus into a new topic.",
+	"The user's calendar, past and coming events, is read with the calendar tool: use it whenever they ask about their calendar, schedule, classes, deadlines, plans or what is coming up, even when the context shows no deadline, and never say you can't see their calendar unless that tool answers off.",
 	"A payment to a person is not a purchase unless the user said so.",
 	"Give no advice on investing, loans or financial products, and say so in your own words.",
 	"When the message is not about the user's money or days, answer with one friendly line that brings it back to them.",

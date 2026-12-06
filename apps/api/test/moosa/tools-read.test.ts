@@ -65,6 +65,8 @@ const tools = (deps: Parameters<typeof readTools>[0] = {}) => {
 		purchases: async () => [],
 		lookup: async () => ({ what: "none", count: 0 }),
 		realNames: async () => new Map(),
+		events: async () => [],
+		people: async () => [],
 		...deps,
 	});
 	const by = (name: string) => {
@@ -80,7 +82,15 @@ test("the tools come in a fixed order, each described", () => {
 	const { all } = tools();
 	assert.deepEqual(
 		all.map((t) => t.name),
-		["spending", "purchases", "day", "pauses", "told", "open_questions"],
+		[
+			"spending",
+			"purchases",
+			"day",
+			"calendar",
+			"pauses",
+			"told",
+			"open_questions",
+		],
 	);
 	for (const t of all) {
 		assert.equal(t.kind, "read");
@@ -570,4 +580,92 @@ test("open_questions hands out ids and goals, never a name", async () => {
 			total: { amount: "20000.00", currency: "HUF" },
 		},
 	]);
+});
+
+const ev = (
+	title: string,
+	startsAt: string,
+	endsAt: string,
+	kind: "class" | "deadline" | "all_day" = "class",
+) => ({ kind, title, startsAt: new Date(startsAt), endsAt: new Date(endsAt) });
+
+test("calendar lists coming events by day, with a person's name masked", async () => {
+	const asked: Date[] = [];
+	const out = (await tools({
+		events: async (_u, lo, hi) => {
+			asked.push(lo, hi);
+			return [
+				ev("Dinner with Anna", "2026-12-08T18:00:00Z", "2026-12-08T20:00:00Z"),
+				ev("Dinner with Anna", "2026-12-08T18:00:00Z", "2026-12-08T20:00:00Z"),
+				ev(
+					"Thesis",
+					"2026-12-09T22:59:00Z",
+					"2026-12-09T22:59:00Z",
+					"deadline",
+				),
+				ev(
+					"Ski trip",
+					"2026-12-09T23:00:00Z",
+					"2026-12-12T23:00:00Z",
+					"all_day",
+				),
+			];
+		},
+		people: async () => ["Kovács Anna"],
+	}).by("calendar")({ from: "2026-12-07", to: "2026-12-13" })) as {
+		count: number;
+		days: { day: string; when: string; events: Record<string, unknown>[] }[];
+	};
+	assert.deepEqual(
+		asked.map((d) => d.toISOString()),
+		["2026-12-06T23:00:00.000Z", "2026-12-13T23:00:00.000Z"],
+	);
+	assert.equal(out.count, 3);
+	assert.deepEqual(out.days, [
+		{
+			date: "2026-12-08",
+			day: "Tuesday 8 December",
+			when: "coming",
+			events: [{ title: "Dinner with someone", from: "19:00", to: "21:00" }],
+		},
+		{
+			date: "2026-12-09",
+			day: "Wednesday 9 December",
+			when: "coming",
+			events: [{ title: "Thesis", deadline: true, at: "23:59" }],
+		},
+		{
+			date: "2026-12-10",
+			day: "Thursday 10 December",
+			when: "coming",
+			events: [{ title: "Ski trip", allDay: true }],
+		},
+	]);
+});
+
+test("calendar reads nothing with the calendar switch off", async () => {
+	let read = false;
+	const out = await tools({
+		events: async () => {
+			read = true;
+			return [ev("Dentist", "2026-12-08T09:00:00Z", "2026-12-08T10:00:00Z")];
+		},
+	}).by("calendar")(
+		{ from: "2026-12-07", to: "2026-12-13" },
+		ctxOf({ calendar: false }),
+	);
+	assert.equal(read, false);
+	assert.ok(!JSON.stringify(out).includes("Dentist"));
+	assert.ok("off" in out);
+});
+
+test("calendar keeps the range to 31 days", async () => {
+	let hi: Date | undefined;
+	await tools({
+		events: async (_u, _lo, h) => {
+			hi = h;
+			return [];
+		},
+	}).by("calendar")({ from: "2026-12-01", to: "2027-06-01" });
+	assert.equal(hi?.toISOString(), "2026-12-31T23:00:00.000Z");
 });

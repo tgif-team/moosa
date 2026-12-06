@@ -1,9 +1,11 @@
+import { calendarEvents, db, sql } from "@moosa/db";
 import { CATEGORY_PRESETS, categoryWords } from "@moosa/shared";
 import { z } from "zod";
 import { moneyQuestionsFor } from "../../categorise/questions";
 import { buildContext } from "../../context";
+import { maskNames, peopleNames } from "../../days/people";
 import { shopName } from "../../habits/claims";
-import { localDay } from "../../import/values";
+import { localDay, localTime, toInstant } from "../../import/values";
 import { formatMoney } from "../../money";
 import { hiddenKeys, maskPeople } from "../../money/store";
 import { CHAT_CONTEXT_WINDOW_DAYS } from "../../purchase-context/rules";
@@ -33,7 +35,23 @@ export type ReadDeps = {
 	hidden: (userId: string) => Promise<ReadonlyMap<string, string | null>>;
 	questions: typeof moneyQuestionsFor;
 	realNames: typeof realNames;
+	events: typeof loadEvents;
+	people: typeof peopleNames;
 };
+
+const loadEvents = (userId: string, lo: Date, hi: Date) =>
+	db
+		.select({
+			kind: calendarEvents.kind,
+			title: calendarEvents.title,
+			startsAt: calendarEvents.startsAt,
+			endsAt: calendarEvents.endsAt,
+		})
+		.from(calendarEvents)
+		.where(
+			sql`${calendarEvents.userId} = ${userId} and ${calendarEvents.startsAt} < ${hi} and ${calendarEvents.endsAt} > ${lo}`,
+		)
+		.orderBy(calendarEvents.startsAt);
 
 const defaults: ReadDeps = {
 	reportData: loadReportData,
@@ -42,7 +60,19 @@ const defaults: ReadDeps = {
 	hidden: hiddenKeys,
 	questions: moneyQuestionsFor,
 	realNames,
+	events: loadEvents,
+	people: peopleNames,
 };
+
+const MAX_EVENTS = 35;
+const MAX_SPAN_DAYS = 30;
+const TITLE_CHARS = 60;
+const dayWords = new Intl.DateTimeFormat("en-GB", {
+	weekday: "long",
+	day: "numeric",
+	month: "long",
+	timeZone: "UTC",
+});
 
 const MAX_ROWS = 30;
 const TOP = 8;
@@ -423,6 +453,60 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 		},
 	};
 
+	const calendar: ReadTool<{ from: string; to: string }> = {
+		kind: "read",
+		name: "calendar",
+		description:
+			"Lists the events in the user's calendar between two dates, past or coming (up to 30 days ahead): each day with its events' titles and times. Use it for anything about their schedule, classes, deadlines, plans or what is coming up, and together with spending to say which coming days or events usually cost them money. Dates are YYYY-MM-DD, at most 31 days apart. Write days and times exactly as given.",
+		args: z.object({ from: z.string(), to: z.string() }),
+		async run(a, ctx) {
+			if (!ctx.calendar)
+				return {
+					off: 'The user turned off "Let the AI read your calendar" in Settings, so the events can\'t be read. Tell them that.',
+				};
+			if (!ISO.test(a.from) || !ISO.test(a.to))
+				return { error: "dates must be YYYY-MM-DD" };
+			const [from, asked] = [a.from, a.to].sort() as [string, string];
+			const to = [asked, addDays(from, MAX_SPAN_DAYS)].sort()[0] as string;
+			const lo = toInstant(from, "00:00");
+			const [rows, names] = await Promise.all([
+				d.events(ctx.userId, lo, toInstant(addDays(to, 1), "00:00")),
+				d.people(ctx.userId).catch(() => []),
+			]);
+			const seen = new Set<string>();
+			const events = rows.filter((e) => {
+				const key = `${e.title.trim().toLowerCase()} ${e.startsAt.getTime()}`;
+				return !seen.has(key) && seen.add(key);
+			});
+			const days = new Map<string, Record<string, unknown>[]>();
+			for (const e of events.slice(0, MAX_EVENTS)) {
+				const date = localDay(e.startsAt < lo ? lo : e.startsAt);
+				const title = maskNames(e.title, names).slice(0, TITLE_CHARS);
+				days.set(date, [
+					...(days.get(date) ?? []),
+					e.kind === "all_day"
+						? { title, allDay: true }
+						: e.kind === "deadline"
+							? { title, deadline: true, at: localTime(e.endsAt) }
+							: { title, from: localTime(e.startsAt), to: localTime(e.endsAt) },
+				]);
+			}
+			return {
+				from,
+				to,
+				count: events.length,
+				...(events.length > MAX_EVENTS && { shown: MAX_EVENTS }),
+				days: [...days].map(([date, list]) => ({
+					date,
+					day: dayWords.format(new Date(`${date}T12:00:00Z`)),
+					when:
+						date < ctx.today ? "past" : date === ctx.today ? "today" : "coming",
+					events: list,
+				})),
+			};
+		},
+	};
+
 	const pauses: ReadTool<Record<string, never>> = {
 		kind: "read",
 		name: "pauses",
@@ -475,5 +559,5 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 			),
 	};
 
-	return [spending, purchases, day, pauses, told, openQuestions];
+	return [spending, purchases, day, calendar, pauses, told, openQuestions];
 }
