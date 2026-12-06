@@ -5,13 +5,14 @@ import {
 	goalPurpose,
 	type MoosaCard,
 	PURCHASE_CONTEXT_LABELS,
+	type PurchaseContextKind,
 } from "@moosa/shared";
 import { MAX_GOALS } from "../goals";
 import { formatMoney } from "../money";
 import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../purchase-context/rules";
 import { numbersIn } from "../review/insight";
 import { categoryKey } from "../score/days";
-import type { AskPack, AskRefs, AskReply, HistoryTurn } from "./ask";
+import type { AskPack, AskRefs, HistoryTurn } from "./ask";
 import type { PackPurchase } from "./purchases";
 
 export const ASK_WHICH_KIND =
@@ -37,6 +38,7 @@ export type Acted =
 	| {
 			line: string;
 			reason: "clarify" | "answered" | "goal" | "unavailable";
+			picker?: true;
 	  };
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
@@ -89,30 +91,37 @@ export function targetFor(draft: CreateGoal, goals: Goal[]): Goal | null {
 	return saves.length === 1 ? (saves[0] ?? null) : null;
 }
 
+export function goalUpdateCard(draft: CreateGoal, target: Goal): MoosaCard {
+	// The goal keeps its own words, so the card shows those (#227).
+	const goal = { ...draft, originalWords: target.originalWords };
+	return {
+		body: "Change this goal?",
+		title: goalLine(goal),
+		detail: `replaces: ${goalLine(target)}`,
+		confirm: "Change it",
+		action: { type: "goal_update", goalId: target.id, goal },
+	};
+}
+
+export function goalAddCard(draft: CreateGoal): MoosaCard {
+	return {
+		body: "Add this goal?",
+		title: goalLine(draft),
+		detail: null,
+		confirm: "Add it",
+		action: { type: "goal_add", goal: draft },
+	};
+}
+
 export function goalCards(drafts: CreateGoal[], goals: Goal[]): Acted {
 	const cards: MoosaCard[] = [];
 	let adds = 0;
 	for (const draft of drafts) {
 		const target = targetFor(draft, goals);
-		if (target) {
-			// The goal keeps its own words, so the card shows those (#227).
-			const goal = { ...draft, originalWords: target.originalWords };
-			cards.push({
-				body: "Change this goal?",
-				title: goalLine(goal),
-				detail: `replaces: ${goalLine(target)}`,
-				confirm: "Change it",
-				action: { type: "goal_update", goalId: target.id, goal },
-			});
-		} else if (goals.length + adds < MAX_GOALS) {
+		if (target) cards.push(goalUpdateCard(draft, target));
+		else if (goals.length + adds < MAX_GOALS) {
 			adds++;
-			cards.push({
-				body: "Add this goal?",
-				title: goalLine(draft),
-				detail: null,
-				confirm: "Add it",
-				action: { type: "goal_add", goal: draft },
-			});
+			cards.push(goalAddCard(draft));
 		}
 	}
 	return cards.length > 0
@@ -185,93 +194,88 @@ export function purchaseNamed(
 	return has(text, p.day) && recent.filter((r) => r.day === p.day).length === 1;
 }
 
-export function proposalsFor(
-	action: AskReply["action"],
+export function purchaseContextCard(
+	ref: string | null,
+	kind: PurchaseContextKind | "unclear",
 	ctx: ActContext,
 ): Acted {
-	switch (action.type) {
-		case "purchase_context": {
-			const purchase = action.ref ? ctx.refs.purchases.get(action.ref) : null;
-			if (purchase?.settled)
-				return { line: CHAT_CONTEXT_CLOSED_MESSAGE, reason: "answered" };
-			const packed = ctx.pack.recent.find((p) => p.ref === action.ref);
-			if (
-				!purchase ||
-				!packed ||
-				// #236: the purchase open on screen is named by "this".
-				(ctx.pack.viewing?.purchase !== action.ref &&
-					!purchaseNamed(packed, ctx.pack.recent, ctx.question, ctx.history))
-			)
-				return {
-					line: whichPurchase(ctx.pack.recent),
-					reason: namesOf(ctx.pack.recent).length > 0 ? "clarify" : "answered",
-				};
-			if (action.contextKind === "unclear")
-				return { line: ASK_WHICH_KIND, reason: "clarify" };
-			if (packed.said === action.contextKind)
-				return {
-					line: `That one is already saved: ${purchase.title}, \u201c${PURCHASE_CONTEXT_LABELS[action.contextKind]}\u201d.`,
-					reason: "answered",
-				};
-			return {
-				cards: [
-					{
-						body: "Save this?",
-						title: purchase.title,
-						detail: PURCHASE_CONTEXT_LABELS[action.contextKind],
-						confirm: "Save it",
-						action: {
-							type: "purchase_context",
-							transactionId: purchase.id,
-							kind: action.contextKind,
-							note: ctx.question.slice(0, 280),
-						},
-					},
-				],
-			};
-		}
-		case "goal_remove": {
-			const goal = action.ref ? ctx.refs.goals.get(action.ref) : null;
-			if (!goal) return { line: ASK_WHICH_GOAL, reason: "clarify" };
-			if (ctx.goals.length <= 1)
-				return { line: ASK_ONLY_GOAL, reason: "answered" };
-			return {
-				cards: [
-					{
-						body: "Remove this goal?",
-						title: goalLine(goal),
-						detail: null,
-						confirm: "Remove it",
-						action: { type: "goal_remove", goalId: goal.id },
-					},
-				],
-			};
-		}
-		case "pattern_answer": {
-			const pattern = action.ref ? ctx.refs.patterns.get(action.ref) : null;
-			if (!pattern || action.verdict === "none")
-				return { line: ASK_WHICH_PATTERN, reason: "clarify" };
-			const title = `${pattern.what.charAt(0).toUpperCase()}${pattern.what.slice(1)}`;
-			const fine = action.verdict === "fine";
-			return {
-				cards: [
-					{
-						body: fine ? "Mark this as fine for you?" : "Work on this one?",
-						title,
-						detail: fine
-							? "I'll stop bringing it up, and these purchases count as a treat on purpose in your score, up to any limit you've set for them."
-							: "I'll draft a goal for it.",
-						confirm: fine ? "It's fine" : "Yes",
-						action: {
-							type: "pattern_answer",
-							patternId: pattern.id,
-							verdict: action.verdict,
-						},
-					},
-				],
-			};
-		}
-		default:
-			return { cards: [] };
-	}
+	const purchase = ref ? ctx.refs.purchases.get(ref) : null;
+	if (purchase?.settled)
+		return { line: CHAT_CONTEXT_CLOSED_MESSAGE, reason: "answered" };
+	const packed = ctx.pack.recent.find((p) => p.ref === ref);
+	if (
+		!purchase ||
+		!packed ||
+		// #236: the purchase open on screen is named by "this".
+		(ctx.pack.viewing?.purchase !== ref &&
+			!purchaseNamed(packed, ctx.pack.recent, ctx.question, ctx.history))
+	)
+		return {
+			line: whichPurchase(ctx.pack.recent),
+			reason: namesOf(ctx.pack.recent).length > 0 ? "clarify" : "answered",
+		};
+	if (kind === "unclear") return { line: ASK_WHICH_KIND, reason: "clarify" };
+	if (packed.said === kind)
+		return {
+			line: `That one is already saved: ${purchase.title}, \u201c${PURCHASE_CONTEXT_LABELS[kind]}\u201d.`,
+			reason: "answered",
+		};
+	return {
+		cards: [
+			{
+				body: "Save this?",
+				title: purchase.title,
+				detail: PURCHASE_CONTEXT_LABELS[kind],
+				confirm: "Save it",
+				action: {
+					type: "purchase_context",
+					transactionId: purchase.id,
+					kind,
+					note: ctx.question.slice(0, 280),
+				},
+			},
+		],
+	};
+}
+
+export function goalRemoveCard(ref: string | null, ctx: ActContext): Acted {
+	const goal = ref ? ctx.refs.goals.get(ref) : null;
+	if (!goal) return { line: ASK_WHICH_GOAL, reason: "clarify" };
+	if (ctx.goals.length <= 1) return { line: ASK_ONLY_GOAL, reason: "answered" };
+	return {
+		cards: [
+			{
+				body: "Remove this goal?",
+				title: goalLine(goal),
+				detail: null,
+				confirm: "Remove it",
+				action: { type: "goal_remove", goalId: goal.id },
+			},
+		],
+	};
+}
+
+export function patternCard(
+	ref: string | null,
+	verdict: "none" | "yes" | "tweak" | "fine",
+	ctx: ActContext,
+): Acted {
+	const pattern = ref ? ctx.refs.patterns.get(ref) : null;
+	if (!pattern || verdict === "none")
+		return { line: ASK_WHICH_PATTERN, reason: "clarify" };
+	const title = `${pattern.what.charAt(0).toUpperCase()}${pattern.what.slice(1)}`;
+	const fine = verdict === "fine";
+	return {
+		cards: [
+			{
+				body: fine ? "Mark this as fine for you?" : "Work on this one?",
+				title,
+				detail: fine
+					? "I'll stop bringing it up, and these purchases count as a treat on purpose in your score, up to any limit you've set for them."
+					: "I'll draft a goal for it.",
+				confirm: fine ? "It's fine" : "Yes",
+				action: { type: "pattern_answer", patternId: pattern.id, verdict },
+			},
+		],
+	};
 }

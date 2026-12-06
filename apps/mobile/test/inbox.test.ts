@@ -16,6 +16,7 @@ import {
 	scheduleRefresh,
 	separatorKeys,
 	separatorLabel,
+	thinkingLine,
 	threadItems,
 	touchedBy,
 	undoKey,
@@ -31,6 +32,23 @@ test("threadItems turns an answer into a moosa item", () => {
 	assert.deepEqual(threadItems([answer(4)], "u1"), [
 		{ key: "4", seq: 4, from: "moosa", kind: "answer", body: "Hi" },
 	]);
+});
+
+test("threadItems carries an answer's deck opener and drops an unknown one", () => {
+	const item = (open: string) =>
+		threadItems(
+			[
+				{
+					seq: 3,
+					senderId: "moosa",
+					content: JSON.stringify({ type: "answer", body: "Sure.", open }),
+				},
+			],
+			"u1",
+		)[0];
+	assert.equal(item("questions")?.open, "questions");
+	assert.equal(item("nope")?.open, undefined);
+	assert.equal(item("nope")?.body, "Sure.");
 });
 
 test("threadItems carries the reason and suggestions of an answer", () => {
@@ -671,4 +689,13 @@ test("an edited confirm gets its own key, stable whatever the key order", () => 
 	assert.notEqual(confirmKey(4, 0, goal), key);
 	assert.equal(goalHash(goal), goalHash(reordered));
 	assert.notEqual(goalHash([1, 2]), goalHash([2, 1]));
+});
+
+test("thinkingLine moves on as the wait grows and never runs out", () => {
+	assert.equal(thinkingLine(0), "Thinking");
+	assert.equal(thinkingLine(3_999), "Thinking");
+	assert.equal(thinkingLine(4_000), "Looking through your purchases");
+	assert.equal(thinkingLine(15_000), "Checking the numbers");
+	assert.equal(thinkingLine(25_000), "Still on it, nearly there");
+	assert.equal(thinkingLine(600_000), "This one is taking a while, hang on");
 });

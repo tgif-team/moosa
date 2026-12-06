@@ -8,7 +8,7 @@ import { todayIn } from "../review/dates";
 import { insightInput } from "../review/insight";
 import { getReviewDays } from "../review/service";
 import { addDays, daysBetween } from "../score/util";
-import type { AskRefs, AskReply } from "./ask";
+import type { AskRefs } from "./ask";
 import {
 	dayLabel,
 	loadPurchases,
@@ -19,6 +19,24 @@ import {
 	packPurchase,
 	purchaseTitle,
 } from "./purchases";
+
+export type LookupAsk = {
+	what: "none" | "purchases" | "day" | "pauses" | "told";
+	from: string | null;
+	to: string | null;
+	merchant: string | null;
+	category: string | null;
+	told: string[] | null;
+};
+
+export const NO_LOOKUP: LookupAsk = {
+	what: "none",
+	from: null,
+	to: null,
+	merchant: null,
+	category: null,
+	told: null,
+};
 
 export const LOOKUP_MAX_ROWS = 30;
 export const LOOKUP_MAX_DAYS = 31;
@@ -272,7 +290,7 @@ const byNewest = (a: PurchaseRow, b: PurchaseRow) =>
 
 async function purchasesFound(
 	userId: string,
-	lookup: AskReply["lookup"],
+	lookup: LookupAsk,
 	today: string,
 	refs: AskRefs,
 	d: LookupDeps,
@@ -309,7 +327,7 @@ async function purchasesFound(
 
 async function dayFound(
 	userId: string,
-	lookup: AskReply["lookup"],
+	lookup: LookupAsk,
 	today: string,
 	refs: AskRefs,
 	d: LookupDeps,
@@ -333,7 +351,7 @@ async function dayFound(
 
 async function toldFound(
 	userId: string,
-	lookup: AskReply["lookup"],
+	lookup: LookupAsk,
 	today: string,
 	refs: AskRefs,
 	d: LookupDeps,
@@ -369,7 +387,7 @@ async function pausesFound(userId: string, today: string, d: LookupDeps) {
 
 export async function runLookup(
 	userId: string,
-	lookup: AskReply["lookup"],
+	lookup: LookupAsk,
 	at: Date,
 	refs: AskRefs,
 	deps: Partial<LookupDeps> = {},

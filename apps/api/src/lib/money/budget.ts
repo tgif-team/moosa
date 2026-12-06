@@ -143,6 +143,14 @@ export function budgetForAi(b: Budget) {
 				: "Moosa, from regular income minus rent and bills",
 		regularIncomePerMonth: b.income,
 		spentThisMonthNoBills: b.spent,
+		leftThisMonth:
+			b.monthly && b.spent && b.monthly.currency === b.spent.currency
+				? money(
+						Math.round(Number(b.monthly.amount) * 100) -
+							Math.round(Number(b.spent.amount) * 100),
+						b.monthly.currency,
+					)
+				: b.monthly,
 		daysLeftInMonth: b.daysLeft,
 		nextPayday: b.payday?.slice(0, 10) ?? null,
 		incomeKinds: b.streams.map((s) => s.kind ?? "unknown"),

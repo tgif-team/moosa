@@ -72,6 +72,7 @@ import {
 } from "@/lib/inbox";
 import { useClearInbox } from "@/lib/moosa";
 import { type MoosaViewing, viewingFrom } from "@/lib/moosa-context";
+import { deckLabel } from "@/lib/moosa-deck";
 import { REFRESH_KEYS } from "@/lib/moosa-do";
 import { draftGoal, sentGoal } from "@/lib/moosa-goal-edit";
 import { firstName, greeting, startersFor } from "@/lib/moosa-suggestions";
@@ -88,7 +89,7 @@ import { dateOf } from "@/lib/week";
 // and notes. The thread loads older messages as you scroll up and follows the
 // newest one otherwise.
 
-const TYPING_MS = 20_000;
+const TYPING_MS = 90_000;
 const BUSY_MS = 20_000;
 const LOAD_OLDER_PX = 200;
 const FILL_ITEMS = 12;
@@ -152,6 +153,7 @@ function Thread({
 	onPick: (id: string) => void;
 }) {
 	const router = useRouter();
+	const deckCount = useDeckItems("all").items.length;
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
 	const { messages, send, hasMore, loadOlder, status } = useRoom(inbox, {
@@ -520,6 +522,17 @@ function Thread({
 												/>
 											))}
 										</View>
+									) : null}
+									{item.open === "questions" ? (
+										<Button
+											label={deckLabel(deckCount)}
+											onPress={() =>
+												router.push({
+													pathname: "/questions",
+													params: { scope: "all" },
+												})
+											}
+										/>
 									) : null}
 									{item === hint &&
 									action &&

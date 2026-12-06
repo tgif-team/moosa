@@ -1,11 +1,14 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Text } from "@/components/ui";
 import { SPARK } from "@/components/ui/glass";
 import { MESSAGE_IN, RevealText } from "@/components/ui/RevealText";
 import { Typing } from "@/components/ui/Typing";
+import { THINKING_LINES, thinkingLine } from "@/lib/inbox";
 import { colors, radius, space } from "@/lib/theme";
+import { LightText } from "./LightText";
+import { parseLight, plainLight } from "./light";
 
 // One message in the Moosa chat, which lives on dark glass. Moosa's sit left
 // in translucent white; yours sit right in the highlight card's lilac to
@@ -15,7 +18,6 @@ export function ChatBubble({
 	from,
 	text,
 	thinking = false,
-	thinkingLabel = "Thinking",
 	reveal = false,
 	children,
 }: {
@@ -23,12 +25,17 @@ export function ChatBubble({
 	text?: string;
 	/** Moosa is still answering: a spinner instead of words. */
 	thinking?: boolean;
-	/** What the spinner says while Moosa answers. */
-	thinkingLabel?: string;
 	reveal?: boolean;
 	children?: ReactNode;
 }) {
 	const you = from === "you";
+	const thinkingLabel = useThinkingLine(thinking);
+	const rich =
+		!you &&
+		!!text &&
+		parseLight(text).some(
+			(b) => b.kind !== "para" || b.spans.some((s) => s.bold),
+		);
 	return (
 		<Animated.View
 			entering={reveal || thinking ? MESSAGE_IN : undefined}
@@ -38,7 +45,9 @@ export function ChatBubble({
 				<View
 					accessible
 					accessibilityLabel={
-						thinking ? "Moosa is thinking" : `${you ? "You" : "Moosa"}: ${text}`
+						thinking
+							? `Moosa: ${thinkingLabel}`
+							: `${you ? "You" : "Moosa"}: ${you ? text : plainLight(text ?? "")}`
 					}
 					style={[styles.bubble, you ? styles.you : styles.moosa]}
 				>
@@ -49,6 +58,8 @@ export function ChatBubble({
 								{thinkingLabel}
 							</Text>
 						</View>
+					) : rich ? (
+						<LightText text={text ?? ""} tone="onDark" />
 					) : (
 						<RevealText
 							text={text ?? ""}
@@ -61,6 +72,19 @@ export function ChatBubble({
 			{children}
 		</Animated.View>
 	);
+}
+
+function useThinkingLine(thinking: boolean): string {
+	const [line, setLine] = useState(THINKING_LINES[0][1]);
+	useEffect(() => {
+		if (!thinking) return;
+		setLine(THINKING_LINES[0][1]);
+		const timers = THINKING_LINES.slice(1).map(([from]) =>
+			setTimeout(() => setLine(thinkingLine(from)), from),
+		);
+		return () => timers.forEach(clearTimeout);
+	}, [thinking]);
+	return line;
 }
 
 const styles = StyleSheet.create({
