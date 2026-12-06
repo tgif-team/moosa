@@ -38,6 +38,7 @@ import { pushToken } from "./routes/push";
 import { review } from "./routes/review";
 import { settings } from "./routes/settings";
 import { transactions } from "./routes/transactions";
+import { trips } from "./routes/trips";
 import { workoutRoutes } from "./routes/workouts";
 
 export const app = new Hono()
@@ -78,6 +79,7 @@ export const app = new Hono()
 	.route("/push-token", pushToken)
 	.route("/transactions", transactions)
 	.route("/transactions", purchaseContextRoutes)
+	.route("/trips", trips)
 	.route("/purchase-check", purchaseCheck)
 	.route("/reflections", reflections)
 	.use("/review/*", refreshBankOnOpen)
