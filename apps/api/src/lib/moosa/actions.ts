@@ -649,7 +649,7 @@ export async function applyAction(
 			const undo: MoosaAction = {
 				type: "rule_set",
 				like: action.like,
-				category: was?.category ?? null,
+				category: was ? (was.category ?? "") : null,
 				note: was?.note ?? null,
 				goalId: was?.goalId ?? null,
 			};
@@ -657,6 +657,10 @@ export async function applyAction(
 				await removeLabel(userId, key, side);
 				await categoriseStored(userId);
 				return { ok: true, body: "Done. That answer is gone.", undo };
+			}
+			if (action.category === "" && was?.category) {
+				await removeLabel(userId, key, side);
+				await categoriseStored(userId);
 			}
 			const goalId =
 				action.goalId &&

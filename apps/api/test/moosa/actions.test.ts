@@ -314,11 +314,72 @@ test("rule_set with empty category: its undo restores the earlier label", {
 	);
 	assert.ok(applied.ok && applied.undo);
 	assert.equal((await labelOf(keyOfA))?.category, null);
+	assert.deepEqual(await categoriesOf([A1, A2, A3]), [
+		"transfer",
+		"transfer",
+		"transfer",
+	]);
 	await apply(ME, applied.undo, null);
 	const label = await labelOf(keyOfA);
 	assert.equal(label?.category, "gift");
 	assert.equal(label?.note, "birthday money");
 	assert.deepEqual(await categoriesOf([A1, A2, A3]), ["gift", "gift", "gift"]);
+});
+
+test("rule_set with empty category over earlier words: its undo restores the old words", {
+	skip,
+}, async () => {
+	const words = (note: string) =>
+		({
+			type: "rule_set",
+			like: { side: "out", id: A1 },
+			category: "",
+			note,
+		}) as const;
+	await apply(ME, words("Bence is my brother"), null);
+	const applied = await apply(ME, words("Bence lends me money"), null);
+	assert.ok(applied.ok && applied.undo);
+	assert.equal((await labelOf(keyOfA))?.note, "Bence lends me money");
+	await apply(ME, applied.undo, null);
+	const label = await labelOf(keyOfA);
+	assert.equal(label?.category, null);
+	assert.equal(label?.note, "Bence is my brother");
+});
+
+test("a categorised rule over earlier words: its undo restores the words-only label", {
+	skip,
+}, async () => {
+	await apply(
+		ME,
+		{
+			type: "rule_set",
+			like: { side: "out", id: A1 },
+			category: "",
+			note: "Bence is my brother",
+		},
+		null,
+	);
+	const applied = await apply(
+		ME,
+		{
+			type: "rule_set",
+			like: { side: "out", id: A1 },
+			category: "gift",
+			note: null,
+		},
+		null,
+	);
+	assert.ok(applied.ok && applied.undo);
+	assert.equal((await labelOf(keyOfA))?.category, "gift");
+	await apply(ME, applied.undo, null);
+	const label = await labelOf(keyOfA);
+	assert.equal(label?.category, null);
+	assert.equal(label?.note, "Bence is my brother");
+	assert.deepEqual(await categoriesOf([A1, A2, A3]), [
+		"transfer",
+		"transfer",
+		"transfer",
+	]);
 });
 
 test("a person's own category offers no rule, and a rule after it still hides them", {
