@@ -293,12 +293,7 @@ async function agent(
 }
 
 const everything = (calls: ChatMessage[][]) =>
-	calls
-		.flat()
-		.filter(
-			(m) =>
-				!(m.role === "user" && String(m.content).startsWith('{"question"')),
-		);
+	calls.flat().filter((m) => m.role !== "user");
 
 const PRIVATE = [
 	/gaspar/i,

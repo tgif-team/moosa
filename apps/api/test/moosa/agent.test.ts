@@ -7,6 +7,7 @@ import {
 	AGENT_BUDGET_MS,
 	AGENT_RULES,
 	ASK_MODEL,
+	CONTEXT_LEAD,
 	claimsChange,
 	runAgent,
 } from "../../src/lib/moosa/agent";
@@ -119,16 +120,13 @@ test("reads then replies", async () => {
 		["spending", "reply"],
 	);
 	assert.deepEqual(first.messages, [
-		{ role: "system", content: `${TONE_RULES}\n\n${AGENT_RULES}` },
+		{
+			role: "system",
+			content: `${TONE_RULES}\n\n${AGENT_RULES}\n\n${CONTEXT_LEAD}\n{"language":"en"}`,
+		},
 		{ role: "user", content: "hi" },
 		{ role: "assistant", content: "Hello!" },
-		{
-			role: "user",
-			content: JSON.stringify({
-				question: "How was November?",
-				language: "en",
-			}),
-		},
+		{ role: "user", content: "How was November?" },
 	]);
 	assert.match(toolMessages(calls[1])[0]?.content ?? "", /"total":"61200"/);
 });
@@ -171,6 +169,33 @@ test("write tool cards are collected once", async () => {
 	assert.deepEqual(
 		toolMessages(calls[1]).map((m) => JSON.parse(m.content)),
 		[{ shown: "Groceries" }, { shown: "Groceries" }],
+	);
+});
+
+test("a later round's card from the same tool replaces the earlier one", async () => {
+	const filed: AnyTool = {
+		...categorise,
+		card: async (a: { category: string }) => ({
+			card: {
+				...card,
+				title: a.category,
+				action: { ...card.action, category: a.category },
+			} as MoosaCard,
+		}),
+	};
+	const titles = async (rounds: Round[]) => {
+		const out = await run(script(rounds).chat, [spending, filed]);
+		return out.by === "model" ? out.cards.map((c) => c.title) : null;
+	};
+	const first = call("categorise", { purchase: "p1", category: "coffee" });
+	const second = call("categorise", { purchase: "p2", category: "bars" });
+	assert.deepEqual(
+		await titles([round(first), round(second), reply("Here is the card.")]),
+		["bars"],
+	);
+	assert.deepEqual(
+		await titles([round(first, second), reply("Here are the cards.")]),
+		["coffee", "bars"],
 	);
 });
 

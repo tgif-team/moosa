@@ -138,11 +138,17 @@ function fakes(over: Partial<AskDeps> = {}, rounds: Round[] = [reply(ANSWER)]) {
 	return { calls, deps };
 }
 
-const contextOf = (calls: { chats: Opts[] }): Record<string, unknown> =>
-	JSON.parse(
-		calls.chats[0]?.messages.filter((m) => m.role === "user").at(-1)?.content ??
-			"{}",
-	);
+const contextOf = (calls: { chats: Opts[] }): Record<string, unknown> => {
+	const messages = calls.chats[0]?.messages ?? [];
+	return {
+		question: messages.at(-1)?.content,
+		...JSON.parse(
+			String(messages[0]?.content ?? "")
+				.split("\n")
+				.at(-1) ?? "{}",
+		),
+	};
+};
 
 const historyOf = (calls: { chats: Opts[] }) =>
 	(calls.chats[0]?.messages ?? []).slice(1, -1).map((m) => [m.role, m.content]);
