@@ -21,7 +21,6 @@ import {
 } from "@moosa/shared";
 import type { BankIncome } from "../bank/map";
 import { isBusiness, keyOf, looksLikePerson } from "../categorise/names";
-import { merchantKey } from "../import/normalise";
 import { localDay } from "../import/values";
 import { detectStreams } from "./recurring";
 
