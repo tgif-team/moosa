@@ -13,6 +13,7 @@ import { useGoals } from "@/lib/goals";
 import { useGymPushOpen } from "@/lib/gym";
 import { usePushRegistration } from "@/lib/moosa";
 import { useMoosaOpen } from "@/lib/moosa-open";
+import { useNudgeNotifications } from "@/lib/notifications";
 import { base, colors, space } from "@/lib/theme";
 
 const dotwireOptions = {
@@ -56,6 +57,7 @@ export default function AppLayout() {
 	useMoosaOpen(anyGoals && !pending && !deletion.isPending);
 	useGymPushOpen(anyGoals && !pending && !deletion.isPending);
 	usePhoneCalendarResync(anyGoals && !pending && !deletion.isPending);
+	useNudgeNotifications(anyGoals && !pending && !deletion.isPending);
 
 	if (pending) return <DeletionPending deletion={pending} />;
 

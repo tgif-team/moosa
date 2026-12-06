@@ -110,15 +110,8 @@ export function usePushRegistration(enabled: boolean) {
 		done.current = true;
 		(async () => {
 			try {
+				// The one notification handler lives in lib/notifications (#272).
 				const Notifications = await import("expo-notifications");
-				Notifications.setNotificationHandler({
-					handleNotification: async () => ({
-						shouldShowBanner: false,
-						shouldShowList: false,
-						shouldPlaySound: false,
-						shouldSetBadge: false,
-					}),
-				});
 				let { status } = await Notifications.getPermissionsAsync();
 				if (status !== "granted")
 					({ status } = await Notifications.requestPermissionsAsync());
