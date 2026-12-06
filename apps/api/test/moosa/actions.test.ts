@@ -27,7 +27,7 @@ const {
 	transactions,
 	user,
 } = await import("@moosa/db");
-const { ACT_FAILED, PURCHASE_GONE, applyAction, stampOf, stateOf } =
+const { ACT_FAILED, PURCHASE_GONE, applyAction, shopLike, stampOf, stateOf } =
 	await import("../../src/lib/moosa/actions");
 const { keyOf } = await import("../../src/lib/categorise/names");
 const { todayIn } = await import("../../src/lib/review/dates");
@@ -239,6 +239,22 @@ test("rule_set: a person's payment stores shop false, a shop's stores shop true"
 		null,
 	);
 	assert.equal((await labelOf(keyOfS))?.shop, true);
+});
+
+test("a bank payment with a spending category is a shop, whatever its name looks like", {
+	skip,
+}, async () => {
+	const [shop, person, sent] = [randomUUID(), randomUUID(), randomUUID()];
+	await db
+		.insert(transactions)
+		.values([
+			purchase(shop, "Espresso Embassy", "coffee", "bank"),
+			purchase(person, "Nagy Anna", null, "bank"),
+			purchase(sent, "Szabo Peter", "transfer", "bank"),
+		]);
+	assert.equal(await shopLike(ME, shop), true);
+	assert.equal(await shopLike(ME, person), false);
+	assert.equal(await shopLike(ME, sent), false);
 });
 
 test("rule_set: apply, then its undo, leaves the state as before", {

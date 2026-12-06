@@ -224,6 +224,8 @@ async function namesOf(userId: string, transactionId: string) {
 		.select({
 			merchantName: transactions.merchantName,
 			merchantRaw: transactions.merchantRaw,
+			category: transactions.category,
+			source: transactions.source,
 		})
 		.from(transactions)
 		.where(
@@ -239,7 +241,11 @@ export async function shopLike(
 	const row = await namesOf(userId, transactionId);
 	if (!row || (await hiddenKeys(userId)).has(keyOf(row))) return false;
 	return (
-		isBusiness(row) || !looksLikePerson(row.merchantName ?? row.merchantRaw)
+		isBusiness(row) ||
+		!looksLikePerson(row.merchantName ?? row.merchantRaw) ||
+		((row.source === "bank" || row.source === "import") &&
+			row.category !== null &&
+			row.category !== "transfer")
 	);
 }
 
