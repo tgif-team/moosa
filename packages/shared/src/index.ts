@@ -19,6 +19,7 @@ export * from "./moosa-line";
 export * from "./moospause";
 export * from "./onboarding";
 export * from "./pattern";
+export * from "./payments";
 export * from "./period";
 export * from "./post";
 export * from "./purchase-check";

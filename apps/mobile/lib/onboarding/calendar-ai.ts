@@ -1,8 +1,8 @@
 /**
- * The calendar step's AI choice (#65, Péter 5 Dec): connecting a calendar
- * asks, as an active choice, whether Moosa's AI may read the event titles.
- * The answer is saved as the user's `aiUsesCalendar` setting and can be
- * changed later in Settings.
+ * The calendar AI choice (#65, Péter 5 Dec): Settings asks, when connecting
+ * a calendar, whether Moosa's AI may read the event titles. Onboarding does
+ * not ask. It saves `aiUsesCalendar` ON before connecting ("Use my calendar
+ * app" / "Add a calendar link"), and the user turns it off in Settings.
  */
 export type CalendarAiChoice = "ai" | "plain";
 

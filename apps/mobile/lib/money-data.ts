@@ -23,7 +23,7 @@ export function aidLines(aid: MemoryAid) {
 		aid.place,
 	]
 		.filter(Boolean)
-		.join(" · ");
+		.join(", ");
 	const event = aid.events[0];
 	return {
 		when,

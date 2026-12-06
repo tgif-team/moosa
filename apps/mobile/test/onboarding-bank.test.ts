@@ -8,7 +8,7 @@ import type {
 } from "@moosa/shared";
 import type { Result } from "../lib/onboarding/api.ts";
 import {
-	accountLine,
+	accountEnding,
 	activeConnection,
 	authOutcome,
 	authReturnFromParams,
@@ -197,19 +197,21 @@ test("problem lines: the consent wording where it exists, the bank's name where 
 
 // ---- Texts ------------------------------------------------------------------
 
-test("account line", () => {
-	assert.equal(accountLine(conn()), "From OTP Bank, account ending 1234");
-	assert.equal(accountLine(conn({ accounts: [] })), "From OTP Bank");
+test("account ending", () => {
+	assert.equal(accountEnding(conn()), "Account ending 1234");
+	assert.equal(accountEnding(conn({ accounts: [] })), null);
 	assert.equal(
-		accountLine(
+		accountEnding(
 			conn({
 				accounts: [
-					{ last4: "1111", currency: null },
-					{ last4: "2222", currency: null },
+					{ last4: "4821", currency: null },
+					{ last4: "1234", currency: null },
+					{ last4: "5678", currency: null },
+					{ last4: "9999", currency: null },
 				],
 			}),
 		),
-		"From OTP Bank, accounts ending 1111 and 2222",
+		"Accounts ending 4821, 1234 and 5678",
 	);
 });
 

@@ -8,7 +8,7 @@ The MVP is the smallest loop that works end to end on seeded data. Everything el
 
 ## What the MVP does
 
-1. **Set a goal in your own words.** The AI turns it into 1–3 editable goal cards.
+1. **Set a goal in your own words.** Goals come from the chips you pick, plus your own words drafted by the AI; there is no review step.
 2. **See your day.** Transactions from a seeded persona (plus a fake bank-notification injector) for the demo; a user's own purchases come from a bank statement import and, once #46 is finished, a bank connection. Each has context: how long the day was, whether you trained, time since the last food purchase.
 3. **Get a daily score with reasons.** A 0–100 money-smartness score with signed line items and a short, friendly insight. Rules compute the score; the AI words it.
 4. **Pause.** Our Chrome extension, MoosPause, pauses you at checkout, asks a goal-aware question, and asks for one sentence on why you want this purchase. Your reason and decision are saved to your profile.
@@ -46,10 +46,12 @@ Real bank-notification reading (dropped from the plan, see decision 15), Health 
 | 10 | The daily review also shows progress on weekly/monthly goals and how yesterday contributed. |
 | 11 | App and AI wording are in English. |
 | 12 | Calendar event titles and times are stored on the server when a user connects a calendar (PRD §9.2 updated). |
-| 13 | Onboarding order: welcome, the goal in your own words, sign-up as "Save your goal", then the AI goal cards. |
+| 13 | Onboarding order: welcome, sign-up first, then the goal, then bank, calendar and location. Goals are made straight from the picked chips (plus the user's own words, if any), with no review step. |
 | 14 | Real purchases: a bank connection through open banking (Enable Banking) is the primary way; statement import stays as the fallback. The API is on `main` (#49); the app side and the server settings are #46. |
 | 15 | (Sat 5 Dec) The iOS notification and Shortcut route is not pursued in the hackathon: #6 and #39 are closed, the idea stays as L9 in [FEATURES_LATER.md](FEATURES_LATER.md). This replaces the spike in decision 3; the injector stays as a demo tool only. |
 | 16 | (Sat 5 Dec) The demo shows the bank connection as a short, separate step on its own account with the sandbox test bank, and says it is a test bank. The seeded persona stays the main story. Changed the same night (Márton): the test bank is our own, served by our server, instead of Enable Banking's sandbox. |
+| 17 | (Sun 6 Dec) Onboarding gets a "What do you do?" step right after the goal (account, goal, what you do, bank, calendar, location, done), because the owner asked for it. It uses the same chips and the same save as Settings' "What you do" (studying, working, your own), and saves them to the profile for later (nothing reads them yet); it can be skipped. |
+| 18 | (Sun 6 Dec) Goal words that say "less" ("kevesebb") make a spending limit; with a saving word (save, put aside, fund, spórol, félretesz) they make a saving goal. When the model still guesses saving for "less" words without one, Moosa asks one question instead of guessing, because a wrongly drafted saving goal goes silent (no score signal, no tracking). Decided in #230; the build was #248, now part of #262. |
 
 ## Judging criteria and how the MVP answers them
 

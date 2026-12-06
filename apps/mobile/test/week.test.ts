@@ -460,6 +460,13 @@ test("a saving goal says Moosa cannot see savings yet", () => {
 	assert.equal(card.headline?.note, "by 1 March 2027");
 	assert.equal(card.bar, null);
 	assert.equal(card.line, "Moosa can't see your savings yet.");
+
+	const weekly = weekGoalCard(
+		{ ...save, by: "2026-12-13", every: "week" },
+		true,
+	);
+	assert.ok(weekly.headline?.note.startsWith("this week, by "));
+	assert.equal(weekly.headline?.note, "this week, by 13 December 2026");
 });
 
 test("answer lines", () => {

@@ -3,7 +3,8 @@ import { type ComponentRef, useRef, useState } from "react";
 import type { TextInput } from "react-native";
 import { AuthFrame } from "@/components/onboarding/AuthFrame";
 import { Field } from "@/components/onboarding/Field";
-import { Button, Text } from "@/components/ui";
+import { HeroError } from "@/components/onboarding/HeroError";
+import { Button } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
 
 export default function Login() {
@@ -57,11 +58,7 @@ export default function Login() {
 				returnKeyType="go"
 				onSubmitEditing={submit}
 			/>
-			{error ? (
-				<Text variant="body" tone="danger" accessibilityLiveRegion="polite">
-					{error}
-				</Text>
-			) : null}
+			{error ? <HeroError message={error} /> : null}
 			<Button label="Log in" onPress={submit} loading={pending} />
 			<Button
 				variant="ghost"

@@ -16,13 +16,12 @@ import {
 import { space } from "@/lib/theme";
 
 // A goal from a pattern, in a glass panel over the Patterns tab: opened by
-// "Yes, help me" (the drafted goal closed) or "Tweak it first" (its fields
-// open). The server drafts a Swap goal and saves nothing. Save goal saves the
-// goal and the answer together, then the panel closes onto the Goals tab;
+// "Yes, help me", with the drafted goal closed. The server drafts a Swap goal
+// and saves nothing. Save goal saves the goal and the answer together, then
+// the panel closes onto the Goals tab;
 // closing it without saving leaves the pattern's question open.
 export default function PatternGoal() {
-	const { id, mode } = useLocalSearchParams<{ id: string; mode?: string }>();
-	const verdict = mode === "tweak" ? "tweak" : "yes";
+	const { id } = useLocalSearchParams<{ id: string }>();
 	const router = useRouter();
 	const patterns = usePatterns();
 	const drafted = usePatternDraft(id);
@@ -32,7 +31,7 @@ export default function PatternGoal() {
 	// The drafted goal as the user changed it; until then, the one that came.
 	const [edited, setEdited] = useState<CreateGoal | null>(null);
 	const draft = edited ?? drafted.data?.draft ?? null;
-	const [open, setOpen] = useState(verdict === "tweak");
+	const [open, setOpen] = useState(false);
 	// Save was tried with a detail missing: the card says which, and each
 	// message clears as it is fixed.
 	const [tried, setTried] = useState(false);
@@ -48,7 +47,7 @@ export default function PatternGoal() {
 			return;
 		}
 		add.mutate(
-			{ id, verdict, goal: cleanCard(draft) },
+			{ id, verdict: "yes", goal: cleanCard(draft) },
 			{
 				// One step: pops this panel off the tabs and turns them to Goals.
 				onSuccess: () => router.dismissTo("/goals"),

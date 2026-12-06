@@ -9,56 +9,51 @@ export type FlowStep = {
 	key: OnboardingStep;
 	/** Route under app/(app)/onboarding/. */
 	path: string;
-	/** Shows a visible "Skip" in the header. */
-	skippable: boolean;
 	/** Needs confirmed goal cards before it can be shown (resume guard). */
 	needsGoal: boolean;
 };
 
 export const FLOW: readonly FlowStep[] = [
-	{ key: "goal", path: "/onboarding/goal", skippable: false, needsGoal: false },
-	{
-		key: "purchases",
-		path: "/onboarding/purchases",
-		skippable: true,
-		needsGoal: true,
-	},
+	{ key: "goal", path: "/onboarding/goal", needsGoal: false },
+	{ key: "activities", path: "/onboarding/activities", needsGoal: true },
+	{ key: "purchases", path: "/onboarding/purchases", needsGoal: true },
 	// #270: right after the bank, which may already have given a balance.
-	{
-		key: "balance",
-		path: "/onboarding/balance",
-		skippable: true,
-		needsGoal: true,
-	},
-	{
-		key: "spending",
-		path: "/onboarding/spending",
-		skippable: true,
-		needsGoal: true,
-	},
-	{ key: "day", path: "/onboarding/day", skippable: true, needsGoal: true },
-	{
-		key: "left_over",
-		path: "/onboarding/left-over",
-		skippable: true,
-		needsGoal: true,
-	},
-	{ key: "done", path: "/onboarding/done", skippable: false, needsGoal: true },
+	{ key: "balance", path: "/onboarding/balance", needsGoal: true },
+	{ key: "day", path: "/onboarding/day", needsGoal: true },
+	{ key: "location", path: "/onboarding/location", needsGoal: true },
+	{ key: "done", path: "/onboarding/done", needsGoal: true },
 ];
 
 /**
- * Screens a new user passes before the signed-in flow. They count toward
- * progress, so the first question already shows a part-filled indicator ("a
- * head start makes people more likely to finish"). After the welcome comes the
- * signed-out half of the goal step (GOAL_WORDS_PATH: the chips and own words,
- * kept on the device), then sign-up, which is not a numbered step, then the
- * signed-in goal step with the drafted cards. Both halves of the goal share
- * one number.
+ * Steps an older app version saved that no longer have a screen. Resuming
+ * from one lands on the step that took over its place.
  */
-export const BEFORE_FLOW = ["welcome"] as const;
+const RETIRED_STEPS: Partial<Record<OnboardingStep, OnboardingStep>> = {
+	spending: "day",
+	left_over: "done",
+};
 
-/** The signed-out goal words screen (app/start.tsx). */
-export const GOAL_WORDS_PATH = "/start";
+/**
+ * Screens counted before the signed-in flow. None: the welcome and sign-up
+ * do not count, so the first question reads "1 of 5".
+ */
+export const BEFORE_FLOW = [] as const;
+
+/**
+ * The step key the app saves on the server, which can differ from the screen
+ * key. The deployed API does not know "location" or "activities" yet and
+ * rejects them. "location" is saved as "day" (resuming then lands on the
+ * calendar, one step earlier); "activities" as "goal" (the goal cards are
+ * saved only on done, so resuming lands on the goal step again).
+ * Remove this mapping once the API is deployed with the new keys.
+ */
+export function savedStep(key: OnboardingStep): OnboardingStep {
+	if (key === "location") return "day";
+	if (key === "activities") return "goal";
+	// Not known to the deployed API either: resuming lands on the bank step.
+	if (key === "balance") return "purchases";
+	return key;
+}
 
 const questions = FLOW.filter((s) => s.key !== "done");
 
@@ -68,7 +63,7 @@ export function stepOf(key: OnboardingStep): FlowStep {
 	return step;
 }
 
-/** "2 of 6": the signed-out welcome counts as step 1. Null on done. */
+/** "2 of 5". Null on done. */
 export function progress(
 	key: OnboardingStep,
 ): { current: number; total: number } | null {
@@ -80,22 +75,12 @@ export function progress(
 	};
 }
 
-/** Progress on the signed-out screens: welcome is 1, the goal words share the goal's number. */
-export function signedOutProgress(screen: "welcome" | "goal_words"): {
-	current: number;
-	total: number;
-} {
-	const total = BEFORE_FLOW.length + questions.length;
-	if (screen === "welcome") return { current: 1, total };
-	return progress("goal") ?? { current: BEFORE_FLOW.length + 1, total };
-}
-
 export function nextStep(key: OnboardingStep): FlowStep | null {
 	const i = FLOW.findIndex((s) => s.key === key);
 	return i >= 0 ? (FLOW[i + 1] ?? null) : null;
 }
 
-/** Null on the first step: before it are sign-up and the signed-out screens. */
+/** Null on the first step: before it is sign-up. */
 export function prevStep(key: OnboardingStep): FlowStep | null {
 	const i = FLOW.findIndex((s) => s.key === key);
 	return i > 0 ? (FLOW[i - 1] ?? null) : null;
@@ -110,7 +95,8 @@ export function resumeStep(
 	hasGoalCards: boolean,
 ): FlowStep {
 	const first = FLOW[0] as FlowStep;
-	const step = saved ? FLOW.find((s) => s.key === saved) : undefined;
+	const key = saved ? (RETIRED_STEPS[saved] ?? saved) : undefined;
+	const step = key ? FLOW.find((s) => s.key === key) : undefined;
 	if (!step) return first;
 	if (step.needsGoal && !hasGoalCards) return stepOf("goal");
 	return step;

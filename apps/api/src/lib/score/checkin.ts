@@ -116,11 +116,15 @@ export function nextDue(
 	by: string,
 	every: "week" | "month" | undefined,
 	today: string,
+	until?: string,
 ): string {
 	if (!every) return by;
 	let due = by;
-	for (let n = 1; due < today; n++)
-		due = every === "week" ? addDays(by, 7 * n) : monthsLater(by, n);
+	for (let n = 1; due < today; n++) {
+		const next = every === "week" ? addDays(by, 7 * n) : monthsLater(by, n);
+		if (until && next > until) break;
+		due = next;
+	}
 	return due;
 }
 
@@ -130,7 +134,7 @@ export function goalCheckIns(p: Prepared): GoalCheckIn[] {
 		if (g.type === "limit") return limitCheckIn(p, g);
 		if (g.type === "swap") return swapCheckIn(p, g);
 		const target = Number(g.target.amount);
-		const by = nextDue(g.by, g.every, today);
+		const by = nextDue(g.by, g.every, today, g.until);
 		const daysLeft = Math.max(0, daysBetween(today, by) + 1);
 		const progress = p.saving?.[g.id];
 		let tracked: Pick<
@@ -159,6 +163,7 @@ export function goalCheckIns(p: Prepared): GoalCheckIn[] {
 			target: toMoney(target, g.target.currency),
 			by,
 			...(g.every ? { every: g.every } : {}),
+			...(g.every && g.until ? { until: g.until } : {}),
 			daysLeft,
 			perDayNeeded: toMoney(target / Math.max(1, daysLeft), g.target.currency),
 			...tracked,

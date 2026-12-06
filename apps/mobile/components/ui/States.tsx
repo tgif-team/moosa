@@ -13,9 +13,12 @@ import { useOnDark } from "./tone";
 export function Loading({
 	label = "One sec…",
 	delay = LOADING_WAIT,
+	quiet = false,
 }: {
 	label?: string;
 	delay?: number;
+	/** Draws only the mark; `label` stays as the accessibilityLabel. */
+	quiet?: boolean;
 }) {
 	const dark = useOnDark();
 	const [visible, setVisible] = useState(delay <= 0);
@@ -26,11 +29,18 @@ export function Loading({
 	}, [delay]);
 	if (!visible) return null;
 	return (
-		<View style={styles.wrap} accessibilityRole="progressbar">
+		<View
+			style={styles.wrap}
+			accessible={quiet || undefined}
+			accessibilityRole="progressbar"
+			accessibilityLabel={quiet ? label : undefined}
+		>
 			<LoadingMark />
-			<Text variant="body" tone={dark ? "onDarkMuted" : "muted"}>
-				{label}
-			</Text>
+			{quiet ? null : (
+				<Text variant="body" tone={dark ? "onDarkMuted" : "muted"}>
+					{label}
+				</Text>
+			)}
 		</View>
 	);
 }
