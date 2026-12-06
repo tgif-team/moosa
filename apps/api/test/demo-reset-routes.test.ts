@@ -124,7 +124,7 @@ async function rehearse() {
 	});
 }
 
-test("a reset leaves exactly the demo goal and nothing from a rehearsal", {
+test("a reset leaves exactly the demo goals and nothing from a rehearsal", {
 	skip,
 }, async () => {
 	await rehearse();
@@ -132,9 +132,9 @@ test("a reset leaves exactly the demo goal and nothing from a rehearsal", {
 	assert.ok((seeded as { transactions: number }).transactions > 0);
 
 	assert.deepEqual(
-		((await json("GET", "/api/goals")) as Record<string, unknown>[]).map(
-			({ id: _id, ...g }) => g,
-		),
+		((await json("GET", "/api/goals")) as Record<string, unknown>[])
+			.map(({ id: _id, ...g }) => g)
+			.sort((a, b) => String(a.type).localeCompare(String(b.type))),
 		[
 			{
 				type: "limit",
@@ -142,6 +142,13 @@ test("a reset leaves exactly the demo goal and nothing from a rehearsal", {
 				subject: "delivery",
 				cap: { amount: "10000", currency: "HUF" },
 				period: "week",
+			},
+			// #272: the goal the Tuesday nudge speaks to.
+			{
+				type: "save_toward",
+				originalWords: "Japan trip next summer",
+				target: { amount: "300000", currency: "HUF" },
+				by: "2027-07-01",
 			},
 		],
 	);
@@ -160,5 +167,5 @@ test("two resets give the same goal and the same day", { skip }, async () => {
 	await json("POST", "/api/demo/reset");
 	assert.deepEqual(await json("GET", "/api/goals"), goals1);
 	assert.deepEqual(await json("GET", "/api/review"), day1);
-	assert.equal(await count(goals), 1);
+	assert.equal(await count(goals), 2);
 });

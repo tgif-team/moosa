@@ -53,6 +53,24 @@ export const SEED_GOAL = {
 	period: "week",
 } as const;
 
+/**
+ * #272: what the Tuesday nudge speaks to, so a better pick visibly moves a
+ * goal ("1 800 Ft back toward Japan"). No transfers are seeded, so the goal
+ * reads as untracked in the score and moves only through kept money.
+ */
+export const SEED_SAVE_GOAL = {
+	type: "save_toward",
+	originalWords: "Japan trip next summer",
+	target: { amount: "300000", currency: "HUF" },
+	by: "2027-07-01",
+} as const;
+
+/**
+ * #272: the long-Tuesday fast food is always the same Burger King, so the
+ * pattern reads at shop level ("Burger King, Tuesdays around 17:25").
+ */
+const TUESDAY_BURGER = ["BK 0423 BUDAPEST", "Burger King"] as const;
+
 const DAYS = 42;
 const TIME_ZONE = "Europe/Budapest";
 
@@ -204,8 +222,6 @@ export function buildPersona(now: Date = new Date()) {
 	const dates = Array.from({ length: DAYS }, (_, i) =>
 		addDays(today, i - DAYS),
 	);
-	// The latest long day is always a fast-food one; the second latest is the exception.
-	const longDayTotal = dates.filter((d) => weekday(d) === 2).length;
 	/** The k-th latest `wd` in the window (1 = the latest). */
 	const latest = (wd: number, k: number) =>
 		dates.filter((d) => weekday(d) === wd).at(-k);
@@ -290,10 +306,20 @@ export function buildPersona(now: Date = new Date()) {
 
 		if (day === 2) {
 			// Pattern 1: long day, nothing to eat since morning, fast food on the way home.
+			// #272: the one exception is the oldest Tuesday, so the latest ones
+			// make a clean streak ("5 weeks in a row").
 			longDays += 1;
 			buy("coffee", around(7), "other");
-			if (longDays === longDayTotal - 1) buy("groceries", around(18), "home");
-			else buy("fast_food", `17:2${int(0, 9)}`, "other");
+			if (longDays === 1) buy("groceries", around(18), "home");
+			else {
+				// The same draw as before #272, so every amount stays the same.
+				const [, , min, max] = pick(MERCHANTS.fast_food);
+				buy("fast_food", `17:2${int(0, 9)}`, "other", [
+					...TUESDAY_BURGER,
+					min,
+					max,
+				]);
+			}
 		} else if (weekend) {
 			if (chance(0.6)) buy("groceries", around(11), "home");
 			if (trainingWeek !== undefined) {
@@ -359,7 +385,13 @@ export function buildPersona(now: Date = new Date()) {
 		);
 	}
 
-	return { goal: SEED_GOAL, transactions, calendarEvents, workouts };
+	return {
+		goal: SEED_GOAL,
+		saveGoal: SEED_SAVE_GOAL,
+		transactions,
+		calendarEvents,
+		workouts,
+	};
 }
 
 /** A Moodle deadline every other Thursday. */
