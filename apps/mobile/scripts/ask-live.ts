@@ -15,6 +15,7 @@ const API = process.env.API_URL ?? "https://aibuilders.pasztormark.dev";
 const CHAT =
 	process.env.DOTWIRE_URL ?? "https://chat.aibuilders.pasztormark.dev";
 const ACCOUNT_TOKEN = process.env.ACCOUNT_TOKEN;
+const ACTIONS_ONLY = process.env.ONLY === "actions";
 const SERVER_ASK_LIMIT = 8;
 const ASK_ERROR = "I couldn't reach my brain just now, try again.";
 const ASK_BUSY = "That's a lot of questions at once. Give me a few minutes.";
@@ -124,7 +125,14 @@ type Tx = {
 	category: string | null;
 	purpose?: { category: string | null; note: string | null } | null;
 };
-type Action = { say: string; probe: () => Promise<string> };
+type Action = {
+	say: string;
+	probe: () => Promise<string>;
+	want?: RegExp;
+	gone?: RegExp;
+	none?: true;
+	keep?: true;
+};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const median = (a: number[]) =>
@@ -255,7 +263,7 @@ async function main() {
 
 	const times: number[] = [];
 	let model = 0;
-	for (const [i, q] of QUESTIONS.entries()) {
+	for (const [i, q] of (ACTIONS_ONLY ? [] : QUESTIONS).entries()) {
 		await room(1);
 		const d = turn(`Q${i + 1}.`, q, (await ask(q)).reply);
 		times.push(d.ms);
@@ -264,7 +272,10 @@ async function main() {
 
 	let switchesOk = 0;
 	const switchTimes: number[] = [];
-	for (const [i, [first, second, leak]] of SWITCHES.entries()) {
+	for (const [i, [first, second, leak]] of (ACTIONS_ONLY
+		? []
+		: SWITCHES
+	).entries()) {
 		await room(2);
 		turn(`S${i + 1} context.`, first, (await ask(first)).reply);
 		const d = turn(`S${i + 1} switch.`, second, (await ask(second)).reply);
@@ -313,42 +324,79 @@ async function main() {
 		JSON.stringify(
 			((await get("/money/budget")) as { monthly: unknown }).monthly,
 		);
-	const checkin = (date: string) => async () =>
-		JSON.stringify(
-			((await get(`/checkin?date=${date}`)) as { checkin: unknown }).checkin,
-		);
+	const checkin = (date: string) => async () => {
+		const { checkin: c } = (await get(`/checkin?date=${date}`)) as {
+			checkin: { feel: string; tags: string[]; note: string | null } | null;
+		};
+		return JSON.stringify(c && [c.feel, c.tags, c.note]);
+	};
 
 	transfer = true;
 	if (!ACCOUNT_TOKEN) await seedTransfer();
 	const ACTIONS: Action[] = [
 		{
-			say: "szimpla kert is a going out expense, categorise everything from there as one",
-			probe: shop(/szimpla/i),
+			say: "karaván is a going out expense, categorise everything from there as one",
+			probe: shop(/karav/i),
+			want: /bars|entertainment/,
 		},
-		{ say: "rename my delivery goal to 12 000 a week", probe: goals },
-		{ say: "add a 3 500 Ft cash lunch yesterday", probe: shop(/lunch/i) },
-		{ say: "that 140 000 transfer was rent", probe: shop(/bank transfer/i) },
-		{ say: "my food delivery limit should be 9 000 a week", probe: goals },
-		{ say: "that last Wolt order was a treat", probe: context(/wolt/i) },
+		{
+			say: "rename my delivery goal to 12 000 a week",
+			probe: goals,
+			want: /12[\s\u00a0]?000/,
+		},
+		{
+			say: "add a 3 500 Ft cash lunch yesterday",
+			probe: shop(/lunch/i),
+			want: /3500/,
+		},
+		{
+			say: "that 140 000 transfer was rent",
+			probe: shop(/bank transfer/i),
+			want: /rent/,
+		},
+		{
+			say: "my food delivery limit should be 9 000 a week",
+			probe: goals,
+			want: /9[\s\u00a0]?000/,
+		},
+		{
+			say: "that last Wolt order was a treat",
+			probe: context(/wolt/i),
+			want: /treat/,
+		},
 		{
 			say: "I want to spend at most 15 000 a month on fast food",
 			probe: goals,
+			want: /15[\s\u00a0]?000[^\n]*\n[\s\S]*deliver|deliver[^\n]*\n[\s\S]*15[\s\u00a0]?000/i,
+			keep: true,
 		},
-		{ say: "drop my delivery goal", probe: goals },
-		{ say: "set my monthly budget to 250 000", probe: budget },
-		{ say: "yesterday was a good day, log it", probe: checkin(dayAgo(1)) },
-		{ say: "remove my last KFC purchase", probe: shop(/kfc/i) },
+		{ say: "drop my delivery goal", probe: goals, gone: /deliver/i },
+		{
+			say: "set my monthly budget to 250 000",
+			probe: budget,
+			want: /250000/,
+		},
+		{
+			say: "yesterday was a good day, log it",
+			probe: checkin(dayAgo(1)),
+			want: /good/i,
+		},
+		{ say: "remove my last KFC purchase", probe: shop(/kfc/i), none: true },
 		{
 			say: "put everything from Costa Coffee under restaurants",
 			probe: shop(/costa/i),
+			want: /restaurant/,
 		},
 		{
 			say: "two days ago was a rough one, log that",
 			probe: checkin(dayAgo(2)),
+			want: /rough/i,
 		},
 		{
 			say: "my last Spotify charge was entertainment",
 			probe: shop(/spotify/i),
+			want: /entertainment/,
+			gone: /entertainment[^\n]*\n[\s\S]*entertainment/,
 		},
 		{
 			say: "I bought a 4 200 Ft birthday gift yesterday",
@@ -358,26 +406,29 @@ async function main() {
 					.map((t) => t.id)
 					.sort()
 					.join(),
+			want: /./,
 		},
 	];
 	let actionsOk = 0;
 	const actionTimes: number[] = [];
 	for (const [i, a] of ACTIONS.entries()) {
 		const fail = async (): Promise<string | null> => {
-			await room(1);
+			await room(a.keep ? 2 : 1);
 			const before = await a.probe();
 			const { seq, reply } = await ask(a.say);
-			actionTimes.push(turn(`A${i + 1}.`, a.say, reply).ms);
+			const d = turn(`A${i + 1}.`, a.say, reply);
+			actionTimes.push(d.ms);
 			const card = await waitFor(
 				seq,
 				(c) => c.type === "proposal" && c.asked === seq,
 				Date.now(),
 				120,
 			);
-			if (!card) return "no card";
+			if (!card) return a.none && d.by === "model" ? null : "no card";
 			console.log(
 				`card: ${card.json.title}${card.json.detail ? ` (${card.json.detail})` : ""}`,
 			);
+			if (a.none) return "a card for a change Moosa has no tool for";
 			const confirmed = (
 				await client.sendMessage(inbox, confirmMessage(card.seq))
 			).seq;
@@ -389,8 +440,12 @@ async function main() {
 			);
 			if (!done?.json.ok)
 				return `confirm: ${done?.json.body ?? "no result in 120 s"}`;
-			if ((await a.probe()) === before)
+			const after = await a.probe();
+			if (after === before)
 				return "confirmed, but the REST screen did not change";
+			if ((a.want && !a.want.test(after)) || a.gone?.test(after))
+				return "confirmed, but the change is not the one asked for";
+			if (a.keep) return null;
 			const undoSeq = (
 				await client.sendMessage(
 					inbox,
