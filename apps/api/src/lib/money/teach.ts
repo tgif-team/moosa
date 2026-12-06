@@ -14,6 +14,7 @@ import {
 	goalOf,
 	goalOptionId,
 	incomeLabel,
+	saysNotKnown,
 	TEACH_SHOWN_MAX,
 	type TeachAnswer,
 	type TeachAsk,
@@ -718,14 +719,22 @@ export async function saveAnswer(
 	const { direction } = answer;
 	const ask = await teachOne(userId, key, direction, deps);
 	if (!ask) return { ok: false, status: 404, error: "Unknown person" };
-	const note = answer.note?.trim() || null;
+	let note = answer.note?.trim() || null;
+	let skipWords = false;
+	if (answer.category === undefined && saysNotKnown(note)) {
+		if (direction === "in")
+			return { ok: true, saved: { changed: 0, filed: null } };
+		answer = { ...answer, category: "dont_remember" };
+		note = null;
+		skipWords = true;
+	}
 	const goals = (await goalsFor(userId)).filter(
 		(g) => g.type !== "save_toward",
 	);
 	const pool = choicesFor(direction, ask.subject);
 	let id = answer.category ?? null;
 	let by: "you" | "moosa" = "you";
-	if (id === null && note) {
+	if (id === null && note && !skipWords) {
 		id = await fileWords(
 			userId,
 			{ direction, subject: ask.subject, name: ask.name, note, goals },

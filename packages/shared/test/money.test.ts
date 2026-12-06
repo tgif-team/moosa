@@ -5,6 +5,7 @@ import {
 	goalCheckInSchema,
 	INCOME_LABELS,
 	memoryAidsSchema,
+	saysNotKnown,
 } from "../src/index";
 
 const ask = {
@@ -49,4 +50,24 @@ test("memoryAidsSchema accepts no purchases", () => {
 
 test("INCOME_LABELS knows savings", () => {
 	assert.equal(INCOME_LABELS.from_savings, "From your savings");
+});
+
+test("saysNotKnown: bare not-knowing phrases only", () => {
+	for (const s of [
+		"i dont know what this is",
+		"I don't know",
+		"idk",
+		"No idea.",
+		"nem tudom",
+		"fogalmam sincs",
+		"not sure what this was",
+	])
+		assert.equal(saysNotKnown(s), true, s);
+	for (const s of [
+		"not sure, maybe the ski trip",
+		"dinner with Anna",
+		"",
+		null,
+	])
+		assert.equal(saysNotKnown(s), false, String(s));
 });
