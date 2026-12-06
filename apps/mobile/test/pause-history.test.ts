@@ -7,6 +7,7 @@ import {
 	decisionLabel,
 	groupByDay,
 	pauseCount,
+	pauseItems,
 	pauseMeta,
 	pauseTime,
 } from "../lib/pause-history.ts";
@@ -130,4 +131,43 @@ test("pauseCount says pause or pauses, and marks a floor with a plus", () => {
 	assert.deepEqual(pauseCount(4, false), { value: "4", unit: "pauses" });
 	assert.deepEqual(pauseCount(87, true), { value: "87+", unit: "pauses" });
 	assert.deepEqual(pauseCount(1, true), { value: "1+", unit: "pauses" });
+});
+
+test("pauseItems lists names with prices, at most three, then a count", () => {
+	const base = pause("a", "2026-12-06T12:00:00Z", left("2026-12-06T12:01:00Z"));
+	const one = {
+		...base,
+		items: [
+			{
+				name: "Vanilla whey protein 1 kg",
+				price: { amount: "24.90", currency: "EUR" },
+			},
+		],
+	};
+	const shown = pauseItems(one);
+	assert.equal(shown.more, 0);
+	assert.equal(shown.lines.length, 1);
+	assert.equal(shown.lines[0].name, "Vanilla whey protein 1 kg");
+	assert.match(shown.lines[0].price ?? "", /24[.,]90/);
+
+	const many = {
+		...base,
+		items: [
+			{ name: "Pad thai", price: null },
+			{ name: "  ", price: null },
+			{ name: "Spring rolls", price: { amount: "1990", currency: "HUF" } },
+			{ name: "Lemonade", price: null },
+			{ name: "Mochi", price: null },
+			{ name: "Rice", price: null },
+		],
+	};
+	const cut = pauseItems(many);
+	assert.deepEqual(
+		cut.lines.map((l) => l.name),
+		["Pad thai", "Spring rolls", "Lemonade"],
+	);
+	assert.equal(cut.lines[0].price, null);
+	assert.equal(cut.more, 2);
+
+	assert.deepEqual(pauseItems({ ...base, items: [] }), { lines: [], more: 0 });
 });
