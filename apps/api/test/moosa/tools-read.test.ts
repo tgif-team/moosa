@@ -78,7 +78,7 @@ test("the tools come in a fixed order, each described", () => {
 	const { all } = tools();
 	assert.deepEqual(
 		all.map((t) => t.name),
-		["spending", "purchases", "day", "pauses", "told"],
+		["spending", "purchases", "day", "pauses", "told", "open_questions"],
 	);
 	for (const t of all) {
 		assert.equal(t.kind, "read");
@@ -442,4 +442,96 @@ test("day, pauses and told go through the lookup with the right ask", async () =
 	assert.equal(seen[0]?.what, "pauses");
 	assert.equal(seen[1]?.what, "told");
 	assert.deepEqual(seen[1]?.told, ["t1"]);
+});
+
+const coolTour = (over: Partial<PurchaseRow> = {}) =>
+	prow(1, {
+		category: null,
+		merchantName: "COOLTOUR BAR",
+		merchantRaw: "COOLTOUR BAR BUDAPEST",
+		...over,
+	});
+
+test("an uncategorised shop the user names is found, masked and marked named", async () => {
+	const ctx = ctxOf({ question: "how much at cooltour bar" });
+	const out = (await tools({ purchases: async () => [coolTour()] }).by(
+		"purchases",
+	)({ from: "2026-12-01", to: "2026-12-06", shop: "cooltour bar" }, ctx)) as {
+		count: number;
+		rows: { named?: boolean; merchant: string | null }[];
+	};
+	assert.equal(out.count, 1);
+	assert.equal(out.rows[0]?.named, true);
+	assert.equal(out.rows[0]?.merchant, null);
+	assert.ok(!/cooltour/i.test(JSON.stringify(out.rows)), "no raw name");
+});
+
+test("an uncategorised shop the user did not name is not found", async () => {
+	const ctx = ctxOf({ question: "what did i buy last week" });
+	const out = (await tools({ purchases: async () => [coolTour()] }).by(
+		"purchases",
+	)({ from: "2026-12-01", to: "2026-12-06", shop: "cooltour bar" }, ctx)) as {
+		count: number;
+	};
+	assert.equal(out.count, 0);
+});
+
+test("a person payment the user names is found and still masked", async () => {
+	const row = prow(1, {
+		source: "bank",
+		category: null,
+		merchantName: "GASPAR ANNA",
+		merchantRaw: "GASPAR ANNA",
+	});
+	const ctx = ctxOf({ question: "what did i send to gaspar anna" });
+	const out = await tools({ purchases: async () => [row] }).by("purchases")(
+		{ from: "2026-12-01", to: "2026-12-06", shop: "gaspar" },
+		ctx,
+	);
+	const text = JSON.stringify(out) + JSON.stringify([...ctx.refs.purchases]);
+	assert.equal((out as { count: number }).count, 1);
+	assert.ok(!/gaspar/i.test(text), text);
+});
+
+test("open_questions hands out ids and goals, never a name", async () => {
+	const out = await tools({
+		questions: async () => [
+			{
+				id: "q1",
+				title: "Gaspar Anna",
+				names: ["Gaspar Anna"],
+				count: 3,
+				total: { amount: "9000.00", currency: "HUF" },
+				question: "Who is Gaspar Anna?",
+				offer: null,
+				offerLabel: null,
+			},
+			{
+				id: "q2",
+				title: "Delivery",
+				names: ["Wolt"],
+				count: 5,
+				total: { amount: "20000.00", currency: "HUF" },
+				question: "Cut delivery?",
+				offer: {
+					type: "limit",
+					originalWords: "less delivery",
+					subject: "delivery",
+					cap: { amount: "20000.00", currency: "HUF" },
+					period: "week",
+				} as never,
+				offerLabel: "Limit delivery",
+			},
+		],
+	}).by("open_questions")({});
+	const text = JSON.stringify(out);
+	assert.ok(!/gaspar|wolt/i.test(text), text);
+	assert.deepEqual((out as { questions: { id: string }[] }).questions, [
+		{
+			id: "q2",
+			goal: "Limit delivery",
+			purchases: 5,
+			total: { amount: "20000.00", currency: "HUF" },
+		},
+	]);
 });

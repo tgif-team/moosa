@@ -1,5 +1,6 @@
 import { CATEGORY_PRESETS, categoryWords } from "@moosa/shared";
 import { z } from "zod";
+import { moneyQuestionsFor } from "../../categorise/questions";
 import { buildContext } from "../../context";
 import { shopName } from "../../habits/claims";
 import { localDay } from "../../import/values";
@@ -28,6 +29,7 @@ export type ReadDeps = {
 	purchases: typeof loadPurchases;
 	lookup: typeof runLookup;
 	hidden: (userId: string) => Promise<ReadonlyMap<string, string | null>>;
+	questions: typeof moneyQuestionsFor;
 };
 
 const defaults: ReadDeps = {
@@ -35,6 +37,7 @@ const defaults: ReadDeps = {
 	purchases: loadPurchases,
 	lookup: runLookup,
 	hidden: hiddenKeys,
+	questions: moneyQuestionsFor,
 };
 
 const MAX_ROWS = 30;
@@ -302,6 +305,17 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 			const known = new Map((more?.rows ?? []).map((r) => [r.id, r]));
 			const shop = a.shop?.trim().toLowerCase();
 			const label = a.label?.trim().toLowerCase();
+			const said = shop && ctx.question.toLowerCase().includes(shop);
+			const raw = new Map(
+				loaded.map((r) => [
+					r.id,
+					`${r.merchantName ?? ""} ${r.merchantRaw}`.toLowerCase(),
+				]),
+			);
+			const viaName = (id: string) =>
+				Boolean(said && shop && (raw.get(id) ?? "").includes(shop));
+			const byShop = (r: PurchaseRow) =>
+				(shopName(r) ?? "").toLowerCase().includes(shop ?? "");
 			const matches = maskPeople(
 				loaded as (PurchaseRow & { source: string })[],
 				hidden,
@@ -310,7 +324,7 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 					(r) =>
 						(a.category ? r.category === a.category : !r.fixedCost) &&
 						(!a.uncategorised || r.category === null) &&
-						(!shop || (shopName(r) ?? "").toLowerCase().includes(shop)) &&
+						(!shop || byShop(r) || viaName(r.id)) &&
 						(a.min === undefined || Number(r.amount) >= a.min) &&
 						(a.max === undefined || Number(r.amount) <= a.max) &&
 						(!a.timeOfDay || bandOf(r) === a.timeOfDay) &&
@@ -329,6 +343,7 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 					ref: refFor(ctx, { ...r, title: purchaseTitle(r, ctx.today) }),
 					...packPurchase(r, ctx.today),
 					said: known.get(r.id)?.said ?? null,
+					...(shop && !byShop(r) && viaName(r.id) && { named: true }),
 				})),
 			};
 		},
@@ -389,6 +404,29 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 			d.lookup(ctx.userId, { ...NO_LOOKUP, what: "pauses" }, ctx.at, ctx.refs),
 	};
 
+	const openQuestions: ReadTool<Record<string, never>> = {
+		kind: "read",
+		name: "open_questions",
+		description:
+			"Lists the open questions Moosa has for the user that come with a goal to set up: an id, what the goal would be, and how many purchases and how much they cover. Use it before teach_answer.",
+		args: z.object({}),
+		async run(_a, ctx) {
+			const asked = await d.questions(ctx.userId, ctx.at).catch(() => []);
+			return {
+				count: asked.length,
+				questions: asked
+					.filter((q) => q.offer)
+					.slice(0, 10)
+					.map((q) => ({
+						id: q.id,
+						goal: q.offerLabel,
+						purchases: q.count,
+						total: q.total,
+					})),
+			};
+		},
+	};
+
 	const told: ReadTool<{ query: string }> = {
 		kind: "read",
 		name: "told",
@@ -408,5 +446,5 @@ export function readTools(deps: Partial<ReadDeps> = {}): ReadTool<any>[] {
 			),
 	};
 
-	return [spending, purchases, day, pauses, told];
+	return [spending, purchases, day, pauses, told, openQuestions];
 }

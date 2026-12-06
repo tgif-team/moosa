@@ -336,3 +336,64 @@ test("a tool schema that cannot be sent is an error, not a throw", async () => {
 	assert.equal(out.by, "error");
 	assert.equal(calls.length, 0);
 });
+
+test("a guard refusal on the forced round gets one more forced round", async () => {
+	const { calls, chat } = script([
+		read(),
+		read(),
+		read(),
+		read(),
+		reply("You spent 999."),
+		reply("You spent 61200."),
+	]);
+	const out = await run(chat);
+	assert.equal(out.by, "model");
+	assert.equal(out.steps, 6);
+	assert.deepEqual(calls[5]?.toolChoice, {
+		type: "function",
+		function: { name: "reply" },
+	});
+});
+
+test("a second refusal on the forced rounds returns the guard reason", async () => {
+	const { calls, chat } = script([
+		read(),
+		read(),
+		read(),
+		read(),
+		reply("You spent 999."),
+		reply("You spent 888."),
+	]);
+	const out = await run(chat);
+	assert.equal(out.by, "error");
+	assert.match(out.by === "error" ? out.why : "", /888/);
+	assert.equal(calls.length, 6);
+});
+
+test("the rules say a shown card waits for the tap", () => {
+	assert.match(AGENT_RULES, /already shown waits for the user's tap/);
+});
+
+test("open_deck puts open questions on the answer", async () => {
+	const openDeck: AnyTool = {
+		kind: "write",
+		name: "open_deck",
+		description: "Open the deck",
+		args: z.object({}),
+		card: async () => ({ open: "questions" }),
+	};
+	const { chat } = script([
+		round(call("open_deck")),
+		reply("Tap below to sort them."),
+	]);
+	const out = await run(chat, [openDeck]);
+	assert.equal(out.by, "model");
+	assert.equal(out.by === "model" ? out.open : null, "questions");
+	assert.equal(out.by === "model" ? out.cards.length : -1, 0);
+});
+
+test("an answer without open_deck carries no open", async () => {
+	const { chat } = script([reply("Hello.")]);
+	const out = await run(chat);
+	assert.ok(out.by === "model" && !("open" in out));
+});

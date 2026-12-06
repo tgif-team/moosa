@@ -19,6 +19,7 @@ export const AGENT_RULES = [
 	"Read before you change: look up the purchase or the spending first. Before proposing a limit goal, read spending for its category.",
 	"Propose a change only by calling a write tool. The user confirms it on a card, so never say a change is done, saved or removed.",
 	"When a change is ambiguous, ask one short clarifying question.",
+	"A card already shown waits for the user's tap: never propose it again or repeat its text unless the user asks for that change again.",
 	"Decide from the conversation whether the message continues the last topic or starts a new one. Never carry a period, shop or focus into a new topic.",
 	"A payment to a person is not a purchase unless the user said so.",
 	"Give no advice on investing, loans or financial products, and say so in your own words.",
@@ -40,6 +41,7 @@ export type AgentOutcome =
 			by: "model";
 			body: string;
 			suggestions: string[];
+			open?: "questions";
 			cards: MoosaCard[];
 			steps: number;
 			tools: string[];
@@ -89,7 +91,7 @@ async function use(
 	raw: string,
 	ctx: ToolCtx,
 	cards: MoosaCard[],
-): Promise<{ out: ToolOutput } | { picker: string }> {
+): Promise<{ out: ToolOutput } | { picker: string } | { open: "questions" }> {
 	if (!tool) return { out: { error: "unknown tool" } };
 	const args = argsOf(tool.args, raw);
 	if ("error" in args) return { out: args };
@@ -97,6 +99,7 @@ async function use(
 		if (tool.kind === "read") return { out: await tool.run(args.data, ctx) };
 		const made = await tool.card(args.data, ctx);
 		if ("picker" in made) return made;
+		if ("open" in made) return made;
 		if ("ask" in made) return { out: made };
 		const key = JSON.stringify(made.card.action);
 		if (!cards.some((c) => JSON.stringify(c.action) === key))
@@ -121,6 +124,7 @@ export async function runAgent(
 	const tools: string[] = [];
 	let steps = 0;
 	let refused = false;
+	let opened = false;
 
 	const judge = (
 		body: string,
@@ -132,7 +136,15 @@ export async function runAgent(
 				tools: outputs,
 			}) ?? (asksUser(body) ? "it asks the user to share something" : null);
 		if (why === null)
-			return { by: "model", body, suggestions, cards, steps, tools };
+			return {
+				by: "model",
+				body,
+				suggestions,
+				cards,
+				steps,
+				tools,
+				...(opened && { open: "questions" as const }),
+			};
 		if (refused) return { by: "error", why, steps, tools };
 		refused = true;
 		return why;
@@ -156,7 +168,7 @@ export async function runAgent(
 				content: JSON.stringify({ question: ctx.question, ...input.context }),
 			},
 		];
-		while (steps <= AGENT_MAX_ROUNDS) {
+		while (steps <= AGENT_MAX_ROUNDS + (refused ? 1 : 0)) {
 			if (now() - start > AGENT_BUDGET_MS)
 				return { by: "error", why: "TimeoutError", steps, tools };
 			steps++;
@@ -215,7 +227,10 @@ export async function runAgent(
 					);
 					if ("picker" in used)
 						return { by: "code", body: used.picker, steps, tools };
-					out = used.out;
+					if ("open" in used) {
+						opened = true;
+						out = { shown: "the question deck button" };
+					} else out = used.out;
 					if (!("error" in out)) outputs.push(out);
 				}
 				messages.push({
