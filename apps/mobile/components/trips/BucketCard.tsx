@@ -6,7 +6,13 @@ import { splitMoney } from "@/lib/display";
 import { settled, tap } from "@/lib/haptics";
 import { space, type } from "@/lib/theme";
 import { tripError, usePutAside } from "@/lib/trips";
-import { paceLine, share, tripCopy, tripMoney } from "@/lib/trips-copy";
+import {
+	bucketPace,
+	paceLine,
+	share,
+	tripCopy,
+	tripMoney,
+} from "@/lib/trips-copy";
 
 /**
  * A trip's bucket (#269), as Revolut's vaults feel: what is put aside of the
@@ -23,11 +29,8 @@ export function BucketCard({ trip }: { trip: TripSummary }) {
 		currency: trip.currency,
 	});
 	const full = b.putAside >= b.target;
-	const status = full
-		? "All there"
-		: b.onTrack
-			? "On track"
-			: "A little behind";
+	const pace = bucketPace(b);
+	const status = pace.charAt(0).toUpperCase() + pace.slice(1);
 
 	function add() {
 		tap();
@@ -57,7 +60,10 @@ export function BucketCard({ trip }: { trip: TripSummary }) {
 						</Text>
 					</Text>
 				</View>
-				<Tag label={status} variant={b.onTrack || full ? "solid" : "soft"} />
+				<Tag
+					label={status}
+					variant={(b.onTrack && b.putAside > 0) || full ? "solid" : "soft"}
+				/>
 			</View>
 			<ScoreBar
 				value={Math.max(0.02, share(b.putAside, b.target))}

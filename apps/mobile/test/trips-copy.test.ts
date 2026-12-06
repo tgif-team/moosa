@@ -4,6 +4,8 @@ import type { TripSummary } from "@moosa/shared";
 import {
 	biggestGap,
 	bucketLine,
+	bucketPace,
+	costLabel,
 	daysTrips,
 	monthLine,
 	offerLine,
@@ -114,4 +116,24 @@ test("gaps and shares", () => {
 	);
 	assert.equal(share(0, 0), 0);
 	assert.equal(share(150, 100), 1);
+});
+
+test("a bucket with nothing in yet is just started", () => {
+	const b = {
+		goalId: "g",
+		target: 99_000,
+		putAside: 0,
+		perDay: 2_500,
+		onTrack: true,
+	};
+	assert.equal(bucketPace(b), "just started");
+	assert.equal(sp(bucketLine(b, "HUF")), "0 Ft put aside · just started");
+	assert.equal(bucketPace({ ...b, putAside: 1_000 }), "on track");
+	assert.equal(bucketPace({ ...b, putAside: 99_000 }), "all there");
+});
+
+test("the hero label follows the trip", () => {
+	assert.equal(costLabel("ahead"), "Could cost about");
+	assert.equal(costLabel("on"), "Spent so far");
+	assert.equal(costLabel("after"), "It cost");
 });

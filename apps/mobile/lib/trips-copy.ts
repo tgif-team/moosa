@@ -69,15 +69,23 @@ export function tripWhen(
 	return `In ${t.daysAway} days`;
 }
 
+/** How a bucket is doing: "all there", "just started" (nothing in yet), "on track". */
+export function bucketPace(b: TripBucket): string {
+	if (b.putAside >= b.target) return "all there";
+	if (b.putAside <= 0) return "just started";
+	return b.onTrack ? "on track" : "a little behind";
+}
+
 /** "31 000 Ft put aside · on track". */
 export function bucketLine(b: TripBucket, currency: string): string {
-	const pace =
-		b.putAside >= b.target
-			? "all there"
-			: b.onTrack
-				? "on track"
-				: "a little behind";
-	return `${tripMoney(b.putAside, currency)} put aside · ${pace}`;
+	return `${tripMoney(b.putAside, currency)} put aside · ${bucketPace(b)}`;
+}
+
+/** The label over a trip's big figure: it changes as the trip goes by. */
+export function costLabel(phase: TripSummary["phase"]): string {
+	if (phase === "after") return "It cost";
+	if (phase === "on") return "Spent so far";
+	return "Could cost about";
 }
 
 /** "Spent 57 000 of 99 000 Ft". */
@@ -201,6 +209,9 @@ export const tripCopy = {
 	no: "No",
 	spent: "Spent on the trip",
 	notTrip: "Not the trip",
+	notPart: (title: string) => `Not part of ${title}`,
+	takenOut: (title: string) => `Taken out of ${title}`,
+	undo: "Undo",
 	noneYet: "Nothing yet. Purchases on the trip's days land here.",
 	actual: "Forecast against actual",
 	remove: "Remove trip",

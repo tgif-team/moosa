@@ -146,9 +146,10 @@ async function matchedOf(
 	row: Row,
 ): Promise<{ purchases: Matched[]; asks: Matched[] }> {
 	const lines = linesOf(row);
-	const [purchases, answers] = await Promise.all([
+	const [purchases, answers, others] = await Promise.all([
 		purchasesAround(row.userId, row.from, row.to, row.currency),
 		answersOf(row.id),
+		otherTrips(row),
 	]);
 	return matchTrip({
 		from: row.from,
@@ -157,7 +158,29 @@ async function matchedOf(
 		currency: row.currency,
 		purchases,
 		answers,
+		others,
 	});
+}
+
+/** The user's other trips, so a booking for one is never asked about for another. */
+async function otherTrips(row: Row) {
+	const [spans, taken] = await Promise.all([
+		db
+			.select({ from: trips.from, to: trips.to })
+			.from(trips)
+			.where(and(eq(trips.userId, row.userId), sql`${trips.id} <> ${row.id}`)),
+		db
+			.select({ tx: tripMatches.transactionId })
+			.from(tripMatches)
+			.where(
+				and(
+					eq(tripMatches.userId, row.userId),
+					eq(tripMatches.answer, "in"),
+					sql`${tripMatches.tripId} <> ${row.id}`,
+				),
+			),
+	]);
+	return { spans, taken: new Set(taken.map((t) => t.tx)) };
 }
 
 /** What the bucket's goal counts: the user's put-asides plus savings moves for it. */

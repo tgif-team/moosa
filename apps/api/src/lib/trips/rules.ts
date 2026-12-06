@@ -126,6 +126,11 @@ export function matchTrip(input: {
 	currency: string;
 	purchases: readonly Purchase[];
 	answers: ReadonlyMap<string, "in" | "out">;
+	/** The user's other trips: their days, and purchases said to be part of them. */
+	others?: {
+		spans: { from: string; to: string }[];
+		taken: ReadonlySet<string>;
+	};
 }): { purchases: Matched[]; asks: Matched[] } {
 	const { from, to, keys, purchases, answers } = input;
 	const minBooking = input.currency === "HUF" ? BOOKING_MIN_HUF : 10;
@@ -146,7 +151,11 @@ export function matchTrip(input: {
 			on.push({ ...p, line, auto: true });
 			continue;
 		}
+		const elsewhere =
+			input.others?.taken.has(p.id) ||
+			input.others?.spans.some((o) => p.day >= o.from && p.day <= o.to);
 		if (
+			!elsewhere &&
 			p.day < from &&
 			p.day >= askFrom &&
 			p.amount >= minBooking &&
