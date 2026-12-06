@@ -105,7 +105,6 @@ export function TripCard({
 						numberOfLines={1}
 						adjustsFontSizeToFit
 					>
-						{ahead ? "≈ " : ""}
 						{figure.value}
 						<Text style={styles.unit}>{` ${figure.unit}`}</Text>
 					</Text>
