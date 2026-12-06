@@ -167,6 +167,7 @@ export function makeDaysService(overrides: Partial<DaysDeps> = {}) {
 				comparisons,
 				calendar: raw.events.length > 0,
 				firstDay: firstOf ?? null,
+				more: false,
 			};
 		},
 
