@@ -52,6 +52,7 @@ import { nextDue } from "../score/checkin";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails, privacySettings } from "../settings";
 import {
+	type Acted,
 	ASK_WHICH_GOAL,
 	ASK_WHICH_KIND,
 	ASK_WHICH_PATTERN,
@@ -60,6 +61,14 @@ import {
 	WHICH_MONEY_IN,
 	WHICH_PURCHASE,
 } from "./act";
+import {
+	CHANGE_TASK,
+	CHANGE_WHAT,
+	type ChangeReply,
+	changeFor,
+	changeSchema,
+	MONEY_IN_NONE,
+} from "./change";
 import { deliverAsMoosa } from "./deliver";
 import { rangeFromWords, runLookup } from "./lookup";
 import { loadNow, type NowContext } from "./now";
@@ -124,9 +133,9 @@ export const ASK_TASK = [
 	"You are Moosa, a calm money companion. Answer the user's question about their own spending, goals and days, using only the facts in the input.",
 	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date, and every (week or month) when it repeats: then by is the current due day, and until, when present, is the last one), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed). Also: today (the date, the weekday, and ready-made dates: weekAgo, monthAgo, thisMonthFrom, lastMonthFrom, lastMonthTo), recent (the purchases of today and the six days before, newest first: ref, day, time, merchant, category, amount, currency, and said, which is what the user already said was behind it), a ref on each goal, patterns (things that keep repeating in the user's spending: ref, what, seen, and answer, the user's answer so far), days when present (counted from their calendar and purchases over the last 6 weeks: per weekday the average hours booked, the average spent per day and how many of those days were booked past 6 pm; and comparisons, sentences about busy and free days), report (the user's money over the period the question is about, already worked out: see below), language (en or hu: write body in it; Hungarian uses the informal te) and, only after a lookup, found (a report for another period, what the user told Moosa, or a day or the Pauses). told (what the user told Moosa in their own words (something the user said about a purchase or a person, or a trip or event they named): ref, words, and about, what the words are attached to) and, in week, feel and tags (how the user said that day felt). When asked why they spend more on some days, answer from days and patterns: say what the numbers show side by side, never a cause they do not show.",
 	"report: range (the period in words: use it as written, for example From 1–30 November…), soFar (the period is still running), count (purchases), spent (their total, bills left out; billsLeftOut is the bills), categories (biggest first, with share), shops (biggest first), biggest (the largest purchases), impulse (the purchases that look most like impulse buys, strongest first: yourAnswer means the user said so themselves, looksLike means only the signals in why point that way, so say 'looks like', never that it was), impulseTotal and impulseCount, usual (the same stretch before: basis says which, vs says how this period compares; categories the same per category), noUsualYet, compare (the other period the question named, with vs per category), busiestDays (with context: hours booked, long day, a deadline near, trained, how the user said the day felt and its tags, a special day such as a trip, the day's score and its reasons), context (the same for a one-day period), usualDay (a typical day's spending), weekdays, labelled (what the user labelled payments as, in their own words, with totals), specialDays (trips and other special days from the calendar, with what was spent on them), focus (the category, shop or label the question names, narrowed, with its own usual and vs), purchasesList (the purchases, for detail questions), noData and dataFrom (where the user's data starts). Every number you may say is in report, already formatted: copy it.",
-	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say what you can see that is closest, and ask one short question that would help. When the question is about something the user told Moosa (a trip, a person, an event or a reason), and words in told match it, answer lookup with what told, never no_data. lookup only when report does not hold what is asked: purchases of a period other than report.range, what the user told Moosa, the full score breakdown of a day other than yesterday, or what the user wrote at a Pause; then fill lookup. A review, a total, a category, a shop, the biggest or the impulse purchases, a comparison with usual or a why question about the report's period is answer, from report. Never answer lookup when found is present. act when the user tells you what was behind a purchase, wants a goal added, changed or removed, says they want to spend less or save toward something, asks for saving tips, a plan or how much to save or spend, or tells you how they feel about a pattern; then fill action. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. A question about their own money, purchases, habits or days is never off_topic. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
+	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say what you can see that is closest, and ask one short question that would help. When the question is about something the user told Moosa (a trip, a person, an event or a reason), and words in told match it, answer lookup with what told, never no_data. lookup only when report does not hold what is asked: purchases of a period other than report.range, what the user told Moosa, the full score breakdown of a day other than yesterday, or what the user wrote at a Pause; then fill lookup. A review, a total, a category, a shop, the biggest or the impulse purchases, a comparison with usual or a why question about the report's period is answer, from report. Never answer lookup when found is present. act when the user tells you what was behind a purchase, wants a goal added, changed or removed, says they want to spend less or save toward something, asks for saving tips, a plan or how much to save or spend, or tells you how they feel about a pattern, or tells you what a payment was or who or what it was for, that it was shared or paid back, that it was saving or investing, that every purchase at a shop is one kind, mentions a cash purchase to add, says how a day felt or corrects a check-in, sets their budget, or asks to undo a change; then fill action. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. A question about their own money, purchases, habits or days is never off_topic. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
 	"lookup: lookup.what is none unless kind is lookup. purchases: from and to are YYYY-MM-DD dates copied or counted from the dates in today (last month is lastMonthFrom to lastMonthTo); merchant or category only when the user names one, category being one of the presets. day: the date in from. pauses: what the user wrote at a Pause (a Pause is MoosPause stopping an online checkout); nothing else is needed. told: told is the list of refs from told whose words match the question; from, to, merchant and category are null. Fields that do not apply are null.",
-	"action: action.type is none unless kind is act. purchase_context: the user says why they made a purchase that is in recent; ref is that purchase's ref and contextKind the closest of planned (decided in advance), needed (a necessity), treat (a deliberate treat), rough_day (a hard day, comfort), impulse (just wanted it), or unclear when they do not say why. When you cannot tell which purchase they mean, or no purchase is named and none is in the history, ref is null. goal_draft: a new goal, or a change to a goal's amount, period or words, or a wish to spend less or save, or a request for tips or a plan; ref is null. goal_remove: the user wants a goal gone; ref is that goal's ref. pattern_answer: the user says a pattern in patterns is fine for them (verdict fine) or that they want to change it (verdict yes); ref is the pattern's ref. Fields that do not apply are null, unclear or none.",
+	"action: action.type is none unless kind is act. purchase_context: the user says why they made a purchase that is in recent; ref is that purchase's ref and contextKind the closest of planned (decided in advance), needed (a necessity), treat (a deliberate treat), rough_day (a hard day, comfort), impulse (just wanted it), or unclear when they do not say why. When you cannot tell which purchase they mean, or no purchase is named and none is in the history, ref is null. goal_draft: a new goal, or a change to a goal's amount, period or words, or a wish to spend less or save, or a request for tips or a plan; ref is null. goal_remove: the user wants a goal gone; ref is that goal's ref. pattern_answer: the user says a pattern in patterns is fine for them (verdict fine) or that they want to change it (verdict yes); ref is the pattern's ref. change: any of those, for a purchase in recent or an older one; ref is null, another step works out the details. What a purchase or payment was (protein for the gym, a gift, groceries, a trip, savings or an investment), that it was shared, every purchase at a shop, a cash purchase, a check-in, the budget or an undo is always change. purchase_context is only why the user decided to buy (planned, needed, treat, rough day, impulse), never what it was. Fields that do not apply are null, unclear or none.",
 	"When found has a range, say it in the answer the way it is written (for example: From 1–30 November you spent…).",
 	"For act and lookup, body is one short neutral sentence. Never say that anything was saved, changed or removed: the app asks the user to confirm first. Name a day the way its day field does (today, yesterday, Thursday). Never write a date you worked out yourself.",
 	"body: in language, plain text, at most 4 short sentences and 480 characters. Answer the question first, with the real numbers and real shop names from report, then end with one short, useful next step built from the report (a purchase worth a look, a day to ask about, a goal that would fit); never a generic tip. Answer every part of a question that asks several things. When a why question is about a day, explain it with that day's context and purchases; never guess a reason the input does not show. Use only numbers that appear in the input, written the same way (a thousands separator is fine); never calculate new ones: no sums, differences, averages or percentages of your own. Write HUF amounts as whole forints with a space between thousands and Ft, like 5 332 Ft, never 5332.00 HUF. If unsure, use no numbers. Do not comment on food quality, health, calories, weight or bodies.",
@@ -166,6 +175,7 @@ export const askSchema = z.object({
 			"goal_draft",
 			"goal_remove",
 			"pattern_answer",
+			"change",
 		]),
 		ref: z.string().nullable(),
 		contextKind: z.enum([...PURCHASE_CONTEXT_KINDS, "unclear"]),
@@ -606,12 +616,37 @@ export function repliesToGoalClarify(
 		return (
 			a.success &&
 			a.data.reason === "clarify" &&
-			!NOT_GOAL_CLARIFY.includes(a.data.body) &&
-			!a.data.body.startsWith(WHICH_PURCHASE)
+			![...NOT_GOAL_CLARIFY, CHANGE_WHAT, MONEY_IN_NONE].includes(
+				a.data.body,
+			) &&
+			!a.data.body.startsWith(WHICH_PURCHASE) &&
+			!a.data.body.startsWith(WHICH_MONEY_IN)
 		);
 	} catch {
 		return false;
 	}
+}
+
+function moneyInAsked(
+	thread: ThreadMessage[],
+	userId: string,
+	seq?: number,
+): string | null {
+	const before = thread
+		.filter((m) => seq === undefined || m.seq < seq)
+		.sort((a, b) => b.seq - a.seq);
+	const asked = before.find((m) => m.senderId === MOOSA_SENDER_ID);
+	if (!asked) return null;
+	try {
+		const a = moosaAnswerSchema.safeParse(JSON.parse(asked.content));
+		if (!a.success || !a.data.body.startsWith(WHICH_MONEY_IN)) return null;
+	} catch {
+		return null;
+	}
+	const earlier = before.find(
+		(m) => m.senderId === userId && m.seq < asked.seq && !isTap(m.content),
+	);
+	return earlier ? parseUserMessage(earlier.content).text : null;
 }
 
 export function recentHistory(
@@ -702,6 +737,7 @@ export type AskDeps = {
 	) => Promise<Record<string, unknown>>;
 	deliver: (userId: string, content: string) => Promise<unknown>;
 	draft: typeof draftGoals;
+	change: (input: Record<string, unknown>) => Promise<ChangeReply | null>;
 	/** One purchase of this user's, or null when it isn't theirs or is gone. */
 	findPurchase: (
 		userId: string,
@@ -976,6 +1012,13 @@ const defaults: AskDeps = {
 		askOrNull({ task: ASK_TASK, input, schema: askSchema, model: ASK_MODEL }),
 	lookup: runLookup,
 	draft: draftGoals,
+	change: (input) =>
+		askOrNull({
+			task: CHANGE_TASK,
+			input,
+			schema: changeSchema,
+			model: ASK_MODEL,
+		}),
 	deliver: deliverAsMoosa,
 	findPurchase,
 	reportData: loadReportData,
@@ -997,7 +1040,7 @@ export type AskOutcome = {
 	chips?: string[];
 };
 
-const asksUser = (body: string) =>
+export const asksUser = (body: string) =>
 	/\b(share|send|upload|attach|provide)\b/i.test(body);
 
 /** #224 D11: Moosa's fixed lines in Hungarian (informal te). */
@@ -1222,6 +1265,22 @@ export async function answerFor(
 		...pack,
 		...(report && { report }),
 	};
+	const fromActed = (acted: Acted) => {
+		if ("line" in acted) return out(say(acted.line), acted.reason, "mistral");
+		const [first] = acted.cards;
+		return first
+			? { ...out(first.body, "answered", "mistral"), cards: acted.cards }
+			: out(say(ASK_FALLBACK), "blocked", "guard");
+	};
+	const changeIt = async (words: string) =>
+		fromActed(
+			await changeFor(
+				{ userId, question: words, history, pack, refs, at },
+				{ ask: d.change, thread: d.thread },
+			),
+		);
+	const earlier = moneyInAsked(thread, userId, seq);
+	if (earlier !== null) return changeIt(`${earlier} ${question}`);
 	let input: Record<string, unknown> = base;
 	let drafted = await d.ask(input);
 	// #253: a question that matches what the user told Moosa reads it.
@@ -1359,21 +1418,16 @@ export async function answerFor(
 					out(say(ASK_FALLBACK), "blocked", "guard")
 				);
 			if (drafted.action.type === "goal_draft") return draftIt();
-			const acted = proposalsFor(drafted.action, {
-				question,
-				pack,
-				refs,
-				goals: userGoals,
-				history,
-			});
-			if ("line" in acted) return out(acted.line, acted.reason, "mistral");
-			const [first] = acted.cards;
-			return first
-				? {
-						...out(first.body, "answered", "mistral"),
-						cards: acted.cards,
-					}
-				: out(say(ASK_FALLBACK), "blocked", "guard");
+			if (drafted.action.type === "change") return changeIt(question);
+			return fromActed(
+				proposalsFor(drafted.action, {
+					question,
+					pack,
+					refs,
+					goals: userGoals,
+					history,
+				}),
+			);
 		}
 		case "unsupported_claim":
 			return out(say(ASK_NOT_IN_DATA), "not_in_data", "mistral");

@@ -1050,6 +1050,91 @@ test("an action is delivered as a card that names the question", async () => {
 	assert.equal(card.title, "Wolt \u00b7 4 890 Ft \u00b7 yesterday");
 });
 
+const NO_CHANGE = {
+	what: "payment" as const,
+	ref: null,
+	category: null,
+	group: null,
+	mine: null,
+	amount: null,
+	date: null,
+	merchant: null,
+	feel: null,
+	tags: null,
+};
+
+test("a change goes to the change step and comes back as its cards", async () => {
+	const changeInputs: Record<string, unknown>[] = [];
+	const f = fakes({
+		loadPack: async () => withWolt(),
+		ask: async () => actReply({ type: "change" }),
+		change: async (input) => {
+			changeInputs.push(input);
+			return {
+				changes: [
+					{ ...NO_CHANGE, what: "payment", ref: "p2", category: "gift" },
+				],
+				followUp: null,
+			};
+		},
+	});
+	const out = await answerFor("u1", "yesterday's Wolt was a gift", f.deps, at);
+	assert.equal(out.cards?.length, 1);
+	assert.equal(out.cards?.[0]?.detail, "Food delivery → Gift");
+	assert.deepEqual(Object.keys(changeInputs[0] ?? {}).sort(), [
+		"categories",
+		"groups",
+		"history",
+		"purchases",
+		"question",
+		"today",
+	]);
+	const down = await answerFor(
+		"u1",
+		"yesterday's Wolt was a gift",
+		fakes({
+			loadPack: async () => withWolt(),
+			ask: async () => actReply({ type: "change" }),
+			change: async () => null,
+		}).deps,
+		at,
+	);
+	assert.equal(down.body, ASK_FALLBACK);
+	assert.equal(down.reason, "unavailable");
+});
+
+test("a reply to Moosa's money-in question goes straight to the change step", async () => {
+	let asked = false;
+	let words: unknown;
+	const f = fakes({
+		thread: async () => [
+			mine(3, 60_000, "That 50 000 was my salary"),
+			{
+				seq: 4,
+				senderId: "moosa",
+				time: ago(50_000),
+				content: JSON.stringify({
+					type: "answer",
+					body: "Which one: 50 000 Ft on 1 Dec or 50 000 Ft on 3 Nov?",
+					reason: "clarify",
+				}),
+			},
+		],
+		ask: async () => {
+			asked = true;
+			return null;
+		},
+		change: async (input) => {
+			words = input.question;
+			return { changes: [], followUp: null };
+		},
+	});
+	const out = await answerFor("u1", "the one on 3 Nov", f.deps, at, 5);
+	assert.equal(asked, false);
+	assert.equal(words, "That 50 000 was my salary the one on 3 Nov");
+	assert.equal(out.reason, "clarify");
+});
+
 test("a reply to Moosa's own question skips the topic check", async () => {
 	const clarify = {
 		seq: 4,

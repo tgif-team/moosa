@@ -34,7 +34,10 @@ export type ActContext = {
 };
 export type Acted =
 	| { cards: MoosaCard[] }
-	| { line: string; reason: "clarify" | "answered" | "goal" };
+	| {
+			line: string;
+			reason: "clarify" | "answered" | "goal" | "unavailable";
+	  };
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", {
 	timeZone: "UTC",
@@ -142,7 +145,7 @@ export function whichPurchase(recent: PackPurchase[]): string {
 	return `${WHICH_PURCHASE} The latest are ${c === undefined ? `${a} and ${b}` : `${a}, ${b} and ${c}`}.`;
 }
 
-const has = (text: string, word: string) =>
+export const has = (text: string, word: string) =>
 	new RegExp(
 		`(^|[^\\p{L}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`,
 		"iu",
@@ -154,11 +157,12 @@ const has = (text: string, word: string) =>
  * you mean?" lists every candidate, so it never counts.
  */
 export function purchaseNamed(
-	p: PackPurchase,
+	p: PackPurchase & { named?: true },
 	recent: PackPurchase[],
 	question: string,
 	history: HistoryTurn[] = [],
 ): boolean {
+	if (p.named) return true;
 	const text = [
 		question,
 		...history
