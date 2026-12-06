@@ -1,5 +1,6 @@
 import type { Trip, TripLine, TripPurchase } from "@moosa/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { BucketCard } from "@/components/trips/BucketCard";
 import {
@@ -48,6 +49,9 @@ import {
 	tripSpan,
 	tripWhen,
 } from "@/lib/trips-copy";
+
+/** How long "Taken out of the trip" offers its undo. */
+const UNDO_MS = 5000;
 
 const purchaseDay = (iso: string) => shortDay(localDate(new Date(iso)));
 
@@ -176,6 +180,25 @@ function TripBody({ trip, onRemoved }: { trip: Trip; onRemoved: () => void }) {
 	function answer(p: TripPurchase, a: "in" | "out") {
 		tap();
 		match.mutate({ transactionId: p.id, answer: a });
+	}
+
+	// "Not the trip" can be taken back for a few seconds.
+	const [undo, setUndo] = useState<TripPurchase | null>(null);
+	const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	useEffect(
+		() => () => void (undoTimer.current && clearTimeout(undoTimer.current)),
+		[],
+	);
+	function takeOut(p: TripPurchase) {
+		answer(p, "out");
+		setUndo(p);
+		if (undoTimer.current) clearTimeout(undoTimer.current);
+		undoTimer.current = setTimeout(() => setUndo(null), UNDO_MS);
+	}
+	function putBack(p: TripPurchase) {
+		if (undoTimer.current) clearTimeout(undoTimer.current);
+		setUndo(null);
+		answer(p, "in");
 	}
 
 	function confirmRemove() {
@@ -381,17 +404,11 @@ function TripBody({ trip, onRemoved }: { trip: Trip; onRemoved: () => void }) {
 										<View style={styles.paid}>
 											<Text variant="amount">{money(p.amount)}</Text>
 											{p.auto ? (
-												<Pressable
-													accessibilityRole="button"
-													accessibilityLabel={`${p.title}: ${tripCopy.notTrip}`}
-													hitSlop={10}
-													onPress={() => answer(p, "out")}
-													style={({ pressed }) => pressed && styles.pressed}
-												>
-													<Text variant="label" tone="muted">
-														{tripCopy.notTrip}
-													</Text>
-												</Pressable>
+												<SmallButton
+													label={tripCopy.notTrip}
+													a11y={tripCopy.notPart(trip.title)}
+													onPress={() => takeOut(p)}
+												/>
 											) : null}
 										</View>
 									}
@@ -403,6 +420,20 @@ function TripBody({ trip, onRemoved }: { trip: Trip; onRemoved: () => void }) {
 							{tripCopy.noneYet}
 						</Text>
 					)}
+					{undo ? (
+						<View style={styles.undo} accessibilityLiveRegion="polite">
+							<Text variant="label" tone="muted" style={styles.flex}>
+								{`${tripCopy.takenOut(trip.title)} · `}
+								<Text variant="label">{undo.title}</Text>
+							</Text>
+							<SmallButton
+								label={tripCopy.undo}
+								a11y={`Put ${undo.title} back in ${trip.title}`}
+								strong
+								onPress={() => putBack(undo)}
+							/>
+						</View>
+					) : null}
 				</Section>
 			) : null}
 
@@ -490,6 +521,7 @@ const styles = StyleSheet.create({
 	smallSoft: { backgroundColor: colors.surfaceAlt },
 	pressed: { opacity: 0.6 },
 	spent: { gap: space.sm },
+	undo: { flexDirection: "row", alignItems: "center", gap: space.md },
 	paid: { alignItems: "flex-end", gap: 2 },
 	remove: { marginTop: space.xl, gap: space.sm },
 	center: { textAlign: "center" },
