@@ -51,9 +51,10 @@ export const goalMatchDecisions = pgTable(
  * `calendar_event_kinds`: the exception kind the AI gave an event's title
  * ("birthday", "trip", ... or "none"), keyed by the event and a hash of its
  * title. The title itself is not stored here. No foreign key on the event:
- * a calendar link refresh replaces its events with new ids, so a decision is
- * reused by the same title's hash and rows for events that no longer exist
- * are deleted on the next review load.
+ * a calendar sync keeps the ids of events that did not change (#276), but a
+ * moved, renamed or removed event's row goes, so a decision is reused by the
+ * same title's hash and rows for events that no longer exist are deleted on
+ * the next review load.
  */
 export const calendarEventKinds = pgTable(
 	"calendar_event_kinds",
