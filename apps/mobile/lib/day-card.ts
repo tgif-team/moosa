@@ -13,8 +13,11 @@ import { answerLine, type DayWord, dayScoreLine } from "./today-copy";
 // only draws. Nothing here is stored: a run is what the card saw happen in
 // this visit.
 
-/** How long the answer side stays before the next purchase comes in, in ms. */
-export const ANSWER_HOLD_MS = 1600;
+/**
+ * How long the answer side stays before the next purchase comes in, in ms:
+ * long enough to read it and tap Undo (#235). A tap on the card moves on.
+ */
+export const ANSWER_HOLD_MS = 3500;
 
 /** How long the end of the run stays before the card leaves, in ms. */
 export const END_HOLD_MS = 4000;
@@ -53,10 +56,12 @@ export function askGoalSubject(
  * second sentence only when the save came back with the day's score.
  */
 export function answeredLine(
-	kind: PurchaseContextKind,
+	kind: PurchaseContextKind | null,
 	day: DayWord,
 	score: number | null | undefined,
 ): string {
+	// #235: words Moosa couldn't file are kept; they move no points.
+	if (kind === null) return "Your words are saved.";
 	const counted = answerLine(kind);
 	return typeof score === "number"
 		? `${counted} ${dayScoreLine(day, score)}`
@@ -129,7 +134,10 @@ export function applyAnswerToToday(
 /** One answer on its way: from the tap until the next purchase comes in. */
 export type Turn = {
 	ask: AskAbout;
-	kind: PurchaseContextKind;
+	/** Null while words alone are being read, or when Moosa couldn't file them. */
+	kind: PurchaseContextKind | null;
+	/** #235: Moosa filed the user's words (no answer was tapped). */
+	fromWords: boolean;
 	/** The day's last purchase to ask about: its answer settles the day. */
 	last: boolean;
 	/** The answer side is up. Before that the question shows the chosen chip. */
@@ -149,6 +157,8 @@ export type Run = {
 	failed: boolean;
 	/** The end was shown and the card has left: it does not stay for good. */
 	closed: boolean;
+	/** #235: an answer undone: its purchase is asked again first. */
+	again: AskAbout | null;
 };
 
 export const NEW_RUN: Run = {
@@ -156,12 +166,26 @@ export const NEW_RUN: Run = {
 	turn: null,
 	failed: false,
 	closed: false,
+	again: null,
 };
 
 export type RunEvent =
-	| { type: "pick"; ask: AskAbout; kind: PurchaseContextKind; last: boolean }
+	| {
+			type: "pick";
+			ask: AskAbout;
+			/** Null for words alone: Moosa files them. */
+			kind: PurchaseContextKind | null;
+			last: boolean;
+	  }
 	| { type: "show" }
-	| { type: "saved"; id: string; score?: number | null }
+	| {
+			type: "saved";
+			id: string;
+			score?: number | null;
+			/** The answer as stored (Moosa's pick for words alone). */
+			kind?: PurchaseContextKind | null;
+	  }
+	| { type: "undo"; id: string }
 	| { type: "failed"; id: string }
 	| { type: "held"; id: string }
 	| { type: "close" };
@@ -174,6 +198,7 @@ function settle(run: Run, turn: Turn): Run {
 		turn: null,
 		failed: false,
 		closed: false,
+		again: null,
 	};
 }
 
@@ -192,9 +217,11 @@ export function runStep(run: Run, event: RunEvent): Run {
 			...run,
 			failed: false,
 			closed: false,
+			again: null,
 			turn: {
 				ask: event.ask,
 				kind: event.kind,
+				fromWords: event.kind === null,
 				last: event.last,
 				shown: false,
 				saved: false,
@@ -206,15 +233,29 @@ export function runStep(run: Run, event: RunEvent): Run {
 	if (event.type === "show")
 		return turn.shown ? run : { ...run, turn: { ...turn, shown: true } };
 	if (event.id !== turn.ask.transactionId) return run;
-	if (event.type === "failed") return { ...run, turn: null, failed: true };
+	if (event.type === "failed")
+		return { ...run, turn: null, failed: true, again: turn.ask };
+	// Undo: the answer is gone, the same purchase is asked again.
+	if (event.type === "undo")
+		return { ...run, turn: null, failed: false, again: turn.ask };
 	if (event.type === "saved")
-		return settle(run, { ...turn, saved: true, score: event.score });
+		return settle(run, {
+			...turn,
+			saved: true,
+			score: event.score,
+			kind: event.kind === undefined ? turn.kind : event.kind,
+		});
 	return settle(run, { ...turn, held: true });
 }
 
 /** What the card's slot holds right now. */
 export type DaySide =
-	| { side: "ask"; ask: AskAbout; picked: PurchaseContextKind | null }
+	| {
+			side: "ask";
+			ask: AskAbout;
+			/** The answer on its way: its chip shows chosen until the answer side. */
+			picked: PurchaseContextKind | null;
+	  }
 	| { side: "answer"; turn: Turn }
 	| { side: "end" }
 	| { side: "none" };
@@ -229,6 +270,7 @@ export function daySide(run: Run, askAbout: readonly AskAbout[]): DaySide {
 	const { turn } = run;
 	if (turn?.shown) return { side: "answer", turn };
 	if (turn) return { side: "ask", ask: turn.ask, picked: turn.kind };
+	if (run.again) return { side: "ask", ask: run.again, picked: null };
 	const ask = nextAsk(askAbout, run.answered);
 	if (ask) return { side: "ask", ask, picked: null };
 	return run.answered.length > 0 && !run.closed

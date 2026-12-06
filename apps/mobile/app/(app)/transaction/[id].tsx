@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { PersonPicker } from "@/components/money/PersonPicker";
+import { TeachForm } from "@/components/money/TeachCard";
 import { ContextPicker } from "@/components/today/ContextPicker";
 import { SavedContext } from "@/components/today/SavedContext";
 import {
@@ -23,7 +24,7 @@ import {
 	sourceLabel,
 	splitMoney,
 } from "@/lib/display";
-import { moneyCopy, useCounterpartyOf } from "@/lib/money";
+import { moneyCopy, useCounterpartyOf, useTeach } from "@/lib/money";
 import { contextCopy } from "@/lib/purchase-context-copy";
 import { HERO_HEIGHT, space } from "@/lib/theme";
 import { isNotFound, usePauseFor, useTransaction } from "@/lib/transactions";
@@ -40,6 +41,12 @@ export default function TransactionDetail() {
 	const other = useCounterpartyOf(
 		purchase?.source === "bank" ? purchase.id : undefined,
 	).data?.counterparty;
+	// #235: the same card as on Today, to answer or change what it was.
+	const teach = useTeach(
+		other && (other.unknown || other.label) ? other.key : undefined,
+		other?.direction ?? "out",
+	).data;
+	const [round, setRound] = useState(0);
 	const amount = purchase ? splitMoney(purchase.money) : null;
 	const chips = purchase
 		? momentChips(purchase.context, purchase.occurredAt)
@@ -140,20 +147,16 @@ export default function TransactionDetail() {
 							</Card>
 						</Section>
 					) : null}
-					{other && (other.unknown || other.label) ? (
+					{teach ? (
 						<Section
-							title={other.label ? moneyCopy.knownTitle : moneyCopy.askTitle}
+							title={teach.saved ? moneyCopy.knownTitle : moneyCopy.rowAsk}
 						>
 							<Card style={styles.context}>
-								{other.unknown ? (
-									<Text variant="body" tone="muted">
-										{`${moneyCopy.countedForNow} Your answer counts for every payment to them.`}
-									</Text>
-								) : null}
-								<PersonPicker
-									personKey={other.key}
-									direction={other.direction}
-									saved={other.label}
+								<TeachForm
+									key={round}
+									ask={teach}
+									canLater={false}
+									onEnd={() => setRound((n) => n + 1)}
 								/>
 							</Card>
 						</Section>

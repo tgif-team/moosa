@@ -170,4 +170,16 @@ export const dayCardCopy = {
 	addWords: contextCopy.notePlaceholder,
 	/** Beside today's room at the end of the run. */
 	roomToday: ROOM_TODAY,
+	/** #235: over the chips while Moosa's guess is the one chosen. */
+	guess: (why?: "hard_day" | "usual") =>
+		why === "hard_day"
+			? "Moosa's guess · your day looked full"
+			: why === "usual"
+				? "Moosa's guess · what you usually say"
+				: "Moosa's guess",
+	wordsPlaceholder: "Or in your words, e.g. birthday dinner",
+	/** While Moosa reads words given without a chip. */
+	reading: "Reading your words…",
+	fromWords: (label: string) => `${label}, from your words`,
+	wordsKept: "Your words are saved",
 } as const;
