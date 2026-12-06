@@ -9,6 +9,7 @@ import {
 	useState,
 } from "react";
 import {
+	ActivityIndicator,
 	Animated,
 	RefreshControl,
 	type ScrollView,
@@ -51,6 +52,9 @@ type Refresh =
 
 // Long enough to be seen as an answer to the pull, short of feeling slow.
 const SPIN_AT_LEAST = 450;
+// How far a pull goes before the spinner starts to show, and is fully there.
+const PULL_STARTS = 16;
+const PULL_SHOWN = 64;
 // A refetch that never settles still lets go of the spinner.
 const SPIN_AT_MOST = 8000;
 
@@ -176,10 +180,10 @@ export function Screen({
 					<RefreshControl
 						refreshing={pull.spinning}
 						onRefresh={pull.onRefresh}
-						// White on the ink above a hero, muted on the page otherwise.
-						tintColor={hasHero ? colors.onDark : colors.textMuted}
-						// Clear of the status bar and the Dynamic Island.
-						progressViewOffset={hasHero ? insets.top : undefined}
+						// Over a hero the system spinner would sit in the gap at the
+						// very top, behind the Dynamic Island, where nobody sees it
+						// (#266): it is hidden and our own is drawn under the safe area.
+						tintColor={hasHero ? "transparent" : colors.textMuted}
 						accessibilityLabel="Pull to refresh"
 					/>
 				) : undefined
@@ -196,6 +200,30 @@ export function Screen({
 			<View style={base.screen}>
 				<View style={styles.backdrop} />
 				{page}
+				{refresh ? (
+					<Animated.View
+						pointerEvents="none"
+						accessibilityElementsHidden
+						style={[
+							styles.spinner,
+							{
+								top: insets.top + space.sm,
+								// It grows in with the pull and stays while the refetch runs.
+								opacity: pull.spinning
+									? 1
+									: follow
+										? scrollY.interpolate({
+												inputRange: [-PULL_SHOWN, -PULL_STARTS],
+												outputRange: [1, 0],
+												extrapolate: "clamp",
+											})
+										: 0,
+							},
+						]}
+					>
+						<ActivityIndicator color={colors.onDark} />
+					</Animated.View>
+				) : null}
 				{ownDock}
 			</View>
 		);
@@ -221,6 +249,7 @@ const styles = StyleSheet.create({
 		backgroundColor: colors.ink,
 	},
 	clear: { flex: 1, backgroundColor: "transparent" },
+	spinner: { position: "absolute", left: 0, right: 0, alignItems: "center" },
 	page: { flexGrow: 1, backgroundColor: colors.bg },
 	fill: { flex: 1 },
 	body: {
