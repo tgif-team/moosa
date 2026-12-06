@@ -22,6 +22,7 @@ const {
 	moneyIn,
 	paymentGroups,
 	paymentPurposes,
+	purchaseContext,
 	sql,
 	transactions,
 	user,
@@ -497,6 +498,48 @@ test("a cash purchase named like a person never shows the name", {
 	);
 });
 
+test("removing a cash purchase takes its split back, so the money in is not left paid back", {
+	skip,
+}, async () => {
+	const incomeCategory = async () =>
+		(
+			await db
+				.select({ category: moneyIn.category })
+				.from(moneyIn)
+				.where(eq(moneyIn.id, M1))
+		)[0]?.category;
+	const added = await apply(
+		ME,
+		{
+			type: "purchase_add",
+			amount: { amount: "4670", currency: "HUF" },
+			merchant: "Pizza place",
+			category: "restaurant",
+			date: TODAY,
+		},
+		null,
+	);
+	assert.ok(added.undo?.type === "purchase_remove");
+	const split = await apply(
+		ME,
+		{
+			type: "split",
+			transactionId: added.undo.transactionId,
+			moneyInId: M1,
+			amount: null,
+		},
+		null,
+	);
+	assert.ok(split.ok);
+	assert.equal(await incomeCategory(), "paid_back");
+	const removed = await apply(ME, added.undo, null);
+	assert.equal(
+		removed.body,
+		"Removed Pizza place · 4 670 Ft · today. Its answers went with it.",
+	);
+	assert.equal(await incomeCategory(), null);
+});
+
 test("purchase_remove of a bank purchase is gone and the row stays", {
 	skip,
 }, async () => {
@@ -609,6 +652,10 @@ test("purchase_context: apply, then its undo, leaves the state as before", async
 			store.delete(id);
 			return done;
 		},
+		restoreContext: async (_u: string, id: string, note: string) => {
+			store.set(id, { kind: null, note });
+			return done;
+		},
 	};
 	const action = {
 		type: "purchase_context",
@@ -634,6 +681,54 @@ test("purchase_context: apply, then its undo, leaves the state as before", async
 	const undone = await apply(ME, applied.undo, null, deps);
 	assert.equal(undone.body, "Done. That answer is gone.");
 	assert.deepEqual(await stateOf(ME, action, deps), before);
+	store.set(T, { kind: null, note: "only words" });
+	const wordsOnly = await stateOf(ME, action, deps);
+	const again = await apply(
+		ME,
+		action,
+		{ title: "Wolt · 4 890 Ft · today", detail: "Planned it" },
+		deps,
+	);
+	assert.deepEqual(again.undo, {
+		type: "purchase_context",
+		transactionId: T,
+		kind: null,
+		note: "only words",
+	});
+	assert.ok(again.undo);
+	assert.ok((await apply(ME, again.undo, null, deps)).ok);
+	assert.deepEqual(await stateOf(ME, action, deps), wordsOnly);
+});
+
+test("undoing a kind keeps the words the purchase had before", {
+	skip,
+}, async () => {
+	await db.insert(purchaseContext).values({
+		transactionId: A1,
+		userId: ME,
+		kind: null,
+		note: "only words",
+		source: "card",
+		decidedBy: "user",
+	});
+	const action = {
+		type: "purchase_context",
+		transactionId: A1,
+		kind: "planned",
+		note: "planned it",
+	} as const;
+	const before = await stateOf(ME, action);
+	const applied = await apply(ME, action, {
+		title: "A purchase · 5 000 Ft · today",
+		detail: "Planned it",
+	});
+	assert.ok(applied.ok && applied.undo);
+	assert.deepEqual(await stateOf(ME, action), {
+		kind: "planned",
+		note: "planned it",
+	});
+	assert.ok((await apply(ME, applied.undo, null)).ok);
+	assert.deepEqual(await stateOf(ME, action), before);
 });
 
 test("pattern_answer: fine over a stored yes undoes back to yes; yes has no undo", async () => {

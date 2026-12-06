@@ -52,6 +52,7 @@ import { getUserGoals } from "../pause/goals";
 import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../purchase-context/rules";
 import {
 	deletePurchaseContext,
+	restorePurchaseContext,
 	savePurchaseContext,
 } from "../purchase-context/service";
 import { dayAfterAnswer } from "../review/after-answer";
@@ -86,6 +87,7 @@ type Context = { kind: PurchaseContextKind | null; note: string | null };
 export type ActionDeps = {
 	saveContext: typeof savePurchaseContext;
 	deleteContext: typeof deletePurchaseContext;
+	restoreContext: typeof restorePurchaseContext;
 	context: (userId: string, transactionId: string) => Promise<Context | null>;
 	dayAfter: typeof dayAfterAnswer;
 	now: () => Date;
@@ -113,6 +115,7 @@ function withDefaults(deps: Partial<ActionDeps>): ActionDeps {
 	return {
 		saveContext: savePurchaseContext,
 		deleteContext: deletePurchaseContext,
+		restoreContext: restorePurchaseContext,
 		context: async (userId, transactionId) =>
 			(await db.query.purchaseContext.findFirst({
 				columns: { kind: true, note: true },
@@ -453,7 +456,10 @@ export async function applyAction(
 				note: was?.note ?? null,
 			};
 			if (action.kind === null) {
-				const removed = await d.deleteContext(userId, action.transactionId);
+				const note = action.note?.trim();
+				const removed = note
+					? await d.restoreContext(userId, action.transactionId, note)
+					: await d.deleteContext(userId, action.transactionId);
 				if (!removed.ok)
 					return fail(
 						removed.status === 400
@@ -541,11 +547,8 @@ export async function applyAction(
 				action.verdict === "fine" ||
 				action.verdict === "none";
 			const was = back
-				? await d.patterns(userId).then(
-						(rows) =>
-							rows.find((r) => r.id === action.patternId)?.verdict ?? "none",
-						() => null,
-					)
+				? ((await d.patterns(userId)).find((r) => r.id === action.patternId)
+						?.verdict ?? "none")
 				: null;
 			const undo: MoosaAction | null =
 				was && was !== "not_me"
@@ -828,6 +831,8 @@ export async function applyAction(
 				.from(transactions)
 				.where(and(mine, eq(transactions.source, "manual")));
 			if (!row) return fail(PURCHASE_GONE);
+			const splits = await splitsOf(userId, action.transactionId);
+			for (const s of splits) await removeSplit(userId, s.id);
 			const [title, context, purpose] = await Promise.all([
 				paymentTitle(userId, "out", action.transactionId, today),
 				d.context(userId, action.transactionId),
@@ -838,7 +843,11 @@ export async function applyAction(
 				.where(mine)
 				.returning({ id: transactions.id });
 			if (!gone) return fail(PURCHASE_GONE);
-			const lost = context !== null || purpose?.note || purpose?.group;
+			const lost =
+				context !== null ||
+				purpose?.note ||
+				purpose?.group ||
+				splits.length > 0;
 			return {
 				ok: true,
 				body: `Removed ${title}.${lost ? " Its answers went with it." : ""}`,
