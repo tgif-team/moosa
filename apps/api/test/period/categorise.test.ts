@@ -114,3 +114,12 @@ test("at most 12 unknown shops go to the model", async () => {
 	);
 	assert.equal(calls, 12);
 });
+
+test("Bolt the ride app is transport; a shop called a bolt is not (#317)", () => {
+	assert.equal(categoryByWords("Bolt"), "transport");
+	assert.equal(categoryByWords("BOLT.EU/O/2512061234"), "transport");
+	assert.equal(categoryByWords("Bolt Operations OU"), "transport");
+	assert.equal(categoryByWords("Bolt Food"), "delivery");
+	assert.equal(categoryByWords("Okos Bolt Kft"), null);
+	assert.equal(categoryByWords("Sarki Bolt"), null);
+});
