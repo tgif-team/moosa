@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import {
 	BalanceAfter,
 	CategoryEditor,
+	HeroTitle,
 	MoneyInDetail,
 	ThatDay,
 } from "@/components/money/feed/DetailParts";
@@ -107,17 +108,11 @@ function TransactionDetail({ id }: { id: string }) {
 			hero={
 				<Hero height={HERO_HEIGHT * (failed ? 0.3 : 0.6)}>
 					<BackButton onDark />
-					<Text
-						variant="title"
-						tone="onDark"
-						accessibilityRole="header"
-						numberOfLines={2}
-						style={styles.title}
-					>
+					<HeroTitle item={detail?.item}>
 						{purchase
 							? (purchase.merchantName ?? purchase.merchantRaw)
 							: "Purchase"}
-					</Text>
+					</HeroTitle>
 					{amount ? (
 						<BigNumber value={amount.value} unit={amount.unit} onDark />
 					) : query.isPending ? (
@@ -346,7 +341,6 @@ function TransactionDetail({ id }: { id: string }) {
 }
 
 const styles = StyleSheet.create({
-	title: { marginTop: space.xxl, marginBottom: space.sm },
 	when: { marginTop: space.sm },
 	moment: { gap: space.md },
 	chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },

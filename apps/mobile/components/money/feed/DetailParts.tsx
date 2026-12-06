@@ -1,4 +1,4 @@
-import { CATEGORY_LABELS, type FeedDetail } from "@moosa/shared";
+import { CATEGORY_LABELS, type FeedDetail, type FeedItem } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -9,6 +9,7 @@ import {
 	Card,
 	CategoryIcon,
 	Hero,
+	MerchantMark,
 	Screen,
 	Section,
 	Text,
@@ -171,6 +172,42 @@ export function ThatDay({ detail }: { detail: FeedDetail }) {
 }
 
 /**
+ * A detail screen's title with who is on the other side (#308): the shop's
+ * logo or initials beside the name, like a bank app's transaction sheet.
+ */
+export function HeroTitle({
+	item,
+	children,
+}: {
+	item: FeedItem | undefined;
+	children: string;
+}) {
+	return (
+		<View style={styles.heroTitle}>
+			{item ? (
+				<MerchantMark
+					logo={item.logo}
+					initials={item.initials}
+					category={item.category}
+					kind={item.kind}
+					person={item.person}
+					size={48}
+				/>
+			) : null}
+			<Text
+				variant="title"
+				tone="onDark"
+				accessibilityRole="header"
+				numberOfLines={2}
+				style={styles.titleText}
+			>
+				{children}
+			</Text>
+		</View>
+	);
+}
+
+/**
  * Money in has no purchase behind it: its own simpler screen, with who sent
  * it, the balance after, and the day around it.
  */
@@ -192,14 +229,7 @@ export function MoneyInDetail({ id }: { id: string }) {
 			hero={
 				<Hero height={HERO_HEIGHT * 0.6}>
 					<BackButton onDark />
-					<Text
-						variant="title"
-						tone="onDark"
-						accessibilityRole="header"
-						style={styles.title}
-					>
-						{item?.title ?? "Money in"}
-					</Text>
+					<HeroTitle item={item}>{item?.title ?? "Money in"}</HeroTitle>
 					{amount ? (
 						<BigNumber value={`+${amount.value}`} unit={amount.unit} onDark />
 					) : (
@@ -227,7 +257,14 @@ export function MoneyInDetail({ id }: { id: string }) {
 }
 
 const styles = StyleSheet.create({
-	title: { marginTop: space.xxl, marginBottom: space.sm },
+	heroTitle: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: space.md,
+		marginTop: space.xxl,
+		marginBottom: space.sm,
+	},
+	titleText: { flex: 1 },
 	editor: { gap: space.md },
 	current: { flexDirection: "row", alignItems: "center", gap: space.md },
 	flex: { flex: 1, gap: 2 },
