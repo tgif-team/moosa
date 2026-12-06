@@ -245,7 +245,7 @@ function todayLine(pack: AskPack): string | null {
 	if (l) {
 		const subject = subjectOf(l);
 		const left = l.overBy
-			? `${subject} is already ${amount(l.overBy, l.currency)} past ${thisPeriod(l.period)} limit`
+			? `${subject} is ${amount(l.overBy, l.currency)} past ${thisPeriod(l.period)} limit`
 			: `${amount(l.leftInPeriod, l.currency)} left for ${subject} ${leftIn(l.period)}`;
 		const perDay =
 			!l.overBy && l.period !== "day" && Number(l.todayRoom) > 0
