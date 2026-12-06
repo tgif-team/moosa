@@ -53,6 +53,8 @@ test("each help is the engine's own score without that purchase", () => {
 		counted.map((c) => c.key),
 	);
 	const helps = out.parts.flatMap((p) => (p.help ? [p.help] : []));
+	const named = helps.map((h) => h.transactionId);
+	assert.equal(new Set(named).size, named.length, "each purchase once");
 	assert.ok(helps.length > 0, "the persona's yesterday has something to gain");
 	for (const h of helps) {
 		const again = computeDailyReview({

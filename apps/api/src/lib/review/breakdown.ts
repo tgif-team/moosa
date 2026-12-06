@@ -5,7 +5,7 @@ import type {
 	Transaction,
 } from "@moosa/shared";
 import { formatMoney } from "../money";
-import { computeDailyReview } from "../score/index";
+import { computeDailyReview, NEUTRAL } from "../score/index";
 import { merchantWords } from "../score/insight";
 import type { ScoreInput } from "../score/types";
 import { REVIEW_TIME_ZONE } from "./load";
@@ -68,6 +68,10 @@ export function breakdownFor(
 	};
 	const partOf = (r: DailyReview, key: ContributorKey) =>
 		r.contributors.find((c) => c.key === key)?.value ?? null;
+	type Help = NonNullable<BreakdownResponse["parts"][number]["help"]>;
+	// Every purchase worth a point, under every part it sits behind.
+	const found = new Map<ContributorKey, (Help & { lift: number })[]>();
+	const home = new Map<string, { key: ContributorKey; lift: number }>();
 	for (const c of base.contributors) {
 		if (c.value === null) continue;
 		const ids = [...new Set(c.transactionIds)]
@@ -77,22 +81,47 @@ export function breakdownFor(
 					Number(byId.get(b)?.money.amount) - Number(byId.get(a)?.money.amount),
 			)
 			.slice(0, TRIES_PER_PART);
-		let best: BreakdownResponse["parts"][number]["help"] = null;
+		const list: (Help & { lift: number })[] = [];
 		for (const id of ids) {
 			const r = without(id);
 			if (r.score === null) continue;
 			const gain = r.score - base.score;
-			if (gain < 1 || (best && gain <= best.gain)) continue;
+			if (gain < 1) continue;
+			const partValue = partOf(r, c.key);
+			// How much this part itself moves; a part that empties counts as typical.
+			const lift = (partValue ?? NEUTRAL) - c.value;
 			const t = byId.get(id) as Transaction;
-			best = {
+			list.push({
 				transactionId: id,
 				text: helpSentence(t, r.score, gain),
 				dayScore: r.score,
 				gain,
-				partValue: partOf(r, c.key),
-			};
+				partValue,
+				lift,
+			});
+			const was = home.get(id);
+			if (!was || lift > was.lift) home.set(id, { key: c.key, lift });
 		}
-		parts.push({ key: c.key, help: best });
+		found.set(c.key, list);
+	}
+	// One purchase is named once: under the part it moves most.
+	for (const c of base.contributors) {
+		if (c.value === null) continue;
+		const best = (found.get(c.key) ?? [])
+			.filter((h) => home.get(h.transactionId)?.key === c.key)
+			.sort((a, b) => b.gain - a.gain)[0];
+		parts.push({
+			key: c.key,
+			help: best
+				? {
+						transactionId: best.transactionId,
+						text: best.text,
+						dayScore: best.dayScore,
+						gain: best.gain,
+						partValue: best.partValue,
+					}
+				: null,
+		});
 	}
 	return { date: input.date, parts };
 }
