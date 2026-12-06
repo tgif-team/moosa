@@ -597,7 +597,7 @@ export type AskDeps = {
 
 export type ViewedRow = PurchaseRow & { said: PackPurchase["said"] };
 
-async function findPurchase(
+export async function findPurchase(
 	userId: string,
 	transactionId: string,
 ): Promise<ViewedRow | null> {
@@ -742,7 +742,7 @@ async function patternsOrNone(userId: string) {
 	}
 }
 
-async function loadPack(userId: string, at: Date): Promise<Loaded> {
+export async function loadPack(userId: string, at: Date): Promise<Loaded> {
 	const date = defaultReviewDate(at);
 	const [now, range, habits, goals, recent, patterns, money, privacy] =
 		await Promise.all([

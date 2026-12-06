@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 // What Moosa is told you were looking at when you opened it (#236). Each
 // screen names itself while it is focused; the Moosa button reads the newest
@@ -12,9 +12,27 @@ export type { MoosaScreen, MoosaViewing } from "./moosa-viewing";
 export { viewingFrom } from "./moosa-viewing";
 
 let current: MoosaViewing | null = null;
+const listeners = new Set<() => void>();
 
 export function currentViewing(): MoosaViewing | null {
 	return current;
+}
+
+function setCurrent(next: MoosaViewing | null) {
+	if (JSON.stringify(next) === JSON.stringify(current)) return;
+	current = next;
+	for (const l of listeners) l();
+}
+
+/** The context on screen, re-rendering when it changes (the dock's line). */
+export function useCurrentViewing(): MoosaViewing | null {
+	return useSyncExternalStore(
+		(l) => {
+			listeners.add(l);
+			return () => listeners.delete(l);
+		},
+		() => current,
+	);
 }
 
 /** While this screen is focused, Moosa opens knowing it. */
@@ -22,7 +40,7 @@ export function useMoosaContext(viewing: MoosaViewing | null) {
 	const key = viewing ? JSON.stringify(viewing) : "";
 	useFocusEffect(
 		useCallback(() => {
-			current = key ? (JSON.parse(key) as MoosaViewing) : null;
+			setCurrent(key ? (JSON.parse(key) as MoosaViewing) : null);
 		}, [key]),
 	);
 }

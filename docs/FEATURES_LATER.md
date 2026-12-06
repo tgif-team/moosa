@@ -60,7 +60,7 @@ This file is a running list. Any new idea goes through the same three questions:
 | 5 Dec | Morning check-in (#66) follow-ups: a one-line "Yesterday" summary under the hero's number on the first open of the day; the check-in mood in the onboarding consent wording; the mood as a hint for the `rough_day` answer (docs/SCORE.md) | Tier 3, no issue yet (issue freeze). Logged by #66 |
 | 5 Dec | A saving goal keeps its purpose and its weekly or monthly rhythm on the goal card: "15000 a week for car maintenance" now reads "Car maintenance fund, every week" under "15 000 Ft by 12 December 2026" | Issue #133, branch `feat/133-goal-purpose`. The model only says whether the amount is weekly or monthly; code sets the first date and writes the words into the goal's existing short line, so there is no database or app change. Not done: the recurring goal itself and the wording edge cases (new issue #226), and the screens that show a saving goal without its purpose (new issue #227) |
 | 5 Dec | A test bank on our own server, with seeded purchases, for accounts without real bank access, instead of Enable Banking's sandbox | Built: `apps/api/src/lib/bank/demo.ts` |
-| 6 Dec | One navigation (#236): a one-line AI summary strip above the Moosa button on some screens (Whoop-style), and one "+" to add a cash purchase or a note about your day | Tier 1 L30 and L31, owner Péter. Not built in #236; see `docs/NAVIGATION.md` |
+| 6 Dec | One navigation (#236): a one-line AI summary strip above the Moosa button on some screens (Whoop-style), and one "+" to add a cash purchase or a note about your day | First parked as L30/L31, then built in #236 the same day (orchestrator: part of the exit gate). See `docs/NAVIGATION.md` |
 
 ## Tier 1: makes the demo much stronger
 
@@ -77,8 +77,6 @@ This file is a running list. Any new idea goes through the same three questions:
 | L27 | Morning story | On the first open of the day, a full-screen sequence: the score reveal, settle the day, the check-in, done. Reuses the parts from #101. | Needs #105, #107 and #66. Considered and set aside in #101 as too large before the freeze. |
 | L28 | Settled days in the week strip | Each day of the 7-day line shows whether it was settled, with a count ("5 of 7 settled this week"), never a streak that breaks. | Needs #69 and a settled flag per day from the server (#102 explains why there is none). |
 | L26 | Ask a friend | When MoosPause stops a purchase at checkout, the user can tap to ask a friend whether to go ahead. | Needs friend accounts and a friend picker, which the app doesn't have; nice to have, not essential. Noted with #81 in the routing log. |
-| L30 | Moosa's one-line summary | On some screens, a short dismissible strip above the Moosa button says one relevant thing about that screen ("Your late Fridays again left the week over its limit"). Tapping it opens Moosa about it. | Owner Péter. The strip must never cover content; Today (#237) and Your days (#239) are the first places. From #236. |
-| L31 | One place to add things | A "+" that adds a cash purchase, a note about your day, or anything else Moosa should know. | Owner Péter. Needs an API to add a purchase by hand first. From #236. |
 
 ## Tier 2: real data instead of seeded
 

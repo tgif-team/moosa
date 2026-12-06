@@ -7,7 +7,7 @@ import {
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, Hero, Text } from "@/components/ui";
+import { BackButton, Button, Hero, Text } from "@/components/ui";
 import { base, space } from "@/lib/theme";
 import { useFieldScroller, useKeyboardHeight } from "./keyboard";
 import { ProgressDots } from "./ProgressDots";
@@ -81,7 +81,7 @@ export function StepScreen({
 				<Hero height={0}>
 					<View style={[styles.top, typing && styles.topCompact]}>
 						<View style={styles.side}>
-							{onBack ? <HeroLink label="Back" onPress={onBack} /> : null}
+							{onBack ? <BackButton onDark onPress={onBack} /> : null}
 						</View>
 						{progress ? <ProgressDots {...progress} /> : null}
 						<View style={[styles.side, styles.end]}>

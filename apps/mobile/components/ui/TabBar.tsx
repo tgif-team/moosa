@@ -1,10 +1,15 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tap } from "@/lib/haptics";
-import type { MoosaScreen, MoosaViewing } from "@/lib/moosa-context";
+import {
+	type MoosaScreen,
+	type MoosaViewing,
+	useCurrentViewing,
+} from "@/lib/moosa-context";
 import { base, colors, space, TAB_BAR_HEIGHT } from "@/lib/theme";
 import { Icon, type IconName } from "./Icon";
 import { MoosaButton } from "./MoosaButton";
+import { MoosaStrip } from "./MoosaStrip";
 import { Text } from "./Text";
 
 // Typed structurally so it fits expo-router's <Tabs tabBar={...}> without
@@ -53,6 +58,13 @@ const TAB_CONTEXT: Record<
 // the same corner as on every opened screen.
 export function TabBar({ state, descriptors, navigateToTab }: TabBarProps) {
 	const insets = useSafeAreaInsets();
+	const tab = TAB_CONTEXT[state.routes[state.index]?.name ?? ""];
+	const now = useCurrentViewing();
+	// What the tab is about: its screen's own context, or the tab's default.
+	const viewing =
+		tab && now && tab.accepts.includes(now.screen)
+			? now
+			: (tab?.viewing ?? null);
 	return (
 		<View
 			style={[
@@ -60,51 +72,54 @@ export function TabBar({ state, descriptors, navigateToTab }: TabBarProps) {
 				{ paddingBottom: Math.max(insets.bottom - space.sm, 0) + space.sm },
 			]}
 		>
-			<View accessibilityRole="tablist" style={[base.pill, styles.bar]}>
-				{state.routes.map((route, i) => {
-					const active = i === state.index;
-					const title = descriptors[route.key]?.options.title ?? route.name;
-					const color = active ? colors.text : colors.onDarkFaint;
-					return (
-						<Pressable
-							key={route.key}
-							accessibilityRole="tab"
-							accessibilityLabel={title}
-							accessibilityState={{ selected: active }}
-							onPress={() => {
-								if (active) return;
-								tap();
-								navigateToTab(route.key);
-							}}
-							style={({ pressed }) => [
-								styles.item,
-								active && styles.activeItem,
-								pressed && !active && styles.pressed,
-							]}
-						>
-							{ICONS[route.name] ? (
-								<Icon
-									name={ICONS[route.name]}
-									size={18}
-									weight={active ? "semibold" : "medium"}
-									color={color}
-								/>
-							) : null}
-							<Text
-								variant="tag"
-								numberOfLines={1}
-								// The bar has a fixed height: let the label grow a little, not
-								// until it is cut off.
-								maxFontSizeMultiplier={1.2}
-								style={{ color }}
+			<MoosaStrip viewing={viewing} />
+			<View style={styles.row}>
+				<View accessibilityRole="tablist" style={[base.pill, styles.bar]}>
+					{state.routes.map((route, i) => {
+						const active = i === state.index;
+						const title = descriptors[route.key]?.options.title ?? route.name;
+						const color = active ? colors.text : colors.onDarkFaint;
+						return (
+							<Pressable
+								key={route.key}
+								accessibilityRole="tab"
+								accessibilityLabel={title}
+								accessibilityState={{ selected: active }}
+								onPress={() => {
+									if (active) return;
+									tap();
+									navigateToTab(route.key);
+								}}
+								style={({ pressed }) => [
+									styles.item,
+									active && styles.activeItem,
+									pressed && !active && styles.pressed,
+								]}
 							>
-								{title}
-							</Text>
-						</Pressable>
-					);
-				})}
+								{ICONS[route.name] ? (
+									<Icon
+										name={ICONS[route.name]}
+										size={18}
+										weight={active ? "semibold" : "medium"}
+										color={color}
+									/>
+								) : null}
+								<Text
+									variant="tag"
+									numberOfLines={1}
+									// The bar has a fixed height: let the label grow a little, not
+									// until it is cut off.
+									maxFontSizeMultiplier={1.2}
+									style={{ color }}
+								>
+									{title}
+								</Text>
+							</Pressable>
+						);
+					})}
+				</View>
+				<MoosaButton tab={tab} />
 			</View>
-			<MoosaButton tab={TAB_CONTEXT[state.routes[state.index]?.name ?? ""]} />
 		</View>
 	);
 }
@@ -113,13 +128,12 @@ const ITEM_RADIUS = (TAB_BAR_HEIGHT - space.sm * 2) / 2;
 
 const styles = StyleSheet.create({
 	dock: {
-		flexDirection: "row",
-		alignItems: "center",
-		gap: space.md,
+		gap: space.sm,
 		paddingTop: space.sm,
 		paddingHorizontal: space.screen,
 		backgroundColor: colors.bg,
 	},
+	row: { flexDirection: "row", alignItems: "center", gap: space.md },
 	bar: {
 		flex: 1,
 		height: TAB_BAR_HEIGHT,

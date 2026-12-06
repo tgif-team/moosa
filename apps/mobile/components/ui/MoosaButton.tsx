@@ -6,10 +6,12 @@ import {
 	type MoosaScreen,
 	type MoosaViewing,
 	openMoosa,
+	useCurrentViewing,
 } from "@/lib/moosa-context";
 import { colors, space, TAB_BAR_HEIGHT } from "@/lib/theme";
 import { SPARK } from "./glass";
 import { Icon } from "./Icon";
+import { MoosaStrip } from "./MoosaStrip";
 
 // The way to Moosa, bottom right on every screen (#236): a round button in
 // the lilac to peach of your own messages, the same spark the chat uses. It
@@ -46,6 +48,7 @@ export function MoosaButton({
 // same place as on the tabs. It sits under the page, never over it.
 export function Dock() {
 	const insets = useSafeAreaInsets();
+	const viewing = useCurrentViewing();
 	return (
 		<View
 			style={[
@@ -53,6 +56,9 @@ export function Dock() {
 				{ paddingBottom: Math.max(insets.bottom - space.sm, 0) + space.sm },
 			]}
 		>
+			<View style={styles.stripSlot}>
+				<MoosaStrip viewing={viewing} />
+			</View>
 			<MoosaButton />
 		</View>
 	);
@@ -74,8 +80,11 @@ const styles = StyleSheet.create({
 		elevation: 6,
 	},
 	pressed: { transform: [{ scale: 0.94 }] },
+	stripSlot: { flex: 1, justifyContent: "center" },
 	dock: {
 		flexDirection: "row",
+		alignItems: "center",
+		gap: space.md,
 		justifyContent: "flex-end",
 		paddingTop: space.sm,
 		paddingHorizontal: space.screen,

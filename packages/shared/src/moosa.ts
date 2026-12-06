@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { dateTimeSchema, idSchema, moneySchema } from "./common";
-import { createGoalSchema } from "./goal";
+import { type CreateGoal, createGoalSchema } from "./goal";
 import { purchaseContextKindSchema } from "./purchase-context";
 
 export const MOOSA_SENDER_ID = "moosa";
@@ -141,10 +141,31 @@ export type MoosaProposal = z.infer<typeof moosaProposalSchema>;
 
 export type MoosaCard = Omit<MoosaProposal, "type" | "asked">;
 
+/**
+ * The user's tap on a card. On a goal_add or goal_update card the app may send
+ * the goal as the user edited it. `goal` is checked by the server, not here,
+ * so a confirm with an unfinished edit is still a confirm (and is refused
+ * calmly) instead of being read as a question.
+ */
 export const moosaConfirmSchema = z.object({
 	type: z.literal("confirm"),
 	seq: z.number().int().nonnegative(),
+	goal: z.unknown().optional(),
 });
+
+export type MoosaConfirm = {
+	type: "confirm";
+	seq: number;
+	goal?: CreateGoal;
+};
+
+/** The confirm message the app sends; `goal` only when the user edited it. */
+export function confirmMessage(seq: number, goal?: CreateGoal | null): string {
+	const m: MoosaConfirm = goal
+		? { type: "confirm", seq, goal }
+		: { type: "confirm", seq };
+	return JSON.stringify(m);
+}
 
 export const moosaResultSchema = z.object({
 	type: z.literal("result"),
