@@ -21,6 +21,7 @@ import { settled } from "@/lib/haptics";
 import { useMoosaContext } from "@/lib/moosa-context";
 import { dayTitle } from "@/lib/period-dates";
 import { colors, HERO_HEIGHT, radius, space } from "@/lib/theme";
+import { HistoryCard } from "../sort/HistoryCard";
 import { FeedRow } from "./FeedRow";
 
 /** The categories a purchase can be put in, in the order people think of them. */
@@ -253,7 +254,7 @@ export function MoneyInDetail({ id }: { id: string }) {
 					<Card>
 						<CategoryEditor detail={detail} />
 					</Card>
-					<ThatDay detail={detail} />
+					<HistoryCard counterparty={item?.key ?? null} current={id} />
 				</>
 			) : null}
 		</Screen>
