@@ -56,6 +56,7 @@ import {
 	recentFor,
 } from "./purchases";
 import {
+	adviceLike,
 	askedPeriod,
 	buildReport,
 	chipsFor,
@@ -855,9 +856,16 @@ function lookupPeriod(
 	today: string,
 ): AskedPeriod {
 	let end = to && ISO.test(to) && to <= today ? to : today;
-	let start = from && ISO.test(from) ? from : addDays(end, -29);
+	let start =
+		from && ISO.test(from) && from <= today ? from : addDays(end, -29);
 	if (start > end) [start, end] = [end, start];
-	const month = start.endsWith("-01") && start.slice(0, 7) === end.slice(0, 7);
+	// A month only when it is the whole month (or runs to today), so "usual"
+	// compares like with like.
+	const lastDay = addDays(`${addDays(start, 31).slice(0, 8)}01`, -1);
+	const month =
+		start.endsWith("-01") &&
+		start.slice(0, 7) === end.slice(0, 7) &&
+		(end === lastDay || end === today);
 	return {
 		kind: start === end ? "day" : month ? "month" : "range",
 		from: start,
@@ -895,6 +903,7 @@ export async function answerFor(
 	const own =
 		ownDataQuestion(question, today) ||
 		(lastAsked !== undefined &&
+			!adviceLike(question) &&
 			ownDataQuestion(lastAsked, today) &&
 			(periodFromWords(question, today) !== null || question.length <= 40));
 	const [answers, loaded, data] = await Promise.all([

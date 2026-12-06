@@ -242,7 +242,8 @@ function dayContext(f: DayFacts | undefined, calendar: boolean) {
 	if (f.feel) out.feel = f.feel;
 	if (f.tags?.length) out.tags = f.tags;
 	if (f.score !== undefined) out.score = f.score;
-	if (f.reasons?.length) out.scoreReasons = f.reasons;
+	// A score reason can name the calendar ("Booked until 19:00").
+	if (calendar && f.reasons?.length) out.scoreReasons = f.reasons;
 	return Object.keys(out).length ? out : undefined;
 }
 
@@ -254,7 +255,10 @@ function vsWords(
 	than: string,
 ): string {
 	const diff = now - before;
-	if (before > 0 && Math.abs(diff) < before * 0.1)
+	if (
+		(before > 0 && Math.abs(diff) < before * 0.1) ||
+		(now === 0 && before === 0)
+	)
 		return lang === "hu"
 			? `nagyjából annyi, mint ${than}`
 			: `about the same as ${than}`;
@@ -277,7 +281,13 @@ const periodName = (p: Period, today: string, lang: Lang) => {
 					: rangeWords(p.from, p.to);
 		return label;
 	}
-	return rangeWords(p.from, p.to);
+	// Another year is named, so "November 2025" never reads as this one.
+	const year = today.slice(0, 4);
+	const words = rangeWords(p.from, p.to);
+	if (p.from.slice(0, 4) === year && p.to.slice(0, 4) === year) return words;
+	return p.from.slice(0, 4) === p.to.slice(0, 4)
+		? `${words} ${p.to.slice(0, 4)}`
+		: `${rangeWords(p.from, p.from)} ${p.from.slice(0, 4)} – ${rangeWords(p.to, p.to)} ${p.to.slice(0, 4)}`;
 };
 
 /** The period's money in facts, ready for the model and the template. */
@@ -289,7 +299,10 @@ export function buildReport(
 	const { today, lang } = o;
 	const calendar = o.calendar !== false;
 	const range = periodName(asked, today, lang);
-	const all = data.rows.filter((r) => !r.fixedCost);
+	// A habit's situation can come from the calendar ("long Fridays").
+	const all = data.rows
+		.filter((r) => !r.fixedCost)
+		.map((r) => (calendar || !r.pattern ? r : { ...r, pattern: null }));
 	const inPeriod = all.filter((r) => within(r, asked));
 	const bills = data.rows.filter((r) => r.fixedCost && within(r, asked));
 	const currency = mainCurrency(inPeriod.length ? inPeriod : all);
@@ -466,8 +479,8 @@ export function buildReport(
 				const b = sum(cRows.filter((r) => r.category === key));
 				return {
 					category: catName(key, lang),
-					[range]: money(a, currency),
-					[cName]: money(b, currency),
+					asked: money(a, currency),
+					compared: money(b, currency),
 					vs: vsWords(a, b, currency, lang, cName),
 				};
 			}),
@@ -744,15 +757,24 @@ export function focusIn(question: string, rows: ReportRow[]): Focus | null {
 const ADVICE =
 	/\b(invest\w*|stocks?|shares|crypto\w*|bitcoin|loans?|mortgage|credit cards?|insurance|befektet\w*|hitel\w*|kolcson\w*|reszveny\w*|kripto\w*|biztositas\w*)\b/;
 
+/** Asks for advice or what to do ("should I buy…", investing, loans). */
+export function adviceLike(question: string): boolean {
+	const q = foldText(question);
+	return (
+		ADVICE.test(q) ||
+		/\b(should i|what should i|which .* should i|is it worth|worth it|recommend\w*|erdemes|ajanl\w*|vegyem|vegyek)\b/.test(
+			q,
+		)
+	);
+}
+
 /**
  * #224: the question is plainly about the user's own money or days, so no
  * topic check may turn it away.
  */
 export function ownDataQuestion(question: string, today: string): boolean {
 	const q = foldText(question);
-	if (ADVICE.test(q)) return false;
-	if (/\b(should i buy|which .* should i buy|what should i buy)\b/.test(q))
-		return false;
+	if (adviceLike(question)) return false;
 	const money =
 		/\b(spen[dt]\w*|spending|bought|buy\w*|purchas\w*|money|categor\w*|shops?|impulse\w*|expens\w*|costs?|order\w*|paid|pay\w*|budget|bills?|score\w*|days?|week|month|habits?|treats?)\b|kolt\w*|vasarl\w*|vettem|penz\w*|kategori\w*|rendel\w*|fizet\w*|impulz\w*|szokas\w*/;
 	const mine =

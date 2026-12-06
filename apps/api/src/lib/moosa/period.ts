@@ -38,7 +38,8 @@ const fold = (s: string) =>
 const MONTH_WORDS: [RegExp, number][] = [
 	[/\b(january|jan|januar\w*)\b/, 1],
 	[/\b(february|feb|februar\w*)\b/, 2],
-	[/\b(march|mar|marcius\w*|marc)\b/, 3],
+	// Not "mar": folded, the Hungarian "már" (already) reads the same.
+	[/\b(march|marcius\w*)\b/, 3],
 	[/\b(april|apr|aprilis\w*)\b/, 4],
 	// "may" is mostly a verb: only "in May", "May 2026" or "May 3" name it.
 	[/\b(in may|may \d{1,4}|majus\w*)\b/, 5],
@@ -237,7 +238,7 @@ export function periodFromWords(
 			"couple of": 2,
 			few: 3,
 		};
-		const n = words[span[1] as string] ?? Number(span[1]);
+		const n = Math.max(1, words[span[1] as string] ?? Number(span[1]));
 		const unit = span[2] as string;
 		const days = /^(day|nap)/.test(unit)
 			? n
