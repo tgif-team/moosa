@@ -99,3 +99,16 @@ export function askLine(dayLabel: string, score: number): string {
 			: dayLabel;
 	return `Why did ${day} score ${score}, and what could I do differently?`;
 }
+
+/**
+ * #258 (via #265): answers given after the day settled don't move its
+ * score. `lateAnswers` lands on the review with feat/265-teach-deck; read
+ * as a count or a list, so this works before and after that merge.
+ */
+export function lateLine(review: unknown): string | null {
+	const late = (review as { lateAnswers?: unknown } | null)?.lateAnswers;
+	const n =
+		typeof late === "number" ? late : Array.isArray(late) ? late.length : 0;
+	if (n <= 0) return null;
+	return `${n} answer${n === 1 ? "" : "s"} came later, so this day's score stays as it was.`;
+}

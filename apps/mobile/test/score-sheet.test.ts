@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	askLine,
+	lateLine,
 	satOut,
 	sheetParts,
 	sheetTitle,
@@ -47,5 +48,17 @@ test("titles and the question to Moosa read naturally", () => {
 	assert.equal(
 		askLine("Yesterday", 54),
 		"Why did yesterday score 54, and what could I do differently?",
+	);
+});
+
+test("late answers keep the day's score, said once", () => {
+	assert.equal(lateLine({}), null);
+	assert.equal(
+		lateLine({ lateAnswers: 1 }),
+		"1 answer came later, so this day's score stays as it was.",
+	);
+	assert.equal(
+		lateLine({ lateAnswers: [{}, {}] }),
+		"2 answers came later, so this day's score stays as it was.",
 	);
 });

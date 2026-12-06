@@ -31,6 +31,7 @@ import { dayFrom, useReviewToday } from "@/lib/review";
 import {
 	askLine,
 	helpFor,
+	lateLine,
 	satOut,
 	sheetParts,
 	sheetTitle,
@@ -169,6 +170,9 @@ export default function ScoreSheet() {
 							</View>
 						);
 					})}
+					{lateLine(review) ? (
+						<Text variant="label">{lateLine(review)}</Text>
+					) : null}
 					{out.map((line) => (
 						<Text key={line} variant="label">
 							{line}

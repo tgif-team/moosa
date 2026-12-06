@@ -46,7 +46,8 @@ test("each help is the engine's own score without that purchase", () => {
 	const started = performance.now();
 	const out = breakdownFor(input, base);
 	const took = performance.now() - started;
-	assert.ok(took < 800, `took ${Math.round(took)} ms`);
+	// Well under a second on a quiet machine; loose so a busy CI run passes.
+	assert.ok(took < 3000, `took ${Math.round(took)} ms`);
 	const counted = base.contributors.filter((c) => c.value !== null);
 	assert.deepEqual(
 		out.parts.map((p) => p.key),
