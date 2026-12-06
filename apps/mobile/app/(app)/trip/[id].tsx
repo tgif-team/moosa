@@ -34,6 +34,7 @@ import {
 } from "@/lib/trips";
 import {
 	biggestGap,
+	costLabel,
 	goalEffect,
 	KIND_ICON,
 	monthLine,
@@ -64,7 +65,10 @@ export default function TripScreen() {
 	const failed = !trip && query.isError;
 	const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
 	const figure = trip
-		? splitMoney({ amount: String(trip.forecast), currency: trip.currency })
+		? splitMoney({
+				amount: String(trip.phase === "ahead" ? trip.forecast : trip.spent),
+				currency: trip.currency,
+			})
 		: null;
 
 	return (
@@ -102,9 +106,14 @@ export default function TripScreen() {
 							{figure ? (
 								<View style={styles.heroFigure}>
 									<Text variant="label" tone="onDarkMuted">
-										Could cost about
+										{costLabel(trip.phase)}
 									</Text>
 									<BigNumber value={figure.value} unit={figure.unit} onDark />
+									{trip.phase === "after" ? (
+										<Text variant="label" tone="onDarkMuted">
+											{`Forecast ${tripMoney(trip.forecast, trip.currency)}`}
+										</Text>
+									) : null}
 								</View>
 							) : null}
 						</>

@@ -8,6 +8,7 @@ import { tap } from "@/lib/haptics";
 import { colors, radius, space, type } from "@/lib/theme";
 import {
 	bucketLine,
+	costLabel,
 	KIND_ICON,
 	share,
 	spentLine,
@@ -66,7 +67,7 @@ export function TripCard({
 	return (
 		<PressScale
 			accessibilityRole="button"
-			accessibilityLabel={`${trip.title}, ${tripSpan(trip)}, ${when}, ${ahead ? `about ${tripMoney(trip.forecast, trip.currency)}` : bar?.line}`}
+			accessibilityLabel={`${trip.title}, ${tripSpan(trip)}, ${when}, ${ahead ? `about ${tripMoney(trip.forecast, trip.currency)}` : `${costLabel(trip.phase)} ${tripMoney(trip.spent, trip.currency)}. ${bar?.line}`}`}
 			accessibilityHint="Opens the trip"
 			onPress={open}
 			style={styles.card}
@@ -96,7 +97,7 @@ export function TripCard({
 
 				<View style={styles.bottom}>
 					<Text variant="label" tone="onDarkMuted">
-						{ahead ? "Could cost about" : "Spent on the trip"}
+						{costLabel(trip.phase)}
 					</Text>
 					<Text
 						variant="figure"
