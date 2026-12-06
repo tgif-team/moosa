@@ -886,7 +886,14 @@ export async function answerFor(
 	const userTurns = history.filter((t) => t.from === "user").map((t) => t.text);
 	const { period } = askedPeriod(question, userTurns, today);
 	const range = dataRange(period, today);
-	const own = ownDataQuestion(question, today);
+	// A short follow-up ("and in October?", "why?") keeps the topic of the
+	// user's last question.
+	const lastAsked = userTurns.at(-1);
+	const own =
+		ownDataQuestion(question, today) ||
+		(lastAsked !== undefined &&
+			ownDataQuestion(lastAsked, today) &&
+			(periodFromWords(question, today) !== null || question.length <= 40));
 	const [answers, loaded, data] = await Promise.all([
 		topicSkipped
 			? topicFallback
@@ -952,7 +959,7 @@ export async function answerFor(
 	});
 	// #224 D9: the report's own answer, when the model can't give one.
 	const fromReport = () =>
-		own && report && (report.count > 0 || report.noData)
+		own && report
 			? out(clip(templateAnswer(report, lang)), "answered", "rules")
 			: null;
 	const { choice, confidence } = answers.topic;

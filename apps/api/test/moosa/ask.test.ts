@@ -783,7 +783,8 @@ test("a made-up claim is told what the data shows, not that it is off topic", as
 			action: NO_ACTION,
 		}),
 	});
-	assert.equal(await askMoosa("u1", "so?", earlier.deps, at, 2), ASK_FALLBACK);
+	const followUp = await askMoosa("u1", "so?", earlier.deps, at, 2);
+	assert.ok(!followUp?.includes("1000000"));
 });
 
 test("today gets a set reply with what was spent so far", async () => {
