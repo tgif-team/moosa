@@ -9,6 +9,7 @@ import {
 	type HabitClaim,
 	purchaseList,
 	purchasesInput,
+	shopName,
 } from "../src/lib/habits/claims";
 import type { HabitRow } from "../src/lib/habits/facts";
 import {
@@ -48,7 +49,7 @@ function eightWeeks(): HabitRow[] {
 		const day = addDays("2026-10-05", i);
 		const weekday = i % 7;
 		if (weekday === 6) rows.push(row(day, "6500", "delivery", "Wolt"));
-		if (weekday === 1) rows.push(row(day, "1290", "coffee", "Costa"));
+		if (weekday === 1) rows.push(row(day, "1290", "coffee", "Costa Coffee"));
 		if (i % 2 === 0) rows.push(row(day, "2400", "groceries", "Lidl"));
 		if (i % 10 === 3) rows.push(row(day, "5000", null, "Kiss Anna"));
 	}
@@ -92,7 +93,9 @@ test("the AI's list keeps the main currency and at most 400 purchases", () => {
 	const many = Array.from({ length: 450 }, (_, i) =>
 		row(addDays("2026-12-01", -Math.floor(i / 3)), "1000", "groceries", "Lidl"),
 	);
-	many.push(row("2026-12-02", "5", "coffee", "Costa", { currency: "EUR" }));
+	many.push(
+		row("2026-12-02", "5", "coffee", "Costa Coffee", { currency: "EUR" }),
+	);
 	const big = purchaseList(many);
 	assert.equal(big?.lines.length, 400);
 	assert.equal(big?.currency, "HUF");
@@ -115,7 +118,7 @@ test("a claim that holds is recounted and gets code-written evidence", () => {
 	// Off by one is a slip, not a wrong claim; the recount is what's shown.
 	const coffee = checkClaim(
 		claim({
-			match: { merchant: "Costa", category: "coffee", weekday: "tue" },
+			match: { merchant: "Costa Coffee", category: "coffee", weekday: "tue" },
 			among: { merchant: null, category: "coffee", weekday: null },
 			count: 7,
 			outOf: 10,
@@ -125,7 +128,7 @@ test("a claim that holds is recounted and gets code-written evidence", () => {
 	assert.ok(coffee.ok, coffee.ok ? "" : coffee.why);
 	assert.equal(
 		coffee.claim.evidence,
-		"8 of your 9 coffee purchases were at Costa on a Tuesday",
+		"8 of your 9 coffee purchases were at Costa Coffee on a Tuesday",
 	);
 
 	const count = checkClaim(
@@ -280,20 +283,20 @@ test("a pattern's quantifiers must be what the recount says", () => {
 	);
 	// 8 of 9 coffee purchases: "most" holds, "all" doesn't.
 	const costa = {
-		match: { merchant: "Costa", category: "coffee", weekday: "tue" },
+		match: { merchant: "Costa Coffee", category: "coffee", weekday: "tue" },
 		among: { merchant: null, category: "coffee", weekday: null },
 		count: 8,
 		outOf: 9,
 	} as const;
 	assert.ok(
 		guardPattern(
-			item("Most of your coffee is from Costa on a Tuesday.", costa),
+			item("Most of your coffee is from Costa Coffee on a Tuesday.", costa),
 			list,
 		),
 	);
 	assert.equal(
 		guardPattern(
-			item("All your coffee is from Costa on a Tuesday.", costa),
+			item("All your coffee is from Costa Coffee on a Tuesday.", costa),
 			list,
 		),
 		null,
@@ -332,19 +335,19 @@ test("patterns: at most two, never one already answered, never without the list"
 	});
 	const items = [
 		pattern("Wolt", "sun", "Sunday is your Wolt day."),
-		pattern("Costa", "tue", "Tuesday is your Costa day."),
+		pattern("Costa Coffee", "tue", "Tuesday is your Costa Coffee day."),
 		pattern("Wolt", "sun", "Sundays mean Wolt for you."),
 	];
 	const out = guardHabits({ items }, [], list);
 	assert.deepEqual(
 		out.map((o) => o.key),
-		["ai:wolt:-:sun", "ai:costa:-:tue"],
+		["ai:wolt:-:sun", "ai:costa coffee:-:tue"],
 	);
 	assert.deepEqual(
 		guardHabits({ items }, [], list, new Set(["ai:wolt:-:sun"])).map(
 			(o) => o.key,
 		),
-		["ai:costa:-:tue"],
+		["ai:costa coffee:-:tue"],
 	);
 	assert.deepEqual(guardHabits({ items }, [], null), []);
 });
@@ -384,11 +387,19 @@ test("setting on: the AI gets facts and purchases, and checked patterns are kept
 				items: [
 					{
 						key: "new",
-						text: "Tuesday is your Costa day.",
+						text: "Tuesday is your Costa Coffee day.",
 						evidence: "",
 						claim: claim({
-							match: { merchant: "Costa", category: null, weekday: "tue" },
-							among: { merchant: "Costa", category: null, weekday: null },
+							match: {
+								merchant: "Costa Coffee",
+								category: null,
+								weekday: "tue",
+							},
+							among: {
+								merchant: "Costa Coffee",
+								category: null,
+								weekday: null,
+							},
 							count: 8,
 							outOf: 8,
 						}),
@@ -409,11 +420,11 @@ test("setting on: the AI gets facts and purchases, and checked patterns are kept
 	});
 	assert.equal(on.source, "llm");
 	assert.deepEqual(on.items.map((h) => h.text).slice(0, 1), [
-		"Tuesday is your Costa day.",
+		"Tuesday is your Costa Coffee day.",
 	]);
 	assert.equal(
 		on.items[0]?.evidence,
-		"8 of your 8 purchases at Costa were on a Tuesday",
+		"8 of your 8 purchases at Costa Coffee were on a Tuesday",
 	);
 	assert.ok(!on.items.some((h) => h.text.includes("Friday")));
 	assert.equal(on.items.length, 3);
@@ -465,4 +476,12 @@ test("Pause with the setting off: the rules' question, the AI not asked", async 
 	);
 	assert.equal(asked, 0);
 	assert.equal(q.source, "rules");
+});
+
+test("shopName names a known brand by its brand and skips dont_remember", () => {
+	const r = row("2026-12-01", "10", "transport", "Uber Payments Bv", {
+		merchantRaw: "Uber Payments BV",
+	});
+	assert.equal(shopName(r), "Uber");
+	assert.equal(shopName({ ...r, category: "dont_remember" }), null);
 });

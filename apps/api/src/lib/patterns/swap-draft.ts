@@ -38,6 +38,16 @@ export function swapDraft(
 	} else if (kind === "deadline") {
 		// The engine counts the 48 hours before a deadline, not only its day.
 		originalWords = `When a deadline is within two days, ${choose}.`;
+	} else if (kind === "late_day") {
+		// The engine has no "booked past 6 pm"; its long day is the closest.
+		situation = "long days";
+		originalWords = `On days with 7 or more booked hours, ${choose}.`;
+	} else if (kind === "before_deadline") {
+		originalWords = `When a deadline is within two days, ${choose}.`;
+		situation = "deadline days";
+	} else if (kind === "after_workout") {
+		situation = "gym days";
+		originalWords = `On gym days, ${choose}.`;
 	} else if (kind === "time_of_day") {
 		originalWords = `${label === "nights" ? "At night" : `In the ${label}`}, ${choose}.`;
 	} else if (kind === "long_since_food") {

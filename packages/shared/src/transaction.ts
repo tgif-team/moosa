@@ -20,6 +20,7 @@ export const CATEGORY_PRESETS = [
 	"shopping",
 	"entertainment",
 	"fitness",
+	"health",
 	"other",
 ] as const;
 
@@ -37,6 +38,9 @@ export const CATEGORY_LABELS: Readonly<Record<string, string>> = {
 	shopping: "Shopping",
 	entertainment: "Entertainment",
 	fitness: "Fitness",
+	health: "Health",
+	saved: "Saved / invested",
+	dont_remember: "Don't remember",
 	canteen: "Canteen",
 	subscription: "Subscriptions",
 	rent: "Rent",

@@ -17,6 +17,8 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { auth } from "../auth";
+import { categoriseStored } from "../lib/categorise/resolve";
+import { fillSharedLater } from "../lib/categorise/shared";
 import { analyseCsv, decodeUpload, MESSAGES } from "../lib/import";
 import { dedupe } from "../lib/import/dedupe";
 import { history, userSummary } from "../lib/import/history";
@@ -175,7 +177,13 @@ export const importer = new Hono()
 				await applyLabels(me).catch((e) =>
 					console.warn("applying labels after import failed", e),
 				);
-			if (fresh.length > 0) refreshLater(me);
+			await categoriseStored(me).catch((e) =>
+				console.warn("categorising after import failed", e),
+			);
+			if (fresh.length > 0) {
+				refreshLater(me);
+				fillSharedLater(me);
+			}
 			return c.json(result, 201);
 		},
 	)

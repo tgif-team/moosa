@@ -132,7 +132,12 @@ export function rowTag(
 ): { label: string; variant: "soft" | "solid" } | null {
 	if (item.fixedCost)
 		return {
-			label: item.category === "transfer" ? "not spending" : "fixed cost",
+			label:
+				item.category === "saved"
+					? "saved"
+					: item.category === "transfer"
+						? "not spending"
+						: "fixed cost",
 			variant: "soft",
 		};
 	if (item.contextKind)
@@ -170,4 +175,18 @@ export const dayCardCopy = {
 	addWords: contextCopy.notePlaceholder,
 	/** Beside today's room at the end of the run. */
 	roomToday: ROOM_TODAY,
+	wordsPlaceholder: "Or in your words, e.g. birthday dinner",
+	/** While Moosa reads words given without a chip. */
+	reading: "Reading your words…",
+	wordsKept: "Your words are saved",
 } as const;
+
+/** #235: over the chips while Moosa's guess is the one chosen. */
+export function guessLine(why?: "hard_day" | "usual"): string {
+	if (why === "hard_day") return "Moosa's guess: your day looked full";
+	if (why === "usual") return "Moosa's guess: what you usually say";
+	return "Moosa's guess";
+}
+
+/** #235: an answer Moosa filed from words given without a chip. */
+export const fromWordsLine = (label: string) => `${label}, from your words`;

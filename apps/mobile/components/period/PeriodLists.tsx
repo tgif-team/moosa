@@ -2,7 +2,6 @@ import type { PeriodRow, PeriodSummary } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { PersonPicker } from "@/components/money/PersonPicker";
 import { Card, ListRow, Tag, Text } from "@/components/ui";
 import { splitMoney } from "@/lib/display";
 import { moneyCopy } from "@/lib/money";
@@ -27,7 +26,6 @@ export function Row({
 	withDay?: boolean;
 }) {
 	const router = useRouter();
-	const [open, setOpen] = useState(false);
 	const when = withDay ? dayTitle(row.date, today) : row.time;
 	if (row.kind === "purchase") {
 		return (
@@ -49,33 +47,24 @@ export function Row({
 			/>
 		);
 	}
-	const amount = splitMoney(row.money);
 	return (
-		<View>
-			<ListRow
-				title={row.title}
-				subtitle={sub(
-					row.unknown ? moneyCopy.timelineUnknown : row.detail,
-					when,
-				)}
-				money={row.money}
-				onPress={row.key ? () => setOpen((v) => !v) : undefined}
-				trailing={<Tag label="In" variant="soft" />}
-			/>
-			{open && row.key ? (
-				<Card style={styles.picker}>
-					<Text variant="label" tone="muted">
-						{`Who sent ${amount.value} ${amount.unit}?`}
-					</Text>
-					<PersonPicker
-						personKey={row.key}
-						direction="in"
-						saved={null}
-						onSaved={() => setOpen(false)}
-					/>
-				</Card>
-			) : null}
-		</View>
+		<ListRow
+			title={row.title}
+			subtitle={sub(row.detail, when)}
+			money={row.money}
+			onPress={
+				row.key
+					? () =>
+							router.push({
+								pathname: "/teach",
+								params: { key: row.key as string, direction: "in" },
+							})
+					: undefined
+			}
+			trailing={
+				<Tag label={row.unknown ? moneyCopy.rowAsk : "In"} variant="soft" />
+			}
+		/>
 	);
 }
 

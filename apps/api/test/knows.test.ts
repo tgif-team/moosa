@@ -92,6 +92,15 @@ test("habits: yes is a line with a way back, no is gone, unanswered is asked", (
 	);
 });
 
+test("patterns: a not-me answer is remembered, and Moosa will not show it again", () => {
+	const [notMe] = lines({ patterns: [p(ID[1], "not_me")] });
+	assert.equal(
+		notMe?.text,
+		"Fast food on long Tuesdays isn't you. Moosa won't show it again.",
+	);
+	assert.equal(notMe?.evidence, "4 of your last 5 long Tuesdays");
+});
+
 test("patterns: fine and yes read differently; a faded one keeps its line without evidence", () => {
 	const [fine, yes, faded] = lines({
 		patterns: [
@@ -237,6 +246,14 @@ test("an answer about a person reads with its effect and can be taken back", () 
 				count: 2,
 			},
 			{
+				key: "ski",
+				direction: "out",
+				category: "saved",
+				note: null,
+				name: "Ski",
+				count: 1,
+			},
+			{
 				key: "snoozed",
 				direction: "out",
 				category: null,
@@ -265,6 +282,7 @@ test("an answer about a person reads with its effect and can be taken back", () 
 				"2 payments",
 				"Left out of your score.",
 			],
+			["To Ski: Saved / invested.", "1 payment", "Left out of your score."],
 		],
 	);
 	assert.deepEqual(out.lines[0]?.remove, {
