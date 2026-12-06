@@ -15,7 +15,7 @@ import {
 	Text,
 } from "@/components/ui";
 import { formatSigned } from "@/lib/balance";
-import { splitMoney } from "@/lib/display";
+import { localDate, splitMoney } from "@/lib/display";
 import { useFeedDetail, useRecategorise, useSeenItem } from "@/lib/feed";
 import { settled } from "@/lib/haptics";
 import { useMoosaContext } from "@/lib/moosa-context";
@@ -194,6 +194,7 @@ export function HeroTitle({
 					kind={item.kind}
 					person={item.person}
 					size={48}
+					onDark
 				/>
 			) : (
 				<View style={styles.markWait} />
@@ -242,7 +243,7 @@ export function MoneyInDetail({ id }: { id: string }) {
 					)}
 					{item ? (
 						<Text variant="body" tone="onDarkMuted">
-							{`${dayTitle(item.date, item.date)}${item.time ? `, ${item.time}` : ""}`}
+							{`${dayTitle(item.date, localDate(new Date()))}${item.time ? `, ${item.time}` : ""}`}
 						</Text>
 					) : null}
 					<BalanceAfter detail={detail} />

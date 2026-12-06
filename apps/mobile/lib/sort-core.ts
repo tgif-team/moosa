@@ -12,7 +12,7 @@ import {
 import { formatMoney } from "./display";
 
 /** How long the "Filed as …" receipt and its Undo stay. */
-export const RECEIPT_MS = 4000;
+export const RECEIPT_MS = 6000;
 /** Answers on a row before "More". */
 export const CHIPS_SHOWN = 4;
 /** History rows before "Show all". */

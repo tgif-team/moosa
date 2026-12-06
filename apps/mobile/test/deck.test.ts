@@ -19,6 +19,7 @@ import {
 	paymentLines,
 	position,
 	type Ring,
+	remember,
 	restore,
 	shownOrder,
 	syncRing,
@@ -339,4 +340,24 @@ test("deckCopy.todayRow and entry: singular and plural", () => {
 	assert.equal(deckCopy.todayRow(3), "3 quick ones before your score settles");
 	assert.equal(deckCopy.entry(1), "Moosa has 1 question");
 	assert.equal(deckCopy.entry(4), "Moosa has 4 questions");
+});
+
+test("remember: the open card keeps its copy through a refetch (#317)", () => {
+	const card = (total: string): DeckItem => ({
+		kind: "who",
+		id: "who|out|p",
+		ask: who("p", "2026-11-29T09:40:00Z", { total: ft(total) }),
+		recent: false,
+	});
+	const whole = card("2702");
+	const shrunk = card("2701");
+	const known = new Map<string, DeckItem>();
+	remember(known, [whole], null);
+	remember(known, [shrunk], whole.id);
+	assert.equal(known.get(whole.id), whole, "the open card is not replaced");
+	remember(known, [shrunk], null);
+	assert.equal(known.get(whole.id), shrunk, "once closed, fresh data wins");
+	const fresh: DeckItem = { ...shrunk, id: "who|out|q" };
+	remember(known, [fresh], fresh.id);
+	assert.equal(known.get(fresh.id), fresh, "an unseen open card is stored");
 });
