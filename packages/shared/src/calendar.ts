@@ -48,7 +48,7 @@ export type CalendarSource = z.infer<typeof calendarSourceSchema>;
 export const deviceCalendarEventSchema = z.object({
 	title: z
 		.string()
-		.transform((s) => s.slice(0, CALENDAR_LIMITS.maxTitleLength)),
+		.transform((s) => cutChars(s, CALENDAR_LIMITS.maxTitleLength)),
 	start: isoDateTime,
 	end: isoDateTime,
 	allDay: z.boolean(),

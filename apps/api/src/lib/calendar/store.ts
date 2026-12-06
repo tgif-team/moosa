@@ -8,7 +8,7 @@ import {
 	inArray,
 	sql,
 } from "@moosa/db";
-import { CALENDAR_LIMITS, type CalendarSource } from "@moosa/shared";
+import { CALENDAR_LIMITS, type CalendarSource, cutChars } from "@moosa/shared";
 import {
 	diffEventRows,
 	type EventRow,
@@ -244,7 +244,7 @@ const KNOWN_HOSTS: [RegExp, string][] = [
 
 /** The calendar's own name if it has one, else a name for its host. */
 export function defaultLabel(url: string, calendarName: string | null) {
-	if (calendarName) return calendarName.slice(0, 60);
+	if (calendarName) return cutChars(calendarName, 60);
 	const host = new URL(url.replace(/^webcals?:\/\//i, "https://")).hostname;
 	return KNOWN_HOSTS.find(([re]) => re.test(host))?.[1] ?? host.slice(0, 60);
 }

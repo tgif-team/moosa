@@ -9,7 +9,7 @@ import {
 	toRows,
 } from "../src/lib/calendar/events";
 import { parseIcs } from "../src/lib/calendar/ics";
-import { isStale } from "../src/lib/calendar/store";
+import { defaultLabel, isStale } from "../src/lib/calendar/store";
 import { buildContext } from "../src/lib/context";
 import { detectExceptionDays } from "../src/lib/review/exceptions";
 import {
@@ -476,8 +476,26 @@ describe("source sync diff (#276)", () => {
 		);
 	});
 
+	test("an emoji at the title limit is kept whole (#279)", () => {
+		const at = ["2026-12-01T08:00:00Z", "2026-12-01T09:00:00Z"] as const;
+		const sent = ev(`${"a".repeat(199)}😀tail`, ...at);
+		const want = `${"a".repeat(199)}😀`;
+		assert.equal(
+			deviceSyncSchema.parse({ events: [sent] }).events[0]?.title,
+			want,
+		);
+		assert.equal(fromDevice([sent], NOW)[0]?.title, want);
+	});
+
+	test("a link's own name is cut on whole characters (#279)", () => {
+		assert.equal(
+			defaultLabel("https://example.com/c.ics", `${"a".repeat(59)}📅 more`),
+			`${"a".repeat(59)}📅`,
+		);
+	});
+
 	test("a long title cut in the middle of an emoji keeps its row", () => {
-		// 199 letters + "😀" cut at 200 code units leaves half the emoji;
+		// A phone (or a row stored before #279) can hold half an emoji;
 		// Postgres stores that half as U+FFFD.
 		const sent = `${"a".repeat(199)}😀`.slice(0, 200);
 		const kept = `${"a".repeat(199)}�`;
