@@ -30,7 +30,7 @@ export default function BankReturn() {
 
 	return (
 		<View style={[base.screen, styles.center]}>
-			<Loading label={bankConsent.connecting} delay={300} />
+			<Loading label={bankConsent.connecting} delay={300} quiet />
 		</View>
 	);
 }

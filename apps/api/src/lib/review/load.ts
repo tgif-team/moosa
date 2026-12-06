@@ -15,6 +15,7 @@ import {
 } from "../categorise/savings";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
+import { sharesOf, yourPart } from "../money/splits";
 import { hiddenKeys, maskPeople, towardGoalIds } from "../money/store";
 import { type HardDayHabit, isRecurringHardDayHabit } from "../patterns/care";
 import type { PatternStore, StoredData } from "../patterns/store";
@@ -364,7 +365,7 @@ export async function loadRawWindow(
 	const lo = new Date(`${addDays(start, -1)}T00:00:00Z`);
 	const hi = new Date(`${addDays(to, 2)}T00:00:00Z`);
 	const eventsHi = new Date(`${addDays(to, EVENTS_AHEAD_DAYS + 1)}T00:00:00Z`);
-	const [transactions, events, workouts, goals, reflections] =
+	const [stored, events, workouts, goals, reflections, shares] =
 		await Promise.all([
 			db.query.transactions.findMany({
 				where: (t, { and, eq, gte, lt }) =>
@@ -396,7 +397,9 @@ export async function loadRawWindow(
 			}),
 			getUserGoals(userId),
 			getReflectionsInRange(userId, start, to, REVIEW_TIME_ZONE),
+			sharesOf(userId),
 		]);
+	const transactions = yourPart(stored, shares);
 	const dateOnly = await dateOnlyIds(transactions.map((t) => t.id));
 	// #65: the user's answers to "what was going on?" (kinds and whether answered).
 	const purchaseContexts = await db

@@ -1,4 +1,5 @@
 import {
+	boolean,
 	index,
 	numeric,
 	pgTable,
@@ -69,6 +70,7 @@ export const counterpartyLabels = pgTable(
 		goalId: uuid("goal_id").references(() => goals.id, {
 			onDelete: "set null",
 		}),
+		shop: boolean("shop").notNull().default(false),
 		snoozedUntil: timestamp("snoozed_until", { withTimezone: true }),
 		updatedAt: timestamp("updated_at", { withTimezone: true })
 			.defaultNow()

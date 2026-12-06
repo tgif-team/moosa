@@ -12,6 +12,8 @@ export const knowsLineSchema = z.object({
 		"pauses",
 		"usual",
 		"people",
+		"group",
+		"split",
 		// #268: what the user added in Your days.
 		"days",
 	]),
@@ -31,7 +33,7 @@ export const knowsLineSchema = z.object({
 			}),
 		])
 		.nullable(),
-	link: z.enum(["pauses", "patterns"]).nullable(),
+	link: z.enum(["pauses", "patterns", "group"]).nullable(),
 });
 export type KnowsLine = z.infer<typeof knowsLineSchema>;
 

@@ -360,22 +360,22 @@ button:active:not(:disabled) {
 }
 
 .leave {
+	background: var(--text);
+	color: #fff;
+}
+
+.leave:hover {
+	background: #2a2840;
+}
+
+.continue {
 	background: var(--surface);
 	color: var(--text);
 	border-color: var(--line);
 }
 
-.leave:hover {
-	background: #f3f2f7;
-}
-
-.continue {
-	background: var(--text);
-	color: #fff;
-}
-
 .continue:hover:not(:disabled) {
-	background: #2a2840;
+	background: #f3f2f7;
 }
 
 .continue:disabled {

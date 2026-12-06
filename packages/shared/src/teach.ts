@@ -56,6 +56,7 @@ export const teachAskSchema = counterpartyAskSchema.extend({
 	 * Friday's Uber?"). Null until split matching fills it.
 	 */
 	hint: z.string().nullable(),
+	question: z.string().nullable(),
 });
 export type TeachAsk = z.infer<typeof teachAskSchema>;
 

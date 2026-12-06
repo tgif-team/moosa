@@ -5,7 +5,12 @@ import { MOOSA_SENDER_ID } from "@moosa/shared";
 import { goalChatLater } from "./lib/goal-chat";
 import { maskSwears } from "./lib/mask";
 import { askLater } from "./lib/moosa/ask";
-import { confirmLater, inboxRoute } from "./lib/moosa/confirm";
+import {
+	confirmLater,
+	doLater,
+	inboxRoute,
+	undoLater,
+} from "./lib/moosa/confirm";
 import { moosaPostSend } from "./lib/moosa/push";
 
 const roomIdFor = (prefix: string, userId: string) => {
@@ -31,6 +36,8 @@ export const dotwire: DotwireHostClient = new DotwireHostClient({
 		if (roomId === inboxRoomId(senderUserId)) {
 			const r = inboxRoute(ctx.content);
 			if (r.to === "confirm") return confirmLater(senderUserId, r.seq, r.goal);
+			if (r.to === "do") return doLater(senderUserId, r.action, seq);
+			if (r.to === "undo") return undoLater(senderUserId, r.seq, seq);
 			return askLater(senderUserId, ctx.content, seq);
 		}
 		if (roomId === goalRoomId(senderUserId))

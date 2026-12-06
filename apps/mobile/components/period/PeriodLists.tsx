@@ -110,7 +110,7 @@ export function Friends({ friends }: { friends: PeriodSummary["friends"] }) {
 								back > 0 ? `back ${fmt(p.back)}` : null,
 							]
 								.filter(Boolean)
-								.join(" · ")}
+								.join(", ")}
 						</Text>
 					</View>
 				);

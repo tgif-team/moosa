@@ -6,7 +6,11 @@ test("the folded check-in reads as one plain line", () => {
 	assert.equal(checkinSummary("good", []), "Yesterday felt good");
 	assert.equal(
 		checkinSummary("rough", ["tired", "stressed"]),
-		"Yesterday felt rough · tired, stressed",
+		"Yesterday felt rough, tired, stressed",
+	);
+	assert.ok(
+		!checkinSummary("rough", ["tired"]).includes("·"),
+		"no middle dots",
 	);
 });
 

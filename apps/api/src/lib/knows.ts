@@ -8,6 +8,7 @@ import {
 	incomeLabel,
 	type KnowsLine,
 	type KnowsResponse,
+	type Money,
 	NOTICED_HABIT_LIMITS,
 	type NoticedHabit,
 	noticedHabitKindSchema,
@@ -28,6 +29,7 @@ import { habitRows } from "./habits/store";
 import { userSummary } from "./import/history";
 import { formatMoney } from "./money";
 import { budgetFor } from "./money/budget";
+import { groupsFor, learnedPairs } from "./money/payment-reads";
 import { peopleFor } from "./money/store";
 import { shiftDay } from "./patterns/similar";
 import { dbPatternStore } from "./patterns/store";
@@ -65,6 +67,8 @@ export type KnowsInput = {
 		count: number;
 	}[];
 	budget: Budget | null;
+	groups: { id: string; name: string; count: number; total: Money | null }[];
+	pairs: { shop: string; with: string | null; count: number }[];
 	/** #268: what the user added in Your days, as of `today`. */
 	days: { today: string; added: Added } | null;
 };
@@ -186,6 +190,40 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 			link: null,
 		});
 	}
+
+	for (const g of input.groups) {
+		const payments = `${g.count} ${g.count === 1 ? "payment" : "payments"}`;
+		lines.push({
+			id: `group:${g.id}`,
+			kind: "group",
+			text: cut(
+				g.total
+					? `${g.name}: ${formatMoney(Number(g.total.amount), g.total.currency)} across ${payments}.`
+					: `${g.name}: ${payments}.`,
+				200,
+			),
+			evidence: null,
+			source: "You named it.",
+			effect: "Ask Moosa can add it up.",
+			remove: null,
+			link: "group",
+		});
+	}
+
+	for (const [n, p] of input.pairs.entries())
+		lines.push({
+			id: `split:${n}`,
+			kind: "split",
+			text: cut(
+				`${p.shop} with ${p.with ?? "a friend"}: you count your part.`,
+				200,
+			),
+			evidence: `${p.count} ${p.count === 1 ? "time" : "times"}`,
+			source: "You confirmed it.",
+			effect: "Moosa offers it first next time.",
+			remove: null,
+			link: null,
+		});
 
 	const b = input.budget;
 	if (b) {
@@ -403,6 +441,14 @@ const defaults: KnowsDeps = {
 	summary: userSummary,
 	people: peopleFor,
 	budget: budgetFor,
+	groups: async (userId) =>
+		(await groupsFor(userId)).map((g) => ({
+			id: g.id,
+			name: g.name,
+			count: g.count,
+			total: g.totals[0] ?? null,
+		})),
+	pairs: learnedPairs,
 	days: async (userId) => {
 		const today = todayIn(new Date());
 		return { today, added: await loadAdded(userId, today, TOLD_MAX) };
@@ -417,6 +463,8 @@ const EMPTY: KnowsInput = {
 	summary: null,
 	people: [],
 	budget: null,
+	groups: [],
+	pairs: [],
 	days: null,
 };
 

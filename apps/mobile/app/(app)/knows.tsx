@@ -13,7 +13,7 @@ import {
 	Section,
 	Text,
 } from "@/components/ui";
-import { KNOWS_LINKS, knowsSections } from "@/lib/knows";
+import { knowsLink, knowsSections } from "@/lib/knows";
 import { useAnswerNoticed, useKnows, useTakeBack } from "@/lib/knows-data";
 
 export default function Knows() {
@@ -33,7 +33,7 @@ export default function Knows() {
 			"Moosa will stop using this and won't suggest it again.",
 			[
 				{ text: "Cancel", style: "cancel" },
-				{ text: "That's not me", onPress: () => takeBack.mutate(remove) },
+				{ text: "Stop using it", onPress: () => takeBack.mutate(remove) },
 			],
 		);
 	};
@@ -81,7 +81,7 @@ export default function Knows() {
 						<Section key={section.title} title={section.title}>
 							<Group>
 								{section.lines.flatMap((line) => {
-									const link = line.link ? KNOWS_LINKS[line.link] : null;
+									const link = knowsLink(line);
 									return [
 										<KnowsLineRow
 											key={line.id}

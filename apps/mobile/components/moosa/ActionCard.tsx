@@ -48,7 +48,7 @@ export function ActionCard({
 		<Card variant="highlight">
 			<View style={{ gap: space.sm }}>
 				<Text variant="body">{title}</Text>
-				{detail ? <Text variant="caption">{detail}</Text> : null}
+				{detail ? <Text variant="label">{detail}</Text> : null}
 				{state === "done" ? (
 					<Text variant="label">Done</Text>
 				) : state === "closed" ? null : (

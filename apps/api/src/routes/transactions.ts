@@ -1,7 +1,12 @@
 import { zValidator } from "@hono/zod-validator";
 import {
+	and,
 	db,
+	eq,
 	localDate,
+	paymentGroups,
+	paymentPurposes,
+	sql,
 	transactions as table,
 	transactionFlags,
 } from "@moosa/db";
@@ -9,15 +14,22 @@ import {
 	createManualPurchaseSchema,
 	idSchema,
 	injectNotificationSchema,
+	type PaymentPurpose,
 	type Transaction,
 	transactionQuerySchema,
 } from "@moosa/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
 import { keyOf } from "../lib/categorise/names";
-import { sharedAnswers } from "../lib/categorise/shared";
+import {
+	SHARED_CONFIDENCE,
+	sharedAnswers,
+	sharedDetails,
+} from "../lib/categorise/shared";
 import { buildContext } from "../lib/context";
 import { dateOnlyIds } from "../lib/date-only";
+import { sharesOf, yourPart } from "../lib/money/splits";
+import { labelsOf } from "../lib/money/store";
 import { refreshLater } from "../lib/moosa/refresh";
 import { speakLater } from "../lib/moosa/speak";
 import {
@@ -35,17 +47,71 @@ import {
 } from "../lib/purchase-context/service";
 import { aiUsesPurchaseDetails } from "../lib/settings";
 
-type Row = typeof table.$inferSelect;
+type Row = typeof table.$inferSelect & { paid?: string };
 
-const toWire = (row: Row): Transaction => ({
+const toWire = (
+	row: Row,
+	purposes: ReadonlyMap<string, PaymentPurpose> = new Map(),
+): Transaction => ({
 	id: row.id,
 	money: { amount: row.amount, currency: row.currency },
+	...(row.paid ? { paid: { amount: row.paid, currency: row.currency } } : {}),
 	merchantRaw: row.merchantRaw,
 	merchantName: row.merchantName,
 	category: row.category,
 	occurredAt: row.occurredAt.toISOString(),
 	source: row.source,
+	purpose: purposes.get(row.id) ?? null,
 });
+
+const isGuess = async (me: string, row: Row) => {
+	if (!row.category) return false;
+	const key = keyOf(row);
+	const [labels, shared] = await Promise.all([
+		labelsOf(me),
+		sharedDetails([key]),
+	]);
+	if ([...labels.values()].some((l) => l.key === key && l.category))
+		return false;
+	const cached = shared.get(key);
+	return (
+		cached !== undefined &&
+		cached.confidence < SHARED_CONFIDENCE &&
+		cached.category === row.category
+	);
+};
+
+async function purposesOf(me: string): Promise<Map<string, PaymentPurpose>> {
+	const rows = await db
+		.select({
+			id: paymentPurposes.transactionId,
+			category: paymentPurposes.category,
+			note: paymentPurposes.note,
+			groupId: paymentGroups.id,
+			groupName: paymentGroups.name,
+		})
+		.from(paymentPurposes)
+		.leftJoin(paymentGroups, eq(paymentGroups.id, paymentPurposes.groupId))
+		.where(
+			and(
+				eq(paymentPurposes.userId, me),
+				sql`${paymentPurposes.transactionId} is not null`,
+			),
+		);
+	return new Map(
+		rows.map((r) => [
+			r.id ?? "",
+			{
+				category: r.category,
+				note: r.note,
+				group:
+					r.groupId && r.groupName
+						? { id: r.groupId, name: r.groupName }
+						: null,
+			},
+		]),
+	);
+}
 
 const userId = async (headers: Headers) =>
 	(await auth.api.getSession({ headers }))?.user.id;
@@ -60,20 +126,25 @@ const requireUser: MiddlewareHandler<{
 	await next();
 };
 
-const allFor = (id: string) =>
-	db.query.transactions.findMany({
-		where: (t, { eq }) => eq(t.userId, id),
-		orderBy: (t, { asc }) => asc(t.occurredAt),
-	});
+const allFor = async (id: string) =>
+	yourPart(
+		await db.query.transactions.findMany({
+			where: (t, { eq }) => eq(t.userId, id),
+			orderBy: (t, { asc }) => asc(t.occurredAt),
+		}),
+		await sharesOf(id),
+	);
 
 export const transactions = new Hono()
 	.get("/", zValidator("query", transactionQuerySchema), async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		const { date } = c.req.valid("query");
-		const rows = await allFor(me);
+		const [rows, purposes] = await Promise.all([allFor(me), purposesOf(me)]);
 		return c.json(
-			rows.filter((r) => !date || localDate(r.occurredAt) === date).map(toWire),
+			rows
+				.filter((r) => !date || localDate(r.occurredAt) === date)
+				.map((r) => toWire(r, purposes)),
 		);
 	})
 	.get("/:id", async (c) => {
@@ -83,19 +154,23 @@ export const transactions = new Hono()
 		const id = idSchema.safeParse(c.req.param("id")).data;
 		const row = rows.find((r) => r.id === id);
 		if (!row) return c.json({ error: "Transaction not found" }, 404);
-		const [events, workouts, purchaseContext] = await Promise.all([
-			db.query.calendarEvents.findMany({
-				where: (e, { eq }) => eq(e.userId, me),
-			}),
-			db.query.workouts.findMany({
-				where: (w, { eq }) => eq(w.userId, me),
-			}),
-			getPurchaseContext(row.id),
-		]);
+		const [events, workouts, purchaseContext, purposes, guessed] =
+			await Promise.all([
+				db.query.calendarEvents.findMany({
+					where: (e, { eq }) => eq(e.userId, me),
+				}),
+				db.query.workouts.findMany({
+					where: (w, { eq }) => eq(w.userId, me),
+				}),
+				getPurchaseContext(row.id),
+				purposesOf(me),
+				isGuess(me, row).catch(() => false),
+			]);
 		const dateOnly = await dateOnlyIds(rows.map((r) => r.id));
 		const timed = rows.map((r) => ({ ...r, dateOnly: dateOnly.has(r.id) }));
 		return c.json({
-			...toWire(row),
+			...toWire(row, purposes),
+			guessed: guessed && !purposes.get(row.id)?.category,
 			context: buildContext({
 				transaction: { ...row, dateOnly: dateOnly.has(row.id) },
 				events,

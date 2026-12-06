@@ -35,7 +35,7 @@ test("the approved wording is word for word", () => {
 		settingsCopy.aiWhat,
 		"When this is on, an AI (Mistral) reads your purchases and the notes you write to spot your habits, match them to your goals, and word your insights and Pause questions.",
 	);
-	assert.equal(bankConsent.connectCardTitle, "Your bank, read-only");
+	assert.equal(bankConsent.onboardingConnectButton, "Connect");
 	assert.equal(
 		bankConsent.connectButton,
 		"Connect and let Moosa learn from it",
