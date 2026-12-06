@@ -294,6 +294,24 @@ test("a planned exception day raises expected spend and is not punished", () => 
 	);
 });
 
+test("a late-night don't remember costs the same as a late-night other", () => {
+	const night = (category: string) =>
+		scenario((add) => {
+			typicalDay(add);
+			add(D, "23:30", 1000, category, "Kiosk", null);
+		});
+	const other = night("other");
+	const forgot = night("dont_remember");
+	assert.equal(
+		contributor(forgot, "conscious_choices").value,
+		contributor(other, "conscious_choices").value,
+	);
+	assert.equal(review(forgot).score, review(other).score);
+	assert.ok(
+		(contributor(other, "conscious_choices").value as number) < NEUTRAL,
+	);
+});
+
 test("stages: learning for data days 1-7, early 8-27, full from 28", () => {
 	const { b, add } = makeBuilder();
 	const S = "2026-11-01";
