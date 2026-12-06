@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { DotwireHostClient, PresendResult } from "@dotwire/host";
 import { db } from "@moosa/db";
 import { MOOSA_SENDER_ID } from "@moosa/shared";
+import { conversationPostSend } from "./lib/conversations/post-send";
 import { goalChatLater } from "./lib/goal-chat";
 import { maskSwears } from "./lib/mask";
 import { askLater } from "./lib/moosa/ask";
@@ -27,6 +28,8 @@ export const dotwire: DotwireHostClient = new DotwireHostClient({
 	presend: ({ content }) => PresendResult.accept(maskSwears(content)),
 	postSend: async (ctx) => {
 		const { roomId, seq, senderUserId } = ctx;
+		// #263: a Moosa conversation room answers inside that room only.
+		if (await conversationPostSend(ctx).catch(() => false)) return;
 		if (senderUserId === MOOSA_SENDER_ID) return moosaPostSend(ctx);
 		if (roomId === inboxRoomId(senderUserId)) {
 			const r = inboxRoute(ctx.content);
