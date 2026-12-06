@@ -1,7 +1,8 @@
 // Parsed rows -> purchases ready to store. Spending only: income and
 // transfers are counted and dropped. Fixed costs are flagged (the score
 // excludes them, docs/SCORE.md "Spending rhythm").
-import { cleanMerchant } from "../notification";
+import { cleanMerchant } from "../categorise/brands";
+import { isSaving, savingDestination } from "../categorise/savings";
 import type { Mapping } from "./layout";
 import {
 	type DateOrder,
@@ -84,7 +85,7 @@ export const INCOME_RULES: [RegExp, string][] = [
 ];
 
 const OWN_MOVEMENT =
-	/exchanged? to|exchange|top.?up|feltoltes|pocket|vault|savings|megtakaritas|sajat szamla|atvezetes|own account|between accounts/i;
+	/exchanged? to|exchange|top.?up|feltoltes|sajat szamla|atvezetes|own account|between accounts/i;
 
 // Fixed costs by keyword: [pattern, category, display name or null].
 const FIXED: [RegExp, string, string | null][] = [
@@ -118,6 +119,7 @@ const FIXED_CATEGORIES = new Set([
 	"subscription",
 	// #199: a person payment the user marked as not spending.
 	"transfer",
+	"saved",
 ]);
 
 const fold = (s: string) =>
@@ -311,16 +313,23 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 		const fixed = FIXED.find(([re]) => re.test(folded));
 		const transferish =
 			TRANSFER_TYPE.test(typeKey) || TRANSFER_TEXT.test(folded);
+		const savingText = [
+			...new Set(texts.filter((t) => isSaving(fold(t)))),
+		].join(" ");
+		const saving = isSaving(folded) ? savingDestination(savingText) : null;
 		if (!outgoing) {
 			// Money in: from someone else is income; between own pots is a transfer.
 			const own =
-				/^(exchange|topup)$/.test(typeKey) || OWN_MOVEMENT.test(folded);
+				!saving &&
+				(/^(exchange|topup)$/.test(typeKey) || OWN_MOVEMENT.test(folded));
 			if (own) {
 				skipped.transfers++;
 				continue;
 			}
 			skipped.income++;
-			const payerName = tidyMerchant(scrubDescription(description));
+			const payerName = saving
+				? saving.name
+				: tidyMerchant(scrubDescription(description));
 			const currency =
 				parseCurrency(cell(row, mapping.currency)) ?? cellCurrency ?? null;
 			if (currency) currencySeen = true;
@@ -331,25 +340,32 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 				currency: currency ?? DEFAULT_CURRENCY,
 				payerName,
 				payerKey:
+					saving?.key ||
 					merchantKey({
 						merchantName: payerName,
 						merchantRaw: payerName ?? "unknown",
-					}).slice(0, 80) || "unknown",
-				category: INCOME_RULES.find(([re]) => re.test(folded))?.[1] ?? null,
+					}).slice(0, 80) ||
+					"unknown",
+				category: saving
+					? "from_savings"
+					: (INCOME_RULES.find(([re]) => re.test(folded))?.[1] ?? null),
 				occurredAt,
 				day: localDay(occurredAt),
 			});
 			continue;
 		}
-		if (transferish && !fixed) {
+		if (transferish && !fixed && !saving) {
 			skipped.transfers++;
 			continue;
 		}
 		// Rent or a bill paid by bank transfer is still spending. The other side
 		// is often a private person, so store the kind of bill, not their name.
-		const merchantRaw = transferish
-			? `${(fixed?.[1] ?? "bill").replace(/^./, (c) => c.toUpperCase())} (bank transfer)`
-			: scrubDescription(description || type);
+		const merchantRaw =
+			transferish && !saving
+				? `${(fixed?.[1] ?? "bill").replace(/^./, (c) => c.toUpperCase())} (bank transfer)`
+				: scrubDescription(
+						saving ? savingText || saving.name : description || type,
+					);
 		if (!merchantRaw) {
 			skipped.unparsable++;
 			continue;
@@ -358,9 +374,16 @@ export function normalise(records: string[][], mapping: Mapping): Normalised {
 			parseCurrency(cell(row, mapping.currency)) ?? cellCurrency ?? null;
 		if (currency) currencySeen = true;
 		const named = categorise(merchantRaw);
-		const merchantName = transferish ? null : named.merchantName;
-		const category =
-			named.category ?? (transferish ? (fixed?.[1] ?? null) : null);
+		const merchantName = saving
+			? named.category === "saved"
+				? named.merchantName
+				: saving.name
+			: transferish
+				? null
+				: named.merchantName;
+		const category = saving
+			? "saved"
+			: (named.category ?? (transferish ? (fixed?.[1] ?? null) : null));
 		const occurredAt = toInstant(parsedDate.date, time ?? "12:00");
 		candidates.push({
 			row: index,

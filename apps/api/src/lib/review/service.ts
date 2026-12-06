@@ -11,8 +11,13 @@ import {
 } from "@moosa/shared";
 import { dayFeels } from "../checkin";
 import { confirmedHabitRows } from "../habits/store";
+import { hiddenKeys, maskPeople } from "../money/store";
 import { refreshLater } from "../moosa/refresh";
-import { computeDailyReview, type ScoreInput } from "../score/index";
+import {
+	computeDailyReview,
+	reviewedPurchases,
+	type ScoreInput,
+} from "../score/index";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
 import { todayIn } from "./dates";
@@ -32,7 +37,7 @@ import type { WeekDay } from "./weekly";
  * that changes reviews for the same data: every cached review is then
  * recomputed on its next read.
  */
-export const REVIEW_CACHE_VERSION = "review-v9";
+export const REVIEW_CACHE_VERSION = "review-v11";
 
 /**
  * What the insight's wording depends on besides the day: the user's
@@ -218,11 +223,12 @@ export async function getDailyReview(
 	date: string,
 	now: Date = new Date(),
 ): Promise<ReviewOutcome> {
-	const [w, cached, context, feels] = await Promise.all([
+	const [w, cached, context, feels, hidden] = await Promise.all([
 		loadReviewWindow(userId, date, date),
 		cachedRows(userId, date, date),
 		insightContext(userId),
 		dayFeels(userId, date, date),
+		hiddenKeys(userId),
 	]);
 	const cachedRow = cached.get(date);
 	const dayFeel = feels.get(date);
@@ -238,6 +244,10 @@ export async function getDailyReview(
 				context.habits,
 				day.kinds,
 				dayFeel,
+				reviewedPurchases({
+					...input,
+					transactions: maskPeople(input.transactions, hidden),
+				}),
 			),
 		);
 	if (!hit) {
@@ -353,10 +363,11 @@ export async function todayBackground(
 	running.add(key);
 	try {
 		const w = await loadReviewWindow(userId, from, date);
-		const [cached, context, feels] = await Promise.all([
+		const [cached, context, feels, hidden] = await Promise.all([
 			cachedRows(userId, from, date),
 			insightContext(userId),
 			dayFeels(userId, from, date),
+			hiddenKeys(userId),
 		]);
 		const changedRows: DayRow[] = [];
 		const live = new Map<string, ReturnType<typeof computeDay>>();
@@ -389,6 +400,10 @@ export async function todayBackground(
 							context.habits,
 							day.kinds,
 							feels.get(d),
+							reviewedPurchases({
+								...day.input,
+								transactions: maskPeople(day.input.transactions, hidden),
+							}),
 						),
 				);
 				if (insight.source !== "llm") continue;

@@ -14,6 +14,7 @@ import {
 	usePhoneCalendarSync,
 	useRemoveCalendarSource,
 } from "@/lib/connections-data";
+import { useSourceGifts } from "@/lib/days-data";
 import { checkCalendarLink, PAST_DAYS } from "@/lib/onboarding/calendar";
 import {
 	asksCalendarAi,
@@ -24,6 +25,7 @@ import {
 	calendarAiState,
 } from "@/lib/onboarding/calendar-ai";
 import { usePrivacySettings, useSavePrivacySettings } from "@/lib/settings";
+import { Gift } from "./Gift";
 import { Sheet, SheetNote } from "./Sheet";
 
 const ABOUT =
@@ -56,6 +58,8 @@ export function CalendarSheet() {
 	const [asking, setAsking] = useState<Asking | null>(null);
 	const [choosing, setChoosing] = useState<CalendarAiChoice | null>(null);
 
+	const gifts = useSourceGifts();
+	const calendarGift = gifts.data?.sources.find((g) => g.source === "calendar");
 	const sources = query.data?.sources ?? [];
 	const phone = sources.find((s) => s.kind === "device");
 	const links = sources.filter((s) => s.kind === "link");
@@ -244,6 +248,10 @@ export function CalendarSheet() {
 				/>
 			</Group>
 			<SheetNote text={error} error />
+			{/* #239: what the calendar gave, with the patterns found with it. */}
+			{calendarGift && sources.length ? (
+				<Gift gift={calendarGift} title={false} />
+			) : null}
 		</Sheet>
 	);
 }

@@ -21,7 +21,9 @@ export const patterns = pgTable(
 			.references(() => user.id, { onDelete: "cascade" }),
 		key: text("key").notNull(),
 		active: boolean("active").default(true).notNull(),
-		verdict: text("verdict", { enum: ["none", "yes", "tweak", "fine"] })
+		verdict: text("verdict", {
+			enum: ["none", "yes", "tweak", "fine", "not_me"],
+		})
 			.default("none")
 			.notNull(),
 		// The detector's result; evidence is transaction ids only.

@@ -41,6 +41,16 @@ export type InsightLlmInput = {
 	 * and tags only (never their sentence). Context, never part of the score.
 	 */
 	dayFeel?: DayFeel;
+	/**
+	 * #237: the day's biggest everyday purchases (at most three), so the
+	 * text can name them: merchant name (digit words removed), category
+	 * and whether it was late at night. No amounts, times, ids or notes.
+	 */
+	purchases?: {
+		merchant: string;
+		category: string | null;
+		lateNight: boolean;
+	}[];
 };
 
 /** Returns the reworded insight, or null to keep the engine's. */
@@ -54,7 +64,10 @@ export const insightSchema = z.object({ insight: z.string() });
 export const INSIGHT_TASK = [
 	"Write the short insight under the user's daily money score.",
 	"Input: the computed breakdown of the day only (score, tier, contributors with their reasons, goal check-ins, today's room) and draft, the engine's own wording.",
-	'insight: English, plain text. One or two sentences on what shaped the day, then "Try tomorrow: <one small, concrete step>". At most 3 sentences and 300 characters in total.',
+	'insight: English, plain text. One sentence on what shaped the day, then, only if the draft has one, "Try tomorrow: <one small, concrete step>". At most 3 sentences and 300 characters in total.',
+	"Be specific: keep the names the draft uses (shops, goal subjects); purchases, if present, are the day's biggest purchases you may name. Never write a line that would fit anyone's day.",
+	"The step must be something the user can simply do. Never mention alerts, notifications, reminders, settings or app features, and never the word room.",
+	'If the draft has no "Try tomorrow", write none.',
 	"Friendly and calm, never shaming; the choice is the user's. Do not comment on food quality, health, calories, weight or bodies.",
 	"Use only numbers that appear in the input, written the same way (a thousands separator is fine). If unsure, use no numbers.",
 	"knownHabits, if present, are habits the user confirmed about themselves; use one only when it helps the try-tomorrow step fit.",
@@ -94,11 +107,14 @@ export const INSIGHT_TIMEOUT_MS = 3000;
 const MAX_INSIGHT_CHARS = 400;
 const MAX_SENTENCES = 3;
 
+export type InsightPurchase = NonNullable<InsightLlmInput["purchases"]>[number];
+
 export function insightInput(
 	review: DailyReview,
 	knownHabits: string[] = [],
 	purchaseContext: PurchaseContextKind[] = [],
 	dayFeel?: DayFeel,
+	purchases: InsightPurchase[] = [],
 ): InsightLlmInput | null {
 	if (
 		review.score === null ||
@@ -165,7 +181,32 @@ export function insightInput(
 		...(knownHabits.length ? { knownHabits } : {}),
 		...(purchaseContext.length ? { purchaseContext } : {}),
 		...(dayFeel ? { dayFeel } : {}),
+		...(purchases.length ? { purchases: purchases.slice(0, 3) } : {}),
 	};
+}
+
+/** Promises about features the app doesn't have, and the app's own jargon (#237). */
+const NO_SUCH_THING =
+	/\b(alerts?|notifications?|notify|reminders?|remind|settings?|set up|app|room)\b/i;
+
+/** Names the draft uses (shops, goal subjects) that a rewording must keep at least one of. */
+export function draftNames(input: InsightLlmInput): string[] {
+	const draft = input.draft.toLowerCase();
+	const candidates = [
+		...(input.purchases ?? []).map((p) => p.merchant),
+		...input.goalCheckIns.flatMap((g) =>
+			[g.subject, g.avoid, g.prefer, g.goal].filter(
+				(x): x is string => typeof x === "string",
+			),
+		),
+	];
+	return [
+		...new Set(
+			candidates
+				.map((c) => c.toLowerCase().replace(/_/g, " "))
+				.filter((c) => c.length > 2 && draft.includes(c)),
+		),
+	];
 }
 
 /**
@@ -356,8 +397,15 @@ export function guardInsight(
 	if (/[^\x20-\x7E‘’“”–—×]/.test(text))
 		return { ok: false, why: "not plain English" };
 	if (/[*#_`<>{}[\]]/.test(text)) return { ok: false, why: "markup" };
-	if (!/\btry tomorrow\b/i.test(text))
-		return { ok: false, why: "no try tomorrow" };
+	const wantsStep = /\btry tomorrow\b/i.test(input.draft);
+	if (/\btry tomorrow\b/i.test(text) !== wantsStep)
+		return { ok: false, why: wantsStep ? "no try tomorrow" : "added a step" };
+	if (NO_SUCH_THING.test(text))
+		return { ok: false, why: "names a feature or jargon" };
+	const names = draftNames(input);
+	const lower = text.toLowerCase();
+	if (names.length && !names.some((n) => lower.includes(n)))
+		return { ok: false, why: "lost the specifics" };
 	const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
 	if (sentences.length > MAX_SENTENCES)
 		return { ok: false, why: "too many sentences" };
@@ -389,12 +437,19 @@ export async function composeInsight(
 	knownHabits: string[] = [],
 	purchaseContext: PurchaseContextKind[] = [],
 	dayFeel?: DayFeel,
+	purchases: InsightPurchase[] = [],
 ): Promise<WrittenInsight> {
 	const fallback: WrittenInsight = {
 		text: withFeel(review.insight, dayFeel),
 		source: "rules",
 	};
-	const input = insightInput(review, knownHabits, purchaseContext, dayFeel);
+	const input = insightInput(
+		review,
+		knownHabits,
+		purchaseContext,
+		dayFeel,
+		purchases,
+	);
 	if (!input) return fallback;
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;

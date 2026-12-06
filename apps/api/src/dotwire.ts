@@ -30,7 +30,7 @@ export const dotwire: DotwireHostClient = new DotwireHostClient({
 		if (senderUserId === MOOSA_SENDER_ID) return moosaPostSend(ctx);
 		if (roomId === inboxRoomId(senderUserId)) {
 			const r = inboxRoute(ctx.content);
-			if (r.to === "confirm") return confirmLater(senderUserId, r.seq);
+			if (r.to === "confirm") return confirmLater(senderUserId, r.seq, r.goal);
 			return askLater(senderUserId, ctx.content, seq);
 		}
 		if (roomId === goalRoomId(senderUserId))

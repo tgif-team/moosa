@@ -8,9 +8,14 @@ import type {
 } from "@moosa/shared";
 import { fetchCalendar } from "../calendar/fetch";
 import { refreshStaleCalendars } from "../calendar/store";
+import {
+	loadSaving,
+	type SavingWindow,
+	savingFor,
+} from "../categorise/savings";
 import { buildContext } from "../context";
 import { dateOnlyIds } from "../date-only";
-import { hiddenKeys, maskPeople } from "../money/store";
+import { hiddenKeys, maskPeople, towardGoalIds } from "../money/store";
 import { type HardDayHabit, isRecurringHardDayHabit } from "../patterns/care";
 import type { PatternStore, StoredData } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
@@ -96,12 +101,14 @@ export type RawEvent = CalendarEventLike & {
 export type RawWindow = {
 	transactions: RawTransaction[];
 	events: RawEvent[];
-	workouts: { startedAt: Date }[];
+	/** `endedAt` equals `startedAt` on a "Trained today" tap. */
+	workouts: { startedAt: Date; endedAt?: Date | null }[];
 	goals: Goal[];
 	reflections: DayReflection[];
 	/** #65: the user's answers; kind null when only a note was kept. */
 	purchaseContexts?: StoredContext[];
 	finePatterns?: FinePattern[];
+	saving?: SavingWindow | null;
 };
 
 export type StoredContext = {
@@ -145,6 +152,7 @@ export type ReviewWindow = {
 	 * a purchase that belongs to one is not excused by the day again.
 	 */
 	hardDayHabits?: HardDayHabit[];
+	saving?: SavingWindow | null;
 };
 
 export type ReviewSeams = {
@@ -234,6 +242,7 @@ export function buildWindow(
 			(raw.purchaseContexts ?? []).map((c) => [c.transactionId, c.kind]),
 		),
 		fine: raw.finePatterns,
+		saving: raw.saving ?? null,
 	};
 }
 
@@ -284,6 +293,9 @@ export function scoreInputFor(
 		// AI goal matching (#65): purchases the AI decided; the rules do the rest.
 		goalMatches: goalMatchesFor(transactions, w.goals, w.goalDecisions),
 		...hardDayFor(w, date, txs),
+		...(w.saving
+			? { saving: savingFor(w.goals, w.saving, addDays(date, 1)) }
+			: {}),
 	};
 	if (!w.fine?.length) return base;
 	const { kinds, labels } = fineKinds(base, w.fine);
@@ -378,7 +390,7 @@ export async function loadRawWindow(
 					),
 			}),
 			db.query.workouts.findMany({
-				columns: { startedAt: true },
+				columns: { startedAt: true, endedAt: true },
 				where: (x, { and, eq, gte, lt }) =>
 					and(eq(x.userId, userId), gte(x.startedAt, lo), lt(x.startedAt, hi)),
 			}),
@@ -394,6 +406,11 @@ export async function loadRawWindow(
 		})
 		.from(purchaseContext)
 		.where(eq(purchaseContext.userId, userId));
+	// #235: a shop that serves a goal counts as planned, unless answered.
+	const said = new Set(purchaseContexts.map((c) => c.transactionId));
+	for (const id of await towardGoalIds(userId, transactions).catch(() => []))
+		if (!said.has(id))
+			purchaseContexts.push({ transactionId: id, kind: "planned" });
 	const finePatterns = (
 		await db
 			.select({ key: patterns.key, data: patterns.data })
@@ -404,6 +421,10 @@ export async function loadRawWindow(
 		category: (r.data as StoredData).category,
 		situation: (r.data as StoredData).situation,
 	}));
+	const saving = await loadSaving(userId).catch(() => {
+		console.warn("[review] savings not read");
+		return null;
+	});
 	return {
 		transactions: transactions.map((t) => ({
 			...t,
@@ -415,6 +436,7 @@ export async function loadRawWindow(
 		reflections,
 		purchaseContexts,
 		finePatterns,
+		saving,
 	};
 }
 

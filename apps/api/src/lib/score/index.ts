@@ -3,7 +3,7 @@ import { calibratedScore, calibrationFor } from "./calibrate";
 import { goalCheckIns, todaysRoom } from "./checkin";
 import { rawDay } from "./composite";
 import { prepare } from "./days";
-import { learningInsight, placeholderInsight } from "./insight";
+import { insightDay, learningInsight, placeholderInsight } from "./insight";
 import { stageFor } from "./stage";
 import type { ScoreInput } from "./types";
 
@@ -64,10 +64,28 @@ export function computeDailyReview(input: ScoreInput): DailyReview {
 		score,
 		tier: tierForScore(score),
 		contributors,
-		insight: placeholderInsight(contributors, room, p.currency),
+		insight: placeholderInsight(
+			contributors,
+			insightDay(p.days.get(input.date), checkIns, p.currency),
+		),
 		goalCheckIns: checkIns,
 		todaysRoom: room,
 	};
+}
+
+/**
+ * The reviewed day's biggest everyday purchases for the insight's writer
+ * (#237): names, categories and late night only.
+ */
+export function reviewedPurchases(input: ScoreInput) {
+	const p = prepare(input);
+	return insightDay(p.days.get(input.date), [], p.currency)
+		.purchases.slice(0, 3)
+		.map((x) => ({
+			merchant: x.name,
+			category: x.category,
+			lateNight: x.night,
+		}));
 }
 
 /** The calibration and raw composite behind a review, for debugging and tests. */
