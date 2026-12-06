@@ -134,6 +134,16 @@ test("describeGoal turns each goal type into a label and a sentence", () => {
 		}),
 		{ kind: "Saving", title: "150\u00A0000\u00A0Ft by 1 March 2027" },
 	);
+	assert.deepEqual(
+		describeGoal({
+			type: "save_toward",
+			originalWords: "car fund",
+			target: { amount: "15000", currency: "HUF" },
+			by: "2026-12-13",
+			every: "week",
+		}),
+		{ kind: "Saving", title: "15\u00A0000\u00A0Ft every week" },
+	);
 });
 
 test("formatDate reads the date as written, with no time zone shift", () => {
@@ -454,6 +464,21 @@ test("checkInCard gives swap and saving goals their own shape", () => {
 			],
 		},
 	);
+	const weekly = checkInCard(
+		{
+			type: "save_toward",
+			goalId: "g4",
+			label: "car fund",
+			target: { amount: "15000", currency: "HUF" },
+			by: "2026-12-13",
+			every: "week",
+			daysLeft: 3,
+			perDayNeeded: { amount: "5000", currency: "HUF" },
+			status: "untracked",
+		},
+		"Yesterday",
+	);
+	assert.equal(weekly.headline?.note, "this week, by 13 December 2026");
 });
 
 // ---- Transaction detail ----

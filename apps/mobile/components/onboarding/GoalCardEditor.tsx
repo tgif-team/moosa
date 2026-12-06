@@ -183,7 +183,9 @@ function Fields({
 						error={errors.amount}
 					/>
 					<View style={styles.group}>
-						<Text variant="label">{`By ${formatDate(card.by)}`}</Text>
+						<Text variant="label">
+							{card.every ? `Every ${card.every}` : `By ${formatDate(card.by)}`}
+						</Text>
 						<View style={styles.chips}>
 							{DEADLINES.map((d) => {
 								const by = addMonths(today, d.months);
@@ -192,8 +194,8 @@ function Fields({
 										key={d.label}
 										role="radio"
 										label={d.label}
-										selected={card.by === by}
-										onPress={() => onChange({ ...card, by })}
+										selected={!card.every && card.by === by}
+										onPress={() => onChange({ ...card, by, every: undefined })}
 									/>
 								);
 							})}
