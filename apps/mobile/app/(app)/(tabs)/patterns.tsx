@@ -1,213 +1,225 @@
-import { useFocusEffect } from "expo-router";
-import { type ComponentRef, useCallback, useRef, useState } from "react";
-import {
-	AccessibilityInfo,
-	Alert,
-	Animated,
-	Easing,
-	type ScrollView,
-	StyleSheet,
-} from "react-native";
-import { AlsoNoticed } from "@/components/patterns/AlsoNoticed";
-import { EvidenceDays } from "@/components/patterns/EvidenceDays";
-import { PatternAnswers } from "@/components/patterns/PatternAnswers";
-import { PatternHero } from "@/components/patterns/PatternHero";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import { Alert, StyleSheet, View } from "react-native";
+import { Comparison } from "@/components/days/Comparison";
+import { DaysHero } from "@/components/days/DaysHero";
+import { DayTimeline } from "@/components/days/DayTimeline";
+import { LifePattern } from "@/components/days/LifePattern";
 import { SetAside } from "@/components/patterns/SetAside";
-import { Card, Empty, ErrorState, Screen, Text } from "@/components/ui";
-import { errorText, LATER } from "@/lib/connections-data";
-import { useGoals } from "@/lib/goals";
-import { useReduceMotion } from "@/lib/motion";
+import { TextLink } from "@/components/patterns/TextLink";
 import {
-	coveringGoal,
-	emptyCopy,
-	patternState,
-	patternTitle,
-	pickLead,
-} from "@/lib/patterns";
+	Button,
+	Card,
+	Empty,
+	ErrorState,
+	Screen,
+	Section,
+	Text,
+} from "@/components/ui";
+import { errorText, LATER } from "@/lib/connections-data";
+import { daysEmptyCopy, defaultDay } from "@/lib/days";
+import { useDays } from "@/lib/days-data";
+import { localDate } from "@/lib/display";
+import { useGoals } from "@/lib/goals";
 import { usePatterns, usePatternVerdict } from "@/lib/patterns-data";
-import { space } from "@/lib/theme";
+import { base, space } from "@/lib/theme";
 
-// Patterns (#68): the situations that keep coming before the same spending.
-// One pattern leads the tab: its count is the hero number, its days and the
-// one question sit under it. The others are single rows at the bottom, and a
-// tap makes one of them the lead. Which one leads is `pickLead`'s call.
-export default function Patterns() {
-	const query = usePatterns();
+type Answered = { id: string; category: string; verdict: "fine" | "not_me" };
+
+// Your days (#239): the context layer, visible. The hero puts the last two
+// weeks side by side, time booked above the line and money spent below it.
+// Under it, the chosen day as a timeline; then what Moosa found that links
+// your days to your money, each with the days behind it and your answer.
+export default function YourDays() {
+	const router = useRouter();
+	const days = useDays();
+	const patterns = usePatterns();
 	const goals = useGoals().data ?? [];
 	const verdict = usePatternVerdict();
-	const [chosen, setChosen] = useState<string | null>(null);
-	// The pattern just answered "Fine for me", while Undo is on offer.
-	const [setAside, setSetAside] = useState<{
-		id: string;
-		category: string;
-	} | null>(null);
+	const [picked, setPicked] = useState<string | null>(null);
+	const [answered, setAnswered] = useState<Answered | null>(null);
+	const today = localDate(new Date());
 
-	const patterns = query.data?.patterns ?? [];
-	const lead = pickLead(patterns, goals, chosen);
-	const others = lead ? patterns.filter((p) => p.id !== lead.id) : [];
+	const list = days.data?.days ?? [];
+	const selected =
+		picked && list.some((d) => d.date === picked) ? picked : defaultDay(list);
+	const day = list.find((d) => d.date === selected) ?? null;
+	const comparisons = days.data?.comparisons ?? [];
+	const found = patterns.data?.patterns ?? [];
+	const calendar = days.data?.calendar ?? false;
+	// The day's own patterns lead, so tapping a day shows what it is part of.
+	const ordered = [...found].sort(
+		(a, b) =>
+			Number(day?.patternIds.includes(b.id) ?? false) -
+			Number(day?.patternIds.includes(a.id) ?? false),
+	);
 
-	// The spinner belongs to the pull only; a background refetch stays quiet.
 	const [pulled, setPulled] = useState(false);
 	const refresh = {
 		refreshing: pulled,
 		onRefresh: () => {
 			setPulled(true);
-			query.refetch().finally(() => setPulled(false));
+			Promise.all([days.refetch(), patterns.refetch()]).finally(() =>
+				setPulled(false),
+			);
 		},
 	};
-	// Coming back to the tab refetches, so a pattern from purchases that
-	// arrived meanwhile shows up. The first focus is the mount, which fetches.
-	// A chosen pattern that got its goal while you were away (saved from the
-	// sheet, which lands on Goals) lets go of the lead, so the tab moves on to
-	// the next open question. Read from a ref: only coming back does this, not
-	// tapping a pattern that already has a goal.
-	const { refetch } = query;
+	// Coming back refetches; the first focus is the mount, which fetches.
 	const mounted = useRef(false);
-	const settled = useRef(false);
-	settled.current =
-		chosen !== null &&
-		lead?.id === chosen &&
-		patternState(lead, goals) === "covered";
+	const { refetch: refetchDays } = days;
+	const { refetch: refetchPatterns } = patterns;
 	useFocusEffect(
 		useCallback(() => {
 			if (mounted.current) {
-				refetch({ cancelRefetch: false });
-				if (settled.current) setChosen(null);
+				refetchDays({ cancelRefetch: false });
+				refetchPatterns({ cancelRefetch: false });
 			}
 			mounted.current = true;
 			// Undo is offered until you leave the tab.
-			return () => setSetAside(null);
-		}, [refetch]),
+			return () => setAnswered(null);
+		}, [refetchDays, refetchPatterns]),
 	);
 
-	// Choosing another pattern: back to the top, and its words fade in. With
-	// Reduce Motion on they are simply there.
-	const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-	const fade = useRef(new Animated.Value(1)).current;
-	const reduced = useReduceMotion();
-	function choose(id: string) {
-		scroll.current?.scrollTo({ y: 0, animated: false });
-		setChosen(id);
-		// The hero changes out of sight of where the tap was: say what it shows.
-		const next = patterns.find((p) => p.id === id);
-		if (next) AccessibilityInfo.announceForAccessibility(patternTitle(next));
-		if (reduced) return;
-		fade.setValue(0);
-		Animated.timing(fade, {
-			toValue: 1,
-			duration: 180,
-			easing: Easing.out(Easing.cubic),
-			useNativeDriver: true,
-		}).start();
-	}
-
-	function fine(p: { id: string; category: string }) {
+	function answer(p: { id: string; category: string }, v: "fine" | "not_me") {
 		verdict.mutate(
-			{ id: p.id, verdict: "fine" },
+			{ id: p.id, verdict: v },
 			{
-				onSuccess: () => setSetAside({ id: p.id, category: p.category }),
+				onSuccess: () => setAnswered({ ...p, verdict: v }),
 				onError: (e) =>
 					Alert.alert("Couldn't save your answer", errorText(e, LATER)),
 			},
 		);
 	}
-
 	const undoing = verdict.isPending && verdict.variables?.verdict === "none";
 	function undo() {
-		if (!setAside || undoing) return;
-		const { id } = setAside;
+		if (!answered || undoing) return;
 		verdict.mutate(
-			{ id, verdict: "none" },
+			{ id: answered.id, verdict: "none" },
 			{
-				onSuccess: () => {
-					setSetAside(null);
-					// It comes back where it was: on top, asking again.
-					choose(id);
-				},
+				onSuccess: () => setAnswered(null),
 				onError: (e) => Alert.alert("Couldn't undo that", errorText(e, LATER)),
 			},
 		);
 	}
+	const savingFor = (id: string) =>
+		verdict.isPending &&
+		verdict.variables?.id === id &&
+		verdict.variables.verdict !== "none"
+			? verdict.variables.verdict
+			: null;
 
-	const copy = emptyCopy(query.data?.learning ?? false);
+	const empty = daysEmptyCopy({
+		calendar,
+		learning: patterns.data?.learning ?? false,
+		patterns: found.length,
+		comparisons: comparisons.length,
+	});
+	const loading = days.isPending;
+
 	return (
 		<Screen
-			scrollRef={scroll}
 			refresh={refresh}
 			hero={
-				<PatternHero
-					pattern={lead}
-					title={query.data ? copy.title : "Patterns"}
-					loading={query.isPending}
-					fade={fade}
+				<DaysHero
+					days={list}
+					selected={selected}
+					onSelect={setPicked}
+					today={today}
+					calendar={calendar}
+					loading={loading}
 				/>
 			}
 		>
-			{query.isError ? (
+			{days.isError ? (
 				<ErrorState
 					message={
-						query.data
-							? "Your patterns couldn't refresh. This is the last list Moosa has."
-							: "Moosa couldn't load your patterns. Check your connection and try again."
+						days.data
+							? "Your days couldn't refresh. This is the last view Moosa has."
+							: "Moosa couldn't load your days. Check your connection and try again."
 					}
-					onRetry={() => query.refetch()}
-					retrying={query.isFetching}
+					onRetry={() => days.refetch()}
+					retrying={days.isFetching}
 				/>
 			) : null}
-			{setAside ? (
-				<SetAside
-					category={setAside.category}
-					onUndo={undo}
-					undoing={undoing}
-				/>
+
+			{day ? (
+				<DayTimeline day={day} />
+			) : loading ? (
+				<Card variant="alt" style={styles.placeholder} />
 			) : null}
-			{lead ? (
-				<Animated.View style={[styles.lead, { opacity: fade }]}>
-					{/* Training-day and hard-day food (#145): the kind words and the
-					    option for next time, with where the option comes from. */}
-					{lead.care ? (
-						<Card style={styles.care}>
-							<Text variant="body">{lead.sentence}</Text>
-							<Text variant="caption" tone="muted">
-								{lead.care.option.sourceNote}
-							</Text>
-						</Card>
-					) : null}
-					{/* Keyed, so "Show all" starts closed again for another pattern. */}
-					<EvidenceDays key={lead.id} days={lead.evidence} />
-					<PatternAnswers
-						pattern={lead}
-						state={patternState(lead, goals)}
-						goal={coveringGoal(goals, lead)}
-						// Answering keeps this pattern on top while its sheet is open,
-						// and after it is closed without saving.
-						onDraft={() => setChosen(lead.id)}
-						onFine={() => fine(lead)}
-						saving={
-							verdict.isPending &&
-							verdict.variables?.id === lead.id &&
-							verdict.variables.verdict === "fine"
+
+			{days.data && !calendar ? (
+				<Card style={styles.connect}>
+					<Text variant="title">See your days next to your money</Text>
+					<Text variant="body" tone="muted">
+						Connect your calendar and Moosa places your classes, deadlines and
+						late evenings next to what you bought, and tells you what keeps
+						coming before your spending.
+					</Text>
+					<Button
+						label="Connect your calendar"
+						onPress={() =>
+							router.push({
+								pathname: "/connection/[source]",
+								params: { source: "calendar" },
+							})
 						}
 					/>
-				</Animated.View>
-			) : query.data ? (
-				<Empty title={copy.body} />
-			) : query.isPending ? (
-				<>
-					<Card variant="alt" style={styles.placeholderShort} />
-					<Card variant="alt" style={styles.placeholderShort} />
-					<Card variant="alt" style={styles.placeholderTall} />
-				</>
+				</Card>
 			) : null}
-			<AlsoNoticed patterns={others} goals={goals} onChoose={choose} />
+
+			<Section title="What your days do to your money">
+				{answered ? (
+					answered.verdict === "fine" ? (
+						<SetAside
+							category={answered.category}
+							onUndo={undo}
+							undoing={undoing}
+						/>
+					) : (
+						<Card variant="alt" style={[base.row, styles.undo]}>
+							<View style={styles.undoWords}>
+								<Text variant="body" accessibilityLiveRegion="polite">
+									Hidden. Moosa won't show that pattern again.
+								</Text>
+							</View>
+							<TextLink label={undoing ? "Undoing…" : "Undo"} onPress={undo} />
+						</Card>
+					)
+				) : null}
+				{comparisons.map((c) => (
+					<Comparison
+						key={c.id}
+						comparison={c}
+						onDay={
+							day && c.busy.dates.includes(day.date)
+								? "busy"
+								: day && c.free.dates.includes(day.date)
+									? "free"
+									: null
+						}
+					/>
+				))}
+				{ordered.map((p) => (
+					<LifePattern
+						key={p.id}
+						pattern={p}
+						goals={goals}
+						onDay={day?.patternIds.includes(p.id) ?? false}
+						onFine={() => answer(p, "fine")}
+						onNotMe={() => answer(p, "not_me")}
+						saving={savingFor(p.id)}
+					/>
+				))}
+				{empty && days.data && patterns.data ? <Empty title={empty} /> : null}
+			</Section>
 		</Screen>
 	);
 }
 
 const styles = StyleSheet.create({
-	// The body's own row gap, kept inside the fading wrapper.
-	lead: { gap: space.rowGap },
-	care: { gap: space.sm },
-	placeholderShort: { height: 72 },
-	placeholderTall: { height: 160 },
+	placeholder: { height: 320 },
+	connect: { gap: space.md, marginTop: space.rowGap },
+	undo: { gap: space.md, paddingVertical: space.xs },
+	undoWords: { flex: 1 },
 });
