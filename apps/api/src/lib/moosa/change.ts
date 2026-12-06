@@ -18,7 +18,6 @@ import {
 	parseMoosaCard,
 } from "@moosa/shared";
 import { isBusiness, keyOf, looksLikePerson } from "../categorise/names";
-import { shopName } from "../habits/claims";
 import { localDay } from "../import/values";
 import { formatMoney } from "../money";
 import { groupsFor } from "../money/payment-reads";
@@ -48,6 +47,7 @@ import {
 	dayLabel,
 	loadPurchases,
 	loadPurchasesByIds,
+	nameOf,
 	type PackPurchase,
 	type PurchaseRow,
 	packPurchase,
@@ -256,7 +256,7 @@ export async function candidatesFor(
 	const named = (row: PurchaseRow) => {
 		if (heard.amount(row)) return true;
 		const name = real.get(row.id);
-		const shop = shopName(row);
+		const shop = nameOf(row);
 		if (
 			shop &&
 			(name === undefined || name === (row.merchantName ?? row.merchantRaw)) &&
@@ -279,7 +279,7 @@ export async function candidatesFor(
 			{
 				...p,
 				ref: p.ref,
-				...(row && { merchant: shopName(row) }),
+				...(row && { merchant: nameOf(row) }),
 				...(row && named(row) && { named: true as const }),
 				...(pack.viewing?.purchase === p.ref && { viewing: true as const }),
 			},
@@ -606,9 +606,14 @@ async function grounded(
 					daysBetween(date, today) > LOOKUP_BACK_DAYS
 				)
 					return null;
+				const said = change.category;
 				const category =
-					change.category && OUT_CATEGORIES.includes(change.category)
-						? change.category
+					said &&
+					OUT_CATEGORIES.includes(said) &&
+					[categoryWords(said), said.replace(/_/g, " ")].some((w) =>
+						has(question, w),
+					)
+						? said
 						: null;
 				const name =
 					personLike({ merchantName: merchant, merchantRaw: merchant }) &&

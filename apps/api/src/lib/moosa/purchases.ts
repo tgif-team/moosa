@@ -14,7 +14,7 @@ import { localDay, localTime } from "../import/values";
 import { formatMoney } from "../money";
 import { ownNotes } from "../money/payments";
 import { sharesOf, yourPart } from "../money/splits";
-import { hiddenKeys, maskPeople } from "../money/store";
+import { hiddenKeys, looksLikePerson, maskPeople } from "../money/store";
 import { addDays, daysBetween } from "../score/util";
 
 export const RECENT_MAX = 40;
@@ -56,6 +56,18 @@ export function dayLabel(date: string, today: string): string {
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+export function nameOf(row: PurchaseRow): string | null {
+	const { source } = row as PurchaseRow & { source?: string };
+	const own =
+		source === "manual"
+			? (row.merchantName ?? row.merchantRaw).replace(/\s+/g, " ").trim()
+			: "";
+	return (
+		shopName(row) ??
+		(own && own.length <= 40 && !looksLikePerson(own) ? own : null)
+	);
+}
+
 export function purchaseTitle(row: PurchaseRow, today: string): string {
 	const p = packPurchase(row, today);
 	const lead =
@@ -67,7 +79,7 @@ export function packPurchase(row: PurchaseRow, today: string): PackPurchase {
 	return {
 		day: dayLabel(localDay(row.occurredAt), today),
 		time: row.dateOnly ? null : localTime(row.occurredAt),
-		merchant: shopName(row),
+		merchant: nameOf(row),
 		category: row.category ? categoryWords(row.category) : null,
 		amount: row.amount,
 		currency: row.currency,
