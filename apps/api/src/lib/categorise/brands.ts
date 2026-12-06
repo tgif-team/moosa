@@ -71,10 +71,13 @@ export function brandOf(...texts: (string | null | undefined)[]) {
 }
 
 export function brandAtWordStart(raw: string) {
-	return BRANDS.some(([pattern]) => {
+	for (const [pattern, merchantName, category] of BRANDS) {
 		const at = pattern.exec(raw)?.index;
-		return (
-			at !== undefined && (at === 0 || !/[\p{L}\p{N}]/u.test(raw[at - 1] ?? ""))
-		);
-	});
+		if (
+			at !== undefined &&
+			(at === 0 || !/[\p{L}\p{N}]/u.test(raw[at - 1] ?? ""))
+		)
+			return { merchantName, category };
+	}
+	return null;
 }

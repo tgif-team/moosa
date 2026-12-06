@@ -10,6 +10,7 @@ import {
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
+import { categoriseStored } from "../lib/categorise/resolve";
 import { budgetFor, setBudget } from "../lib/money/budget";
 import {
 	asksFor,
@@ -89,6 +90,9 @@ export const money = new Hono()
 				c.req.valid("query").direction,
 			);
 			if (!removed) return c.json({ error: "Unknown person" }, 404);
+			await categoriseStored(me).catch(() =>
+				console.warn("[categorise] stored shops not categorised"),
+			);
 			refreshLater(me);
 			return c.json({ removed });
 		},

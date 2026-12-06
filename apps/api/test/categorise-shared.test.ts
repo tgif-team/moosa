@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+
+process.env.DATABASE_URL ??=
+	"postgres://postgres:postgres@localhost:5433/moosa";
+const { and, db, eq, inArray, merchantAnswers, sql, transactions, user } =
+	await import("@moosa/db");
+const { fillShared } = await import("../src/lib/categorise/shared");
+
+const online = await db.execute(sql`select 1`).then(
+	() => true,
+	() => false,
+);
+const skip = online ? false : "local database not running (pnpm db:up)";
+
+const ME = `test-shared-${randomUUID()}`;
+const tag = randomUUID().slice(0, 8).toUpperCase();
+const XYZ = `XYZ BISTRO ${tag}`;
+const KEYS = [XYZ.toLowerCase().replace(/[^a-z0-9]/g, "")];
+
+before(async () => {
+	if (!online) return;
+	await db
+		.insert(user)
+		.values({ id: ME, name: "Shared test", email: `${ME}@example.test` });
+	const row = (merchantRaw: string, category: string | null) => ({
+		userId: ME,
+		amount: "1000",
+		currency: "HUF",
+		merchantRaw,
+		merchantName: merchantRaw,
+		category,
+		occurredAt: new Date(),
+		source: "bank" as const,
+	});
+	await db
+		.insert(transactions)
+		.values([
+			row("BIOTECH USA MAMMUT", null),
+			row("Kovács Anna", null),
+			row(XYZ, null),
+			row("LIDL", "groceries"),
+		]);
+});
+
+after(async () => {
+	if (online) {
+		await db.delete(user).where(eq(user.id, ME));
+		await db.delete(merchantAnswers).where(inArray(merchantAnswers.key, KEYS));
+	}
+	await (db.$client as { end: () => Promise<void> }).end();
+});
+
+const categoryOf = async (raw: string) =>
+	(
+		await db
+			.select({ category: transactions.category })
+			.from(transactions)
+			.where(
+				and(eq(transactions.userId, ME), eq(transactions.merchantRaw, raw)),
+			)
+	)[0]?.category;
+
+test("one shared AI call per unknown shop; brands and people skipped", {
+	skip,
+}, async () => {
+	const asked: string[] = [];
+	const ask = async (raw: string) => {
+		asked.push(raw);
+		return { category: "restaurant", confidence: 0.9 };
+	};
+	await fillShared(ME, { aiOn: async () => true, ask });
+	assert.deepEqual(asked, [XYZ]);
+	assert.equal(await categoryOf(XYZ), "restaurant");
+	assert.equal(await categoryOf("BIOTECH USA MAMMUT"), "fitness");
+	assert.equal(await categoryOf("Kovács Anna"), null);
+	assert.equal(await categoryOf("LIDL"), "groceries");
+	await fillShared(ME, { aiOn: async () => true, ask });
+	assert.equal(asked.length, 1);
+});
+
+test("nothing is asked while the AI switch is off", { skip }, async () => {
+	let called = 0;
+	const n = await fillShared(ME, {
+		aiOn: async () => false,
+		ask: async () => {
+			called++;
+			return { category: null, confidence: 0 };
+		},
+	});
+	assert.equal(called, 0);
+	assert.equal(n, 0);
+});

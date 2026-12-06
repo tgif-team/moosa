@@ -1,0 +1,114 @@
+import {
+	and,
+	db,
+	desc,
+	eq,
+	inArray,
+	isNull,
+	merchantAnswers,
+	transactions,
+} from "@moosa/db";
+import { CATEGORY_PRESETS } from "@moosa/shared";
+import { decide } from "../decide";
+import { aiUsesPurchaseDetails } from "../settings";
+import { keyOf, looksLikePerson } from "./names";
+import { categoriseStored } from "./resolve";
+
+export const SHARED_CONFIDENCE = 0.6;
+export const SHARED_PER_RUN = 20;
+
+export async function sharedAnswers(
+	keys: string[],
+): Promise<Map<string, string | null>> {
+	if (!keys.length) return new Map();
+	const rows = await db
+		.select({ key: merchantAnswers.key, category: merchantAnswers.category })
+		.from(merchantAnswers)
+		.where(inArray(merchantAnswers.key, keys));
+	return new Map(rows.map((r) => [r.key, r.category]));
+}
+
+export async function askShopCategory(
+	merchantRaw: string,
+	ask: typeof decide = decide,
+): Promise<{ category: string | null; confidence: number }> {
+	const { category } = await ask({
+		state: { merchant: merchantRaw },
+		questions: {
+			category: {
+				type: "choice",
+				instructions:
+					"Which spending category does this shop or payee from a Hungarian bank statement belong to?",
+				criteria: Object.fromEntries(
+					[...CATEGORY_PRESETS, "saved"].map((c) => [c, null]),
+				),
+			},
+		},
+		fallback: {
+			category: {
+				type: "choice",
+				choice: "other",
+				confidence: 0,
+				probabilities: {},
+			},
+		},
+	});
+	return { category: category.choice, confidence: category.confidence };
+}
+
+export async function fillShared(
+	userId: string,
+	deps: {
+		aiOn?: (userId: string) => Promise<boolean>;
+		ask?: typeof askShopCategory;
+	} = {},
+): Promise<number> {
+	const { aiOn = aiUsesPurchaseDetails, ask = askShopCategory } = deps;
+	if (!(await aiOn(userId))) return 0;
+	try {
+		let changed = await categoriseStored(userId);
+		const rows = await db
+			.select({
+				merchantName: transactions.merchantName,
+				merchantRaw: transactions.merchantRaw,
+			})
+			.from(transactions)
+			.where(
+				and(
+					eq(transactions.userId, userId),
+					isNull(transactions.category),
+					inArray(transactions.source, ["bank", "import"]),
+				),
+			)
+			.orderBy(desc(transactions.occurredAt));
+		const byKey = new Map<string, string>();
+		for (const row of rows) {
+			const name = row.merchantName ?? row.merchantRaw;
+			if (looksLikePerson(name) || /\(bank transfer\)$/i.test(name)) continue;
+			const key = keyOf(row);
+			if (!byKey.has(key)) byKey.set(key, row.merchantRaw);
+		}
+		const known = await sharedAnswers([...byKey.keys()]);
+		const todo = [...byKey].filter(([key]) => !known.has(key));
+		for (const [key, raw] of todo.slice(0, SHARED_PER_RUN)) {
+			const { category, confidence } = await ask(raw);
+			await db
+				.insert(merchantAnswers)
+				.values({
+					key,
+					category: confidence >= SHARED_CONFIDENCE ? category : null,
+					confidence,
+				})
+				.onConflictDoNothing();
+		}
+		changed += await categoriseStored(userId);
+		return changed;
+	} catch {
+		console.warn("[categorise] shared answers not filled");
+		return 0;
+	}
+}
+
+export function fillSharedLater(userId: string): void {
+	void fillShared(userId);
+}
