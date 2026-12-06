@@ -1,18 +1,19 @@
 import type { PurchaseContext, PurchaseContextKind } from "@moosa/shared";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Chip } from "@/components/onboarding/Chip";
-import { Button, Text, TextField } from "@/components/ui";
+import { Actions, Choices, Words } from "@/components/money/TeachParts";
+import { Text } from "@/components/ui";
+import { teachCopy } from "@/lib/money";
 import { useSaveContext } from "@/lib/purchase-context";
 import {
 	answerNote,
 	CONTEXT_CHOICES,
-	canSaveNote,
 	contextBody,
 	contextCopy,
 	NOTE_MAX,
 } from "@/lib/purchase-context-copy";
-import { colors, space } from "@/lib/theme";
+import { space } from "@/lib/theme";
+import { dayCardCopy } from "@/lib/today-copy";
 
 export type ContextPickerProps = {
 	transactionId: string;
@@ -22,9 +23,9 @@ export type ContextPickerProps = {
 };
 
 /**
- * "What was going on?" (#65): five quick answers and an optional few words.
- * Used on Today's "Before your score settles" card and on a purchase's
- * screen. A tap saves at once; the score is fetched again.
+ * "What was going on?" (#65, #235) on a purchase's screen: the same five
+ * answers as Today's card. A tap chooses, Done saves; words alone are
+ * enough and Moosa files them. The line under it says what was saved.
  */
 export function ContextPicker({
 	transactionId,
@@ -42,72 +43,63 @@ export function ContextPicker({
 		setDraft(saved?.note ?? "");
 	}, [saved?.kind, saved?.note]);
 
-	const send = (kind?: PurchaseContextKind) =>
-		save.mutate(
-			{ id: transactionId, source, ...contextBody(draft, kind) },
-			{ onError: () => setPicked(saved?.kind ?? null) },
-		);
-	const userKind =
-		saved?.decidedBy === "user" ? (saved.kind ?? undefined) : undefined;
+	const words = draft.trim();
+	const changed =
+		picked !== (saved?.kind ?? null) || words !== (saved?.note ?? "");
+	const canDone = changed && (picked !== null || words.length > 0);
+	// Words changed but the chip left as Moosa set it: let Moosa read them again.
+	const kind =
+		picked !== null &&
+		!(
+			saved?.decidedBy === "ai" &&
+			picked === saved.kind &&
+			words !== saved.note
+		)
+			? picked
+			: undefined;
 	const note = answerNote(saved);
 
 	return (
 		<View style={styles.wrap}>
-			<View
-				accessibilityRole="radiogroup"
-				accessibilityLabel={contextCopy.section}
-				style={styles.chips}
-			>
-				{CONTEXT_CHOICES.map((c) => (
-					<Chip
-						key={c.kind}
-						role="radio"
-						label={c.label}
-						selected={picked === c.kind}
-						onPress={() => {
-							setPicked(c.kind);
-							send(c.kind);
-						}}
-					/>
-				))}
-			</View>
-			{note ? (
+			<Choices
+				label={contextCopy.section}
+				shown={CONTEXT_CHOICES.map((c) => ({ id: c.kind, label: c.label }))}
+				picked={picked}
+				onPick={(id) => setPicked(id as PurchaseContextKind | null)}
+				moreLabel=""
+			/>
+			{note && !changed ? (
 				<Text variant="label" tone="muted">
 					{note}
 				</Text>
 			) : null}
-			<TextField
+			<Words
 				label={contextCopy.noteLabel}
-				placeholder={contextCopy.notePlaceholder}
+				placeholder={dayCardCopy.wordsPlaceholder}
 				value={draft}
-				onChangeText={setDraft}
-				maxLength={NOTE_MAX}
-				returnKeyType="done"
-				onSubmitEditing={() => {
-					if (canSaveNote(draft, saved)) send(userKind);
-				}}
-				style={styles.field}
+				onChange={setDraft}
+				max={NOTE_MAX}
+				countLine={teachCopy.charsLeft}
 			/>
-			{canSaveNote(draft, saved) ? (
-				<Button
-					label={contextCopy.saveNote}
-					variant="secondary"
-					loading={save.isPending}
-					onPress={() => send(userKind)}
-				/>
-			) : null}
 			{save.isError ? (
 				<Text variant="label" tone="danger">
 					{contextCopy.saveFailed}
 				</Text>
 			) : null}
+			<Actions
+				done={teachCopy.done}
+				onDone={() =>
+					save.mutate({
+						id: transactionId,
+						source,
+						...contextBody(draft, kind),
+					})
+				}
+				canDone={canDone}
+				saving={save.isPending}
+			/>
 		</View>
 	);
 }
 
-const styles = StyleSheet.create({
-	wrap: { gap: space.md },
-	chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-	// The card is white, so the field sits on the page colour to be seen.
-	field: { backgroundColor: colors.bg },
-});
+const styles = StyleSheet.create({ wrap: { gap: space.lg } });
