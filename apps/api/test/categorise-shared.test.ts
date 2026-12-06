@@ -4,8 +4,17 @@ import { after, before, test } from "node:test";
 
 process.env.DATABASE_URL ??=
 	"postgres://postgres:postgres@localhost:5433/moosa";
-const { and, db, eq, inArray, merchantAnswers, sql, transactions, user } =
-	await import("@moosa/db");
+const {
+	and,
+	counterpartyLabels,
+	db,
+	eq,
+	inArray,
+	merchantAnswers,
+	sql,
+	transactions,
+	user,
+} = await import("@moosa/db");
 const { fillShared } = await import("../src/lib/categorise/shared");
 
 const online = await db.execute(sql`select 1`).then(
@@ -17,7 +26,11 @@ const skip = online ? false : "local database not running (pnpm db:up)";
 const ME = `test-shared-${randomUUID()}`;
 const tag = randomUUID().slice(0, 8).toUpperCase();
 const XYZ = `XYZ BISTRO ${tag}`;
-const KEYS = [XYZ.toLowerCase().replace(/[^a-z0-9]/g, "")];
+const SNOOZED = `SNOOZED SHOP ${tag}`;
+const ANSWERED = `ANSWERED SHOP ${tag}`;
+const KEYS = [XYZ, SNOOZED, ANSWERED].map((n) =>
+	n.toLowerCase().replace(/[^a-z0-9]/g, ""),
+);
 
 before(async () => {
 	if (!online) return;
@@ -127,4 +140,47 @@ test("overlapping runs for one user ask a shop once", { skip }, async () => {
 		fillShared(ME, { aiOn: async () => true, ask }),
 	]);
 	assert.equal(called, 1);
+});
+
+test("a payee the user answered or snoozed is never asked", {
+	skip,
+}, async () => {
+	const row = (merchantRaw: string, source: "bank" | "import") => ({
+		userId: ME,
+		amount: "1000",
+		currency: "HUF",
+		merchantRaw,
+		merchantName: merchantRaw,
+		category: null,
+		occurredAt: new Date(),
+		source,
+	});
+	await db
+		.insert(transactions)
+		.values([row(SNOOZED, "bank"), row(ANSWERED, "import")]);
+	await db.insert(counterpartyLabels).values([
+		{
+			userId: ME,
+			key: KEYS[1] as string,
+			direction: "out",
+			category: null,
+			snoozedUntil: new Date(Date.now() + 86_400_000),
+		},
+		{
+			userId: ME,
+			key: KEYS[2] as string,
+			direction: "out",
+			category: "restaurant",
+		},
+	]);
+	const asked: string[] = [];
+	await fillShared(ME, {
+		aiOn: async () => true,
+		ask: async (raw: string) => {
+			asked.push(raw);
+			return { category: "restaurant", confidence: 0.9 };
+		},
+	});
+	assert.ok(!asked.includes(SNOOZED));
+	assert.ok(!asked.includes(ANSWERED));
 });

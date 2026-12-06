@@ -1,6 +1,6 @@
 import { and, db, eq, inArray, isNull, transactions } from "@moosa/db";
 import { brandAtWordStart } from "./brands";
-import { keyOf } from "./names";
+import { keyOf, looksLikePerson } from "./names";
 import { sharedAnswers } from "./shared";
 
 type Stored = { merchantName: string | null; merchantRaw: string };
@@ -12,7 +12,11 @@ export function resolveStored(
 	const brand =
 		brandAtWordStart(row.merchantRaw) ??
 		(row.merchantName ? brandAtWordStart(row.merchantName) : null);
-	const category = brand?.category ?? shared.get(keyOf(row));
+	const key = keyOf(row);
+	const usesShared =
+		key !== "unknown" && !looksLikePerson(row.merchantName ?? row.merchantRaw);
+	const category =
+		brand?.category ?? (usesShared ? shared.get(key) : undefined);
 	return category ? { category, why: "Known shop" } : null;
 }
 

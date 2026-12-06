@@ -10,8 +10,10 @@ import {
 } from "@moosa/db";
 import { CATEGORY_PRESETS } from "@moosa/shared";
 import { decide } from "../decide";
+import { hiddenKeys, maskPeople } from "../money/store";
+import { refreshLater } from "../moosa/refresh";
 import { aiUsesPurchaseDetails } from "../settings";
-import { keyOf, looksLikePerson } from "./names";
+import { keyOf } from "./names";
 import { categoriseStored } from "./resolve";
 
 export const SHARED_CONFIDENCE = 0.6;
@@ -85,6 +87,8 @@ async function fill(
 		let changed = await categoriseStored(userId);
 		const rows = await db
 			.select({
+				source: transactions.source,
+				category: transactions.category,
 				merchantName: transactions.merchantName,
 				merchantRaw: transactions.merchantRaw,
 			})
@@ -97,12 +101,13 @@ async function fill(
 				),
 			)
 			.orderBy(desc(transactions.occurredAt));
+		const masked = maskPeople(rows, await hiddenKeys(userId));
 		const byKey = new Map<string, string>();
-		for (const row of rows) {
+		for (const [i, row] of rows.entries()) {
 			const name = row.merchantName ?? row.merchantRaw;
-			if (looksLikePerson(name) || /\(bank transfer\)$/i.test(name)) continue;
+			if (masked[i] !== row || /\(bank transfer\)$/i.test(name)) continue;
 			const key = keyOf(row);
-			if (!byKey.has(key)) byKey.set(key, row.merchantRaw);
+			if (key !== "unknown" && !byKey.has(key)) byKey.set(key, row.merchantRaw);
 		}
 		const known = await sharedAnswers([...byKey.keys()]);
 		const todo = [...byKey].filter(([key]) => !known.has(key));
@@ -126,5 +131,7 @@ async function fill(
 }
 
 export function fillSharedLater(userId: string): void {
-	void fillShared(userId);
+	void fillShared(userId).then((n) => {
+		if (n > 0) refreshLater(userId);
+	});
 }

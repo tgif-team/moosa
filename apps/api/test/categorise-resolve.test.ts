@@ -13,12 +13,15 @@ test("a brand wins without any shared answer", () => {
 });
 
 test("a shared answer is used when it is not null", () => {
-	const row = { merchantName: "Kis Pipa", merchantRaw: "KIS PIPA" };
-	assert.deepEqual(resolveStored(row, new Map([["kispipa", "restaurant"]])), {
-		category: "restaurant",
-		why: "Known shop",
-	});
-	assert.equal(resolveStored(row, new Map([["kispipa", null]])), null);
+	const row = {
+		merchantName: "Kis Pipa Bisztro",
+		merchantRaw: "KIS PIPA BISZTRO",
+	};
+	assert.deepEqual(
+		resolveStored(row, new Map([["kispipabisztro", "restaurant"]])),
+		{ category: "restaurant", why: "Known shop" },
+	);
+	assert.equal(resolveStored(row, new Map([["kispipabisztro", null]])), null);
 });
 
 test("a person whose name contains a brand is not a brand hit", () => {
@@ -26,6 +29,26 @@ test("a person whose name contains a brand is not a brand hit", () => {
 		resolveStored(
 			{ merchantName: "Gaspar Anna", merchantRaw: "GASPAR ANNA" },
 			new Map(),
+		),
+		null,
+	);
+});
+
+test("a shared answer never names a person", () => {
+	assert.equal(
+		resolveStored(
+			{ merchantName: "Kovács Anna", merchantRaw: "Kovács Anna" },
+			new Map([["kovacsanna", "restaurant"]]),
+		),
+		null,
+	);
+});
+
+test("a row with no readable name takes no shared answer", () => {
+	assert.equal(
+		resolveStored(
+			{ merchantName: null, merchantRaw: "***" },
+			new Map([["unknown", "restaurant"]]),
 		),
 		null,
 	);
