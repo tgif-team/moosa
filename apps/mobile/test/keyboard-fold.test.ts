@@ -93,19 +93,20 @@ test("foldPlan: keyboard up folds fast while the frame follows it", () => {
 	assert.ok(FOLD_OUT_MS < plan.lift.duration / 2);
 });
 
-test("foldPlan: keyboard down moves first, then fades in once landed", () => {
+test("foldPlan: keyboard down fades in with the move, done once landed", () => {
 	const plan = foldPlan("unfold", 250, moving);
 	assert.deepEqual(plan.lift, { curve: "close", duration: KEYBOARD_CLOSE_MS });
 	assert.equal(plan.room, 1);
+	// The fade starts with the room opening and ends as the move lands (99%
+	// or more of it done), so nothing appears after the motion has stopped,
+	// whatever duration the keyboard event reported.
 	assert.deepEqual(plan.fade, {
 		to: 1,
-		duration: FOLD_IN_MS,
-		delay: KEYBOARD_LANDED_MS,
+		duration: KEYBOARD_LANDED_MS,
+		delay: 0,
 	});
-	// The fade starts only once the move has landed: 99% or more of it done,
-	// whatever duration the keyboard event reported.
 	assert.ok(keyboardCloseCurve(KEYBOARD_LANDED_MS / KEYBOARD_CLOSE_MS) >= 0.99);
-	assert.equal(foldPlan("unfold", 900, moving).fade?.delay, KEYBOARD_LANDED_MS);
+	assert.deepEqual(foldPlan("unfold", 900, moving).fade, plan.fade);
 });
 
 test("KEYBOARD_LANDED_MS: the first moment the slide down has landed", () => {
@@ -155,5 +156,5 @@ test("foldPlan: a screen being pushed away still unfolds smoothly", () => {
 	// sight: it must run the same unfold, not jump to the open layout.
 	const plan = foldPlan("unfold", 250, moving);
 	assert.ok(plan.lift.duration > 0);
-	assert.ok((plan.fade?.delay ?? 0) > 0);
+	assert.ok((plan.fade?.duration ?? 0) > FOLD_IN_MS);
 });

@@ -117,7 +117,7 @@ export type KeyboardFold = {
 //   the answers below slide only as far as the room has closed, the title
 //   can never be drawn over them, and the dots move with the button.
 // - shown: the folding parts' opacity. Up: out fast as the room closes.
-//   Down: the room opens first, then they fade in where they belong.
+//   Down: they fade in as the room opens, done when the keyboard lands.
 // The fold runs only when the keyboard comes or goes: a height change while
 // it is up (the QuickType bar, another field's keyboard) only moves the lift,
 // and the same keyboard again (focus moving between fields) does nothing.

@@ -19,6 +19,7 @@ import {
 	isoToday,
 	knownChips,
 	monthEnd,
+	ownChipGoals,
 	ownGoalChips,
 	ownGoalText,
 	ownGoalWords,
@@ -273,4 +274,24 @@ test("needsSave: unchanged or empty-and-nothing-loaded skips, emptying saves", (
 	assert.equal(needsSave(["Studying"], ["Studying", "Choir"]), true);
 	assert.equal(needsSave([], ["Studying"]), true);
 	assert.equal(needsSave(["Studying"], []), true);
+});
+
+test("ownChipGoals: your own words always become a valid goal", () => {
+	const goals = ownChipGoals(["save for girlfriend", "new bike"], "2026-12-06");
+	assert.deepEqual(goals, [
+		{
+			type: "save_toward",
+			originalWords: "save for girlfriend",
+			target: { amount: "100000", currency: "HUF" },
+			by: "2027-06-06",
+		},
+		{
+			type: "save_toward",
+			originalWords: "new bike",
+			target: { amount: "100000", currency: "HUF" },
+			by: "2027-06-06",
+		},
+	]);
+	for (const goal of goals) assert.ok(createGoalSchema.safeParse(goal).success);
+	assert.deepEqual(ownChipGoals([], "2026-12-06"), []);
 });

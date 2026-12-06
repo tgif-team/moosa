@@ -215,6 +215,23 @@ export function ownGoalChips(goalText: string): string[] {
 		.filter(Boolean);
 }
 
+/**
+ * When drafting makes nothing of your own chips (it asks a question, or the
+ * call fails), each chip still becomes a goal in your words: saving toward
+ * it, with the amount and date Moosa picks for "Save for something".
+ */
+export function ownChipGoals(
+	own: readonly string[],
+	today: string,
+): CreateGoal[] {
+	return own.map((words) => ({
+		type: "save_toward",
+		originalWords: words,
+		target: { amount: "100000", currency: "HUF" },
+		by: addMonths(today, 6),
+	}));
+}
+
 /** What goes to goal drafting: your own chips as sentences, in order. */
 export function ownGoalWords(own: readonly string[]): string {
 	return own.join(". ");

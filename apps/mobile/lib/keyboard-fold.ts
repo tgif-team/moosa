@@ -23,7 +23,7 @@ export const KEYBOARD_CLOSE_MS = 496;
 export const KEYBOARD_HEAD_START_MS = 16;
 /** The folding parts leave this fast as the keyboard comes up. */
 export const FOLD_OUT_MS = 120;
-/** And come back over this once it has gone down: the kit's `fade`. */
+/** And come back over this when the keyboard did not slide: the kit's `fade`. */
 export const FOLD_IN_MS = 200;
 
 /**
@@ -74,7 +74,7 @@ export const KEYBOARD_LANDED = 0.995;
 /**
  * When the keyboard's slide down has landed, in ms from its start: 379 of
  * its 496, with under 2 points of a full keyboard still to go. The folding
- * parts start to fade in here, so what they sit next to has stopped moving.
+ * parts finish fading in here, as what they sit next to stops moving.
  */
 export const KEYBOARD_LANDED_MS = landedAt(KEYBOARD_LANDED);
 
@@ -146,16 +146,16 @@ export function foldPlan(
 			fade: { to: 0, duration: reduced ? 0 : FOLD_OUT_MS, delay: 0 },
 		};
 	}
-	// Unfold: the layout follows the keyboard down first, and the question,
-	// progress and second button fade in where they belong once it has
-	// landed, so the dots never travel with Continue while they appear.
+	// Unfold: the question, progress and second button fade in while their
+	// room opens with the keyboard, and are fully there the moment it has
+	// landed, so nothing appears after the motion has stopped.
 	return {
 		lift,
 		room: 1,
 		fade: {
 			to: 1,
-			duration: FOLD_IN_MS,
-			delay: slides ? KEYBOARD_LANDED_MS : 0,
+			duration: slides ? KEYBOARD_LANDED_MS : FOLD_IN_MS,
+			delay: 0,
 		},
 	};
 }

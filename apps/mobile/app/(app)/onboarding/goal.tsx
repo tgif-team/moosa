@@ -13,6 +13,7 @@ import {
 	isoToday,
 	knownChips,
 	MAX_GOAL_CARDS,
+	ownChipGoals,
 	ownGoalChips,
 	ownGoalText,
 	ownGoalWords,
@@ -21,8 +22,6 @@ import {
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
 
 const NOTHING_YET = "Pick one above, or say it in your own words.";
-const NO_GOAL =
-	"Moosa couldn't make a goal from that. You could pick one above, or add a little more.";
 
 const signOut = {
 	label: "Not you? Sign out",
@@ -75,12 +74,13 @@ export default function GoalStep() {
 			setDrafting(true);
 			const res = await onboardingApi.draftGoals(words);
 			setDrafting(false);
-			// A follow-up or a failure only matters when there is nothing else.
-			if (res.ok && "goals" in res.data) goalCards.push(...res.data.goals);
-		}
-		if (goalCards.length === 0) {
-			setError(NO_GOAL);
-			return;
+			// A follow-up or a failure still keeps your words: Moosa fills in
+			// the rest, and you change it later in Your goals.
+			goalCards.push(
+				...(res.ok && "goals" in res.data
+					? res.data.goals
+					: ownChipGoals(added.chips, isoToday())),
+			);
 		}
 		const draft = {
 			goalChips: picked,
