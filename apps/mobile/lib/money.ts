@@ -139,7 +139,8 @@ export const teachCopy = {
 			: n === 1
 				? "1 payment"
 				: `${n} payments`,
-	guess: (reason: string) => `Moosa's guess · ${reason}`,
+	guess: (reason: string) =>
+		`Moosa's guess: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`,
 	somethingElse: "Something else",
 	wordsLabel: "In your words (optional)",
 	wordsPlaceholder: (subject: TeachSubject, direction: Direction) =>

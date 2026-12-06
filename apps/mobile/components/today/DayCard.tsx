@@ -57,6 +57,8 @@ import {
 	askReasonsOf,
 	type DayWord,
 	dayCardCopy,
+	fromWordsLine,
+	guessLine,
 	runEndLine,
 } from "@/lib/today-copy";
 
@@ -391,7 +393,7 @@ function Question({
 			<View style={styles.answers}>
 				{guessed ? (
 					<Text variant="label" tone="muted">
-						{dayCardCopy.guess(ask.suggestWhy)}
+						{guessLine(ask.suggestWhy)}
 					</Text>
 				) : null}
 				<Choices
@@ -451,7 +453,7 @@ function Answered({
 		? dayCardCopy.reading
 		: turn.kind
 			? turn.fromWords
-				? dayCardCopy.fromWords(kindLabel(turn.kind))
+				? fromWordsLine(kindLabel(turn.kind))
 				: kindLabel(turn.kind)
 			: dayCardCopy.wordsKept;
 	const line = reading

@@ -20,7 +20,7 @@ export function MoneyIn({ date }: { date: string }) {
 					title={r.payer ?? "Someone"}
 					subtitle={
 						r.category
-							? [incomeLabel(r.category), r.note].filter(Boolean).join(" · ")
+							? [incomeLabel(r.category), r.note].filter(Boolean).join(", ")
 							: formatTime(r.occurredAt)
 					}
 					money={r.money}
