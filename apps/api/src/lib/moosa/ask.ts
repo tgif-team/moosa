@@ -60,6 +60,7 @@ import {
 	recentFor,
 } from "./purchases";
 import { loadTold, type ToldLine, type ToldLink } from "./told";
+import { moreReadTools, moreWriteTools } from "./tools/more";
 import { readTools } from "./tools/read";
 import type { AnyTool } from "./tools/types";
 import { writeTools } from "./tools/write";
@@ -793,7 +794,12 @@ const defaults: AskDeps = {
 	loadPack,
 	deliver: deliverAsMoosa,
 	findPurchase,
-	tools: () => [...readTools(), ...writeTools()],
+	tools: () => [
+		...readTools(),
+		...moreReadTools(),
+		...writeTools(),
+		...moreWriteTools(),
+	],
 };
 
 export type AskOutcome = {

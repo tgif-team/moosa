@@ -59,6 +59,7 @@ import { dayAfterAnswer } from "../review/after-answer";
 import { reviewDateError, todayIn } from "../review/dates";
 import { daysBetween } from "../score/util";
 import { ASK_ONLY_GOAL, goalCards, goalLine } from "./act";
+import { applyMore, stateOfMore } from "./actions-more";
 import {
 	dayLabel,
 	loadPurchasesByIds,
@@ -390,6 +391,8 @@ export async function stateOf(
 			return purchaseState(userId, action.transactionId);
 		case "budget_set":
 			return budgetOf(userId);
+		default:
+			return stateOfMore(userId, action);
 	}
 }
 
@@ -903,5 +906,7 @@ export async function applyAction(
 				},
 			};
 		}
+		default:
+			return applyMore(userId, action, d.now());
 	}
 }

@@ -357,6 +357,18 @@ async function main() {
 			want: /rent/,
 		},
 		{
+			say: "add a gym session tomorrow at 7am",
+			probe: async () =>
+				JSON.stringify(
+					(
+						(await get(`/days/plan/${dayAgo(-1)}`)) as {
+							items: { title: string; startMin: number | null }[];
+						}
+					).items.map((i) => [i.title, i.startMin]),
+				),
+			want: /gym[^\]]*420/i,
+		},
+		{
 			say: "my food delivery limit should be 9 000 a week",
 			probe: goals,
 			want: /9[\s\u00a0]?000/,

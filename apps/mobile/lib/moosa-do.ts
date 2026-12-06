@@ -3,6 +3,8 @@ import type { MoosaAction, MoosaResult } from "@moosa/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { checkinKey } from "./checkin";
+import { commitmentsKey } from "./commitments";
+import { daysKey } from "./days-data";
 import { goalsKey } from "./goals";
 import {
 	doKey,
@@ -17,6 +19,7 @@ import { useInboxId } from "./moosa";
 import { patternsKey } from "./patterns-data";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
+import { tripsKey } from "./trips";
 
 export const REFRESH_KEYS: Record<RefreshKey, readonly string[]> = {
 	goals: goalsKey,
@@ -26,6 +29,9 @@ export const REFRESH_KEYS: Record<RefreshKey, readonly string[]> = {
 	money: moneyKey,
 	knows: knowsKey,
 	checkin: checkinKey,
+	days: daysKey,
+	trips: tripsKey,
+	commitments: commitmentsKey,
 };
 
 const RESULT_WAIT_MS = 20_000;
