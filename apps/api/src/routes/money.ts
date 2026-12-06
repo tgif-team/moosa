@@ -67,11 +67,9 @@ export const money = new Hono()
 	.put("/saving/:key", zValidator("json", setSavingGoalSchema), async (c) => {
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
-		const ok = await setSavingGoal(
-			me,
-			c.req.param("key"),
-			c.req.valid("json").goalId,
-		);
+		const key = parseKey(c.req.param("key"));
+		if (!key) return c.json({ error: "Unknown destination" }, 404);
+		const ok = await setSavingGoal(me, key, c.req.valid("json").goalId);
 		if (!ok) return c.json({ error: "Unknown goal" }, 404);
 		refreshLater(me);
 		return c.json({ ok: true });
