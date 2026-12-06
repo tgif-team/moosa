@@ -24,11 +24,11 @@ export const checkinCopy = {
 	saveFailed: "Couldn't save that. Check your connection and tap again.",
 } as const;
 
-/** "Yesterday felt rough · tired, stressed". */
+/** "Yesterday felt rough, tired, stressed". */
 export function checkinSummary(feel: CheckinFeel, tags: CheckinTag[]): string {
 	const felt = `Yesterday felt ${CHECKIN_FEEL_LABELS[feel].toLowerCase()}`;
 	if (!tags.length) return felt;
-	return `${felt} · ${tags.map((t) => CHECKIN_TAG_LABELS[t].toLowerCase()).join(", ")}`;
+	return `${felt}, ${tags.map((t) => CHECKIN_TAG_LABELS[t].toLowerCase()).join(", ")}`;
 }
 
 /** The tip's label: the morning after, yesterday's "tomorrow" is today. */

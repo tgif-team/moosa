@@ -146,7 +146,7 @@ Moved off Today: the week strip and the purchase and money-in lists (to the mone
 
 
 
-A goal's card on Today is built from parts, never from sentences (`checkInCard` in `lib/display.ts`): a title with a status `Tag`, one `figure`, a bar, and a row of `Stat`s. Each kind of goal has its own shape, so two goals are told apart at a glance.
+A goal's check-in is built from parts, never from sentences (`checkInCard` in `lib/display.ts`): a title with a status `Tag`, one `figure`, a bar, and a row of `Stat`s. Each kind of goal has its own shape, so two goals are told apart at a glance. No screen shows the whole card now: Today's "Your goals" row takes the lead goal's figure and bar from it.
 
 The status `Tag` is ink (`solid`), or `soft` when there is nothing to judge yet. It never takes the tier gradient here: on a card the bar carries the gradient, and one gradient per card is enough.
 
@@ -160,14 +160,7 @@ Status words are calm and short: "Room to spare", "On pace", "Going fast", "Over
 
 ## Your week
 
-The first card under the Today hero (`WeekColumns`), fed 28 days from `GET /api/review/range`: the last seven are the week, the 21 before them its usual. Top to bottom:
-
-- **Title row:** "Your week" (plain, not pressable), and on the right "usual 58" in the muted label style when there is a usual (at least 7 scored days in the 21).
-- **Number row:** the week's average as a `figure` `BigNumber` with the unit "7-day average" (the card rolls over the last seven days while the check-in counts from Monday, so the two match only on Sundays; the unit says which window this is), beside a soft `Tag` with the change against the usual: "+6 points", "−4 points" (a real minus) or "Level" when within 3 points. The chip sits on the number's baseline, and the figure keeps its width. No chip without a usual; no number row while learning; a soft placeholder while loading.
-- **Bars,** the biggest thing on the card: seven `ScoreColumn`s 96 by 18, each in its day's tier gradient, the weekday letter under each. The whole cell is the tap target and shows that day on the screen. The selected day is at full strength with its letter in ink; the other six are at half opacity with muted letters. No numbers under the columns: the hero shows the selected day's. An older day is named above the hero title ("Wednesday 2 Dec") and no pill is selected.
-- **Inset box:** an `alt` `Card` inside the card with three `Stat`s: "Rhythm" (the tier of the average, for example "Steady"), "Best day" ("Thu 81") and "In rhythm" ("4 of 7 days", out of the scored days). Under a hairline, one row: "See how your goals went." and the link "Open check-in" in ink, which opens the weekly check-in. While learning the stats give way to one line, "Your week fills in as Moosa learns you."; while loading the tracks are empty and the box holds the link only.
-
-From Sunday 18:00 through Monday (Budapest), while a current goal has no answer for the week, a highlight card sits directly above it: "Your week is ready" and one line, opening the check-in too.
+Today has no week card now. The week strip moved off Today (see Today above). The week lives in the weekly check-in, which a "Your week is ready" task card opens.
 
 ### Weekly check-in
 

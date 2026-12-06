@@ -13,7 +13,7 @@ export type MoosaScreen =
 
 export type MoosaViewing = {
 	screen: MoosaScreen;
-	/** The chip the user sees: "This week", "Lidl · 3 450 Ft". */
+	/** The chip the user sees: "This week", "Lidl, 3 450 Ft". */
 	label: string;
 	transactionId?: string;
 	/** YYYY-MM-DD, for a day. */
