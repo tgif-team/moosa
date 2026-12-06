@@ -1,7 +1,7 @@
 /**
  * "Your days" (#239): reads the user's calendar, workouts and purchases and
- * puts them side by side. Titles leave the server only to the user's own app;
- * nothing here calls the AI.
+ * puts them side by side, with each day's plan in short (#268). Titles leave
+ * the server only to the user's own app; nothing here calls the AI.
  */
 
 import {
@@ -16,6 +16,7 @@ import {
 import {
 	type DaysResponse,
 	type Pattern,
+	PLAN_DAYS_AHEAD,
 	patternTitle,
 	type SourceGiftsResponse,
 } from "@moosa/shared";
@@ -24,17 +25,30 @@ import { refreshStaleCalendars } from "../calendar/store";
 import { patternService } from "../patterns/default";
 import { historyOf } from "../patterns/rows";
 import type { PatternService } from "../patterns/service";
-import { localDay, shiftDay } from "../patterns/similar";
+import { LOOKBACK_DAYS, localDay, shiftDay } from "../patterns/similar";
 import { todayIn } from "../review/dates";
 import { loadRawWindow, type RawWindow } from "../review/load";
 import { buildDay, mainCurrency } from "./build";
 import { compareDays } from "./compare";
+import { compose, type StoredPlan, summaryOf } from "./compose";
+import { type EventLike, historyFrom } from "./estimate";
 import { type SourceCounts, sourceGifts } from "./gifts";
+import { firstDayOf, sourcedEvents, storedPlans } from "./plan";
 
 export type DaysDeps = {
 	loadRaw: (userId: string, from: string, to: string) => Promise<RawWindow>;
 	patterns: Pick<PatternService, "list">;
 	counts: (userId: string) => Promise<Omit<SourceCounts, "historyDays">[]>;
+	/** The first day with any calendar event or purchase, ever. */
+	firstDay: (userId: string) => Promise<string | null>;
+	/** Stored plans on [from, to], by day. */
+	plans: (
+		userId: string,
+		from: string,
+		to: string,
+	) => Promise<Map<string, StoredPlan>>;
+	/** Events with their source, Moosa-added ones shown once. */
+	sourced: <T extends EventLike>(userId: string, events: T[]) => Promise<T[]>;
 	now: () => Date;
 };
 
@@ -112,6 +126,9 @@ export function makeDaysService(overrides: Partial<DaysDeps> = {}) {
 		},
 		patterns: patternService,
 		counts: dbCounts,
+		firstDay: firstDayOf,
+		plans: storedPlans,
+		sourced: sourcedEvents,
 		now: () => new Date(),
 		...overrides,
 	};
@@ -133,13 +150,25 @@ export function makeDaysService(overrides: Partial<DaysDeps> = {}) {
 		): Promise<DaysResponse> {
 			const now = deps.now();
 			const today = todayIn(now);
-			const to = query.to && query.to < today ? query.to : today;
+			const last = shiftDay(today, PLAN_DAYS_AHEAD);
+			// Never past the last day that can be planned.
+			const to = query.to ? ([query.to, last].sort()[0] as string) : today;
 			const from = shiftDay(to, -(query.count - 1));
-			const [raw, listed] = await Promise.all([
-				deps.loadRaw(userId, from, today),
+			// A page within the comparisons' reach loads up to today (they look
+			// back from today); an older page loads only itself and its history.
+			const recent = to >= shiftDay(today, -LOOKBACK_DAYS);
+			const loadTo = recent && to < today ? today : to;
+			const [loaded, listed, firstDay, plans] = await Promise.all([
+				deps.loadRaw(userId, from, loadTo),
 				patternsOrNone(userId),
+				deps.firstDay(userId),
+				deps.plans(userId, from, to),
 			]);
-			const comparisons = compareDays(raw, now);
+			const raw = {
+				...loaded,
+				events: await deps.sourced(userId, loaded.events),
+			};
+			const comparisons = recent ? compareDays(raw, now) : [];
 			const currency = mainCurrency(
 				raw.transactions.filter((t) => Number(t.amount) > 0),
 			);
@@ -156,18 +185,28 @@ export function makeDaysService(overrides: Partial<DaysDeps> = {}) {
 				patternDays,
 				comparisonDays,
 			};
+			const h = historyFrom(raw);
 			const dates: string[] = [];
 			for (let d = to; d >= from; d = shiftDay(d, -1)) dates.push(d);
-			const firstOf = [
-				...raw.events.map((e) => localDay(e.startsAt)),
-				...raw.transactions.map((t) => localDay(t.occurredAt)),
-			].sort()[0];
 			return {
-				days: dates.map((d) => buildDay(d, input, currency)),
+				days: dates.map((d) => {
+					const plan = plans.get(d) ?? null;
+					const day = buildDay(d, input, currency);
+					if (!plan && d < today) return day;
+					const composed = compose({
+						date: d,
+						today,
+						h,
+						events: raw.events,
+						plan,
+						goals: raw.goals,
+					});
+					return { ...day, plan: summaryOf(composed) };
+				}),
 				comparisons,
 				calendar: raw.events.length > 0,
-				firstDay: firstOf ?? null,
-				more: false,
+				firstDay,
+				more: firstDay !== null && from > firstDay,
 			};
 		},
 

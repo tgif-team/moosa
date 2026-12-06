@@ -9,6 +9,7 @@ import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
 import { checkin } from "./routes/checkin";
 import { days } from "./routes/days";
+import { daysLearn } from "./routes/days-learn";
 import { demo } from "./routes/demo";
 import { goals } from "./routes/goals";
 import { gym } from "./routes/gym";
@@ -43,6 +44,7 @@ export const app = new Hono()
 	.route("/chat", chat)
 	.route("/checkin", checkin)
 	.route("/days", days)
+	.route("/days", daysLearn)
 	.route("/demo", demo)
 	.route("/goals", goals)
 	.route("/moospause", moospause)
