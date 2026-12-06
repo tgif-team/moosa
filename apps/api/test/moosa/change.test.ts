@@ -534,6 +534,27 @@ test("a cash purchase needs its amount and name in the user's words", async () =
 	assert.deepEqual(lineOf(invented), { line: CHANGE_WHAT, reason: "clarify" });
 });
 
+test("a cash purchase keeps a capitalised name the user typed in lower case", async () => {
+	const titleOf = async (question: string, merchant: string) =>
+		cardOf(
+			await run(question, [
+				{ ...EMPTY, what: "add", amount: "3500", merchant },
+			]),
+		).title;
+	assert.equal(
+		await titleOf("add a 3 500 Ft cash lunch today", "Cash Lunch"),
+		"Cash Lunch · 3 500 Ft · today",
+	);
+	assert.equal(
+		await titleOf("I bought a 3 500 Ft birthday gift today", "Birthday Gift"),
+		"Birthday Gift · 3 500 Ft · today",
+	);
+	assert.equal(
+		await titleOf("I gave Horváth Dóra 3 500 Ft in cash", "Horváth Dóra"),
+		"a friend · 3 500 Ft · today",
+	);
+});
+
 test("split: the bank repayment is linked when there is one, else the stated part", async () => {
 	const offer = {
 		moneyInId: ID.in1,
