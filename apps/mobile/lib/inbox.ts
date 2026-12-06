@@ -28,6 +28,7 @@ export type ThreadItem = {
 	viewing?: string;
 	reason?: MoosaAnswerReason;
 	suggestions?: string[];
+	open?: "questions";
 	time?: string;
 	undo?: "can" | "done";
 	card?: {
@@ -104,7 +105,10 @@ export const SEPARATOR_GAP_MS = 15 * 60_000;
 
 function moosaBody(
 	content: string,
-): Pick<ThreadItem, "kind" | "body" | "reason" | "suggestions"> | null {
+): Pick<
+	ThreadItem,
+	"kind" | "body" | "reason" | "suggestions" | "open"
+> | null {
 	if (parseMoosaCard(content)) return null;
 	let json: unknown;
 	try {
@@ -114,12 +118,13 @@ function moosaBody(
 	}
 	const answer = moosaAnswerSchema.safeParse(json);
 	if (answer.success) {
-		const { body, reason, suggestions } = answer.data;
+		const { body, reason, suggestions, open } = answer.data;
 		return {
 			kind: "answer",
 			body,
 			...(reason && { reason }),
 			...(suggestions && { suggestions }),
+			...(open && { open }),
 		};
 	}
 	if ((json as { kind?: unknown } | null)?.kind === "noticed") return null;

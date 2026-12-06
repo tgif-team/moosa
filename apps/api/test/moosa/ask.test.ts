@@ -1361,3 +1361,20 @@ test("your days reach the pack only with the calendar switch on (#239)", () => {
 		false,
 	);
 });
+
+test("sorting purchases delivers an answer that opens the question deck", async () => {
+	const openDeck: AnyTool = {
+		kind: "write",
+		name: "open_deck",
+		description: "Open the deck",
+		args: z.object({}),
+		card: async () => ({ open: "questions" }),
+	};
+	const { calls, deps } = fakes({ tools: () => [openDeck] }, [
+		round(call("open_deck")),
+		reply("Swipe through them here."),
+	]);
+	await askMoosa("u1", "help me sort my purchases", deps, at, 7);
+	const [answer] = sentAll(calls);
+	assert.equal(moosaAnswerSchema.parse(answer).open, "questions");
+});

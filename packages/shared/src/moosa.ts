@@ -90,6 +90,7 @@ export const moosaAnswerSchema = z.object({
 		.max(3)
 		.optional()
 		.catch(undefined),
+	open: z.literal("questions").optional().catch(undefined),
 });
 
 export type MoosaAnswer = z.infer<typeof moosaAnswerSchema>;

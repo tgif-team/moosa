@@ -155,6 +155,8 @@ test("every tool is a write tool with a schema the model can read", () => {
 			"purchase_context",
 			"goal_add",
 			"goal_update",
+			"teach_answer",
+			"open_deck",
 			"goal_remove",
 			"purchase_add",
 			"split",
@@ -374,4 +376,42 @@ test("label_person makes a words-only rule", async () => {
 		ctxFor(question),
 	);
 	assert.ok("ask" in unheard);
+});
+
+test("open_deck makes no card and asks the answer to open the deck", async () => {
+	const out = await call("open_deck", {}, ctxFor("help me sort my purchases"));
+	assert.deepEqual(out, { open: "questions" });
+});
+
+const question = {
+	id: "q1",
+	title: "Gaspar Anna",
+	names: ["Gaspar Anna"],
+	count: 3,
+	total: { amount: "9000.00", currency: "HUF" },
+	question: "Who is Gaspar Anna?",
+	offer: {
+		type: "limit",
+		originalWords: "less delivery",
+		subject: "delivery",
+		cap: { amount: "20000.00", currency: "HUF" },
+		period: "week",
+	},
+	offerLabel: "Limit delivery to 20000 a week",
+} as unknown as Awaited<
+	ReturnType<
+		typeof import("../../src/lib/categorise/questions").moneyQuestionsFor
+	>
+>[number];
+
+test("teach_answer turns an open question's offer into a goal card", async () => {
+	const tool = writeTools(fakes(), async () => [question]).find(
+		(t) => t.name === "teach_answer",
+	);
+	assert.ok(tool);
+	const out = await tool.card({ question: "q1" }, ctxFor("yes do that"));
+	assert.ok("card" in out);
+	assert.equal(out.card.action.type, "goal_add");
+	const none = await tool.card({ question: "nope" }, ctxFor("yes do that"));
+	assert.ok("ask" in none);
 });

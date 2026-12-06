@@ -32,6 +32,7 @@ import { ScrollIntoViewContext } from "@/components/onboarding/ScrollContext";
 import { Button, GlassSheet, Icon, Loading, Text } from "@/components/ui";
 import { useFreshAfter } from "@/components/ui/RevealText";
 import { authClient } from "@/lib/auth-client";
+import { useDeckItems } from "@/lib/deck-data";
 import { localDate } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
 import {
@@ -51,6 +52,7 @@ import {
 } from "@/lib/inbox";
 import { useClearInbox, useInboxId } from "@/lib/moosa";
 import { type MoosaViewing, viewingFrom } from "@/lib/moosa-context";
+import { deckLabel } from "@/lib/moosa-deck";
 import { REFRESH_KEYS } from "@/lib/moosa-do";
 import { draftGoal, sentGoal } from "@/lib/moosa-goal-edit";
 import { firstName, greeting, startersFor } from "@/lib/moosa-suggestions";
@@ -116,6 +118,7 @@ function Thread({
 	onSending: (busy: boolean, failed: boolean) => void;
 }) {
 	const router = useRouter();
+	const deckCount = useDeckItems("all").items.length;
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
 	const { messages, send, hasMore, loadOlder, status } = useRoom(inbox, {
@@ -390,6 +393,17 @@ function Thread({
 												/>
 											))}
 										</View>
+									) : null}
+									{item.open === "questions" ? (
+										<Button
+											label={deckLabel(deckCount)}
+											onPress={() =>
+												router.push({
+													pathname: "/questions",
+													params: { scope: "all" },
+												})
+											}
+										/>
 									) : null}
 									{item === hint &&
 									action &&

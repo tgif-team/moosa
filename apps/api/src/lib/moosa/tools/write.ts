@@ -5,6 +5,7 @@ import {
 	PURCHASE_CONTEXT_KINDS,
 } from "@moosa/shared";
 import { z } from "zod";
+import { moneyQuestionsFor } from "../../categorise/questions";
 import { MAX_GOALS } from "../../goals";
 import {
 	type ActContext,
@@ -12,6 +13,7 @@ import {
 	ASK_GOALS_FULL,
 	ASK_WHICH_GOAL,
 	goalAddCard,
+	goalCards,
 	goalRemoveCard,
 	goalUpdateCard,
 	patternCard,
@@ -58,7 +60,10 @@ const actOf = (ctx: ToolCtx): ActContext => ({
 	history: ctx.history,
 });
 
-export function writeTools(deps: Partial<ChangeDeps> = {}): WriteTool<any>[] {
+export function writeTools(
+	deps: Partial<ChangeDeps> = {},
+	questions: typeof moneyQuestionsFor = moneyQuestionsFor,
+): WriteTool<any>[] {
 	const change = async (ctx: ToolCtx, c: Change) =>
 		written(await cardsForChanges(ctx, [c], deps));
 	const tool = <A>(
@@ -140,6 +145,25 @@ export function writeTools(deps: Partial<ChangeDeps> = {}): WriteTool<any>[] {
 					? { card: goalUpdateCard(a.draft, target) }
 					: { ask: ASK_WHICH_GOAL };
 			},
+		),
+		tool(
+			"teach_answer",
+			"Proposes the goal that comes with one of Moosa's open questions, so the user can say yes to it; the user confirms it with a tap. question is an id from open_questions.",
+			z.object({ question: z.string().min(1).max(60) }),
+			async (a, ctx) => {
+				const found = (
+					await questions(ctx.userId, ctx.at).catch(() => [])
+				).find((q) => q.id === a.question);
+				return found?.offer
+					? written(goalCards([found.offer], [...ctx.refs.goals.values()]))
+					: { ask: CHANGE_WHAT };
+			},
+		),
+		tool(
+			"open_deck",
+			"Opens the question deck, where the user swipes through every question Moosa has about their purchases. Call it when the user wants to sort, categorise or go through their purchases or questions in bulk. It shows a button under your answer.",
+			z.object({}),
+			async () => ({ open: "questions" }),
 		),
 		tool(
 			"goal_remove",

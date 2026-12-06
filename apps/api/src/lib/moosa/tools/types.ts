@@ -28,7 +28,8 @@ export type ReadTool<A = unknown> = {
 export type WriteResult =
 	| { card: MoosaCard }
 	| { ask: string }
-	| { picker: string };
+	| { picker: string }
+	| { open: "questions" };
 
 export type WriteTool<A = unknown> = {
 	kind: "write";
