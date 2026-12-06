@@ -3,11 +3,17 @@
 // like the bank refresh: an in-process timer that checks the clock. Each
 // user is asked at most once a week (the claim is a row in gym_checkins),
 // only with push turned on, and not on a day Moosa already used up its
-// nudges.
+// nudges. The push goes through `notify` (lib/notify), so the user's switch,
+// quiet hours and the shared daily limit apply too.
 import { db, pushTokens } from "@moosa/db";
 import { GYM_PUSH_TYPE, GYM_QUESTION } from "@moosa/shared";
-import { pushToUser } from "../moosa/push";
 import { MAX_NUDGES_PER_DAY } from "../moosa/rules";
+import {
+	isQuietHours,
+	type NotifyReason,
+	type NotifyResult,
+	notify,
+} from "../notify/notify";
 import { claimWeek, nudgesToday as countNudges, membershipOf } from "./store";
 import { currentWeek, isAskTime } from "./week";
 
@@ -18,7 +24,12 @@ export type AskResult =
 	| {
 			asked: false;
 			week: string;
-			reason: "no_membership" | "no_push" | "daily_limit" | "already_asked";
+			reason:
+				| "no_membership"
+				| "no_push"
+				| "already_asked"
+				/** `notify` said no; "daily_limit" also before the claim. */
+				| NotifyReason;
 	  };
 
 export type AskDeps = {
@@ -28,8 +39,9 @@ export type AskDeps = {
 	claim: (userId: string, week: string, now: Date) => Promise<boolean>;
 	push: (
 		userId: string,
-		push: { body: string; data: Record<string, unknown> },
-	) => Promise<number>;
+		push: ReturnType<typeof gymPush>,
+		now: Date,
+	) => Promise<NotifyResult>;
 };
 
 const tokenCount = async (userId: string) =>
@@ -46,12 +58,17 @@ export const askDefaults: AskDeps = {
 	devices: tokenCount,
 	nudgesToday: countNudges,
 	claim: claimWeek,
-	push: (userId, push) => pushToUser(userId, push),
+	push: (userId, push, now) =>
+		notify(
+			userId,
+			{ type: GYM_PUSH_TYPE, key: push.data.week, ...push },
+			{ now },
+		),
 };
 
 export const gymPush = (week: string) => ({
 	body: GYM_QUESTION,
-	data: { type: GYM_PUSH_TYPE, week },
+	data: { type: GYM_PUSH_TYPE as typeof GYM_PUSH_TYPE, week },
 });
 
 /** Asks one user this week's question, if every rule allows it. */
@@ -68,10 +85,14 @@ export async function askUser(
 		return { asked: false, week, reason: "no_push" };
 	if ((await d.nudgesToday(userId, now)) >= MAX_NUDGES_PER_DAY)
 		return { asked: false, week, reason: "daily_limit" };
+	// The ask window reaches into quiet hours: don't use up the week's claim
+	// on a push that cannot go out.
+	if (isQuietHours(now)) return { asked: false, week, reason: "quiet" };
 	if (!(await d.claim(userId, week, now)))
 		return { asked: false, week, reason: "already_asked" };
-	const devices = await d.push(userId, gymPush(week));
-	return { asked: true, week, devices };
+	const result = await d.push(userId, gymPush(week), now);
+	if (!result.sent) return { asked: false, week, reason: result.reason };
+	return { asked: true, week, devices: result.devices };
 }
 
 /** One tick: outside Sunday evening it does nothing. */

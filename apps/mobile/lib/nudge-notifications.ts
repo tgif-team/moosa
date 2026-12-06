@@ -14,8 +14,8 @@ import { type Href, useRouter } from "expo-router";
 import { parseResponse } from "hono/client";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
-import { api } from "../api";
-import { patternsKey } from "../patterns-data";
+import { api } from "./api";
+import { patternsKey } from "./patterns-data";
 
 /** Marks our notifications, so plans never touch the gym question or others. */
 export const NUDGE_SOURCE = "moosa-nudge";

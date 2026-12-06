@@ -16,7 +16,9 @@ export type MoosaTrigger =
 	| { type: "reflection"; checkId: string }
 	| { type: "purchase"; transactionId: string }
 	| { type: "demo"; at: string; forced: boolean }
-	| { type: "open" };
+	| { type: "open" }
+	// A recognised pattern about to repeat; `day` is local YYYY-MM-DD.
+	| { type: "pattern"; patternId: string; day: string };
 
 export const moosaMessages = pgTable(
 	"moosa_messages",

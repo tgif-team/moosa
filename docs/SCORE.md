@@ -107,7 +107,7 @@ Both run while the review loads (`apps/api/src/lib/review/ai-decide.ts`) and are
 | Table | Key | Kept |
 | --- | --- | --- |
 | `goal_match_decisions` | purchase, goal, hash of the goal's words | counts, side. Editing the goal's words decides again |
-| `calendar_event_kinds` | calendar event, hash of its title | the kind (or `none`). Reused by the title's hash when a calendar link refresh gives the event a new id; rows for events that no longer exist are deleted on the next review load |
+| `calendar_event_kinds` | calendar event, hash of its title | the kind (or `none`). A sync of the phone's calendar or a link keeps the ids of events that did not change (#276); a moved event gets a new id and reuses the decision by its title's hash. Rows for events that no longer exist are deleted on the next review load |
 
 A stored decision is reused even without a key, so the score does not move when the key goes away. Only undecided items are sent. `REVIEW_CACHE_VERSION` was `review-v6` here (readable category words and app-style amounts in the reasons; before that `review-v5`, after merging purchase context).
 

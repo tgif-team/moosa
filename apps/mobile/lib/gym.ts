@@ -1,14 +1,6 @@
-import {
-	GYM_PUSH_TYPE,
-	type GymAnswer,
-	type GymWeek,
-	type WorkoutToday,
-} from "@moosa/shared";
+import type { GymAnswer, GymWeek, WorkoutToday } from "@moosa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
 import { parseResponse } from "hono/client";
-import { useEffect, useRef } from "react";
 import { api } from "./api";
 import { reviewKey } from "./review";
 
@@ -76,24 +68,6 @@ export function useAnswerGymWeek() {
 			return data;
 		},
 	});
-}
-
-/** A tap on the weekly gym push opens the answer sheet, once per push. */
-export function useGymPushOpen(enabled: boolean) {
-	const router = useRouter();
-	const last = Notifications.useLastNotificationResponse();
-	const handled = useRef<string | null>(null);
-	useEffect(() => {
-		if (!enabled || !last) return;
-		const { identifier, content } = last.notification.request;
-		const data = content.data as { type?: unknown; week?: unknown } | null;
-		if (data?.type !== GYM_PUSH_TYPE || handled.current === identifier) return;
-		handled.current = identifier;
-		const week = typeof data.week === "string" ? data.week : undefined;
-		router.push(
-			week ? { pathname: "/gym-week", params: { week } } : "/gym-week",
-		);
-	}, [enabled, last, router]);
 }
 
 /** Demo only: asks this week's gym question now, as Sunday's push would. */

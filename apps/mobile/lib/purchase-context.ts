@@ -15,7 +15,8 @@ export type ContextSave = {
 	id: string;
 	kind?: PurchaseContextKind;
 	note?: string | null;
-	source: "card" | "transaction";
+	/** "later": the question deck, for a purchase of any age (#265, #258). */
+	source: "card" | "transaction" | "later";
 };
 
 /**
@@ -57,9 +58,17 @@ export function useSaveContext() {
 export function useRemoveContext() {
 	const client = useQueryClient();
 	return useMutation({
-		mutationFn: (id: string) =>
+		mutationFn: (target: string | { id: string; source: "later" }) =>
 			parseResponse(
-				api.api.transactions[":id"].context.$delete({ param: { id } }),
+				typeof target === "string"
+					? api.api.transactions[":id"].context.$delete({
+							param: { id: target },
+							query: {},
+						})
+					: api.api.transactions[":id"].context.$delete({
+							param: { id: target.id },
+							query: { source: target.source },
+						}),
 			),
 		onSuccess: (saved) => {
 			client.setQueriesData(

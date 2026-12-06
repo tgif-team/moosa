@@ -175,6 +175,7 @@ async function loadSaid(
 		.select({
 			transactionId: purchaseContext.transactionId,
 			kind: purchaseContext.kind,
+			note: purchaseContext.note,
 		})
 		.from(purchaseContext)
 		.where(
@@ -183,7 +184,10 @@ async function loadSaid(
 				inArray(purchaseContext.transactionId, ids),
 			),
 		);
-	return new Map(rows.map((r) => [r.transactionId, r.kind]));
+	// An emptied late answer (kept only for its settled score) is no answer.
+	return new Map(
+		rows.filter((r) => r.kind || r.note).map((r) => [r.transactionId, r.kind]),
+	);
 }
 
 /** Purchase id → the pattern it is evidence of ("long Tuesdays"). */

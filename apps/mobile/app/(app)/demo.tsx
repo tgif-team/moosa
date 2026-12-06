@@ -19,7 +19,7 @@ import { api } from "@/lib/api";
 import { useInjectNotification, useResetToSeed } from "@/lib/demo";
 import { injectedLine, resetLine, SAMPLE_NOTIFICATIONS } from "@/lib/display";
 import { useDemoGym } from "@/lib/gym";
-import { playDemoNudge } from "@/lib/notifications";
+import { playDemoNudge } from "@/lib/nudge-notifications";
 import { colors, HERO_HEIGHT, space } from "@/lib/theme";
 
 /** A bank notification for the place picked on the nudge card. */

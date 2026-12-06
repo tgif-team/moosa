@@ -2,12 +2,12 @@ import { Alert, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Hero, Logo, Text } from "@/components/ui";
 import { useKeepAccount } from "@/lib/account-deletion";
-import { authClient } from "@/lib/auth-client";
 import {
 	deleteAccountCopy as copy,
 	keptMessage,
 	pendingScreen,
 } from "@/lib/delete-account-copy";
+import { signOut } from "@/lib/sign-out";
 import { base, HERO_HEIGHT, space } from "@/lib/theme";
 
 // Shown instead of the app while "Delete my data" (#120) waits: the date it
@@ -59,7 +59,7 @@ export function DeletionPending({
 					variant="ghost"
 					label={copy.signOut}
 					disabled={keep.isPending}
-					onPress={() => authClient.signOut().catch(() => {})}
+					onPress={() => void signOut()}
 				/>
 			</View>
 		</View>

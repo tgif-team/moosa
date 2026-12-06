@@ -1,12 +1,12 @@
 import { Alert } from "react-native";
 import { Group, GroupRow } from "@/components/ui";
 import { useRequestDeletion } from "@/lib/account-deletion";
-import { authClient } from "@/lib/auth-client";
 import { errorText, LATER } from "@/lib/connections-data";
 import {
 	deleteAccountCopy as copy,
 	requestedAlert,
 } from "@/lib/delete-account-copy";
+import { signOut } from "@/lib/sign-out";
 
 // "Delete my data" (#120), the last group in Settings. A native alert asks
 // first, with the red destructive button iOS gives it (the design keeps its
@@ -25,7 +25,7 @@ export function DeleteDataGroup() {
 				onPress: () =>
 					request.mutate(undefined, {
 						onSuccess: async (result) => {
-							await authClient.signOut().catch(() => {});
+							await signOut();
 							const { title, message } = requestedAlert(result);
 							Alert.alert(title, message);
 						},

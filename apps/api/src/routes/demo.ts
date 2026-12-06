@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { seedUser } from "@moosa/db";
+import { seedVersionOf } from "@moosa/db";
 import {
 	demoGymSchema,
 	demoNudgeNowSchema,
@@ -7,6 +7,7 @@ import {
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
+import { seedDemo } from "../lib/demo-seed";
 import { gymPush } from "../lib/gym/schedule";
 import { membershipOf, resetWeekForDemo } from "../lib/gym/store";
 import { currentWeek } from "../lib/gym/week";
@@ -20,7 +21,9 @@ export const demo = new Hono()
 	.post("/reset", async (c) => {
 		const session = await auth.api.getSession({ headers: c.req.raw.headers });
 		if (!session) return c.json({ error: "Unauthorized" }, 401);
-		return c.json(await seedUser(session.user.id));
+		return c.json(
+			await seedDemo(session.user.id, seedVersionOf(c.req.query("seed"))),
+		);
 	})
 	.post("/nudge", zValidator("json", demoNudgeSchema), async (c) => {
 		const session = await auth.api.getSession({ headers: c.req.raw.headers });

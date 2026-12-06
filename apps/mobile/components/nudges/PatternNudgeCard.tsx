@@ -7,7 +7,7 @@ import {
 	enableNudges,
 	type NudgePermission,
 	nudgePermission,
-} from "@/lib/notifications";
+} from "@/lib/nudge-notifications";
 import { clockBefore, nextWindow, weekdayName } from "@/lib/nudges";
 import { colors, space } from "@/lib/theme";
 import { StreakDots } from "./StreakDots";

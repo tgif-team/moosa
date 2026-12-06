@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
-import { replan } from "./notifications";
+import { replan } from "./nudge-notifications";
 import { patternsKey } from "./patterns-data";
 import { isNotFound } from "./transactions";
 
