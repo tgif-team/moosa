@@ -56,16 +56,32 @@ export async function askShopCategory(
 	return { category: category.choice, confidence: category.confidence };
 }
 
-export async function fillShared(
+const running = new Map<string, Promise<number>>();
+
+export function fillShared(
 	userId: string,
 	deps: {
 		aiOn?: (userId: string) => Promise<boolean>;
 		ask?: typeof askShopCategory;
 	} = {},
 ): Promise<number> {
+	const active = running.get(userId);
+	if (active) return active;
+	const run = fill(userId, deps).finally(() => running.delete(userId));
+	running.set(userId, run);
+	return run;
+}
+
+async function fill(
+	userId: string,
+	deps: {
+		aiOn?: (userId: string) => Promise<boolean>;
+		ask?: typeof askShopCategory;
+	},
+): Promise<number> {
 	const { aiOn = aiUsesPurchaseDetails, ask = askShopCategory } = deps;
-	if (!(await aiOn(userId))) return 0;
 	try {
+		if (!(await aiOn(userId))) return 0;
 		let changed = await categoriseStored(userId);
 		const rows = await db
 			.select({

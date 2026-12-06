@@ -41,6 +41,7 @@ before(async () => {
 			row("Kovács Anna", null),
 			row(XYZ, null),
 			row("LIDL", "groceries"),
+			row("LIDL BUDAPEST", "other"),
 		]);
 });
 
@@ -76,6 +77,7 @@ test("one shared AI call per unknown shop; brands and people skipped", {
 	assert.equal(await categoryOf("BIOTECH USA MAMMUT"), "fitness");
 	assert.equal(await categoryOf("Kovács Anna"), null);
 	assert.equal(await categoryOf("LIDL"), "groceries");
+	assert.equal(await categoryOf("LIDL BUDAPEST"), "other");
 	await fillShared(ME, { aiOn: async () => true, ask });
 	assert.equal(asked.length, 1);
 });
@@ -91,4 +93,38 @@ test("nothing is asked while the AI switch is off", { skip }, async () => {
 	});
 	assert.equal(called, 0);
 	assert.equal(n, 0);
+});
+
+test("an AI switch lookup that throws is swallowed", { skip }, async () => {
+	let called = 0;
+	const n = await fillShared(ME, {
+		aiOn: async () => {
+			throw new Error("db down");
+		},
+		ask: async () => {
+			called++;
+			return { category: null, confidence: 0 };
+		},
+	});
+	assert.equal(n, 0);
+	assert.equal(called, 0);
+});
+
+test("overlapping runs for one user ask a shop once", { skip }, async () => {
+	await db.delete(merchantAnswers).where(inArray(merchantAnswers.key, KEYS));
+	await db
+		.update(transactions)
+		.set({ category: null })
+		.where(eq(transactions.merchantRaw, XYZ));
+	let called = 0;
+	const ask = async () => {
+		called++;
+		await new Promise((r) => setTimeout(r, 50));
+		return { category: "restaurant", confidence: 0.9 };
+	};
+	await Promise.all([
+		fillShared(ME, { aiOn: async () => true, ask }),
+		fillShared(ME, { aiOn: async () => true, ask }),
+	]);
+	assert.equal(called, 1);
 });
