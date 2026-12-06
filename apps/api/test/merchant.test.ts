@@ -37,3 +37,18 @@ test("#233: known shops have a brand and a category", () => {
 	});
 	assert.equal(brandOf("Kovács Anna"), null);
 });
+
+test("#264: operator companies and AI subscriptions have a brand", () => {
+	assert.deepEqual(cleanMerchant("FUSION BEFEKTETESI ZRT BUDAPEST"), {
+		merchantName: "Burger King",
+		category: "fast_food",
+	});
+	assert.deepEqual(cleanMerchant("Anthropic Claude subscription"), {
+		merchantName: "Claude (Anthropic)",
+		category: "subscription",
+	});
+	assert.deepEqual(cleanMerchant("OPENAI *CHATGPT SUBSCR"), {
+		merchantName: "ChatGPT (OpenAI)",
+		category: "subscription",
+	});
+});

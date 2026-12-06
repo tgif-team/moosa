@@ -229,3 +229,124 @@ test("nothing is asked when the user's answers can't be read", {
 	assert.equal(n, 0);
 	assert.equal(called, 0);
 });
+
+test("shops get a clean name and every AI category is kept", {
+	skip,
+}, async () => {
+	const { sharedDetails } = await import("../src/lib/categorise/shared");
+	const OTHER = `test-shared-names-${randomUUID()}`;
+	const AI = `NEW AI TOOLS ${tag}`;
+	const SAVER = `ODD SAVINGS PLACE ${tag}`;
+	const GROCER = `CORNER GROCER ${tag}`;
+	const NOTHING = `MYSTERY THING ${tag}`;
+	const keyOfRaw = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, "");
+	const keys = [AI, SAVER, GROCER, NOTHING].map(keyOfRaw);
+	await db
+		.insert(user)
+		.values({ id: OTHER, name: "Names test", email: `${OTHER}@example.test` });
+	const row = (merchantRaw: string, category: string | null) => ({
+		userId: OTHER,
+		amount: "1000",
+		currency: "HUF",
+		merchantRaw,
+		merchantName: merchantRaw,
+		category,
+		occurredAt: new Date(),
+		source: "bank" as const,
+	});
+	await db
+		.insert(transactions)
+		.values([
+			row(AI, null),
+			row(SAVER, null),
+			row(GROCER, "groceries"),
+			row(NOTHING, null),
+			row("Kovács Anna", null),
+			row("Kovács Béla", "restaurant"),
+		]);
+	try {
+		const asked: string[] = [];
+		const named: string[] = [];
+		const ask = async (raw: string) => {
+			asked.push(raw);
+			if (raw === AI) return { category: "subscription", confidence: 0.4 };
+			if (raw === SAVER) return { category: "saved", confidence: 0.4 };
+			return { category: "other", confidence: 0 };
+		};
+		const names = async (items: { key: string; raw: string }[]) => {
+			named.push(...items.map((i) => i.raw));
+			return new Map(
+				items
+					.filter((i) => i.raw === AI || i.raw === GROCER)
+					.map((i) => [
+						i.key,
+						{
+							name: i.raw === AI ? "New AI" : "Corner Grocer",
+							kind: i.raw === AI ? "AI tools" : "Groceries",
+							person: false,
+						},
+					]),
+			);
+		};
+		await fillShared(OTHER, { aiOn: async () => true, ask, names });
+		const got = await sharedDetails(keys);
+		assert.equal(got.get(keyOfRaw(AI))?.name, "New AI");
+		assert.equal(got.get(keyOfRaw(AI))?.kind, "AI tools");
+		assert.equal(got.get(keyOfRaw(AI))?.category, "subscription");
+		assert.equal(got.get(keyOfRaw(AI))?.confidence, 0.4);
+		assert.equal(got.get(keyOfRaw(SAVER))?.category, null);
+		assert.equal(got.get(keyOfRaw(GROCER))?.name, "Corner Grocer");
+		assert.ok(named.includes(GROCER));
+		assert.ok(!asked.includes(GROCER));
+		assert.equal(got.has(keyOfRaw(NOTHING)), false);
+		for (const person of ["Kovács Anna", "Kovács Béla"]) {
+			assert.ok(!asked.includes(person));
+			assert.ok(!named.includes(person));
+		}
+		asked.length = 0;
+		await fillShared(OTHER, { aiOn: async () => true, ask, names });
+		assert.deepEqual(asked, [NOTHING]);
+	} finally {
+		await db.delete(user).where(eq(user.id, OTHER));
+		await db.delete(merchantAnswers).where(inArray(merchantAnswers.key, keys));
+	}
+});
+
+test("a payee the model calls a person keeps no category", {
+	skip,
+}, async () => {
+	const { sharedDetails } = await import("../src/lib/categorise/shared");
+	const OTHER = `test-shared-person-${randomUUID()}`;
+	const PAYEE = `MARCI KISS SAJAT ${tag}`;
+	const key = PAYEE.toLowerCase().replace(/[^a-z0-9]/g, "");
+	await db
+		.insert(user)
+		.values({ id: OTHER, name: "Person test", email: `${OTHER}@example.test` });
+	await db.insert(transactions).values({
+		userId: OTHER,
+		amount: "1000",
+		currency: "HUF",
+		merchantRaw: PAYEE,
+		merchantName: PAYEE,
+		category: null,
+		occurredAt: new Date(),
+		source: "bank",
+	});
+	try {
+		await fillShared(OTHER, {
+			aiOn: async () => true,
+			ask: async () => ({ category: "restaurant", confidence: 0.9 }),
+			names: async (items) =>
+				new Map(
+					items.map((i) => [i.key, { name: null, kind: null, person: true }]),
+				),
+		});
+		const got = (await sharedDetails([key])).get(key);
+		assert.equal(got?.person, true);
+		assert.equal(got?.category, null);
+		assert.equal(got?.name, null);
+	} finally {
+		await db.delete(user).where(eq(user.id, OTHER));
+		await db.delete(merchantAnswers).where(eq(merchantAnswers.key, key));
+	}
+});
