@@ -4,6 +4,7 @@ import {
 	MOOSA_PROPOSAL_TTL_MS,
 	type MoosaActionType,
 	type MoosaAnswerReason,
+	type MoosaResult,
 	moosaAnswerSchema,
 	moosaMessageSchema,
 	parseMoosaCard,
@@ -157,6 +158,35 @@ export function confirmKey(
 ): string {
 	const key = `confirm:${seq}:${results}`;
 	return goal === undefined || goal === null ? key : `${key}:${goalHash(goal)}`;
+}
+
+export function undoKey(
+	messages: InboxMessage[],
+	userId: string | undefined,
+	seq: number,
+): string {
+	const sent = messages.filter((m) => {
+		if (m.senderId !== userId) return false;
+		const card = parseMoosaCard(m.content);
+		return card?.type === "undo" && card.seq === seq;
+	}).length;
+	return `undo:${seq}:${sent}`;
+}
+
+export function doKey(type: MoosaActionType, at: number): string {
+	return `do:${type}:${at}`;
+}
+
+export function resultFor(
+	messages: InboxMessage[],
+	seq: number,
+): MoosaResult | null {
+	for (const m of messages) {
+		if (m.senderId !== "moosa") continue;
+		const card = parseMoosaCard(m.content);
+		if (card?.type === "result" && card.seq === seq) return card;
+	}
+	return null;
 }
 
 /** A short hash of a value that ignores key order (FNV-1a, base 36). */

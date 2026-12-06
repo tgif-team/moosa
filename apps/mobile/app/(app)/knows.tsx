@@ -13,7 +13,7 @@ import {
 	Section,
 	Text,
 } from "@/components/ui";
-import { KNOWS_LINKS, knowsSections } from "@/lib/knows";
+import { knowsLink, knowsSections } from "@/lib/knows";
 import { useAnswerNoticed, useKnows, useTakeBack } from "@/lib/knows-data";
 
 export default function Knows() {
@@ -81,10 +81,7 @@ export default function Knows() {
 						<Section key={section.title} title={section.title}>
 							<Group>
 								{section.lines.flatMap((line) => {
-									const link =
-										line.link && line.link !== "group"
-											? KNOWS_LINKS[line.link]
-											: null;
+									const link = knowsLink(line);
 									return [
 										<KnowsLineRow
 											key={line.id}

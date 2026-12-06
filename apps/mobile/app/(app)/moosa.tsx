@@ -47,6 +47,7 @@ import {
 	separatorLabel,
 	threadItems,
 	touchedBy,
+	undoKey,
 } from "@/lib/inbox";
 import { useClearInbox, useInboxId } from "@/lib/moosa";
 import { type MoosaViewing, viewingFrom } from "@/lib/moosa-context";
@@ -228,7 +229,7 @@ function Thread({
 		setTimeout(() => releaseBusy(seq), BUSY_MS);
 		try {
 			await send(JSON.stringify({ type: "undo", seq }), {
-				idempotencyKey: `undo:${seq}`,
+				idempotencyKey: undoKey(messages, userId, seq),
 			});
 		} catch (e) {
 			console.warn("moosa undo failed", e);

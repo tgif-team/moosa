@@ -5,17 +5,20 @@ import {
 	awaitingAnswer,
 	clearedLine,
 	confirmKey,
+	doKey,
 	emptySuggestions,
 	goalHash,
 	hintItem,
 	latestRefreshSeq,
 	questionBefore,
+	resultFor,
 	SEPARATOR_GAP_MS,
 	scheduleRefresh,
 	separatorKeys,
 	separatorLabel,
 	threadItems,
 	touchedBy,
+	undoKey,
 } from "../lib/inbox.ts";
 
 const answer = (seq: number, body = "Hi") => ({
@@ -485,6 +488,51 @@ test("do and undo taps from the user are no bubbles", () => {
 		"u1",
 	);
 	assert.deepEqual(items, []);
+});
+
+test("each Undo tap gets a new key, a double tap of one tap the same key", () => {
+	const undoTap = (seq: number, of: number, senderId = "u1") => ({
+		seq,
+		senderId,
+		content: JSON.stringify({ type: "undo", seq: of }),
+	});
+	assert.equal(
+		undoKey([result(6, 4, true, { undo: context })], "u1", 6),
+		"undo:6:0",
+	);
+	const thread = [
+		result(6, 4, true, { undo: context }),
+		undoTap(7, 6),
+		result(8, 7, false, { undid: 6 }),
+		undoTap(9, 6),
+		undoTap(10, 12),
+		undoTap(11, 6, "u2"),
+		tap(13, 6),
+	];
+	assert.equal(undoKey(thread, "u1", 6), "undo:6:2");
+	assert.equal(undoKey(thread, "u1", 6), undoKey(thread, "u1", 6));
+	assert.equal(undoKey(thread, undefined, 6), "undo:6:0");
+});
+
+test("a do key is made per tap", () => {
+	assert.equal(doKey("split", 1_700_000_000_000), "do:split:1700000000000");
+	assert.notEqual(doKey("split", 1), doKey("split", 2));
+	assert.notEqual(doKey("split", 1), doKey("payment_set", 1));
+});
+
+test("resultFor finds Moosa's result for a sent message", () => {
+	const found = resultFor(
+		[
+			{ ...result(9, 5, true), senderId: "u1" },
+			result(8, 7, true),
+			result(10, 5, false),
+		],
+		5,
+	);
+	assert.equal(found?.ok, false);
+	assert.equal(found?.body, "Nope.");
+	assert.equal(resultFor([result(8, 7, true)], 5), null);
+	assert.equal(resultFor([answer(6)], 5), null);
 });
 
 test("a pasted card from the user is only text", () => {

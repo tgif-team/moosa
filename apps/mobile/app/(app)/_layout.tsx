@@ -85,6 +85,7 @@ export default function AppLayout() {
 				<Stack.Protected guard={hasGoals}>
 					<Stack.Screen name="(tabs)" />
 					<Stack.Screen name="transaction/[id]" />
+					<Stack.Screen name="group/[id]" />
 					<Stack.Screen name="pauses" />
 					<Stack.Screen name="demo" />
 					<Stack.Screen name="settings" options={sheetOptions} />
