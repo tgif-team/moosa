@@ -83,7 +83,7 @@ export type MoosaAnswerReason = z.infer<typeof moosaAnswerReasonSchema>;
 
 export const moosaAnswerSchema = z.object({
 	type: z.literal("answer"),
-	body: z.string().min(1).max(600),
+	body: z.string().min(1).max(1200),
 	reason: moosaAnswerReasonSchema.optional().catch(undefined),
 	suggestions: z
 		.array(z.string().min(1).max(MOOSA_QUESTION_MAX))
