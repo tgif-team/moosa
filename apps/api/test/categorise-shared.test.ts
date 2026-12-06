@@ -77,22 +77,29 @@ const categoryOf = async (raw: string) =>
 			)
 	)[0]?.category;
 
-test("one shared AI call per unknown shop; brands and people skipped", {
+test("one shared AI call per unknown shop; brands not asked, people skipped", {
 	skip,
 }, async () => {
 	const asked: string[] = [];
+	const named: string[] = [];
 	const ask = async (raw: string) => {
 		asked.push(raw);
 		return { category: "restaurant", confidence: 0.9 };
 	};
-	await fillShared(ME, { aiOn: async () => true, ask });
+	const names = async (items: { key: string; raw: string }[]) => {
+		named.push(...items.map((i) => i.raw));
+		return new Map();
+	};
+	await fillShared(ME, { aiOn: async () => true, ask, names });
 	assert.deepEqual(asked, [XYZ]);
+	assert.ok(named.includes(XYZ));
+	assert.ok(!named.includes("Kovács Anna"));
 	assert.equal(await categoryOf(XYZ), "restaurant");
 	assert.equal(await categoryOf("BIOTECH USA MAMMUT"), "fitness");
 	assert.equal(await categoryOf("Kovács Anna"), "transfer");
 	assert.equal(await categoryOf("LIDL"), "groceries");
 	assert.equal(await categoryOf("LIDL BUDAPEST"), "other");
-	await fillShared(ME, { aiOn: async () => true, ask });
+	await fillShared(ME, { aiOn: async () => true, ask, names });
 	assert.equal(asked.length, 1);
 });
 
@@ -345,6 +352,49 @@ test("a payee the model calls a person keeps no category", {
 		assert.equal(got?.person, true);
 		assert.equal(got?.category, null);
 		assert.equal(got?.name, null);
+	} finally {
+		await db.delete(user).where(eq(user.id, OTHER));
+		await db.delete(merchantAnswers).where(eq(merchantAnswers.key, key));
+	}
+});
+
+test("a brand shop still gets its meaning group from the names call", {
+	skip,
+}, async () => {
+	const { sharedDetails } = await import("../src/lib/categorise/shared");
+	const OTHER = `test-shared-brand-${randomUUID()}`;
+	const BRAND = `CLAUDE.AI SUBSCRIPTION ${tag}`;
+	const key = BRAND.toLowerCase().replace(/[^a-z0-9]/g, "");
+	await db
+		.insert(user)
+		.values({ id: OTHER, name: "Brand test", email: `${OTHER}@example.test` });
+	await db.insert(transactions).values({
+		userId: OTHER,
+		amount: "7000",
+		currency: "HUF",
+		merchantRaw: BRAND,
+		merchantName: BRAND,
+		category: null,
+		occurredAt: new Date(),
+		source: "bank",
+	});
+	try {
+		const named: string[] = [];
+		await fillShared(OTHER, {
+			aiOn: async () => true,
+			ask: async () => ({ category: null, confidence: 0 }),
+			names: async (items) => {
+				named.push(...items.map((i) => i.raw));
+				return new Map(
+					items.map((i) => [
+						i.key,
+						{ name: "Claude", kind: "AI tools", person: false },
+					]),
+				);
+			},
+		});
+		assert.deepEqual(named, [BRAND]);
+		assert.equal((await sharedDetails([key])).get(key)?.kind, "AI tools");
 	} finally {
 		await db.delete(user).where(eq(user.id, OTHER));
 		await db.delete(merchantAnswers).where(eq(merchantAnswers.key, key));

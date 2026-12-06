@@ -12,7 +12,6 @@ import { decide } from "../decide";
 import { maskPeople, readHiddenKeys } from "../money/store";
 import { refreshLater } from "../moosa/refresh";
 import { aiUsesPurchaseDetails } from "../settings";
-import { brandAtWordStart } from "./brands";
 import { isBusiness, keyOf, looksLikePerson } from "./names";
 import { askNames } from "./naming";
 import { applyNames, categoriseStored } from "./resolve";
@@ -156,12 +155,9 @@ async function fill(
 		}
 		const known = await sharedDetails([...byKey.keys()]);
 		const nameTodo = [...byKey]
-			.filter(([key, { raw }]) => {
+			.filter(([key]) => {
 				const k = known.get(key);
-				return (
-					!brandAtWordStart(raw) &&
-					(!k || (k.name === null && k.kind === null && !k.person))
-				);
+				return !k || (k.name === null && k.kind === null && !k.person);
 			})
 			.slice(0, SHARED_PER_RUN)
 			.map(([key, { raw }]) => ({ key, raw }));

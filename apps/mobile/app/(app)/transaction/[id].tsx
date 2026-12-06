@@ -276,7 +276,7 @@ export default function TransactionDetail() {
 										accessibilityRole={teach ? "button" : undefined}
 										onPress={teach ? () => setChanging(true) : undefined}
 									>
-										Moosa's guess · tap to change
+										{teach ? "Moosa's guess · tap to change" : "Moosa's guess"}
 									</Text>
 								) : null}
 							</View>

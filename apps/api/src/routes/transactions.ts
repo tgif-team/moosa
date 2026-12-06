@@ -164,7 +164,7 @@ export const transactions = new Hono()
 				}),
 				getPurchaseContext(row.id),
 				purposesOf(me),
-				isGuess(me, row),
+				isGuess(me, row).catch(() => false),
 			]);
 		const dateOnly = await dateOnlyIds(rows.map((r) => r.id));
 		const timed = rows.map((r) => ({ ...r, dateOnly: dateOnly.has(r.id) }));

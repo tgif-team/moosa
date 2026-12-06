@@ -20,6 +20,7 @@ const {
 const { answerMoneyQuestion, moneyQuestionsFor, writeAskQuestions } =
 	await import("../src/lib/categorise/questions");
 const { keyOf } = await import("../src/lib/categorise/names");
+const { teachAsk } = await import("../src/lib/money/teach");
 const { addGoal } = await import("../src/lib/goals");
 const { getUserGoals } = await import("../src/lib/pause/goals");
 
@@ -157,9 +158,10 @@ test("writes one question per ask without the person's name, then reuses it", {
 	const { inputs, client } = fake((ids) =>
 		ids.map((id) => ({
 			id,
-			question: id.startsWith("out|kovacs")
-				? "You sent this person 140 000 Ft twice. Rent, your half of something, or a loan?"
-				: "What kind of shop is ODDSHOP: groceries, a gift, or something else?",
+			question:
+				id === "0"
+					? "You sent this person 140 000 Ft twice. Rent, your half of something, or a loan?"
+					: "What kind of shop is ODDSHOP: groceries, a gift, or something else?",
 		})),
 	);
 	const out = await writeAskQuestions(ME, [person, shop], { ...on, client });
@@ -168,8 +170,9 @@ test("writes one question per ask without the person's name, then reuses it", {
 	assert.equal(sent.includes("Kovács"), false);
 	assert.equal(sent.includes("Anna"), false);
 	const items = inputs[0]?.items as Record<string, unknown>[];
+	assert.equal(sent.includes("kovacs"), false);
 	assert.deepEqual(items[0], {
-		id: "out|kovacs anna",
+		id: "0",
 		subject: "a person",
 		direction: "paid",
 		count: 2,
@@ -199,6 +202,51 @@ test("writes one question per ask without the person's name, then reuses it", {
 	assert.equal(cached.get("out|oddshop"), out.get("out|oddshop"));
 });
 
+test("a payee the model called a person is asked about as a person, never by name", {
+	skip,
+}, async () => {
+	const name = `Marci${LETTERS}`;
+	const key = keyOf({ merchantName: name, merchantRaw: name });
+	await db
+		.insert(merchantAnswers)
+		.values({ key, category: null, confidence: 0, person: true })
+		.onConflictDoNothing();
+	try {
+		const taught = await teachAsk(
+			ME,
+			{
+				key,
+				direction: "out",
+				name,
+				count: 1,
+				total: { amount: "8000.00", currency: "HUF" },
+				lastAt: "2026-12-04T10:00:00.000Z",
+				guess: null,
+			},
+			{ payments: [], goals: [], usual: [], saved: null },
+			{ aiOn: async () => false },
+		);
+		assert.equal(taught.subject, "person");
+		const { inputs, client } = fake((ids) =>
+			ids.map((id) => ({ id, question: "Your half of something, or a loan?" })),
+		);
+		await writeAskQuestions(ME, [taught], { ...on, client });
+		const items = inputs[0]?.items as Record<string, unknown>[];
+		assert.equal(items[0]?.subject, "a person");
+		assert.equal(JSON.stringify(inputs).includes(LETTERS), false);
+	} finally {
+		await db.delete(merchantAnswers).where(eq(merchantAnswers.key, key));
+		await db
+			.delete(moneyQuestions)
+			.where(
+				and(
+					eq(moneyQuestions.userId, ME),
+					eq(moneyQuestions.id, `ask:out|${key}|1`),
+				),
+			);
+	}
+});
+
 test("AI off sends nothing and returns no questions", { skip }, async () => {
 	const { inputs, client } = fake(() => []);
 	const out = await writeAskQuestions(ME, [ask({ key: "off" })], {
@@ -214,10 +262,10 @@ test("long, empty or number-filled questions are dropped", {
 	skip,
 }, async () => {
 	const { client } = fake(() => [
-		{ id: "out|long", question: "x".repeat(200) },
-		{ id: "out|empty", question: "  " },
-		{ id: "out|digits", question: "Was 140000 Ft rent or a loan?" },
-		{ id: "in|ok", question: "Was this a refund or someone paying you back?" },
+		{ id: "0", question: "x".repeat(200) },
+		{ id: "1", question: "  " },
+		{ id: "2", question: "Was 140000 Ft rent or a loan?" },
+		{ id: "3", question: "Was this a refund or someone paying you back?" },
 	]);
 	const out = await writeAskQuestions(
 		ME,
@@ -401,6 +449,10 @@ test("accept sets up the goal and the group stops asking this month", {
 	assert.equal(goals[0]?.type, "limit");
 	assert.equal(await statusOf(GROUP_ID), "accepted");
 	assert.deepEqual(await moneyQuestionsFor(ME, at(1), { ...on, client }), []);
+	assert.deepEqual(await answerMoneyQuestion(ME, GROUP_ID, "accept", NOW), {
+		ok: true,
+	});
+	assert.equal((await getUserGoals(ME)).length, 1);
 });
 
 test("fine stops asking about the meaning in later months too", {

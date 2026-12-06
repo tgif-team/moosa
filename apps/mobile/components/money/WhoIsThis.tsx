@@ -45,7 +45,8 @@ export function WhoIsThis({
 	const [done, setDone] = useState<string[]>([]);
 	const [leaving, setLeaving] = useState(false);
 	const question =
-		heldQuestion ?? questions.find((q) => !done.includes(q.id)) ?? null;
+		heldQuestion ??
+		(held ? null : (questions.find((q) => !done.includes(q.id)) ?? null));
 	const ask = question ? null : currentAsk(asks, held, done);
 	// Whatever is on screen is held from the first moment, so the refetch
 	// after an answer never swaps it out under the receipt.

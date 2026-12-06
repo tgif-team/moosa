@@ -57,8 +57,8 @@ export async function writeAskQuestions(
 		else todo.push(a);
 	}
 	if (!todo.length) return out;
-	const items = todo.map((a) => ({
-		id: askIdOf(a),
+	const items = todo.map((a, i) => ({
+		id: String(i),
 		subject: a.subject === "person" ? "a person" : `a shop called ${a.name}`,
 		direction: a.direction === "out" ? "paid" : "received",
 		count: a.count,
@@ -70,13 +70,13 @@ export async function writeAskQuestions(
 		{ task: ASK_TASK, input: { items }, schema: askSchema },
 		deps,
 	);
-	const byId = new Map(todo.map((a) => [askIdOf(a), a]));
+	const byId = new Map(todo.map((a, i) => [String(i), a]));
 	const rows: (typeof moneyQuestions.$inferInsert)[] = [];
 	for (const item of answer?.items ?? []) {
 		const a = byId.get(item.id);
 		const question = item.question.trim();
-		if (!a || out.has(item.id) || !usable(question)) continue;
-		out.set(item.id, question);
+		if (!a || out.has(askIdOf(a)) || !usable(question)) continue;
+		out.set(askIdOf(a), question);
 		rows.push({ userId, id: cacheIdOf(a), text: question, status: "open" });
 	}
 	if (rows.length)
@@ -349,6 +349,7 @@ export async function answerMoneyQuestion(
 		eq(moneyQuestions.id, id),
 	);
 	if (answer === "accept") {
+		if (row.status === "accepted") return { ok: true };
 		const offer = createGoalSchema.safeParse(row.offer).data;
 		if (!offer) return { ok: false, status: 400, error: "Nothing to set up." };
 		if ((await getUserGoals(userId)).length >= MAX_GOALS)

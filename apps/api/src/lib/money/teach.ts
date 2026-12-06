@@ -22,7 +22,9 @@ import {
 	type TeachSaved,
 	type TeachSubject,
 } from "@moosa/shared";
+import { isPersonRow } from "../categorise/names";
 import { writeAskQuestions } from "../categorise/questions";
+import { type SharedAnswer, sharedDetails } from "../categorise/shared";
 import { type Answer, decide, type Question } from "../decide";
 import type { SeamDeps } from "../llm-seam";
 import { getUserGoals } from "../pause/goals";
@@ -36,7 +38,6 @@ import {
 	guessOfKey,
 	keyOf,
 	labelsOf,
-	looksLikePerson,
 	setLabel,
 } from "./store";
 
@@ -101,8 +102,10 @@ const IN_COMPANY_CHOICES = [
 /** What words alone are filed as when nothing fits. */
 export const FALLBACK = { in: "other_income", out: "other" } as const;
 
-export function subjectOf(name: string): TeachSubject {
-	return looksLikePerson(name) ? "person" : "shop";
+export function subjectOf(name: string, shared?: SharedAnswer): TeachSubject {
+	return isPersonRow({ merchantName: name, merchantRaw: name }, shared)
+		? "person"
+		: "shop";
 }
 
 export function choicesFor(direction: Direction, subject: TeachSubject) {
@@ -484,7 +487,8 @@ export async function teachAsk(
 	},
 	deps: TeachDeps = {},
 ): Promise<TeachAsk> {
-	const subject = subjectOf(ask.name);
+	const shared = await sharedDetails([ask.key]).catch(() => null);
+	const subject = subjectOf(ask.name, shared?.get(ask.key));
 	const base = {
 		direction: ask.direction,
 		subject,
@@ -732,13 +736,11 @@ export async function saveAnswer(
 	const ask = await teachOne(userId, key, direction, deps);
 	if (!ask) return { ok: false, status: 404, error: "Unknown person" };
 	let note = answer.note?.trim() || null;
-	let skipWords = false;
 	if (answer.category === undefined && saysNotKnown(note)) {
 		if (direction === "in")
 			return { ok: true, saved: { changed: 0, filed: null } };
 		answer = { ...answer, category: "dont_remember" };
 		note = null;
-		skipWords = true;
 	}
 	const goals = (await goalsFor(userId)).filter(
 		(g) => g.type !== "save_toward",
@@ -746,7 +748,7 @@ export async function saveAnswer(
 	const pool = choicesFor(direction, ask.subject);
 	let id = answer.category ?? null;
 	let by: "you" | "moosa" = "you";
-	if (id === null && note && !skipWords) {
+	if (id === null && note) {
 		id = await fileWords(
 			userId,
 			{ direction, subject: ask.subject, name: ask.name, note, goals },
