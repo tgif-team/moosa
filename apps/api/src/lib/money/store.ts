@@ -20,7 +20,9 @@ import {
 	type MoneyInItem,
 } from "@moosa/shared";
 import type { BankIncome } from "../bank/map";
+import { guessFor, savingGuess } from "../categorise/guess";
 import { isBusiness, keyOf, looksLikePerson } from "../categorise/names";
+import { history } from "../import/history";
 import { localDay } from "../import/values";
 import { detectStreams } from "./recurring";
 
@@ -364,6 +366,19 @@ export function pickAsks(
 		}));
 }
 
+async function guessInputs(userId: string, now: Date) {
+	const from = new Date(now.getTime() - 43 * DAY_MS);
+	const [rows, events] = await Promise.all([
+		history(userId),
+		db.query.calendarEvents.findMany({
+			columns: { kind: true, startsAt: true, endsAt: true },
+			where: (e, { and, eq, gte }) =>
+				and(eq(e.userId, userId), gte(e.startsAt, from)),
+		}),
+	]);
+	return { rows, events };
+}
+
 export async function asksFor(
 	userId: string,
 	now = new Date(),
@@ -380,7 +395,7 @@ export async function asksFor(
 				and(eq(m.userId, userId), isNull(m.category)),
 		}),
 	]);
-	return pickAsks(
+	const asks = pickAsks(
 		[
 			...out
 				.filter((r) => r.category === null)
@@ -404,6 +419,22 @@ export async function asksFor(
 		labels,
 		now,
 	);
+	const inputs = await guessInputs(userId, now).catch(() => null);
+	if (!inputs) return asks;
+	return asks.map((ask) => {
+		if (ask.direction !== "out") return ask;
+		const rows = inputs.rows.filter(
+			(r) => r.source === "bank" && keyOf(r) === ask.key && r.category === null,
+		);
+		const newest = rows[rows.length - 1];
+		if (!newest) return ask;
+		return {
+			...ask,
+			guess:
+				savingGuess(ask.name, rows) ??
+				guessFor(newest, inputs.rows, inputs.events),
+		};
+	});
 }
 
 /** One day's money in, oldest first. */
@@ -458,12 +489,17 @@ export async function counterpartyOf(
 			unknown: false,
 			guess: null,
 		};
+	const unknown = row.category === null;
+	const inputs = unknown
+		? await guessInputs(userId, new Date()).catch(() => null)
+		: null;
+	const self = inputs?.rows.find((r) => r.id === row.id);
 	return {
 		key,
 		direction: "out",
 		label: null,
-		unknown: row.category === null,
-		guess: null,
+		unknown,
+		guess: inputs && self ? guessFor(self, inputs.rows, inputs.events) : null,
 	};
 }
 
