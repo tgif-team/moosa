@@ -89,7 +89,7 @@ test("one shared AI call per unknown shop; brands and people skipped", {
 	assert.deepEqual(asked, [XYZ]);
 	assert.equal(await categoryOf(XYZ), "restaurant");
 	assert.equal(await categoryOf("BIOTECH USA MAMMUT"), "fitness");
-	assert.equal(await categoryOf("Kovács Anna"), null);
+	assert.equal(await categoryOf("Kovács Anna"), "transfer");
 	assert.equal(await categoryOf("LIDL"), "groceries");
 	assert.equal(await categoryOf("LIDL BUDAPEST"), "other");
 	await fillShared(ME, { aiOn: async () => true, ask });

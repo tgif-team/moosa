@@ -59,7 +59,12 @@ export function maskPeople<
 		const answered = hidden.has(key);
 		const name = r.merchantName ?? r.merchantRaw;
 		if (isBusiness(r, answered)) return r;
-		if (!answered && !(r.category === null && looksLikePerson(name))) return r;
+		if (
+			!answered &&
+			r.category !== "transfer" &&
+			!(r.category === null && looksLikePerson(name))
+		)
+			return r;
 		const note = (r.id && own?.get(r.id)) || hidden.get(key);
 		const alias = note
 			? note
@@ -451,7 +456,7 @@ export async function asksFor(
 	const asks = pickAsks(
 		[
 			...out
-				.filter((r) => r.category === null)
+				.filter((r) => r.category === null || r.category === "transfer")
 				.map((r) => ({
 					key: keyOf(r),
 					direction: "out" as const,

@@ -19,6 +19,7 @@ import {
 	type PeriodUnit,
 	type PurchaseContextKind,
 } from "@moosa/shared";
+import { payerName } from "../categorise/names";
 import { fillSharedLater } from "../categorise/shared";
 import { FIXED_CATEGORIES, fold } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
@@ -119,7 +120,7 @@ async function loadTxs(
 					bank &&
 					(labels.has(`out|${key}`) ||
 						(r.source === "bank" &&
-							r.category === null &&
+							(r.category === null || r.category === "transfer") &&
 							looksLikePerson(name))),
 				key,
 			};
@@ -127,14 +128,7 @@ async function loadTxs(
 		.filter((t) => t.date >= from && t.date <= to);
 }
 
-/** "Payment From Nagy Anna" → "Nagy Anna": the statement's words, not the name. */
-export const payerName = (raw: string) =>
-	raw
-		.replace(
-			/^(?:payment|transfer|money|utalas)\s+(?:from|to|tol|fele)\s+/i,
-			"",
-		)
-		.trim() || raw;
+export { payerName };
 
 /** The same person's key on both sides: letters and digits, no accents. */
 export const nameKey = (name: string) => fold(name).replace(/[^a-z0-9]/g, "");

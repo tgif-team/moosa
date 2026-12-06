@@ -1,7 +1,8 @@
 import { and, db, eq, inArray, isNull, transactions } from "@moosa/db";
+import { labelsOf } from "../money/store";
 import { brandAtWordStart } from "./brands";
-import { keyOf, looksLikePerson } from "./names";
-import { sharedAnswers } from "./shared";
+import { isPersonRow, keyOf, looksLikePerson } from "./names";
+import { sharedDetails } from "./shared";
 
 type Stored = { merchantName: string | null; merchantRaw: string };
 
@@ -26,6 +27,7 @@ export async function categoriseStored(userId: string): Promise<number> {
 			id: transactions.id,
 			merchantName: transactions.merchantName,
 			merchantRaw: transactions.merchantRaw,
+			amount: transactions.amount,
 		})
 		.from(transactions)
 		.where(
@@ -35,12 +37,28 @@ export async function categoriseStored(userId: string): Promise<number> {
 				inArray(transactions.source, ["bank", "import"]),
 			),
 		);
-	const shared = await sharedAnswers([...new Set(rows.map(keyOf))]);
+	const [details, labels] = await Promise.all([
+		sharedDetails([...new Set(rows.map(keyOf))]),
+		labelsOf(userId),
+	]);
+	const shared = new Map([...details].map(([k, a]) => [k, a.category]));
 	const moves = new Map<string, string[]>();
+	const move = (category: string, id: string) =>
+		moves.set(category, [...(moves.get(category) ?? []), id]);
 	for (const row of rows) {
 		const found = resolveStored(row, shared);
-		if (found)
-			moves.set(found.category, [...(moves.get(found.category) ?? []), row.id]);
+		if (found) {
+			move(found.category, row.id);
+			continue;
+		}
+		const key = keyOf(row);
+		if (
+			Number(row.amount) > 0 &&
+			!labels.get(`out|${key}`)?.category &&
+			!labels.get(`in|${key}`)?.category &&
+			isPersonRow(row, details.get(key))
+		)
+			move("transfer", row.id);
 	}
 	let changed = 0;
 	for (const [category, ids] of moves) {
