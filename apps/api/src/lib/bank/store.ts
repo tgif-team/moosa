@@ -13,6 +13,7 @@ import {
 	transactions,
 } from "@moosa/db";
 import type { BankConnection } from "@moosa/shared";
+import { readAccountBalance } from "../balance/store";
 import { applyNames, categoriseStored } from "../categorise/resolve";
 import { fillSharedLater } from "../categorise/shared";
 import { storedKeys } from "../import/dedupe";
@@ -130,6 +131,7 @@ export async function saveSession(
 				uid: account.uid,
 				last4: iban.slice(-4),
 				currency: account.currency ?? null,
+				kind: account.cash_account_type ?? null,
 			};
 			await tx
 				.insert(bankAccounts)
@@ -186,6 +188,7 @@ async function store(
 				refHash: bankEntries.refHash,
 				pending: bankEntries.pending,
 				owned: bankEntries.owned,
+				balanceAfter: bankEntries.balanceAfter,
 				row: transactions,
 			})
 			.from(bankEntries)
@@ -206,10 +209,16 @@ async function store(
 				continue;
 			}
 			seen.add(k.refHash);
-			if (k.pending !== p.pending)
+			if (
+				k.pending !== p.pending ||
+				(p.balanceAfter !== null && k.balanceAfter !== p.balanceAfter)
+			)
 				await tx
 					.update(bankEntries)
-					.set({ pending: p.pending })
+					.set({
+						pending: p.pending,
+						...(p.balanceAfter !== null && { balanceAfter: p.balanceAfter }),
+					})
 					.where(entry(p.refHash));
 		}
 		// A pending entry usually comes back booked under another reference.
@@ -232,7 +241,11 @@ async function store(
 			seen.add(was.refHash);
 			await tx
 				.update(bankEntries)
-				.set({ refHash: p.refHash, pending: p.pending })
+				.set({
+					refHash: p.refHash,
+					pending: p.pending,
+					balanceAfter: p.balanceAfter,
+				})
 				.where(entry(was.refHash));
 		}
 		// A pending entry the bank no longer reports was cancelled or released.
@@ -285,6 +298,7 @@ async function store(
 					transactionId: match,
 					owned: false,
 					pending: p.pending,
+					balanceAfter: p.balanceAfter,
 				});
 			} else if (since && now.getTime() - since.getTime() <= JUST_NOW_MS) {
 				const justNow = p.day === localDay(now);
@@ -365,6 +379,7 @@ async function store(
 					transactionId: row.id,
 					owned: true,
 					pending: batch[j]?.pending ?? false,
+					balanceAfter: batch[j]?.balanceAfter ?? null,
 				})),
 			);
 		}
@@ -439,6 +454,12 @@ export function syncConnection(
 				await storeIncomes(row.userId, account.id, toIncomes(entries)).catch(
 					() => console.warn("[money] incomes not stored"),
 				);
+				// #307: the bank's own balance, read with every sync. A bank that
+				// gives none (or fails) keeps the last one or the user's number.
+				await readAccountBalance(client, row.userId, account.id, account.uid, {
+					psu,
+					now,
+				});
 			}
 			// #199: the user's answers about people apply to new entries too.
 			await applyLabels(row.userId).catch(() =>

@@ -113,6 +113,7 @@ export async function storeIncomes(
 					payerKey: i.payerKey,
 					category: answered(label) ? label.category : i.category,
 					occurredAt: i.occurredAt,
+					balanceAfter: i.balanceAfter,
 				};
 			}),
 		)
