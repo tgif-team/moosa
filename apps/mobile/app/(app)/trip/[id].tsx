@@ -41,6 +41,7 @@ import {
 	monthLine,
 	nightCount,
 	offerLine,
+	offerTooBig,
 	share,
 	spentLine,
 	totalLine,
@@ -331,8 +332,18 @@ function TripBody({ trip, onRemoved }: { trip: Trip; onRemoved: () => void }) {
 							{tripError(start.error)}
 						</Text>
 					) : null}
+					{offerTooBig(trip.month) ? (
+						<Text variant="body" tone="default">
+							{tripCopy.makeItFit}
+						</Text>
+					) : null}
 					<Button
-						label={tripCopy.startBucket}
+						label={
+							offerTooBig(trip.month)
+								? tripCopy.startAnyway
+								: tripCopy.startBucket
+						}
+						variant={offerTooBig(trip.month) ? "secondary" : "primary"}
 						loading={start.isPending}
 						onPress={() => {
 							tap();
