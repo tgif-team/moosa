@@ -68,6 +68,29 @@ test("a goal card's draft is found by its seq; other cards have none", () => {
 	assert.equal(draftGoal(messages, 99), null);
 });
 
+test("an undo card offers no goal draft to edit", () => {
+	const undo = (seq: number, action: unknown) => {
+		const m = proposal(seq, action);
+		return {
+			...m,
+			content: JSON.stringify({ ...JSON.parse(m.content), undoes: 0 }),
+		};
+	};
+	const update = {
+		type: "goal_update",
+		goalId: "66666666-6666-4666-8666-666666666666",
+		goal: swap,
+	};
+	const messages = [
+		undo(4, { type: "goal_add", goal: limit }),
+		undo(5, update),
+		proposal(6, update),
+	];
+	assert.equal(draftGoal(messages, 4), null);
+	assert.equal(draftGoal(messages, 5), null);
+	assert.deepEqual(draftGoal(messages, 6), swap);
+});
+
 test("the last confirm of a card says which edit was sent", () => {
 	const edited = { ...limit, cap: { amount: "6000", currency: "HUF" } };
 	assert.deepEqual(sentGoal([confirm(9, 4, edited)], 4, "u1"), edited);

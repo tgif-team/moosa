@@ -1,55 +1,46 @@
-import { Card, Text } from "@/components/ui";
-import { GOAL_CHIPS } from "@/lib/onboarding/goals";
-import { ChipGroup, toggle } from "./ChipGroup";
-import { Field } from "./Field";
+import { GOAL_CHIPS, GOAL_OWN_LIMITS, pickChip } from "@/lib/onboarding/goals";
+import { ChipInput } from "./ChipInput";
 
-/** The goal question, shared by the signed-out words screen and the goal step. */
-export const GOAL_QUESTION =
-	"What would make money feel better for you right now?";
-export const GOAL_WHY =
-	"Pick any that fit, or say it in your own words. Moosa turns it into a goal.";
+/** The goal question. */
+export const GOAL_QUESTION = "What would make money feel better?";
 
 export type GoalWordsProps = {
 	chips: readonly string[];
 	onChipsChange: (chips: string[]) => void;
-	text: string;
-	onTextChange: (text: string) => void;
-	/** Moosa's question when the words were too vague to draft from. */
-	followUp?: string | null;
+	own: readonly string[];
+	onOwnChange: (own: string[]) => void;
+	typed: string;
+	onTypedChange: (typed: string) => void;
+	onError: (message: string | null) => void;
 };
 
-// The goal's chips and "In your own words" field (issue #12). One
-// implementation for both halves of the goal step, so they never drift.
+// The goal's chips, with your own words added as chips (issue #12).
 export function GoalWords({
 	chips,
 	onChipsChange,
-	text,
-	onTextChange,
-	followUp,
+	own,
+	onOwnChange,
+	typed,
+	onTypedChange,
+	onError,
 }: GoalWordsProps) {
 	return (
-		<>
-			<ChipGroup
-				accessibilityLabel="What would make money feel better"
-				options={GOAL_CHIPS}
-				selected={chips}
-				onToggle={(c) => onChipsChange(toggle(chips, c))}
-			/>
-			{followUp ? (
-				<Card variant="alt">
-					<Text variant="body">{followUp}</Text>
-				</Card>
-			) : null}
-			<Field
-				label="In your own words"
-				lines={2}
-				maxLines={4}
-				placeholder="e.g. I order too much delivery after work"
-				value={text}
-				onChangeText={onTextChange}
-				maxLength={1000}
-				autoFocus={Boolean(followUp)}
-			/>
-		</>
+		<ChipInput
+			groupLabel="What would make money feel better"
+			options={GOAL_CHIPS}
+			selected={chips}
+			onToggle={(c) => {
+				onChipsChange(pickChip(chips, c));
+				return true;
+			}}
+			custom={own}
+			onCustomChange={onOwnChange}
+			typed={typed}
+			onTypedChange={onTypedChange}
+			limits={GOAL_OWN_LIMITS}
+			fieldLabel="Or in your own words"
+			placeholder="e.g. a summer trip without stress"
+			onError={onError}
+		/>
 	);
 }

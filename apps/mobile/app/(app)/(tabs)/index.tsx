@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import Animated from "react-native-reanimated";
 import { SavingFor } from "@/components/money/SavingFor";
+import { SplitOffer } from "@/components/money/SplitOffer";
 import { CheckIn } from "@/components/today/CheckIn";
 import { DayCard, useDayQuestions } from "@/components/today/DayCard";
 import { MoosaCard } from "@/components/today/MoosaCard";
@@ -124,6 +125,7 @@ export default function Today() {
 			) : null}
 			{task.node}
 			<SavingFor />
+			<SplitOffer />
 			{review ? (
 				<Animated.View
 					entering={waited.current ? fadeIn : undefined}

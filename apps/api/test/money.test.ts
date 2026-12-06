@@ -326,6 +326,19 @@ test("a labelled person is named by the user's words, else 'a friend'", () => {
 		"a friend",
 	);
 });
+test("a payment's own note names a masked person before the label's note", () => {
+	const anna = { ...person("bank", "transfer", "Kovács Anna"), id: "t1" };
+	const hidden = new Map([[keyOf(anna), "my half of the skiing trip"]]);
+	assert.equal(
+		maskPeople([anna], hidden, new Map([["t1", "Sunday dinner"]]))[0]
+			?.merchantName,
+		"Sunday dinner",
+	);
+	assert.equal(
+		maskPeople([anna], hidden)[0]?.merchantName,
+		"my half of the skiing trip",
+	);
+});
 test("a labelled person whose name holds a shop word stays hidden", () => {
 	const bar = person("bank", "restaurant", "Bar Anna");
 	assert.equal(

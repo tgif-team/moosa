@@ -186,7 +186,7 @@ export default function MoneyScreen() {
 							<BigNumber value="" onDark loading={query.isPending} />
 						)}
 						<Text variant="body" tone="onDarkMuted">
-							{s ? `spent · ${deltaLine(s)}` : " "}
+							{s ? `spent, ${deltaLine(s)}` : " "}
 						</Text>
 					</View>
 					{s ? (

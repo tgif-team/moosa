@@ -1,18 +1,18 @@
 import { DotwireProvider } from "@dotwire/react";
 import { Stack } from "expo-router";
 import { parseResponse } from "hono/client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { DeletionPending } from "@/components/settings/DeletionPending";
 import { ErrorState, Loading } from "@/components/ui";
 import { useAccountDeletion } from "@/lib/account-deletion";
 import { api } from "@/lib/api";
 import { DOTWIRE_URL } from "@/lib/config";
+import { usePhoneCalendarResync } from "@/lib/connections-data";
 import { useGoals } from "@/lib/goals";
 import { useGymPushOpen } from "@/lib/gym";
 import { usePushRegistration } from "@/lib/moosa";
 import { useMoosaOpen } from "@/lib/moosa-open";
-import { clearPendingGoal } from "@/lib/onboarding/pending-store";
 import { base, colors, space } from "@/lib/theme";
 
 const dotwireOptions = {
@@ -46,11 +46,7 @@ export default function AppLayout() {
 	// first load failed: the message stays put and the button shows the wait.
 	const [failed, setFailed] = useState(false);
 	if (goals.isError && !failed) setFailed(true);
-	// Goal words from before sign-in are only for an account without goals.
 	const anyGoals = (goals.data?.length ?? 0) > 0;
-	useEffect(() => {
-		if (anyGoals) void clearPendingGoal();
-	}, [anyGoals]);
 
 	// "Delete my data" waiting (#120): its own screen, nothing else runs. A
 	// failed lookup lets the app open rather than lock everyone out.
@@ -59,6 +55,7 @@ export default function AppLayout() {
 	usePushRegistration(anyGoals && !pending && !deletion.isPending);
 	useMoosaOpen(anyGoals && !pending && !deletion.isPending);
 	useGymPushOpen(anyGoals && !pending && !deletion.isPending);
+	usePhoneCalendarResync(anyGoals && !pending && !deletion.isPending);
 
 	if (pending) return <DeletionPending deletion={pending} />;
 
@@ -85,6 +82,7 @@ export default function AppLayout() {
 				<Stack.Protected guard={hasGoals}>
 					<Stack.Screen name="(tabs)" />
 					<Stack.Screen name="transaction/[id]" />
+					<Stack.Screen name="group/[id]" />
 					<Stack.Screen name="pauses" />
 					<Stack.Screen name="demo" />
 					<Stack.Screen name="settings" options={sheetOptions} />

@@ -48,7 +48,7 @@ The gradients fill tier `Tag`s (white text) and the `ScoreBar` fill. They're bak
 
 | Token | Hex | Use |
 |---|---|---|
-| `danger` | `#C03A26` | Form errors only. The one colour outside the brand family |
+| `danger` | `#C03A26` | Form errors only. The one colour outside the brand family. On the hero an error line is white text with a small coral (`dangerOnDark`) `exclamationmark.circle.fill` icon before it (`HeroError`) |
 | `onDarkFaint` / `onDarkTrack` / `onDarkLine` / `onLightTrack` | white at 60% / 12% / 25% / 70% | Faint units on the hero (large text only: 3.1:1 at the brightest point), slider and tab tracks |
 
 **Contrast sets the glow, not the other way round.** The hero's glows are capped: violet 0.65, lilac 0.08, peach 0.34, indigo 0.85. Measured over the whole hero at every tilt and scroll position, white text is never below 5.6:1, `onDarkMuted` never below 4.5:1 and `onDarkFaint` never below 3.1:1. That matters because tilt and scroll each carry a glow about a quarter of the way across the hero, so any glow can end up under any text, and two can meet. Over the violet at rest, where most text sits, white is about 6.9:1. Indigo is darker than the text needs, so the richness comes from it. Raising violet, lilac or peach means measuring again.
@@ -61,6 +61,8 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 
 | Style | Size / weight | Letter spacing | Use |
 |---|---|---|---|
+| `displayLarge` | 38 / 600, line height 44 | −1.1 | The title on sign-in and sign-up (`AuthFrame`), a step above `display` |
+| `display` | 34 / 600, line height 40 | −1 | The one headline on a full-screen hero: each onboarding step, the welcome promise |
 | `hero` | 76 / 600 | −3 | The one big number (bold, Máté's call 5 Dec) |
 | `heroUnit` | 26 / 500, `textFaint` | −0.5 | "/100", "Ft" next to the hero number |
 | `figure` | 28 / 600 | −0.8 | A card's one big number (a goal's "13 500 Ft") |
@@ -93,7 +95,11 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | Component | What it is |
 |---|---|
 | `Screen` | Safe-area page on `bg`, optional hero on top, scroll, tab-bar padding |
-| `Hero` | Gradients drawn with React Native's `backgroundImage` (no library) plus the `grain.png` tile, rounded bottom, `onDark` text |
+| `Hero` | Gradients drawn with React Native's `backgroundImage` (no library) plus the `grain.png` tile, rounded bottom (`fill` makes it the whole screen with square corners), `onDark` text. `scene` (0 to 3, default 0, the Today sky) moves the glows to another composition of the same sky, one per onboarding step. Only position and drift change, never a glow's colour, strength or size. In scenes 1 to 3 no two glow centres can meet anywhere in the tilt's full range; the contrast figures above were measured on scene 0 only |
+| `StepScreen` | The onboarding frame (`components/onboarding/StepScreen.tsx`; `AuthFrame` for sign-in matches it): `Hero fill` with `OnDark` edge to edge, a top bar with the round 44pt `BackButton` then the wordmark on the left and "Skip" on the right, the question in `display` with one `body` line under it, the progress dots centred above the white primary and the ghost secondary. Default: the question sits `xxxl` under the bar with the answers right below; `centered`: an optional icon in an 88pt round tile (or any `visual`) above the question, all centred in the space above the footer. While typing, the question, icon, dots, notice and secondary fold away and only the primary stays above the keyboard (see Motion, the keyboard fold) |
+| `LoadingStep` | An in-between loading screen (`components/onboarding/LoadingStep.tsx`): `Hero fill`, the usual top bar and the pulsing mark centred, no text. The label is only the screen reader's, and a changed label is announced once |
+| `ChipInput` | Preset chips plus your own words (`components/onboarding/ChipInput.tsx`), made for the dark hero: a field with a round plus button, where the plus (or Return) turns the words into a picked chip at the end of the list and tapping that chip removes it. Return on an empty field closes the keyboard. The shared add rule is in `lib/onboarding/chip-input.ts` |
+| `Fold` | The clipping room the keyboard fold uses (`components/onboarding/Fold.tsx`): the parts that fold away stay mounted in it, and it closes and opens with the keyboard so they are clipped instead of drawn over anything |
 | `BigNumber` | Value plus faint unit (`72` `/100`, `26 550` `Ft`). Sizes: `hero`, `figure` (cards), `stat` |
 | `RollingNumber` | The hero size of `BigNumber` for a whole number that moves: it counts up when it first appears (`countFrom`) and rolls to each new value, with the unit already in its final place (see Motion). A number that gets shorter (100 to 96) fades instead of rolling. It cannot shrink to fit as `BigNumber` does, so the phone's text size setting enlarges it by a quarter at most. With `unfinished` the digits are drawn at 85% (on the hero that is `onDarkMuted`, bright enough for a projector; the "for now" tag carries most of the difference) and come up to full strength over `finish` when it turns off |
 | `Stat` | A small label over its number. Stats sit in a row with equal shares; `onDark` for the hero, `align="right"` for the second of a pair under a two-sided bar |
@@ -105,13 +111,13 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | `Unfold` | Opens on mount and closes on `open={false}`, with the page following (height, gap, 8 pt rise in: `enter` and `leave`). Fades only with Reduce Motion on. No fixed height once open, so text wrapping later is not clipped. Used by Moosa's card and live purchase rows |
 | `GlassSheet` | Layers over the screen you came from, which stays in sight behind, blurred (`expo-blur`). Layers stack, each blurring the one below. Opened as a `transparentModal` route; springs up, closes on a pull or flick down on its top part (Reanimated + Gesture Handler), and only fades with Reduce Motion on. Two variants. `panel`: a dark glass panel floating `sm` above the bottom, radius `lg`, for short pop-ups (each connection, Your usual month, What you do); a tap on the blur closes it. `Sheet` (`components/connections/Sheet.tsx`) is its icon, title and status header plus a line on what it does. `full`: the whole screen turns to dark glass in the Today hero's colours: night settling into ink, with the hero's indigo glowing in across the top and the faintest peach in the top right corner (`components/ui/glass.ts`; the panel uses the same glass), with a round 44pt glass close button top left and an optional centred title (Settings, Connections, Your goals, Moosa). Inside either variant (`OnDark` context) text, `Group`, `Section`, chips, option rows, fields and the states draw white on translucent white, a primary button turns white, and errors use `dangerOnDark`; a `Card` stays white with ink text, so drafted goals stand out. An optional footer (the chat composer) stays pinned above the keyboard |
 | `Tag` | Pill, in sentence case whatever it is given. `tone` gives a tier gradient with white text; without a tone it's `solid` (white on ink, the default) or `soft` (ink on light grey) |
-| `Button` | `primary` black pill, `secondary` white pill with a 1pt `line` edge (so it still reads as a button on a white card), `ghost` text |
+| `Button` | `primary` black pill, `secondary` white pill with a 1pt `line` edge (so it still reads as a button on a white card), `ghost` text. On dark (`OnDark`) the primary turns white and a ghost's words turn white |
 | `PillTabs` | Segmented Today / Week / Month switcher |
 | `TabBar` | The dock under every tab, passed to expo-router `Tabs` (`tabBar` prop): a black pill with an icon and a short label per tab (the active one white with ink), and the `MoosaButton` to its right |
 | `MoosaButton` | Round 64pt button in the lilac to peach spark with ink sparkles, bottom right on every tab and opened screen. Opens Moosa about what is on screen (`lib/moosa-context`). `Dock` is the same strip on an opened screen, with only this button; `Screen` adds it when `tabBar={false}` |
 | `BackButton` | Round 44pt chevron, top left of an opened screen, drawn like the glass layers' close button |
 | `TextField` | White field, radius `md`, label above |
-| `Loading`, `Empty`, `ErrorState` | One line of friendly copy plus an optional action. `Loading` shows `LoadingMark` over its line, only after `delay` (by default `LOADING_WAIT`) |
+| `Loading`, `Empty`, `ErrorState` | One line of friendly copy plus an optional action. `Loading` shows `LoadingMark` over its line, only after `delay` (by default `LOADING_WAIT`); with `quiet` (onboarding's in-between loading screens) it draws only the mark and keeps the line as its accessibilityLabel |
 | `LoadingMark` | The loading moment (#174): the still Spark M with a soft indigo glow breathing behind it (see Motion). `size="small"` (32) for in-page loads, `"large"` (96, the splash's size) for app start; white logo on dark (`onDark`, or the `OnDark` context), ink logo and a fainter glow on a light page. `LaunchFrame` is the full-screen ink frame shown at app start while the session loads |
 | `Logo` | Spark M image, `variant="mark" \| "wordmark"`, `onDark` for the white version |
 | `SwipeCard` | A card you throw (#265), Reanimated + Gesture Handler on the UI thread. Dragged sideways it follows the finger and leans (up to about 18° at full width); past 30% of the width (`SWIPE_THRESHOLD`), or flicked faster than 800 pt/s, it flies off that side on a critically damped spring that keeps the flick's speed, and `onSwipe` says which side. Short of it, it springs back (damping 0.72). Crossing the threshold gives a light haptic. A stamp fades in on the side it is heading to (`leftLabel` "Later", `rightLabel` "Yes, Software"). `canRight={false}` makes the right side resist (it follows at a quarter), springs back and calls `onBlocked`. `fling(side)` on its ref throws it from code (a chip picked, a button). `enterFrom` brings it back in from a side (Undo). Vertical drags and taps pass through to what is inside. With Reduce Motion on it fades instead of flying |
@@ -142,7 +148,7 @@ Moved off Today: the week strip and the purchase and money-in lists (to the mone
 
 
 
-A goal's card on Today is built from parts, never from sentences (`checkInCard` in `lib/display.ts`): a title with a status `Tag`, one `figure`, a bar, and a row of `Stat`s. Each kind of goal has its own shape, so two goals are told apart at a glance.
+A goal's check-in is built from parts, never from sentences (`checkInCard` in `lib/display.ts`): a title with a status `Tag`, one `figure`, a bar, and a row of `Stat`s. Each kind of goal has its own shape, so two goals are told apart at a glance. No screen shows the whole card now: Today's "Your goals" row takes the lead goal's figure and bar from it.
 
 The status `Tag` is ink (`solid`), or `soft` when there is nothing to judge yet. It never takes the tier gradient here: on a card the bar carries the gradient, and one gradient per card is enough.
 
@@ -168,14 +174,7 @@ Every question Moosa has, in one swipeable stack over dark glass (`app/(app)/que
 
 ## Your week
 
-The first card under the Today hero (`WeekColumns`), fed 28 days from `GET /api/review/range`: the last seven are the week, the 21 before them its usual. Top to bottom:
-
-- **Title row:** "Your week" (plain, not pressable), and on the right "usual 58" in the muted label style when there is a usual (at least 7 scored days in the 21).
-- **Number row:** the week's average as a `figure` `BigNumber` with the unit "7-day average" (the card rolls over the last seven days while the check-in counts from Monday, so the two match only on Sundays; the unit says which window this is), beside a soft `Tag` with the change against the usual: "+6 points", "−4 points" (a real minus) or "Level" when within 3 points. The chip sits on the number's baseline, and the figure keeps its width. No chip without a usual; no number row while learning; a soft placeholder while loading.
-- **Bars,** the biggest thing on the card: seven `ScoreColumn`s 96 by 18, each in its day's tier gradient, the weekday letter under each. The whole cell is the tap target and shows that day on the screen. The selected day is at full strength with its letter in ink; the other six are at half opacity with muted letters. No numbers under the columns: the hero shows the selected day's. An older day is named above the hero title ("Wednesday 2 Dec") and no pill is selected.
-- **Inset box:** an `alt` `Card` inside the card with three `Stat`s: "Rhythm" (the tier of the average, for example "Steady"), "Best day" ("Thu 81") and "In rhythm" ("4 of 7 days", out of the scored days). Under a hairline, one row: "See how your goals went." and the link "Open check-in" in ink, which opens the weekly check-in. While learning the stats give way to one line, "Your week fills in as Moosa learns you."; while loading the tracks are empty and the box holds the link only.
-
-From Sunday 18:00 through Monday (Budapest), while a current goal has no answer for the week, a highlight card sits directly above it: "Your week is ready" and one line, opening the check-in too.
+Today has no week card now. The week strip moved off Today (see Today above). The week lives in the weekly check-in, which a "Your week is ready" task card opens.
 
 ### Weekly check-in
 
@@ -223,6 +222,7 @@ Reanimated is the motion tool. Anything that moves because the user did somethin
 - The tilt and the scroll are the two things that still run on React Native's own `Animated` with the native driver. React never re-renders for them either, and they stay as they are.
 - Tilt is off with Reduce Motion, when the app is in the background, and on a screen that is not in front. Scroll is off with Reduce Motion.
 - It reads the accelerometer through `expo-sensors` (part of Expo Go, so no new build is needed). On a simulator there are no readings, and the hero is simply still.
+- **The keyboard fold** (`StepScreen`, `AuthFrame`; `useKeyboardFold` in `components/onboarding/keyboard.ts`, numbers and rules in `lib/keyboard-fold.ts`). The frame's bottom rides on the keyboard, on the keyboard's own curve (480 ms up, 496 ms down, as Reanimated measured it; the rise starts a frame in, because the event reaches JavaScript a frame late). The parts that fold (the question, the dots, the notice, the secondary) stay mounted in a room that closes and opens with the keyboard and clips them, so the answers move only as far as the room does and nothing is drawn over anything. Keyboard up: they fade out over 120 ms as their room closes. Keyboard down: they fade in while their room opens, without sliding, and are fully there the moment the keyboard has landed (379 ms in, 99.5% of its slide, `KEYBOARD_LANDED_MS`), so nothing appears after the motion has stopped. The fold runs only when the keyboard comes or goes; a height change while it is up (the QuickType bar, another field's keyboard) only moves the bottom. Reanimated drives all of it, never LayoutAnimation, which on the new architecture would replay the same views' changes against it. With Reduce Motion on nothing slides: the frame's bottom and the room jump to their new place, the parts go at once and come back over `fade`.
 - Outside Today's loop, press feedback is still a change of opacity and screens use the native stack push.
 
 ## States

@@ -48,6 +48,7 @@ export const CATEGORY_LABELS: Readonly<Record<string, string>> = {
 	phone: "Phone",
 	insurance: "Insurance",
 	transfer: "Not spending",
+	gift: "Gift",
 	other: "Other",
 };
 
@@ -99,6 +100,14 @@ export const transactionSourceSchema = z.enum([
 	"bank",
 ]);
 
+export const paymentPurposeSchema = z.object({
+	category: z.string().nullable(),
+	note: z.string().nullable(),
+	group: z.object({ id: idSchema, name: z.string() }).nullable(),
+});
+
+export type PaymentPurpose = z.infer<typeof paymentPurposeSchema>;
+
 export const transactionSchema = z.object({
 	id: idSchema,
 	money: moneySchema,
@@ -107,6 +116,8 @@ export const transactionSchema = z.object({
 	category: categorySchema.nullable(),
 	occurredAt: dateTimeSchema,
 	source: transactionSourceSchema,
+	paid: moneySchema.optional(),
+	purpose: paymentPurposeSchema.nullable().optional(),
 });
 
 export type Transaction = z.infer<typeof transactionSchema>;

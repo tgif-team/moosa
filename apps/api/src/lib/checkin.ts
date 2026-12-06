@@ -66,6 +66,17 @@ export async function saveCheckin(
 	return toCheckin(row as Row);
 }
 
+export async function removeCheckin(
+	userId: string,
+	date: string,
+): Promise<boolean> {
+	const [row] = await db
+		.delete(checkins)
+		.where(and(eq(checkins.userId, userId), eq(checkins.date, date)))
+		.returning();
+	return row !== undefined;
+}
+
 /** Each day's feel and tags in [from, to], never the sentence. */
 export async function dayFeels(
 	userId: string,

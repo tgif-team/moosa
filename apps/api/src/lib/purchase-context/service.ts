@@ -276,3 +276,29 @@ export async function deletePurchaseContext(
 	await db.delete(purchaseContext).where(where);
 	return { ok: true, context: null, date };
 }
+
+export async function restorePurchaseContext(
+	userId: string,
+	transactionId: string,
+	note: string,
+	deps: Pick<ContextDeps, "now"> = {},
+): Promise<ContextResult> {
+	const tx = await ownTransaction(userId, transactionId);
+	if (!tx) return { ok: false, status: 404, error: "Transaction not found" };
+	const now = (deps.now ?? (() => new Date()))();
+	if (!contextOpen(tx.occurredAt, now, CHAT_CONTEXT_WINDOW_DAYS))
+		return { ok: false, status: 400, error: CHAT_CONTEXT_CLOSED_MESSAGE };
+	const values = {
+		kind: null,
+		note,
+		source: "chat" as const,
+		decidedBy: "user" as const,
+		updatedAt: now,
+	};
+	const [row] = await db
+		.insert(purchaseContext)
+		.values({ ...values, transactionId, userId, createdAt: now })
+		.onConflictDoUpdate({ target: purchaseContext.transactionId, set: values })
+		.returning();
+	return { ok: true, context: toWire(row as Row), date: dayOf(tx.occurredAt) };
+}

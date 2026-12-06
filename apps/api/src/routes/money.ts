@@ -17,6 +17,12 @@ import { categoriseStored } from "../lib/categorise/resolve";
 import { savingDestinations, setSavingGoal } from "../lib/categorise/savings";
 import { budgetFor, setBudget } from "../lib/money/budget";
 import {
+	groupDetail,
+	groupsFor,
+	paymentDetail,
+	splitOffers,
+} from "../lib/money/payment-reads";
+import {
 	counterpartyOf,
 	moneyInOn,
 	removeLabel,
@@ -99,6 +105,32 @@ export const money = new Hono()
 		const id = idSchema.safeParse(c.req.param("transactionId")).data;
 		if (!id) return c.json({ error: "Transaction not found" }, 404);
 		return c.json({ counterparty: await counterpartyOf(me, id) });
+	})
+	.get("/payment/:transactionId", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const id = idSchema.safeParse(c.req.param("transactionId")).data;
+		const detail = id ? await paymentDetail(me, id) : null;
+		if (!detail) return c.json({ error: "Transaction not found" }, 404);
+		return c.json(detail);
+	})
+	.get("/splits", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		return c.json(await splitOffers(me));
+	})
+	.get("/groups", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		return c.json(await groupsFor(me));
+	})
+	.get("/groups/:id", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const id = idSchema.safeParse(c.req.param("id")).data;
+		const group = id ? await groupDetail(me, id) : null;
+		if (!group) return c.json({ error: "Unknown group" }, 404);
+		return c.json(group);
 	})
 	.put("/people/:key", zValidator("json", teachAnswerSchema), async (c) => {
 		const me = await userId(c.req.raw.headers);
