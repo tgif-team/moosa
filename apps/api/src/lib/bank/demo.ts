@@ -8,6 +8,8 @@ import type { BankClient, BankConfig, EbTransaction } from "./client";
 export const DEMO_APP_ID = "moosa-test-bank";
 export const DEMO_BANK = "Moosa Test Bank";
 const CONSENT_DAYS = 90;
+/** The test account's balance (#270), invented like the rest. */
+export const DEMO_BALANCE = "84236.00";
 
 export function readDemoConfig(env = process.env): BankConfig {
 	const origin = (env.BETTER_AUTH_URL || "http://localhost:3001").replace(
@@ -97,6 +99,16 @@ export function demoClient(
 		},
 		async deleteSession() {
 			return {};
+		},
+		// The persona's account holds what a student has a week before payday.
+		async balances() {
+			return [
+				{
+					balance_amount: { amount: DEMO_BALANCE, currency: "HUF" },
+					balance_type: "ITAV",
+					last_change_date_time: now().toISOString(),
+				},
+			];
 		},
 		async transactions(accountUid, dateFrom) {
 			return demoEntries(anchorOf(accountUid)).filter(

@@ -67,7 +67,7 @@ async function firstDay(userId: string): Promise<string | null> {
 	return at ? localDay(at) : null;
 }
 
-async function loadTxs(
+export async function loadTxs(
 	userId: string,
 	from: string,
 	to: string,
@@ -123,6 +123,8 @@ async function loadTxs(
 							(r.category === null || r.category === "transfer") &&
 							looksLikePerson(name))),
 				key,
+				// #270: paid in cash, so it never moved the account.
+				cash: r.source === "manual",
 			};
 		})
 		.filter((t) => t.date >= from && t.date <= to);
@@ -133,7 +135,7 @@ export { payerName };
 /** The same person's key on both sides: letters and digits, no accents. */
 export const nameKey = (name: string) => fold(name).replace(/[^a-z0-9]/g, "");
 
-async function loadIns(
+export async function loadIns(
 	userId: string,
 	from: string,
 	to: string,
@@ -166,7 +168,7 @@ async function loadIns(
 		.filter((i) => i.date >= from && i.date <= to);
 }
 
-async function loadSaid(
+export async function loadSaid(
 	userId: string,
 	ids: string[],
 ): Promise<Map<string, PurchaseContextKind | null>> {
@@ -191,7 +193,7 @@ async function loadSaid(
 }
 
 /** Purchase id → the pattern it is evidence of ("long Tuesdays"). */
-async function loadLooks(userId: string): Promise<Map<string, string>> {
+export async function loadLooks(userId: string): Promise<Map<string, string>> {
 	const rows = await db
 		.select({ data: patterns.data, verdict: patterns.verdict })
 		.from(patterns)
@@ -209,7 +211,7 @@ async function loadLooks(userId: string): Promise<Map<string, string>> {
 }
 
 /** Each day's load against the user's own usual, from the calendar. */
-async function loadDays(
+export async function loadDays(
 	userId: string,
 	from: string,
 	through: string,
@@ -252,7 +254,7 @@ async function loadDays(
  * Shops with no category get one before the counting (`categorise.ts`),
  * saved on their purchases so every screen agrees from then on.
  */
-async function sortUnsorted(
+export async function sortUnsorted(
 	userId: string,
 	txs: PeriodTx[],
 	deps: { sort?: typeof sortShops } = {},

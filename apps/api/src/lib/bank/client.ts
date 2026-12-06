@@ -137,6 +137,15 @@ export type EbTransaction = {
 	moosa_category?: string | null;
 };
 
+/** One of an account's balances (#270). */
+export type EbBalance = {
+	balance_amount: { amount: string; currency: string };
+	/** ISO 20022 code: ITAV interim available, CLBD closing booked, … */
+	balance_type?: string | null;
+	last_change_date_time?: string | null;
+	reference_date?: string | null;
+};
+
 /** The person asking right now. Sent only for requests they started. */
 export type Psu = {
 	ip: string;
@@ -258,6 +267,16 @@ function enableBankingClient(config: BankConfig, fetcher: typeof fetch) {
 		},
 		deleteSession(sessionId: string) {
 			return call("DELETE", `/sessions/${encodeURIComponent(sessionId)}`);
+		},
+		/** The account's balances as the bank reports them (#270). */
+		async balances(accountUid: string, psu: Psu | null = null) {
+			const out = await call<{ balances: EbBalance[] }>(
+				"GET",
+				`/accounts/${encodeURIComponent(accountUid)}/balances`,
+				undefined,
+				psu ? psuHeaders(psu) : {},
+			);
+			return out.balances;
 		},
 		async transactions(
 			accountUid: string,

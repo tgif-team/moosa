@@ -41,6 +41,9 @@ const summary = (
 		days: new Map(),
 	});
 
+// No usual, no unplanned buys, no friends: the insight is "where it went".
+const COFFEE = { kind: "panel", panel: "where", category: "coffee" };
+
 const on = { isLive: () => true };
 const off = { isLive: () => false };
 const saying = (sentence: string, calls?: { n: number }): StructuredClient =>
@@ -126,7 +129,11 @@ test("storyFor gives the rules' headline when the model is off", async () => {
 		...off,
 		client: saying("Should never be used.", calls),
 	});
-	assert.deepEqual(story, { text: p.why.headline, source: "rules" });
+	assert.deepEqual(story, {
+		text: p.why.headline,
+		source: "rules",
+		action: COFFEE,
+	});
 	assert.equal(calls.n, 0);
 });
 
@@ -149,6 +156,7 @@ test("storyFor returns the model's sentence when it passes the guard", async () 
 	assert.deepEqual(story, {
 		text: "Coffee took most of your 5 000 Ft.",
 		source: "llm",
+		action: COFFEE,
 	});
 });
 
@@ -163,7 +171,11 @@ test("storyFor falls back to the rules when the sentence breaks a rule", async (
 			...on,
 			client: saying(bad),
 		});
-		assert.deepEqual(story, { text: p.why.headline, source: "rules" }, bad);
+		assert.deepEqual(
+			story,
+			{ text: p.why.headline, source: "rules", action: COFFEE },
+			bad,
+		);
 	}
 });
 
@@ -173,7 +185,11 @@ test("storyFor falls back when the model throws", async () => {
 		throw new Error("boom");
 	}) as unknown as StructuredClient;
 	const story = await storyFor(randomUUID(), p, { ...on, client });
-	assert.deepEqual(story, { text: p.why.headline, source: "rules" });
+	assert.deepEqual(story, {
+		text: p.why.headline,
+		source: "rules",
+		action: COFFEE,
+	});
 });
 
 test("storyFor falls back on a timeout, and does not cache the miss", async () => {
@@ -189,7 +205,11 @@ test("storyFor falls back on a timeout, and does not cache the miss", async () =
 		25,
 	);
 	assert.ok(Date.now() - t0 < 1000);
-	assert.deepEqual(first, { text: p.why.headline, source: "rules" });
+	assert.deepEqual(first, {
+		text: p.why.headline,
+		source: "rules",
+		action: COFFEE,
+	});
 	const second = await storyFor(user, p, {
 		...on,
 		client: saying("Coffee took most of your 5 000 Ft."),
