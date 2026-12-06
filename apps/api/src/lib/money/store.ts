@@ -37,12 +37,6 @@ const labelId = (key: string, direction: Direction) => `${direction}|${key}`;
 
 export { keyOf, looksLikePerson } from "../categorise/names";
 
-/**
- * #199: a private person's name never reaches an AI. On bank and statement
- * rows, a payee the user answered about, or an unknown one whose name reads
- * like a person's, becomes "Bank transfer". Unknown shops keep their name,
- * which AI goal matching needs.
- */
 export function maskPeople<
 	T extends {
 		source: string;
@@ -494,12 +488,19 @@ export async function counterpartyOf(
 		? await guessInputs(userId, new Date()).catch(() => null)
 		: null;
 	const self = inputs?.rows.find((r) => r.id === row.id);
+	const same = (inputs?.rows ?? []).filter(
+		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+	);
 	return {
 		key,
 		direction: "out",
 		label: null,
 		unknown,
-		guess: inputs && self ? guessFor(self, inputs.rows, inputs.events) : null,
+		guess:
+			inputs && self
+				? (savingGuess(row.merchantName ?? row.merchantRaw, same) ??
+					guessFor(self, inputs.rows, inputs.events))
+				: null,
 	};
 }
 

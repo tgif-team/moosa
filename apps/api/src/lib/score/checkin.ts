@@ -124,11 +124,6 @@ export function nextDue(
 	return due;
 }
 
-/**
- * Goal check-ins for the reviewed day: limit goals against an even pace
- * (week = Monday to Sunday), swaps counted for the week so far, save-toward
- * goals spread over the days left (progress is not tracked yet).
- */
 export function goalCheckIns(p: Prepared): GoalCheckIn[] {
 	const today = addDays(p.date, 1);
 	return p.goals.map((g): GoalCheckIn => {

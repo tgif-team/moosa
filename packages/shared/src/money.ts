@@ -103,6 +103,7 @@ export const counterpartyOfSchema = z.object({
 export type CounterpartyOf = z.infer<typeof counterpartyOfSchema>;
 
 export const memoryAidSchema = z.object({
+	id: idSchema,
 	occurredAt: dateTimeSchema,
 	dateOnly: z.boolean(),
 	amount: moneySchema,

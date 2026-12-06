@@ -96,7 +96,7 @@ export function PersonPicker({
 					{aids.data?.purchases.map((aid) => {
 						const l = aidLines(aid);
 						return (
-							<View key={aid.occurredAt + aid.amount.amount} style={styles.aid}>
+							<View key={aid.id} style={styles.aid}>
 								<Text variant="body">{l.when}</Text>
 								{l.calendar ? (
 									<Text variant="label" tone="muted">

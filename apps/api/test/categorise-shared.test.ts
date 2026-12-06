@@ -16,6 +16,7 @@ const {
 	user,
 } = await import("@moosa/db");
 const { fillShared } = await import("../src/lib/categorise/shared");
+const { counterpartyOf } = await import("../src/lib/money/store");
 
 const online = await db.execute(sql`select 1`).then(
 	() => true,
@@ -183,4 +184,30 @@ test("a payee the user answered or snoozed is never asked", {
 	});
 	assert.ok(!asked.includes(SNOOZED));
 	assert.ok(!asked.includes(ANSWERED));
+});
+
+test("the detail screen shows a monthly saving guess", { skip }, async () => {
+	const name = `OTP Megtakaritas ${tag}`;
+	const day = (n: number) => new Date(Date.now() - n * 86_400_000);
+	const ids = await db
+		.insert(transactions)
+		.values(
+			[90, 60, 30].map((n) => ({
+				userId: ME,
+				amount: "20000",
+				currency: "HUF",
+				merchantRaw: name,
+				merchantName: name,
+				category: null,
+				occurredAt: day(n),
+				source: "bank" as const,
+			})),
+		)
+		.returning({ id: transactions.id });
+	const newest = ids.at(-1)?.id as string;
+	const of = await counterpartyOf(ME, newest);
+	assert.deepEqual(of?.guess, {
+		category: "saved",
+		why: "The same amount every month",
+	});
 });

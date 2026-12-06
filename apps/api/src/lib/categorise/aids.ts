@@ -78,6 +78,7 @@ export function aidsFor(
 			const at = p.occurredAt.getTime();
 			const day = localDay(p.occurredAt);
 			return {
+				id: p.id,
 				occurredAt: p.occurredAt.toISOString(),
 				dateOnly: p.dateOnly,
 				amount: { amount: p.amount, currency: p.currency },

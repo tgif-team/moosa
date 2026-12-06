@@ -19,6 +19,7 @@ test("moving the guess first keeps the rest in order", () => {
 });
 
 const aid: MemoryAid = {
+	id: "00000000-0000-4000-8000-000000000001",
 	occurredAt: "2026-11-28T22:40:00.000Z",
 	dateOnly: false,
 	amount: { amount: "2800", currency: "HUF" },
