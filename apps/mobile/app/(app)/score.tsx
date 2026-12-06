@@ -1,51 +1,44 @@
-import type { TodayResponse } from "@moosa/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
+import { untilWords } from "@/components/money/SafeToSpend";
+import { MovedList } from "@/components/start/MovedList";
+import { useDayQuestions } from "@/components/today/DayCard";
 import {
 	BigNumber,
 	Button,
 	GlassSheet,
+	Group,
+	GroupRow,
 	Icon,
-	ListRow,
 	Loading,
-	OnDark,
-	ScoreBar,
-	SplitBar,
-	SplitSwatch,
 	Tag,
 	Text,
 } from "@/components/ui";
+import { formatSigned, useSafeToSpend } from "@/lib/balance";
 import { useBreakdown } from "@/lib/breakdown";
+import { gapLine, movedRows, satOutLine, todayMoves } from "@/lib/daily-start";
 import {
-	contributorLabel,
-	formatTime,
+	formatMoney,
 	keepAmountsTogether,
 	localDate,
-	scoreFraction,
+	splitInsight,
 	tierTone,
 } from "@/lib/display";
+import { useGoals } from "@/lib/goals";
 import { openMoosa } from "@/lib/moosa-context";
 import { fadeIn } from "@/lib/motion";
 import { dayFrom, useReviewToday } from "@/lib/review";
-import {
-	askLine,
-	helpFor,
-	lateLine,
-	satOut,
-	sheetParts,
-	sheetTitle,
-	weightWords,
-} from "@/lib/score-sheet";
+import { askLine, lateLine, sheetTitle } from "@/lib/score-sheet";
 import { colors, space } from "@/lib/theme";
 import { type DaySelection, dateOf, dayHeading, isReviewDay } from "@/lib/week";
 
-type Item = TodayResponse["timeline"][number];
-
 /**
- * How a day's score came together (#266), one tap from the big number on
- * Today. It opens on the review Today already has, so it is there at once;
- * what would have helped (the engine's own maths) fades in when it lands.
+ * How a day's score came together (#266, made useful in #315), one tap
+ * from the big number on Today. Against your typical day (60): what pulled
+ * it down and what lifted it, each led by the real purchase and its points;
+ * then what you could do today to move it. Parts that didn't count are one
+ * quiet line.
  */
 export default function ScoreSheet() {
 	const { day } = useLocalSearchParams<{ day: DaySelection }>();
@@ -54,6 +47,9 @@ export default function ScoreSheet() {
 	const date = dateOf(picked, localDate(new Date()));
 	const review = dayFrom(useReviewToday().data, date);
 	const help = useBreakdown(review?.score != null ? date : undefined).data;
+	const safe = useSafeToSpend().data;
+	const goals = useGoals().data;
+	const toSort = useDayQuestions();
 
 	if (!review || review.score === null) {
 		return (
@@ -65,9 +61,37 @@ export default function ScoreSheet() {
 
 	const label = isReviewDay(picked) ? picked : dayHeading(picked);
 	const tone = review.tier ? tierTone(review.tier.key) : undefined;
-	const parts = sheetParts(review.contributors, review.score);
-	const out = satOut(review.contributors);
-	const byId = new Map(review.timeline.map((t) => [t.id, t]));
+	const rows = movedRows(review);
+	const down = rows.filter((r) => r.points < 0);
+	const up = rows.filter((r) => r.points > 0);
+	const counted = review.contributors.some((c) => c.value !== null);
+	// What would have helped most: the engine's own maths (#266).
+	const helped =
+		help?.parts
+			.map((p) => p.help)
+			.filter((h) => h !== null)
+			.sort((a, b) => b.gain - a.gain)[0] ?? null;
+	// Only yesterday's and today's sheets look ahead; an older day is past.
+	const ahead = picked === "Yesterday" || picked === "Today";
+	const moves = ahead
+		? todayMoves({
+				tip: picked === "Yesterday" ? splitInsight(review.insight).tip : null,
+				room: review.todaysRoom
+					? {
+							label: review.todaysRoom.label,
+							amount: formatMoney(review.todaysRoom.amount),
+						}
+					: null,
+				safe: safe?.perDay
+					? { amount: formatSigned(safe.perDay), until: untilWords(safe) }
+					: null,
+				counted,
+				hasGoals: (goals?.length ?? 0) > 0,
+				toSort,
+			})
+		: [];
+	const quiet = satOutLine(review.contributors);
+	const late = lateLine(review);
 
 	return (
 		<GlassSheet
@@ -86,74 +110,23 @@ export default function ScoreSheet() {
 						/>
 						{review.tier ? <Tag label={review.tier.label} tone={tone} /> : null}
 					</View>
-					<SplitBar
-						shares={parts.map((p) => p.share)}
-						tone={tone}
-						onDark
-						accessibilityLabel={`Score ${review.score}, made of ${parts
-							.map((p) => contributorLabel(p.key))
-							.join(", ")}`}
-					/>
+					<Text variant="body" tone="onDark">
+						{gapLine(review.score, rows.length > 0)}
+					</Text>
 				</View>
 			}
 		>
-			{(close) => (
-				<>
-					{parts.map((p, i) => {
-						const name = contributorLabel(p.key);
-						const behind = p.transactionIds
-							.map((id) => byId.get(id))
-							.filter((t): t is Item => t !== undefined)
-							.reverse();
-						const helped = helpFor(help, p.key);
-						return (
-							<View key={p.key} style={styles.part}>
-								<View style={styles.partTop}>
-									<SplitSwatch index={i} tone={tone} />
-									<Text variant="amount" style={styles.grow}>
-										{name}
-									</Text>
-									<Text variant="label">{weightWords(p.weight)}</Text>
-									<BigNumber
-										value={String(p.value)}
-										unit="/100"
-										size="stat"
-										onDark
-									/>
-								</View>
-								<ScoreBar
-									value={scoreFraction(p.value)}
-									tone={tone}
-									onDark
-									accessibilityLabel={name}
-								/>
-								<Text variant="body">{keepAmountsTogether(p.reason)}</Text>
-								{behind.length > 0 ? (
-									<OnDark.Provider value={false}>
-										<View style={styles.rows}>
-											{behind.map((t) => (
-												<ListRow
-													key={t.id}
-													title={t.merchantName ?? t.merchantRaw}
-													subtitle={
-														t.context.timeOfDay !== null
-															? formatTime(t.occurredAt)
-															: undefined
-													}
-													money={t.money}
-													onPress={() =>
-														close(() =>
-															router.push({
-																pathname: "/transaction/[id]",
-																params: { id: t.id },
-															}),
-														)
-													}
-												/>
-											))}
-										</View>
-									</OnDark.Provider>
-								) : null}
+			{(close) => {
+				const open = (id: string) =>
+					close(() =>
+						router.push({ pathname: "/transaction/[id]", params: { id } }),
+					);
+				return (
+					<View style={styles.body}>
+						{down.length > 0 ? (
+							<View style={styles.section}>
+								<Text variant="label">Pulled it down</Text>
+								<MovedList rows={down} onOpen={open} />
 								{helped ? (
 									<Animated.View entering={fadeIn} style={styles.help}>
 										<Icon
@@ -162,25 +135,55 @@ export default function ScoreSheet() {
 											weight="semibold"
 											color={colors.peach}
 										/>
-										<Text variant="body" style={styles.grow}>
+										<Text variant="label" style={styles.grow}>
 											{keepAmountsTogether(helped.text)}
 										</Text>
 									</Animated.View>
 								) : null}
 							</View>
-						);
-					})}
-					{lateLine(review) ? (
-						<Text variant="label">{lateLine(review)}</Text>
-					) : null}
-					{out.map((line) => (
-						<Text key={line} variant="label">
-							{line}
-						</Text>
-					))}
-					<View style={styles.ask}>
+						) : null}
+						{up.length > 0 ? (
+							<View style={styles.section}>
+								<Text variant="label">Lifted it</Text>
+								<MovedList rows={up} onOpen={open} />
+							</View>
+						) : null}
+						{!counted ? (
+							<Text variant="body" tone="onDarkMuted">
+								A quiet day with nothing to measure is neutral, never a reward.
+							</Text>
+						) : null}
+						{moves.length > 0 ? (
+							<View style={styles.section}>
+								<Text variant="label">
+									{counted ? "Move today's score" : "Make today count"}
+								</Text>
+								<Group>
+									{moves.map((m) => (
+										<GroupRow
+											key={m.title}
+											title={keepAmountsTogether(m.title)}
+											detail={keepAmountsTogether(m.detail)}
+											onPress={
+												m.href
+													? () => close(() => router.push(m.href as "/goals"))
+													: undefined
+											}
+											chevron={m.href !== null}
+										/>
+									))}
+								</Group>
+							</View>
+						) : null}
+						{late ? <Text variant="label">{late}</Text> : null}
+						{quiet ? (
+							<Text variant="label" tone="faint">
+								{quiet}
+							</Text>
+						) : null}
 						<Button
 							label="Ask Moosa about this day"
+							variant="secondary"
 							onPress={() =>
 								close(() =>
 									openMoosa(
@@ -191,29 +194,27 @@ export default function ScoreSheet() {
 							}
 						/>
 					</View>
-				</>
-			)}
+				);
+			}}
 		</GlassSheet>
 	);
 }
 
 const styles = StyleSheet.create({
-	head: { gap: space.md },
+	head: { gap: space.sm },
 	scoreRow: {
 		flexDirection: "row",
 		alignItems: "flex-end",
 		justifyContent: "space-between",
 		gap: space.md,
 	},
-	part: { gap: space.sm, marginBottom: space.xl },
-	partTop: { flexDirection: "row", alignItems: "center", gap: space.sm },
+	body: { gap: space.xl },
+	section: { gap: space.sm },
 	grow: { flex: 1 },
-	rows: { gap: space.rowGap },
 	help: {
 		flexDirection: "row",
 		alignItems: "flex-start",
 		gap: space.sm,
-		paddingTop: space.xs,
+		paddingHorizontal: space.xs,
 	},
-	ask: { marginTop: space.lg },
 });

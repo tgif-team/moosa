@@ -111,6 +111,11 @@ export default function AppLayout() {
 					<Stack.Screen name="teach" options={sheetOptions} />
 					<Stack.Screen name="nudge/[patternId]" options={sheetOptions} />
 					<Stack.Screen name="questions" options={sheetOptions} />
+					{/* #315: the first open of the day, over Today. */}
+					<Stack.Screen
+						name="start"
+						options={{ presentation: "fullScreenModal", animation: "fade" }}
+					/>
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />

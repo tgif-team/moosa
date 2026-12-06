@@ -1,14 +1,12 @@
 import type { TodayResponse } from "@moosa/shared";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
-import { PlanRow } from "@/components/days/PlanRow";
-import { untilWords } from "@/components/money/SafeToSpend";
 import { Group, GroupRow, ScoreBar } from "@/components/ui";
 import { formatSigned, useSafeToSpend } from "@/lib/balance";
-import { biggestPull, checkInCard } from "@/lib/display";
+import { movedRows, signed } from "@/lib/daily-start";
+import { checkInCard } from "@/lib/display";
 import { useBudget } from "@/lib/money";
 import { space } from "@/lib/theme";
-import { pullLine } from "@/lib/today-copy";
 import {
 	goalsLine,
 	historyHref,
@@ -20,9 +18,9 @@ import { type DaySelection, dayLabel } from "@/lib/week";
 
 /**
  * Under Moosa's line (#237): three quiet rows for whoever wants more.
- * What shaped it opens the score sheet (#266); the goals row opens Goals;
- * the day's money opens the money history. One line each, no figures
- * that need explaining.
+ * What moved it opens the score sheet (#266, #315); the goals row opens
+ * Goals; the day's money opens the money history. One line each. The day's
+ * plan lives on Your days (#268), not here (#315: Today stays calm).
  */
 export function TodayRows({
 	review,
@@ -33,7 +31,11 @@ export function TodayRows({
 }) {
 	const router = useRouter();
 	const label = dayLabel(day);
-	const pull = biggestPull(review.contributors);
+	// #315: the two biggest movers, by name and points ("Wolt −11, …").
+	const moved = movedRows(review)
+		.slice(0, 2)
+		.map((r) => `${r.title.split(",")[0]} ${signed(r.points)}`)
+		.join(", ");
 	const lead = leadGoal(review.goalCheckIns);
 	const bar = lead ? checkInCard(lead, label).bar : null;
 	const budget = useBudget().data;
@@ -41,15 +43,15 @@ export function TodayRows({
 	// #270: with a balance, the day's money ends on what's safe to spend.
 	const safe = useSafeToSpend().data;
 	const safeLine = safe?.perDay
-		? `${formatSigned(safe.perDay)} a day safe to spend ${untilWords(safe)}`
+		? `${formatSigned(safe.perDay)} a day safe to spend`
 		: null;
 	return (
 		<View style={styles.rows}>
-			{review.score !== null && review.contributors.length > 0 ? (
+			{review.score !== null ? (
 				<Group>
 					<GroupRow
-						title="What shaped it"
-						detail={pull ? pullLine(pull.key, pull.direction) : undefined}
+						title="What moved it"
+						detail={moved || "Nothing: a typical day"}
 						// #266: the same sheet as the big number, one place for the why.
 						onPress={() => router.push({ pathname: "/score", params: { day } })}
 						chevron
@@ -94,7 +96,6 @@ export function TodayRows({
 					onPress={() => router.navigate(historyHref(review.date))}
 					chevron
 				/>
-				<PlanRow />
 			</Group>
 		</View>
 	);
