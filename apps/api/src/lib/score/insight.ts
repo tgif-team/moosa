@@ -1,7 +1,7 @@
 import {
 	type ContributorKey,
-	categoryWords,
 	type GoalCheckIn,
+	goalSubjectWords,
 	type LearningProgress,
 	type ScoreContributorDetail,
 } from "@moosa/shared";
@@ -76,7 +76,7 @@ export function namesList(names: string[]): string {
 
 /** A goal subject in words; "other" is the app's catch-all, never shown. */
 function subjectWords(subject: string): string {
-	return subject === "other" ? "everyday things" : categoryWords(subject);
+	return goalSubjectWords(subject);
 }
 
 const ranked = (contributors: ScoreContributorDetail[]) =>

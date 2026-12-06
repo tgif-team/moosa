@@ -1,7 +1,7 @@
 import {
-	categoryWords,
 	type Goal,
 	type GoalCheckIn,
+	goalSubjectWords,
 	type TodaysRoom,
 } from "@moosa/shared";
 import { ON_PACE_BAND } from "./constants";
@@ -141,7 +141,7 @@ export function todaysRoom(checkIns: GoalCheckIn[]): TodaysRoom | null {
 				tightness,
 				room: {
 					goalId: c.goalId,
-					label: categoryWords(c.subject),
+					label: goalSubjectWords(c.subject),
 					amount: c.todayRoom,
 					daysLeft: c.daysLeft,
 				},
