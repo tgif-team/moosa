@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import {
 	BalanceAfter,
 	CategoryEditor,
+	HeroTitle,
 	MoneyInDetail,
 	ThatDay,
 } from "@/components/money/feed/DetailParts";
@@ -35,7 +36,7 @@ import {
 	sourceLabel,
 	splitMoney,
 } from "@/lib/display";
-import { useFeedDetail } from "@/lib/feed";
+import { useFeedDetail, useSeenItem } from "@/lib/feed";
 import { moneyCopy, useCounterpartyOf, useTeach } from "@/lib/money";
 import { useMoosaContext } from "@/lib/moosa-context";
 import { useDoTap } from "@/lib/moosa-do";
@@ -60,6 +61,7 @@ function TransactionDetail({ id }: { id: string }) {
 	const query = useTransaction(id);
 	// #267/#270: the balance after it, its category, the day around it.
 	const detail = useFeedDetail(id).data;
+	const seen = useSeenItem(id);
 	const purchase = query.data;
 	const pause = usePauseFor(purchase);
 	// #199: who's on the other side of a bank payment, and what Moosa knows.
@@ -107,17 +109,11 @@ function TransactionDetail({ id }: { id: string }) {
 			hero={
 				<Hero height={HERO_HEIGHT * (failed ? 0.3 : 0.6)}>
 					<BackButton onDark />
-					<Text
-						variant="title"
-						tone="onDark"
-						accessibilityRole="header"
-						numberOfLines={2}
-						style={styles.title}
-					>
+					<HeroTitle item={detail?.item ?? seen}>
 						{purchase
 							? (purchase.merchantName ?? purchase.merchantRaw)
 							: "Purchase"}
-					</Text>
+					</HeroTitle>
 					{amount ? (
 						<BigNumber value={amount.value} unit={amount.unit} onDark />
 					) : query.isPending ? (
@@ -346,7 +342,6 @@ function TransactionDetail({ id }: { id: string }) {
 }
 
 const styles = StyleSheet.create({
-	title: { marginTop: space.xxl, marginBottom: space.sm },
 	when: { marginTop: space.sm },
 	moment: { gap: space.md },
 	chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },

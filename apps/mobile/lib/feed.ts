@@ -1,5 +1,5 @@
 // The Money feed (#267): months of the thread, search, one item's detail.
-import type { FeedFilter, Recategorise } from "@moosa/shared";
+import type { FeedFilter, FeedItem, Recategorise } from "@moosa/shared";
 import {
 	useInfiniteQuery,
 	useMutation,
@@ -7,15 +7,47 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
-import { useEffect, useState } from "react";
 import { api } from "./api";
 import { authClient } from "./auth-client";
-import { API_URL } from "./config";
 import { moneyKey } from "./money";
 
 export const feedKey = [...moneyKey, "feed"] as const;
 
 const useUser = () => authClient.useSession().data?.user.id;
+
+// #308: shop icons come inside the feed's own answers (data: URIs, by the
+// shop's website), so a row draws its logo the moment it draws at all: no
+// second request, no logo popping in late, and no third party sees the phone.
+const icons = new Map<string, string>();
+
+function keepLogos<T extends { logos?: Record<string, string> }>(out: T): T {
+	for (const [domain, uri] of Object.entries(out.logos ?? {}))
+		icons.set(domain, uri);
+	return out;
+}
+
+type Days = { days?: { items: FeedItem[] }[] };
+
+/**
+ * The row the user just tapped, from a feed already loaded (#308): a detail
+ * screen draws its name and logo at once instead of after its own load.
+ */
+export function useSeenItem(id: string | undefined): FeedItem | undefined {
+	const qc = useQueryClient();
+	if (!id) return undefined;
+	for (const [, data] of qc.getQueriesData<Days & { pages?: Days[] }>({
+		queryKey: feedKey,
+	})) {
+		for (const page of data?.pages ?? [data ?? {}])
+			for (const day of page.days ?? [])
+				for (const item of day.items) if (item.id === id) return item;
+	}
+	return undefined;
+}
+
+/** A known shop's icon, ready to draw; null: initials. */
+export const logoFor = (domain: string | null) =>
+	(domain && icons.get(domain)) || null;
 
 /** "2026-12" → "2026-11". */
 export function prevMonth(month: string): string {
@@ -33,8 +65,10 @@ export function useFeed(start: string) {
 	return useInfiniteQuery({
 		queryKey: [...feedKey, userId, start],
 		initialPageParam: start,
-		queryFn: ({ pageParam }) =>
-			parseResponse(api.api.feed.$get({ query: { month: pageParam } })),
+		queryFn: async ({ pageParam }) =>
+			keepLogos(
+				await parseResponse(api.api.feed.$get({ query: { month: pageParam } })),
+			),
 		getNextPageParam: (last) => {
 			const older = last.months.filter((m) => m < last.month);
 			return older[0] ?? undefined;
@@ -68,19 +102,21 @@ export function useFeedSearch(opts: {
 			opts.from ?? null,
 			opts.to ?? null,
 		],
-		queryFn: () =>
-			parseResponse(
-				api.api.feed.search.$get({
-					query: {
-						...(q ? { q } : {}),
-						...(opts.filter ? { filter: opts.filter } : {}),
-						// A filter looks at the month on screen; search, at the year.
-						...(opts.filter && !q && !opts.from ? { month: opts.month } : {}),
-						...(opts.category ? { category: opts.category } : {}),
-						...(opts.from ? { from: opts.from } : {}),
-						...(opts.to ? { to: opts.to } : {}),
-					},
-				}),
+		queryFn: async () =>
+			keepLogos(
+				await parseResponse(
+					api.api.feed.search.$get({
+						query: {
+							...(q ? { q } : {}),
+							...(opts.filter ? { filter: opts.filter } : {}),
+							// A filter looks at the month on screen; search, at the year.
+							...(opts.filter && !q && !opts.from ? { month: opts.month } : {}),
+							...(opts.category ? { category: opts.category } : {}),
+							...(opts.from ? { from: opts.from } : {}),
+							...(opts.to ? { to: opts.to } : {}),
+						},
+					}),
+				),
 			),
 		enabled: userId !== undefined && on,
 		placeholderData: (previous) => previous,
@@ -91,8 +127,12 @@ export function useFeedDetail(id: string | undefined) {
 	const userId = useUser();
 	return useQuery({
 		queryKey: [...feedKey, "detail", userId, id],
-		queryFn: () =>
-			parseResponse(api.api.feed[":id"].$get({ param: { id: id ?? "" } })),
+		queryFn: async () =>
+			keepLogos(
+				await parseResponse(
+					api.api.feed[":id"].$get({ param: { id: id ?? "" } }),
+				),
+			),
 		enabled: userId !== undefined && id !== undefined,
 		retry: false,
 	});
@@ -106,25 +146,3 @@ export function useRecategorise(id: string) {
 		onSuccess: () => qc.invalidateQueries({ queryKey: moneyKey }),
 	});
 }
-
-let sessionHeaders: Record<string, string> | null = null;
-
-/**
- * The session for an image request, which can't go through the API client.
- * Read once and kept; null until it is there, so no logo loads unsigned.
- */
-export function useLogoHeaders(): Record<string, string> | null {
-	const [headers, setHeaders] = useState(sessionHeaders);
-	useEffect(() => {
-		if (sessionHeaders) return;
-		void authClient.getCookie().then((cookie) => {
-			sessionHeaders = cookie ? { Cookie: cookie } : {};
-			setHeaders(sessionHeaders);
-		});
-	}, []);
-	return headers;
-}
-
-/** A known shop's logo, served by our own API (no third party sees the phone). */
-export const logoUrl = (domain: string) =>
-	`${API_URL}/api/logo/${encodeURIComponent(domain)}`;

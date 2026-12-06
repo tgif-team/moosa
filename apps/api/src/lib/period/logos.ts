@@ -1,8 +1,14 @@
-// Shop logos for the Money feed (#267, D4). A shop Moosa knows gets its
-// website here; our server fetches that site's icon from a public icon
-// service once and keeps it, so the phone never calls anyone else and only a
-// shop's web address ever leaves us: never a person, an amount or a date.
-// Anyone else gets initials.
+// Shop logos for the Money feed (#267, D4; #308). A shop Moosa knows gets its
+// website here; our server fetches every listed shop's icon from one icon
+// service when it starts (not when someone pays), keeps it, and hands it to
+// the phone inside the feed itself, so the phone never calls anyone else and
+// only a shop's web address ever leaves us: never a person, an amount or a
+// date. Anyone else gets initials.
+//
+// One switch, SHOP_LOGOS, picks the service or turns logos off:
+//   google  (default) Google's public favicon service, undocumented, no key
+//   logodev logo.dev's image API; needs LOGO_DEV_TOKEN (a publishable pk_ key)
+//   off     no logos anywhere: every row shows initials on its category colour
 import { fold } from "../import/normalise";
 
 /** Words in the shop's name (folded, accents off) → its website. */
@@ -104,17 +110,29 @@ const SHOPS: [RegExp, string][] = [
 	[/\bmyclub\b/, "myclub.hu"],
 ];
 
-const DOMAINS = new Set(SHOPS.map(([, d]) => d));
+const DOMAINS = [...new Set(SHOPS.map(([, d]) => d))];
+const KNOWN = new Set(DOMAINS);
 
-/** The shop's website when Moosa knows it; null for anyone else. */
-export function logoOf(name: string): string | null {
+export type LogoSource = "google" | "logodev" | "off";
+
+/** Which icon service is in use; "off" when switched off or not set up. */
+export function logoSource(env = process.env): LogoSource {
+	const want = (env.SHOP_LOGOS ?? "google").trim().toLowerCase();
+	if (want === "off") return "off";
+	if (want === "logodev") return env.LOGO_DEV_TOKEN ? "logodev" : "off";
+	return "google";
+}
+
+/** The shop's website when Moosa knows it and logos are on; null otherwise. */
+export function logoOf(name: string, source = logoSource()): string | null {
+	if (source === "off") return null;
 	const text = fold(name);
 	for (const [re, domain] of SHOPS) if (re.test(text)) return domain;
 	return null;
 }
 
-/** Only these may be fetched: the endpoint is no open proxy. */
-export const knownLogo = (domain: string) => DOMAINS.has(domain);
+/** Only these may be fetched: nothing outside Moosa's own list leaves us. */
+export const knownLogo = (domain: string) => KNOWN.has(domain);
 
 /** "Wolt" → "WO", "Nagy Anna" → "NA", "7-Eleven" → "7E". */
 export function initialsOf(name: string): string {
@@ -127,36 +145,99 @@ export function initialsOf(name: string): string {
 	return `${(words[0] as string)[0]}${(words[1] as string)[0]}`.toUpperCase();
 }
 
-const ICON_URL = (domain: string) =>
-	`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
-
-const cache = new Map<
-	string,
-	{ at: number; body: ArrayBuffer; type: string }
->();
-const KEEP_MS = 7 * 86_400_000;
-
-/** The shop's icon as a PNG, fetched once a week at most. Null when unavailable. */
-export async function logoImage(
+/** The one request made per shop: only its web address goes out. */
+export function iconUrl(
 	domain: string,
-	fetcher: typeof fetch = fetch,
-	now = Date.now(),
-): Promise<{ body: ArrayBuffer; type: string } | null> {
+	source: LogoSource,
+	env = process.env,
+): string | null {
+	const d = encodeURIComponent(domain);
+	if (source === "google")
+		return `https://www.google.com/s2/favicons?domain=${d}&sz=128`;
+	if (source === "logodev")
+		return `https://img.logo.dev/${d}?token=${encodeURIComponent(env.LOGO_DEV_TOKEN ?? "")}&size=128&format=png`;
+	return null;
+}
+
+type Entry = { at: number; source: LogoSource; uri: string };
+const cache = new Map<string, Entry>();
+const KEEP_MS = 7 * 86_400_000;
+// Icons are small; anything bigger is not an icon.
+const MAX_BYTES = 200_000;
+
+/** Fetch one shop's icon into the cache, at most once a week. */
+export async function loadLogo(
+	domain: string,
+	opts: { fetcher?: typeof fetch; now?: number; source?: LogoSource } = {},
+): Promise<string | null> {
+	const { fetcher = fetch, now = Date.now(), source = logoSource() } = opts;
 	if (!knownLogo(domain)) return null;
+	const url = iconUrl(domain, source);
+	if (!url) return null;
 	const hit = cache.get(domain);
-	if (hit && now - hit.at < KEEP_MS) return hit;
+	if (hit && hit.source === source && now - hit.at < KEEP_MS) return hit.uri;
 	try {
-		const res = await fetcher(ICON_URL(domain), {
-			signal: AbortSignal.timeout(4000),
-		});
-		if (!res.ok) return hit ?? null;
-		const body = await res.arrayBuffer();
-		const type = res.headers.get("content-type") ?? "image/png";
-		if (!type.startsWith("image/")) return hit ?? null;
-		const entry = { at: now, body, type };
-		cache.set(domain, entry);
-		return entry;
+		const res = await fetcher(url, { signal: AbortSignal.timeout(4000) });
+		const type = res.headers.get("content-type") ?? "";
+		if (!res.ok || !type.startsWith("image/")) return hit?.uri ?? null;
+		const body = Buffer.from(await res.arrayBuffer());
+		if (body.length === 0 || body.length > MAX_BYTES) return hit?.uri ?? null;
+		const uri = `data:${type.split(";")[0]};base64,${body.toString("base64")}`;
+		cache.set(domain, { at: now, source, uri });
+		return uri;
 	} catch {
-		return hit ?? null;
+		return hit?.uri ?? null;
 	}
 }
+
+/**
+ * The icons for these shops, ready to draw, from the cache only: the feed
+ * never waits on the icon service. A shop not cached yet is fetched in the
+ * background and shows initials until the next load.
+ */
+export function logosFor(
+	domains: Iterable<string | null>,
+	source = logoSource(),
+): Record<string, string> {
+	const out: Record<string, string> = {};
+	if (source === "off") return out;
+	for (const d of domains) {
+		if (!d || out[d] || !knownLogo(d)) continue;
+		const hit = cache.get(d);
+		if (hit && hit.source === source) out[d] = hit.uri;
+		else void loadLogo(d, { source });
+	}
+	return out;
+}
+
+/**
+ * Fetch every listed shop's icon, a few at a time: on start, then weekly.
+ * The list is fixed, so what goes out says nothing about anyone's purchases.
+ */
+export async function prefetchLogos(
+	opts: { fetcher?: typeof fetch; source?: LogoSource } = {},
+): Promise<number> {
+	const source = opts.source ?? logoSource();
+	if (source === "off") return 0;
+	const queue = [...DOMAINS];
+	let loaded = 0;
+	const worker = async () => {
+		for (let d = queue.shift(); d; d = queue.shift())
+			if (await loadLogo(d, { ...opts, source })) loaded++;
+	};
+	await Promise.all(Array.from({ length: 6 }, worker));
+	return loaded;
+}
+
+export function startLogoPrefetch() {
+	const run = () =>
+		void prefetchLogos().then((n) => {
+			if (logoSource() !== "off")
+				console.log(`[logos] ${n}/${DOMAINS.length} shop icons ready`);
+		});
+	run();
+	setInterval(run, 6 * 86_400_000).unref();
+}
+
+/** For tests: forget every cached icon. */
+export const clearLogoCache = () => cache.clear();

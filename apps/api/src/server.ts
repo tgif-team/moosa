@@ -6,6 +6,7 @@ import { startCommitmentReminders } from "./lib/commitments/remind";
 import { startConversationSchedule } from "./lib/conversations/schedule";
 import { startGymSchedule } from "./lib/gym/schedule";
 import { startPatternSchedule } from "./lib/notify/pattern-schedule";
+import { startLogoPrefetch } from "./lib/period/logos";
 
 serve({ fetch: app.fetch, port: 3001 });
 startBankSchedule();
@@ -14,3 +15,4 @@ startConversationSchedule();
 startGymSchedule();
 startCommitmentReminders();
 startPatternSchedule();
+startLogoPrefetch();
