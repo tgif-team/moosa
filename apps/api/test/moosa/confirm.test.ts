@@ -245,6 +245,11 @@ test("only a confirm is routed to the executor", () => {
 		'{"type":"proposal","asked":1}',
 		card(8, 7).content,
 		"{",
+		JSON.stringify({
+			type: "ask",
+			text: "was this planned?",
+			viewing: { screen: "today", label: "Today" },
+		}),
 	])
 		assert.deepEqual(inboxRoute(text), { to: "ask" });
 });

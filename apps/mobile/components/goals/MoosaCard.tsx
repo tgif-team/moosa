@@ -1,7 +1,7 @@
-import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/components/ui";
 import { glow, SPARK } from "@/components/ui/glass";
+import { openMoosa } from "@/lib/moosa-context";
 import { colors, radius, space } from "@/lib/theme";
 
 // The way into the goal chat from the Goals tab. Dark on purpose, so it never
@@ -21,13 +21,12 @@ const NIGHT_SKY = [
 const BADGE = 40;
 
 export function MoosaCard() {
-	const router = useRouter();
 	return (
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel="Change goals with Moosa"
 			accessibilityHint="Say what you'd like and Moosa drafts it."
-			onPress={() => router.push("/goals-chat")}
+			onPress={() => openMoosa({ screen: "goals", label: "Your goals" })}
 			style={({ pressed }) => [styles.card, pressed && styles.pressed]}
 		>
 			<View style={styles.badge}>

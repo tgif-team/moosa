@@ -1,13 +1,13 @@
 import type { PeriodSummary } from "@moosa/shared";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Breakdown } from "@/components/period/Breakdown";
 import { PeriodBars } from "@/components/period/PeriodBars";
 import { DaysList, Friends, RowList } from "@/components/period/PeriodLists";
 import { RangePicker } from "@/components/period/RangePicker";
+import { ProfileButton } from "@/components/settings/ProfileButton";
 import {
-	BackButton,
 	BigNumber,
 	Card,
 	ErrorState,
@@ -21,6 +21,7 @@ import {
 	Text,
 } from "@/components/ui";
 import { localDate, splitMoney } from "@/lib/display";
+import { openMoosa, useMoosaContext } from "@/lib/moosa-context";
 import { usePeriod, usePeriodStory } from "@/lib/period";
 import {
 	canShift,
@@ -34,7 +35,7 @@ import {
 } from "@/lib/period-dates";
 import { space } from "@/lib/theme";
 
-// Your money over any period (#238): a day, a week, a month or any range,
+// The Money tab (#238): your money over any period: a day, a week, a month or any range,
 // understood in five seconds: what went out against the usual, where, what
 // was impulse, what came in, and why.
 
@@ -66,7 +67,6 @@ function Why({ text }: { text: string | null }) {
 
 export default function MoneyScreen() {
 	const router = useRouter();
-	const navigation = useNavigation();
 	const params = useLocalSearchParams<{
 		unit?: string;
 		from?: string;
@@ -94,7 +94,13 @@ export default function MoneyScreen() {
 	const amount = s ? splitMoney(s.spent) : null;
 	const headline = story.data?.text ?? s?.why.headline ?? null;
 	const inCount = s?.moneyIn.rows.length ?? 0;
-	const showBack = navigation.canGoBack();
+	// Moosa, opened from the dock or from here, knows the period on screen.
+	const viewing = {
+		screen: "money" as const,
+		label: title,
+		...(period.unit === "day" && { date: period.from }),
+	};
+	useMoosaContext(viewing);
 
 	const pick = (label: UnitLabel) => {
 		const unit = unitOf(label);
@@ -112,7 +118,6 @@ export default function MoneyScreen() {
 
 	return (
 		<Screen
-			tabBar={false}
 			refresh={{
 				refreshing: query.isRefetching && !stale,
 				onRefresh: () => {
@@ -123,13 +128,13 @@ export default function MoneyScreen() {
 			hero={
 				<Hero height={300}>
 					<View style={styles.top}>
-						{showBack ? <BackButton onDark /> : <View />}
 						<PillTabs
 							options={UNITS}
 							value={picking ? "Custom" : labelOf(period.unit)}
 							onChange={pick}
 							onDark
 						/>
+						<ProfileButton />
 					</View>
 					<View style={styles.switcher}>
 						<Pressable
@@ -331,12 +336,7 @@ export default function MoneyScreen() {
 						<ListRow
 							title={`Ask Moosa about ${title === "Today" || title === "Yesterday" ? title.toLowerCase() : title}`}
 							subtitle="It knows this period's numbers and your days"
-							onPress={() =>
-								router.push({
-									pathname: "/moosa",
-									params: { draft: sections.ask },
-								})
-							}
+							onPress={() => openMoosa(viewing, sections.ask)}
 						/>
 					</Section>
 				</View>

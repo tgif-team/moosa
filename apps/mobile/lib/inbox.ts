@@ -6,6 +6,7 @@ import {
 	moosaAnswerSchema,
 	moosaMessageSchema,
 	parseMoosaCard,
+	parseUserMessage,
 } from "@moosa/shared";
 
 export type InboxMessage = {
@@ -20,6 +21,8 @@ export type ThreadItem = {
 	from: "moosa" | "me";
 	kind: "answer" | "message" | "proposal";
 	body: string;
+	/** #236: the label of what the user had open when asking. */
+	viewing?: string;
 	reason?: MoosaAnswerReason;
 	suggestions?: string[];
 	time?: string;
@@ -35,7 +38,7 @@ export type ThreadItem = {
 };
 export type CardState = "open" | "done" | "failed" | "closed";
 export type ThreadAction = {
-	kind: "settings" | "today" | "retry" | "goals";
+	kind: "settings" | "today" | "retry";
 	label: string;
 };
 
@@ -117,7 +120,6 @@ export function actionFor(
 	if (reason === "ai_off") return { kind: "settings", label: "Open Settings" };
 	if (reason === "today_pending") return { kind: "today", label: "Open Today" };
 	if (reason === "unavailable") return { kind: "retry", label: "Try again" };
-	if (reason === "goal") return { kind: "goals", label: "Open goal chat" };
 	return null;
 }
 
@@ -195,14 +197,17 @@ export function threadItems(
 					item = { key: String(m.seq), seq: m.seq, from: "moosa", ...line };
 			}
 		} else if (userId !== undefined && m.senderId === userId) {
-			if (parseMoosaCard(m.content)?.type !== "confirm")
+			if (parseMoosaCard(m.content)?.type !== "confirm") {
+				const { text, viewing } = parseUserMessage(m.content);
 				item = {
 					key: String(m.seq),
 					seq: m.seq,
 					from: "me",
 					kind: "message",
-					body: m.content,
+					body: text,
+					...(viewing && { viewing: viewing.label }),
 				};
+			}
 		}
 		if (item)
 			items.push(m.time === undefined ? item : { ...item, time: m.time });

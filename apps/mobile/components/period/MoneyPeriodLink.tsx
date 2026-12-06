@@ -3,7 +3,7 @@ import { ListRow } from "@/components/ui";
 import { moneyParams, type Period, periodOf } from "@/lib/period-dates";
 
 /**
- * The way into the money screen (#238). Today, a tab or anything else drops
+ * The way into the Money tab at a given period (#238). Today, a tab or anything else drops
  * this in; `period` (or `date`, which opens that day) says where it lands.
  * With neither it opens this week.
  */
@@ -25,7 +25,7 @@ export function MoneyPeriodLink({
 			title={title}
 			subtitle={subtitle}
 			onPress={() =>
-				router.push({
+				router.navigate({
 					pathname: "/money",
 					params: target ? moneyParams(target) : {},
 				})

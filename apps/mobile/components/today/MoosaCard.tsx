@@ -6,6 +6,7 @@ import { RevealText } from "@/components/ui/RevealText";
 import { formatMoney } from "@/lib/display";
 import { relativeTime, useInboxId, useMoosaInbox } from "@/lib/moosa";
 import { moosaCardStep, NEW_CARD } from "@/lib/moosa-card";
+import { openMoosa } from "@/lib/moosa-context";
 import { colors, radius, space } from "@/lib/theme";
 
 function Inbox({ inbox }: { inbox: string }) {
@@ -36,14 +37,14 @@ function Inbox({ inbox }: { inbox: string }) {
 			<PressScale
 				accessibilityRole="button"
 				accessibilityLabel={
-					noticed ? "Open what Moosa knows about you" : "Open Ask Moosa"
+					noticed ? "Open what Moosa knows about you" : "Open Moosa"
 				}
 				accessibilityActions={[{ name: "dismiss", label: "Dismiss" }]}
 				onAccessibilityAction={(e) => {
 					if (e.nativeEvent.actionName === "dismiss")
 						dispatch({ type: "dismiss" });
 				}}
-				onPress={() => router.push(noticed ? "/knows" : "/moosa")}
+				onPress={() => (noticed ? router.push("/knows") : openMoosa())}
 			>
 				<Card variant="highlight" style={styles.card}>
 					<View style={styles.header}>
