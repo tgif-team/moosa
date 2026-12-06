@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { StepScreen } from "@/components/onboarding/StepScreen";
 import { BigNumber, Card, Logo, ScoreBar, Text } from "@/components/ui";
-import { describeGoal, savingPurpose } from "@/lib/display";
+import { describeGoal } from "@/lib/display";
 import { goalsKey } from "@/lib/goals";
 import { onboardingApi } from "@/lib/onboarding/api";
 import {
@@ -134,17 +134,11 @@ export default function DoneStep() {
 			</Text>
 			{cards.map((card, i) => {
 				const { kind, title } = describeGoal(card);
-				const purpose = savingPurpose(card);
 				return (
 					// biome-ignore lint/suspicious/noArrayIndexKey: cards have no id until saved
 					<Card key={i} style={styles.card}>
 						<Text variant="label">{kind}</Text>
 						<Text variant="amount">{title}</Text>
-						{purpose ? (
-							<Text variant="body" tone="muted" numberOfLines={2}>
-								{purpose}
-							</Text>
-						) : null}
 					</Card>
 				);
 			})}
