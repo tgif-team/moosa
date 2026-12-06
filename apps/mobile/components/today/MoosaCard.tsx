@@ -1,5 +1,12 @@
 import { useRouter } from "expo-router";
-import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useReducer,
+	useRef,
+	useState,
+} from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Card, Icon, Logo, PressScale, Text } from "@/components/ui";
@@ -16,7 +23,12 @@ import { openMoosa } from "@/lib/moosa-context";
 import { fadeIn, timing } from "@/lib/motion";
 import { colors, radius, space } from "@/lib/theme";
 import { isFresh } from "@/lib/today-flow";
-import { CommittedLine, FollowupCard, StepCard } from "./StepCard";
+import {
+	CommittedLine,
+	FollowupCard,
+	StepCard,
+	type StepPhase,
+} from "./StepCard";
 
 function Inbox({ inbox, fallback }: { inbox: string; fallback: ReactNode }) {
 	const router = useRouter();
@@ -137,8 +149,11 @@ export function MoosaCard({
 	const state = useCommitmentState(date ?? undefined);
 	const answer = useAnswerStep(date ?? undefined);
 	const { said, close } = useFollowupActions(date ?? undefined);
-	// The card plays its answer out before what replaces it comes.
-	const [acting, setActing] = useState(false);
+	// The card plays its answer out before what replaces it comes. The run
+	// lives here: the card remounts when it moves out of the inbox fallback.
+	const [phase, setPhase] = useState<StepPhase>("ask");
+	const acting = phase !== "ask";
+	const done = useCallback(() => setPhase("ask"), []);
 	const followup = state.data?.followup ?? null;
 	if (followup)
 		return (
@@ -158,12 +173,12 @@ export function MoosaCard({
 				<StepCard
 					label={step.label}
 					text={step.text}
+					phase={phase}
+					onPhase={setPhase}
 					onTry={() => {
-						setActing(true);
 						answer.mutate({ answer: "try", sourceDate: date, text: step.text });
 					}}
 					onDecline={(reason) => {
-						setActing(true);
 						answer.mutate({
 							answer: "not_for_me",
 							sourceDate: date,
@@ -171,7 +186,7 @@ export function MoosaCard({
 							...(reason && { reason }),
 						});
 					}}
-					onDone={() => setActing(false)}
+					onDone={done}
 				/>
 			);
 		else if (answered === "try")

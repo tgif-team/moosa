@@ -4,7 +4,7 @@ import {
 	commitmentReasons,
 	type Followup,
 } from "@moosa/shared";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -39,55 +39,64 @@ const project = (v: number) => {
 // How long the answer side stays before the card leaves.
 const HOLD_MS = 1300;
 
-type Phase = "ask" | "tried" | "why" | "thanks";
+export type StepPhase = "ask" | "tried" | "why" | "thanks" | "skipped";
 
 export function StepCard({
 	label,
 	text,
+	phase,
+	onPhase,
 	onTry,
 	onDecline,
 	onDone,
 }: {
 	label: string;
 	text: string;
+	/**
+	 * Held by the parent, which stays mounted: the answer moves this card to
+	 * another place in the tree (it remounts), and the run must carry on.
+	 */
+	phase: StepPhase;
+	onPhase: (phase: StepPhase) => void;
 	onTry: () => void;
 	onDecline: (reason?: CommitmentReason) => void;
 	/** The card has left; what replaces it can come. */
 	onDone: (answer: "try" | "not_for_me") => void;
 }) {
-	const [phase, setPhase] = useState<Phase>("ask");
 	const swipe = useSwipe({
 		enabled: phase === "ask",
 		onRight: () => tried(),
 		onLeft: () => declined(),
 	});
-	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-	useEffect(() => () => clearTimeout(timer.current ?? undefined), []);
+	// The answer side stays a moment, then the card leaves. Started from the
+	// phase, so a remount mid-run still ends the run.
+	const { leave } = swipe;
+	useEffect(() => {
+		if (phase !== "tried" && phase !== "thanks" && phase !== "skipped") return;
+		const way = phase === "tried" ? "right" : "left";
+		const timer = setTimeout(
+			() => leave(way, () => onDone(phase === "tried" ? "try" : "not_for_me")),
+			phase === "skipped" ? 0 : HOLD_MS,
+		);
+		return () => clearTimeout(timer);
+	}, [phase, leave, onDone]);
 
 	function tried() {
 		settled();
 		onTry();
-		setPhase("tried");
+		onPhase("tried");
 		swipe.reset();
-		timer.current = setTimeout(
-			() => swipe.leave("right", () => onDone("try")),
-			HOLD_MS,
-		);
 	}
 	function declined() {
 		tap();
 		onDecline();
-		setPhase("why");
+		onPhase("why");
 		swipe.reset();
 	}
 	function because(reason?: CommitmentReason) {
 		tap();
 		if (reason) onDecline(reason);
-		setPhase("thanks");
-		timer.current = setTimeout(
-			() => swipe.leave("left", () => onDone("not_for_me")),
-			reason ? HOLD_MS : 0,
-		);
+		onPhase(reason ? "thanks" : "skipped");
 	}
 
 	return (
@@ -161,7 +170,7 @@ export function StepCard({
 							<Text variant="label">Skip</Text>
 						</Pressable>
 					</Animated.View>
-				) : (
+				) : phase === "skipped" ? null : (
 					<Animated.View key="thanks" entering={fadeIn} style={styles.body}>
 						<Text variant="body" style={styles.step}>
 							Thanks. Moosa will try something else.
@@ -387,6 +396,18 @@ function useSwipe({
 			else x.set(withSpring(0, { duration: 300, dampingRatio: 1 }));
 		},
 	});
+	const leave = useCallback(
+		(way: "left" | "right", then: () => void) => {
+			const done = (finished?: boolean) => {
+				"worklet";
+				if (finished) scheduleOnRN(then);
+			};
+			shown.set(withTiming(0, timing.leave, done));
+			if (!reduced)
+				x.set(withTiming(way === "right" ? width : -width, timing.enter));
+		},
+		[shown, x, reduced, width],
+	);
 	const card = useAnimatedStyle(() => ({
 		opacity: shown.get(),
 		transform: [
@@ -408,15 +429,7 @@ function useSwipe({
 		right,
 		left,
 		reset: () => x.set(withSpring(0, { duration: 300, dampingRatio: 1 })),
-		leave: (way: "left" | "right", then: () => void) => {
-			const done = (finished?: boolean) => {
-				"worklet";
-				if (finished) scheduleOnRN(then);
-			};
-			shown.set(withTiming(0, timing.leave, done));
-			if (!reduced)
-				x.set(withTiming(way === "right" ? width : -width, timing.enter));
-		},
+		leave,
 	};
 }
 
