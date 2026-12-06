@@ -21,6 +21,7 @@ import { moospause } from "./routes/moospause";
 import { onboarding } from "./routes/onboarding";
 import { moosaOpen } from "./routes/open";
 import { patterns } from "./routes/patterns";
+import { period } from "./routes/period";
 import { profile } from "./routes/profile";
 import { purchaseCheck, reflections } from "./routes/purchase-check";
 import { purchaseContextRoutes } from "./routes/purchase-context";
@@ -54,6 +55,7 @@ export const app = new Hono()
 	.route("/moosa", moosaSuggestions)
 	.route("/money", money)
 	.route("/patterns", patterns)
+	.route("/period", period)
 	.route("/profile", profile)
 	.route("/push-token", pushToken)
 	.route("/transactions", transactions)

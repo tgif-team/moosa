@@ -11,7 +11,7 @@ import { colors, space } from "@/lib/theme";
 import { pullLine } from "@/lib/today-copy";
 import {
 	goalsLine,
-	HISTORY_ROUTE,
+	historyHref,
 	leadGoal,
 	moneyLine,
 	moneyTitle,
@@ -95,7 +95,7 @@ export function TodayRows({
 				<GroupRow
 					title={moneyTitle(label)}
 					detail={moneyLine(review.timeline, month)}
-					onPress={() => router.push(HISTORY_ROUTE)}
+					onPress={() => router.navigate(historyHref(review.date))}
 					chevron
 				/>
 			</Group>

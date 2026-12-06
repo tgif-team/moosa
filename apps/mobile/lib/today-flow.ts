@@ -1,5 +1,6 @@
 import type { GoalCheckIn, Money, TimelineItem } from "@moosa/shared";
 import { checkInCard, formatMoney, sumMoney } from "@/lib/display";
+import { moneyHref } from "./period-dates";
 
 /**
  * Today's flow (#237): which one task card shows, and the one-line
@@ -99,8 +100,8 @@ export function moneyTitle(dayLabel: string): string {
 	return `${dayLabel}'s money`;
 }
 
-/** Where the money row goes: the history screen (#238), one line to change when it lands. */
-export const HISTORY_ROUTE = "/week" as const;
+/** Where the money row goes: the Money tab on that day (#238). */
+export const historyHref = (date: string) => moneyHref({ date });
 
 /**
  * Moosa's step for today, from the insight's "Try tomorrow:" part. Only
