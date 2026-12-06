@@ -365,7 +365,7 @@ type Group = {
 	cents: number;
 	currency: string;
 	lastAt: Date;
-	payments: { at: Date; cents: number }[];
+	payments: { at: Date; cents: number; id?: string }[];
 };
 
 /** Pure: the people to ask about, biggest amount first, each with its payments. */
@@ -377,6 +377,7 @@ export function pickAsks(
 		amount: string;
 		currency: string;
 		occurredAt: Date;
+		id?: string;
 	}[],
 	labels: Labels,
 	now: Date,
@@ -395,7 +396,7 @@ export function pickAsks(
 		if (g) {
 			g.count++;
 			g.cents += cents;
-			g.payments.push({ at: r.occurredAt, cents });
+			g.payments.push({ at: r.occurredAt, cents, id: r.id });
 			if (r.occurredAt > g.lastAt) g.lastAt = r.occurredAt;
 		} else
 			groups.set(id, {
@@ -406,7 +407,7 @@ export function pickAsks(
 				cents,
 				currency: r.currency,
 				lastAt: r.occurredAt,
-				payments: [{ at: r.occurredAt, cents }],
+				payments: [{ at: r.occurredAt, cents, id: r.id }],
 			});
 	}
 	const seen = new Set<string>();
@@ -434,6 +435,7 @@ export function pickAsks(
 				.map((p) => ({
 					occurredAt: p.at.toISOString(),
 					amount: { amount: (p.cents / 100).toFixed(2), currency: g.currency },
+					...(p.id ? { id: p.id } : {}),
 				})),
 		}));
 }
@@ -472,6 +474,7 @@ export async function asksFor(
 			...out
 				.filter((r) => unsaid(r.category))
 				.map((r) => ({
+					id: r.id,
 					key: keyOf(r),
 					direction: "out" as const,
 					name: r.merchantName ?? r.merchantRaw,

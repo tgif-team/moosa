@@ -91,7 +91,14 @@ export const counterpartyAskSchema = z.object({
 	 * card can list them (date, time, amount). Optional for older payloads.
 	 */
 	payments: z
-		.array(z.object({ occurredAt: dateTimeSchema, amount: moneySchema }))
+		.array(
+			z.object({
+				occurredAt: dateTimeSchema,
+				amount: moneySchema,
+				/** #317: the payment itself (out only), so each can be answered on its own. */
+				id: idSchema.optional(),
+			}),
+		)
 		.optional(),
 });
 export type CounterpartyAsk = z.infer<typeof counterpartyAskSchema>;
