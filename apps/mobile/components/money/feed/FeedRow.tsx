@@ -1,7 +1,7 @@
 import type { FeedItem } from "@moosa/shared";
 import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { MerchantMark, Text } from "@/components/ui";
+import { MerchantMark, OnDark, Text } from "@/components/ui";
 import { IN_GREEN } from "@/lib/categories";
 import { splitMoney } from "@/lib/display";
 import { tap } from "@/lib/haptics";
@@ -40,57 +40,60 @@ export const FeedRow = memo(function FeedRow({
 	const { value, unit } = splitMoney(item.money);
 	const incoming = item.kind === "in";
 	return (
-		<View style={inset && styles.outer}>
-			<Pressable
-				onPress={() => onOpen(item)}
-				onLongPress={() => {
-					if (!item.balanceAfter) return;
-					tap();
-					onHold(item);
-				}}
-				onPressOut={onRelease}
-				delayLongPress={280}
-				accessibilityRole="button"
-				accessibilityLabel={`${item.title}, ${incoming ? "plus" : "minus"} ${value} ${unit}, ${rowLine(item)}`}
-				accessibilityHint="Opens the details. Hold to see your balance after it."
-				style={({ pressed }) => [
-					styles.row,
-					first && styles.first,
-					last && styles.last,
-					pressed && styles.pressed,
-				]}
-			>
-				<MerchantMark
-					logo={item.logo}
-					initials={item.initials}
-					category={item.category}
-					kind={item.kind}
-					person={item.person}
-				/>
-				<View style={styles.middle}>
-					<Text variant="amount" numberOfLines={1}>
-						{item.title}
-					</Text>
-					<Text variant="label" numberOfLines={1}>
-						{rowLine(item)}
-					</Text>
-				</View>
-				<Text
-					variant="amount"
-					style={[
-						styles.amount,
-						incoming && styles.in,
-						item.cash && styles.cash,
+		// A white row, so its text stays ink even on dark glass.
+		<OnDark.Provider value={false}>
+			<View style={inset && styles.outer}>
+				<Pressable
+					onPress={() => onOpen(item)}
+					onLongPress={() => {
+						if (!item.balanceAfter) return;
+						tap();
+						onHold(item);
+					}}
+					onPressOut={onRelease}
+					delayLongPress={280}
+					accessibilityRole="button"
+					accessibilityLabel={`${item.title}, ${incoming ? "plus" : "minus"} ${value} ${unit}, ${rowLine(item)}`}
+					accessibilityHint="Opens the details. Hold to see your balance after it."
+					style={({ pressed }) => [
+						styles.row,
+						first && styles.first,
+						last && styles.last,
+						pressed && styles.pressed,
 					]}
 				>
-					{`${incoming ? "+" : MINUS}${value}`}
-					<Text variant="amount" style={styles.unit}>
-						{` ${unit}`}
+					<MerchantMark
+						logo={item.logo}
+						initials={item.initials}
+						category={item.category}
+						kind={item.kind}
+						person={item.person}
+					/>
+					<View style={styles.middle}>
+						<Text variant="amount" numberOfLines={1}>
+							{item.title}
+						</Text>
+						<Text variant="label" numberOfLines={1}>
+							{rowLine(item)}
+						</Text>
+					</View>
+					<Text
+						variant="amount"
+						style={[
+							styles.amount,
+							incoming && styles.in,
+							item.cash && styles.cash,
+						]}
+					>
+						{`${incoming ? "+" : MINUS}${value}`}
+						<Text variant="amount" style={styles.unit}>
+							{` ${unit}`}
+						</Text>
 					</Text>
-				</Text>
-				{!last ? <View style={styles.rule} /> : null}
-			</Pressable>
-		</View>
+					{!last ? <View style={styles.rule} /> : null}
+				</Pressable>
+			</View>
+		</OnDark.Provider>
 	);
 });
 

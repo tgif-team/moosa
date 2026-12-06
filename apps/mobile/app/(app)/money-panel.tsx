@@ -11,6 +11,7 @@ import {
 	GlassSheet,
 	Icon,
 	Loading,
+	OnDark,
 	Text,
 } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -154,42 +155,44 @@ function Where({
 	const cat = s.categories.find((c) => c.category === picked) ?? null;
 	return (
 		<>
-			<View style={styles.grid}>
-				{s.categories.map((c) => {
-					const on = c.category === picked;
-					return (
-						<Pressable
-							key={c.category}
-							onPress={() => onPick(on ? null : c.category)}
-							accessibilityRole="button"
-							accessibilityState={{ selected: on }}
-							accessibilityLabel={`${c.label}, ${formatMoney(c.spent)}, ${Math.round(c.share * 100)} percent`}
-							style={({ pressed }) => [
-								styles.tile,
-								on && styles.tileOn,
-								pressed && styles.pressed,
-							]}
-						>
-							<CategoryIcon category={c.category} size={34} />
-							<Text variant="label" tone="default" numberOfLines={1}>
-								{c.label}
-							</Text>
-							<Text variant="amount" style={styles.tabular}>
-								{formatMoney(c.spent)}
-							</Text>
-							<Text variant="label">
-								{c.status === "above"
-									? "Above your usual"
-									: c.status === "below"
-										? "Below your usual"
-										: c.status === "new"
-											? "New this time"
-											: `${Math.round(c.share * 100)} %`}
-							</Text>
-						</Pressable>
-					);
-				})}
-			</View>
+			<OnDark.Provider value={false}>
+				<View style={styles.grid}>
+					{s.categories.map((c) => {
+						const on = c.category === picked;
+						return (
+							<Pressable
+								key={c.category}
+								onPress={() => onPick(on ? null : c.category)}
+								accessibilityRole="button"
+								accessibilityState={{ selected: on }}
+								accessibilityLabel={`${c.label}, ${formatMoney(c.spent)}, ${Math.round(c.share * 100)} percent`}
+								style={({ pressed }) => [
+									styles.tile,
+									on && styles.tileOn,
+									pressed && styles.pressed,
+								]}
+							>
+								<CategoryIcon category={c.category} size={34} />
+								<Text variant="label" tone="default" numberOfLines={1}>
+									{c.label}
+								</Text>
+								<Text variant="amount" style={styles.tabular}>
+									{formatMoney(c.spent)}
+								</Text>
+								<Text variant="label">
+									{c.status === "above"
+										? "Above your usual"
+										: c.status === "below"
+											? "Below your usual"
+											: c.status === "new"
+												? "New this time"
+												: `${Math.round(c.share * 100)} %`}
+								</Text>
+							</Pressable>
+						);
+					})}
+				</View>
+			</OnDark.Provider>
 			{cat ? (
 				<View style={styles.detail}>
 					<Text variant="title" tone="onDark">
@@ -221,16 +224,18 @@ function MoneyIn({ s, period }: { s: PeriodSummary; period: Period }) {
 		return <Empty title="Nothing came in this time." />;
 	return (
 		<>
-			<View style={styles.card}>
-				{s.moneyIn.bySource.map((x) => (
-					<View key={x.label} style={styles.line}>
-						<Text variant="body" style={styles.flex}>
-							{x.label}
-						</Text>
-						<Text variant="amount">{formatMoney(x.money)}</Text>
-					</View>
-				))}
-			</View>
+			<OnDark.Provider value={false}>
+				<View style={styles.card}>
+					{s.moneyIn.bySource.map((x) => (
+						<View key={x.label} style={styles.line}>
+							<Text variant="body" style={styles.flex}>
+								{x.label}
+							</Text>
+							<Text variant="amount">{formatMoney(x.money)}</Text>
+						</View>
+					))}
+				</View>
+			</OnDark.Provider>
 			<Rows items={items} />
 		</>
 	);
@@ -250,27 +255,29 @@ function Friends({ s, period }: { s: PeriodSummary; period: Period }) {
 		return <Empty title="No money to or from friends this time." />;
 	return (
 		<>
-			<View style={styles.card}>
-				{f.people.map((p) => {
-					const net = Number(p.back.amount) - Number(p.sent.amount);
-					return (
-						<View key={p.key} style={styles.line}>
-							<Text variant="body" style={styles.flex} numberOfLines={1}>
-								{p.name}
-							</Text>
-							<Text variant="label">
-								{`sent ${formatMoney(p.sent)}, back ${formatMoney(p.back)}`}
-							</Text>
-							<Text variant="amount" style={styles.net}>
-								{formatSigned(
-									{ amount: net.toFixed(2), currency: p.sent.currency },
-									{ plus: true },
-								)}
-							</Text>
-						</View>
-					);
-				})}
-			</View>
+			<OnDark.Provider value={false}>
+				<View style={styles.card}>
+					{f.people.map((p) => {
+						const net = Number(p.back.amount) - Number(p.sent.amount);
+						return (
+							<View key={p.key} style={styles.line}>
+								<Text variant="body" style={styles.flex} numberOfLines={1}>
+									{p.name}
+								</Text>
+								<Text variant="label">
+									{`sent ${formatMoney(p.sent)}, back ${formatMoney(p.back)}`}
+								</Text>
+								<Text variant="amount" style={styles.net}>
+									{formatSigned(
+										{ amount: net.toFixed(2), currency: p.sent.currency },
+										{ plus: true },
+									)}
+								</Text>
+							</View>
+						);
+					})}
+				</View>
+			</OnDark.Provider>
 			<Rows items={items} />
 		</>
 	);

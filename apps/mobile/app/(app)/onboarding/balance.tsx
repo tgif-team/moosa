@@ -61,7 +61,6 @@ export default function BalanceStep() {
 					returnKeyType="done"
 					onSubmitEditing={next}
 					placeholder="e.g. 22 488"
-					autoFocus
 				/>
 				<Text variant="label">
 					The number your bank app shows. Only you and Moosa's sums see it.

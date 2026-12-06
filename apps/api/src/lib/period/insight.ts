@@ -30,7 +30,7 @@ export function pickInsight(p: PeriodSummary, goals: Goal[]): Insight {
 		goals.flatMap((g) => (g.type === "limit" ? [g.subject] : [])),
 	);
 	if (p.unit !== "day") {
-		const over = p.categories
+		const overs = p.categories
 			.filter((c) => c.status === "above" && c.usual)
 			.map((c) => ({
 				c,
@@ -38,12 +38,19 @@ export function pickInsight(p: PeriodSummary, goals: Goal[]): Insight {
 				median: Number(c.usual?.median.amount ?? 0),
 			}))
 			.filter((x) => x.by >= Math.max(OVER_MIN, x.median * OVER_SHARE))
-			.sort((a, b) => b.by - a.by)[0];
+			.sort((a, b) => b.by - a.by);
+		// A limit is offered on the biggest overshoot that has none yet; one
+		// that already has a limit only opens its purchases.
+		const open = overs.find((x) => !limited.has(x.c.category));
+		const over = open ?? overs[0];
 		if (over) {
 			const by = { amount: over.by.toFixed(2), currency: p.currency };
-			// The headline already leads with the clearest reason: this one.
-			const text = p.why.headline;
-			if (!limited.has(over.c.category))
+			// The headline's words when it is about this category, else our own,
+			// so the sentence and the button always talk about the same thing.
+			const text = p.why.headline.startsWith(over.c.label)
+				? p.why.headline
+				: `${over.c.label} came to ${m(over.c.spent)}, ${m(by)} more than usual.`;
+			if (open)
 				return {
 					text,
 					focus: `${over.c.label} is ${m(by)} above the usual. Suggest a limit, kindly.`,

@@ -77,7 +77,31 @@ test("a category far above its usual gets a limit at the usual rounded up", () =
 		cap: money(8000),
 		period: "week",
 	});
-	assert.equal(r.text, p.why.headline);
+	// The headline is about something else here, so the sentence is the limit's own.
+	assert.equal(
+		r.text,
+		"Food delivery came to 12 000 Ft, 4 800 Ft more than usual.",
+	);
+});
+
+test("the headline is kept when it is about the same category", () => {
+	const p = withCats([cat("food_delivery", 12000, 7200, "above")]);
+	const headline = "Food delivery ran 4 800 Ft past your usual.";
+	const r = pickInsight({ ...p, why: { ...p.why, headline } }, []);
+	assert.equal(r.text, headline);
+});
+
+test("a limit already on the biggest overshoot: the limit goes to the next one, and the sentence follows", () => {
+	const r = pickInsight(
+		withCats([
+			cat("food_delivery", 22180, 7410, "above"),
+			cat("bars", 17780, 7680, "above"),
+		]),
+		[limitGoal("food_delivery")],
+	);
+	assert.equal(r.action?.kind, "limit");
+	assert.equal((r.action as { category: string }).category, "bars");
+	assert.match(r.text, /^bars came to 17 780 Ft/);
 });
 
 test("a median already on a thousand stays as it is", () => {
