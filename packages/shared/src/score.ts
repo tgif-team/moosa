@@ -123,6 +123,7 @@ const saveTowardCheckIn = z.object({
 	label: z.string().min(1),
 	target: moneySchema,
 	by: dateSchema,
+	every: z.enum(["week", "month"]).optional(),
 	daysLeft: z.number().int().min(0),
 	/** Target spread evenly over the days left (progress is not tracked yet). */
 	perDayNeeded: moneySchema,

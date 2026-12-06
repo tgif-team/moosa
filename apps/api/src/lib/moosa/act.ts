@@ -46,7 +46,9 @@ export function goalLine(goal: CreateGoal): string {
 		return `At most ${formatMoney(Number(goal.cap.amount), goal.cap.currency)} a ${goal.period} on ${categoryWords(goal.subject)}`;
 	if (goal.type === "swap")
 		return `${goal.situation.charAt(0).toUpperCase()}${goal.situation.slice(1)}: ${categoryWords(goal.prefer)} instead of ${categoryWords(goal.avoid)}`;
-	return `Save ${formatMoney(Number(goal.target.amount), goal.target.currency)} by ${dateFmt.format(new Date(`${goal.by}T00:00:00Z`))}`;
+	const money = formatMoney(Number(goal.target.amount), goal.target.currency);
+	if (goal.every) return `Save ${money} every ${goal.every}`;
+	return `Save ${money} by ${dateFmt.format(new Date(`${goal.by}T00:00:00Z`))}`;
 }
 
 export function targetFor(draft: CreateGoal, goals: Goal[]): Goal | null {
