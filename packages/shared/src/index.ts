@@ -35,4 +35,5 @@ export * from "./score";
 export * from "./settings";
 export * from "./teach";
 export * from "./transaction";
+export * from "./trips";
 export * from "./week";
