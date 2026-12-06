@@ -61,6 +61,7 @@ const switchKey = ["location-switch"] as const;
 /**
  * The switch's state (`undefined` until read) and a setter. Turning it on asks
  * for permission; if that is refused the switch stays off and `denied` is set.
+ * `setOn` resolves to where the switch ended up (true when on).
  */
 export function useLocationSwitch() {
 	const queryClient = useQueryClient();
@@ -72,7 +73,7 @@ export function useLocationSwitch() {
 	const [denied, setDenied] = useState(false);
 
 	const setOn = useCallback(
-		async (next: boolean) => {
+		async (next: boolean): Promise<boolean> => {
 			setDenied(false);
 			let on = next;
 			if (next) {
@@ -85,6 +86,7 @@ export function useLocationSwitch() {
 			}
 			queryClient.setQueryData(switchKey, on);
 			await writeSwitch(on);
+			return on;
 		},
 		[queryClient],
 	);

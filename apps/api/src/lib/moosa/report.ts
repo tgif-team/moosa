@@ -11,6 +11,7 @@ import {
 	type AskedPeriod,
 	defaultPeriod,
 	earlierLike,
+	isFollowUp,
 	type Lang,
 	type Period,
 	periodFromWords,
@@ -630,8 +631,9 @@ export function buildReport(
 		report.focus = focus;
 	}
 
-	// The purchases themselves, for detail questions.
-	if (daysBetween(asked.from, asked.to) < 31) {
+	// The purchases themselves, for a week or less; a narrowed question has
+	// them in focus. Longer lists made the model too slow live (#224).
+	if (!o.focus && daysBetween(asked.from, asked.to) < 7) {
 		const shown =
 			main.length <= 40
 				? [...main].sort(
@@ -1098,6 +1100,8 @@ export function askedPeriod(
 ): { period: AskedPeriod; named: boolean } {
 	const own = periodFromWords(question, today);
 	if (own) return { period: own, named: true };
+	if (!isFollowUp(question))
+		return { period: defaultPeriod(today), named: false };
 	for (const h of [...history].reverse()) {
 		const p = periodFromWords(h, today);
 		if (p) return { period: p, named: true };

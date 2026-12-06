@@ -18,9 +18,9 @@ export type FoundSource =
 	| { kind: "bank"; connection: BankConnection | null; linked: number };
 
 export type Phase =
-	/** Two ways in: connect a bank (primary) or a statement file. */
+	/** The bank screen: "Connect" and "Connect without AI", or a statement file when no bank can be connected. */
 	| { kind: "main" }
-	/** How to get a statement file, and the picker. The main screen when no bank can be connected. */
+	/** How to get a statement file, and the picker. The first screen when no bank can be connected. */
 	| { kind: "file" }
 	| { kind: "scanning" }
 	| {
@@ -52,8 +52,8 @@ export type FlowState = {
 	/** Connected, purchases still coming in. */
 	pending: boolean;
 	/**
-	 * The AI choice made with the bank button (#65): true for "Connect and
-	 * let Moosa learn from it", false for "Connect without AI", null before
+	 * The AI choice made with the bank button (#65): true for "Connect",
+	 * false for "Connect without AI", null before
 	 * either was tapped. Saved as `aiUsesPurchaseDetails` before the bank list.
 	 */
 	ai: boolean | null;
@@ -310,13 +310,6 @@ export function flowStep(s: FlowState, e: FlowEvent): FlowState {
 			if (p.kind !== "later") return s;
 			return { ...s, connection: p.connection, pending: true };
 	}
-}
-
-/** Habits the user said yes to: what the last screen shows. */
-export function confirmedHabits(
-	items: readonly NoticedHabit[],
-): NoticedHabit[] {
-	return items.filter((h) => h.answer === "yes");
 }
 
 /** The line under a habit once answered: quick, warm, never a score. */

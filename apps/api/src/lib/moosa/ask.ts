@@ -75,6 +75,7 @@ import { loadNow, type NowContext } from "./now";
 import {
 	type AskedPeriod,
 	earlierLike,
+	isFollowUp,
 	type Lang,
 	languageOf,
 	periodFromWords,
@@ -107,6 +108,11 @@ import { loadTold, type ToldLine, type ToldLink, toldRefsFor } from "./told";
 export const ASK_LIMIT = 8;
 /** #224 D10: the strongest Mistral model writes the answer. */
 export const ASK_MODEL = "mistral-large-latest";
+/**
+ * The large model reading a period summary needs more than the shared 10 s:
+ * live, every answer timed out and came from the summary in code (#224).
+ */
+export const ASK_BUDGET_MS = 25_000;
 export const ASK_WINDOW_MS = 10 * 60_000;
 export const TOPIC_CONFIDENCE = 0.7;
 /** The stored answer's own limit (moosaAnswerSchema). */
@@ -132,7 +138,7 @@ export const ASK_NO_DATA = "I can't see that in your data.";
 export const ASK_TASK = [
 	"You are Moosa, a calm money companion. Answer the user's question about their own spending, goals and days, using only the facts in the input.",
 	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date, and every (week or month) when it repeats: then by is the current due day, and until, when present, is the last one), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed). Also: today (the date, the weekday, and ready-made dates: weekAgo, monthAgo, thisMonthFrom, lastMonthFrom, lastMonthTo), recent (the purchases of today and the six days before, newest first: ref, day, time, merchant, category, amount, currency, and said, which is what the user already said was behind it), a ref on each goal, patterns (things that keep repeating in the user's spending: ref, what, seen, and answer, the user's answer so far), days when present (counted from their calendar and purchases over the last 6 weeks: per weekday the average hours booked, the average spent per day and how many of those days were booked past 6 pm; and comparisons, sentences about busy and free days), report (the user's money over the period the question is about, already worked out: see below), language (en or hu: write body in it; Hungarian uses the informal te) and, only after a lookup, found (a report for another period, what the user told Moosa, or a day or the Pauses). told (what the user told Moosa in their own words (something the user said about a purchase or a person, or a trip or event they named): ref, words, and about, what the words are attached to) and, in week, feel and tags (how the user said that day felt). When asked why they spend more on some days, answer from days and patterns: say what the numbers show side by side, never a cause they do not show.",
-	"report: range (the period in words: use it as written, for example From 1–30 November…), soFar (the period is still running), count (purchases), spent (their total, bills left out; billsLeftOut is the bills), categories (biggest first, with share), shops (biggest first), biggest (the largest purchases), impulse (the purchases that look most like impulse buys, strongest first: yourAnswer means the user said so themselves, looksLike means only the signals in why point that way, so say 'looks like', never that it was), impulseTotal and impulseCount, usual (the same stretch before: basis says which, vs says how this period compares; categories the same per category), noUsualYet, compare (the other period the question named, with vs per category), busiestDays (with context: hours booked, long day, a deadline near, trained, how the user said the day felt and its tags, a special day such as a trip, the day's score and its reasons), context (the same for a one-day period), usualDay (a typical day's spending), weekdays, labelled (what the user labelled payments as, in their own words, with totals), specialDays (trips and other special days from the calendar, with what was spent on them), focus (the category, shop or label the question names, narrowed, with its own usual and vs), purchasesList (the purchases, for detail questions), noData and dataFrom (where the user's data starts). Every number you may say is in report, already formatted: copy it.",
+	"report: range (the period in words: use it as written, for example From 1–30 November…), soFar (the period is still running), count (purchases), spent (their total, bills left out; billsLeftOut is the bills), categories (biggest first, with share), shops (biggest first), biggest (the largest purchases), impulse (the purchases that look most like impulse buys, strongest first: yourAnswer means the user said so themselves, looksLike means only the signals in why point that way, so say 'looks like', never that it was), impulseTotal and impulseCount, usual (the same stretch before: basis says which, vs says how this period compares; categories the same per category), noUsualYet, compare (the other period the question named, with vs per category), busiestDays (with context: hours booked, long day, a deadline near, trained, how the user said the day felt and its tags, a special day such as a trip, the day's score and its reasons), context (the same for a one-day period), usualDay (a typical day's spending), weekdays, labelled (what the user labelled payments as, in their own words, with totals), specialDays (trips and other special days from the calendar, with what was spent on them), focus (the category, shop or label the question names, narrowed, with its own usual and vs), purchasesList (the purchases, for a week or less), noData and dataFrom (where the user's data starts). Every number you may say is in report, already formatted: copy it.",
 	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say what you can see that is closest, and ask one short question that would help. When the question is about something the user told Moosa (a trip, a person, an event or a reason), and words in told match it, answer lookup with what told, never no_data. lookup only when report does not hold what is asked: purchases of a period other than report.range, what the user told Moosa, the full score breakdown of a day other than yesterday, or what the user wrote at a Pause; then fill lookup. A review, a total, a category, a shop, the biggest or the impulse purchases, a comparison with usual or a why question about the report's period is answer, from report. Never answer lookup when found is present. act when the user tells you what was behind a purchase, wants a goal added, changed or removed, says they want to spend less or save toward something, asks for saving tips, a plan or how much to save or spend, or tells you how they feel about a pattern, or tells you what a payment was or who or what it was for, that it was shared or paid back, that it was saving or investing, that every purchase at a shop is one kind, mentions a cash purchase to add, says how a day felt or corrects a check-in, sets their budget, or asks to undo a change; then fill action. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. A question about their own money, purchases, habits or days is never off_topic. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
 	"lookup: lookup.what is none unless kind is lookup. purchases: from and to are YYYY-MM-DD dates copied or counted from the dates in today (last month is lastMonthFrom to lastMonthTo); merchant or category only when the user names one, category being one of the presets. day: the date in from. pauses: what the user wrote at a Pause (a Pause is MoosPause stopping an online checkout); nothing else is needed. told: told is the list of refs from told whose words match the question; from, to, merchant and category are null. Fields that do not apply are null.",
 	"action: action.type is none unless kind is act. purchase_context: the user says why they made a purchase that is in recent; ref is that purchase's ref and contextKind the closest of planned (decided in advance), needed (a necessity), treat (a deliberate treat), rough_day (a hard day, comfort), impulse (just wanted it), or unclear when they do not say why. When you cannot tell which purchase they mean, or no purchase is named and none is in the history, ref is null. goal_draft: a new goal, or a change to a goal's amount, period or words, or a wish to spend less or save, or a request for tips or a plan; ref is null. goal_remove: the user wants a goal gone; ref is that goal's ref. pattern_answer: the user says a pattern in patterns is fine for them (verdict fine) or that they want to change it (verdict yes); ref is the pattern's ref. change: any of those, for a purchase in recent or an older one; ref is null, another step works out the details. What a purchase or payment was (protein for the gym, a gift, groceries, a trip, savings or an investment), that it was shared, every purchase at a shop, a cash purchase, a check-in, the budget or an undo is always change. purchase_context is only why the user decided to buy (planned, needed, treat, rough day, impulse), never what it was. Fields that do not apply are null, unclear or none.",
@@ -1009,7 +1015,13 @@ const defaults: AskDeps = {
 	decide,
 	loadPack,
 	ask: (input) =>
-		askOrNull({ task: ASK_TASK, input, schema: askSchema, model: ASK_MODEL }),
+		askOrNull({
+			task: ASK_TASK,
+			input,
+			schema: askSchema,
+			model: ASK_MODEL,
+			budgetMs: ASK_BUDGET_MS,
+		}),
 	lookup: runLookup,
 	draft: draftGoals,
 	change: (input) =>
@@ -1175,7 +1187,7 @@ export async function answerFor(
 		(lastAsked !== undefined &&
 			!adviceLike(question) &&
 			ownDataQuestion(lastAsked, today) &&
-			(periodFromWords(question, today) !== null || question.length <= 40));
+			isFollowUp(question));
 	const [answers, loaded, data] = await Promise.all([
 		topicSkipped
 			? topicFallback
@@ -1221,9 +1233,7 @@ export async function answerFor(
 	const focusOf = (rows: ReportRow[]) =>
 		focusIn(question, rows) ??
 		// A follow-up ("and in October?") keeps what the last question was about.
-		(lastUser && (ownPeriod === null || question.length <= 40)
-			? focusIn(lastUser, rows)
-			: null);
+		(lastUser && isFollowUp(question) ? focusIn(lastUser, rows) : null);
 	const report: Report | null = data
 		? buildReport(period, data, {
 				today,

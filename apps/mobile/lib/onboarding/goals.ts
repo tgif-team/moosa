@@ -1,32 +1,97 @@
 import type { CreateGoal } from "@moosa/shared";
 import { shiftDate } from "../week";
 
-// Pure helpers for the goal step: chips to words, editing the drafted goal
-// cards, and checking them before they are kept.
+// Pure helpers for the goal step: chips to goals, and editing and checking
+// goal cards.
 
-/** The ticket's chips (issue #12, screen 2). "Something else" opens the text. */
+/** The goal chips: four, framed as what the user wants. Several can be picked. */
 export const GOAL_CHIPS = [
-	"Stop running out before month end",
+	"Money left at month end",
 	"Save for something",
-	"Spend less on impulse",
-	"Understand where it goes",
-	"Pay something off",
-	"Something else",
+	"Fewer buys I regret",
+	"See where it goes",
 ] as const;
 
-export const SOMETHING_ELSE = "Something else";
+/** Adds the chip when it is not picked, removes it when it is; chip order. */
+export function pickChip(chips: readonly string[], chip: string): string[] {
+	const next = chips.includes(chip)
+		? chips.filter((c) => c !== chip)
+		: [...chips, chip];
+	return GOAL_CHIPS.filter((c) => next.includes(c));
+}
+
+/** Known chips only, each once, in chip order: what a stored value shrinks to. */
+export function knownChips(chips: readonly unknown[]): string[] {
+	return GOAL_CHIPS.filter((c) => chips.includes(c));
+}
 
 export const MAX_GOAL_CARDS = 3;
 
-/** What goes to POST /api/goals/draft: the chips as sentences, then the words. */
-export function goalPrompt(chips: readonly string[], text: string): string {
-	const picked = chips.filter((c) => c !== SOMETHING_ELSE).map((c) => `${c}.`);
-	const words = text.trim();
-	return [...picked, words].filter(Boolean).join(" ").slice(0, 1000);
+/**
+ * The last day of today's month, or of the next month when today already is
+ * the last day.
+ */
+export function monthEnd(today: string): string {
+	const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+	const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+	const month = d >= last ? addMonths(today, 1) : today;
+	const [year, mon] = month.split("-").map(Number) as [number, number];
+	const end = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+	return `${year}-${String(mon).padStart(2, "0")}-${String(end).padStart(2, "0")}`;
 }
 
-export function canDraft(chips: readonly string[], text: string): boolean {
-	return goalPrompt(chips, text).length > 0;
+/**
+ * One goal per picked chip, in chip order, with a starting amount in HUF
+ * that Moosa picks (a chip never asks a question). "See where it goes" is
+ * left out when "Fewer buys I regret" is picked: two shopping limits overlap.
+ */
+export function chipGoals(
+	chips: readonly string[],
+	today: string,
+): CreateGoal[] {
+	const huf = (amount: string) => ({ amount, currency: "HUF" });
+	const goals: CreateGoal[] = [];
+	for (const chip of GOAL_CHIPS) {
+		if (!chips.includes(chip)) continue;
+		switch (chip) {
+			case "Money left at month end":
+				goals.push({
+					type: "save_toward",
+					originalWords: chip,
+					target: huf("20000"),
+					by: monthEnd(today),
+				});
+				break;
+			case "Save for something":
+				goals.push({
+					type: "save_toward",
+					originalWords: chip,
+					target: huf("100000"),
+					by: addMonths(today, 6),
+				});
+				break;
+			case "Fewer buys I regret":
+				goals.push({
+					type: "limit",
+					originalWords: chip,
+					subject: "shopping",
+					cap: huf("15000"),
+					period: "week",
+				});
+				break;
+			case "See where it goes":
+				if (chips.includes("Fewer buys I regret")) break;
+				goals.push({
+					type: "limit",
+					originalWords: chip,
+					subject: "shopping",
+					cap: huf("60000"),
+					period: "month",
+				});
+				break;
+		}
+	}
+	return goals;
 }
 
 /** Digits only, no leading zeros: what an amount field keeps. */
@@ -90,40 +155,6 @@ export const PERIODS = [
 	{ key: "month", label: "Month" },
 ] as const;
 
-/** An empty card for setting a goal up by hand (when drafting fails). */
-export function blankCard(
-	type: CreateGoal["type"],
-	words: string,
-	today: string,
-): CreateGoal {
-	const originalWords = words.trim();
-	switch (type) {
-		case "limit":
-			return {
-				type,
-				originalWords,
-				subject: "",
-				cap: { amount: "", currency: "HUF" },
-				period: "week",
-			};
-		case "swap":
-			return { type, originalWords, situation: "", avoid: "", prefer: "" };
-		case "save_toward":
-			return {
-				type,
-				originalWords,
-				target: { amount: "", currency: "HUF" },
-				by: addMonths(today, 6),
-			};
-	}
-}
-
-export const MANUAL_TYPES: { type: CreateGoal["type"]; label: string }[] = [
-	{ type: "limit", label: "A spending limit" },
-	{ type: "swap", label: "A swap" },
-	{ type: "save_toward", label: "Saving toward something" },
-];
-
 /** Field name to a short, friendly message. Empty when the card is fine. */
 export type CardErrors = Partial<Record<string, string>>;
 
@@ -149,10 +180,6 @@ export function cardErrors(card: CreateGoal, today: string): CardErrors {
 			break;
 	}
 	return e;
-}
-
-export function isCardValid(card: CreateGoal, today: string): boolean {
-	return Object.keys(cardErrors(card, today)).length === 0;
 }
 
 /** A card ready to save: trimmed text and whole-unit amounts. */
@@ -181,4 +208,46 @@ export function cleanCard(card: CreateGoal): CreateGoal {
 				target: { ...card.target, amount: wholeAmount(card.target.amount) },
 			};
 	}
+}
+
+/** Your own goal chips: up to three, each short. */
+export const GOAL_OWN_LIMITS = {
+	maxLength: 120,
+	maxChips: MAX_GOAL_CARDS,
+	fullMessage: `You can add up to ${MAX_GOAL_CARDS} of your own. Take one off first.`,
+};
+
+/** Your own chips as stored in goalText: one per line. */
+export function ownGoalText(own: readonly string[]): string {
+	return own.join("\n");
+}
+
+/** The stored goalText back into your own chips: trimmed, blanks dropped. */
+export function ownGoalChips(goalText: string): string[] {
+	return goalText
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+}
+
+/**
+ * When drafting makes nothing of your own chips (it asks a question, or the
+ * call fails), each chip still becomes a goal in your words: saving toward
+ * it, with the amount and date Moosa picks for "Save for something".
+ */
+export function ownChipGoals(
+	own: readonly string[],
+	today: string,
+): CreateGoal[] {
+	return own.map((words) => ({
+		type: "save_toward",
+		originalWords: words,
+		target: { amount: "100000", currency: "HUF" },
+		by: addMonths(today, 6),
+	}));
+}
+
+/** What goes to goal drafting: your own chips as sentences, in order. */
+export function ownGoalWords(own: readonly string[]): string {
+	return own.join(". ");
 }

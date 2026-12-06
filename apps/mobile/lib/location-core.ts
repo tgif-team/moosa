@@ -59,6 +59,9 @@ export const locationCopy = {
 	what: "When this is on, Moosa checks where your phone is when you open the app, so if it speaks up it can name a cheaper place a short walk away. Your location goes to Moosa's server only for that pick and is never stored.",
 	denied:
 		"Moosa can't use your location yet. You can allow it in iOS Settings, under Moosa, then turn this on again.",
+	/** The onboarding screen has no switch, so it says "later" instead. */
+	deniedStep:
+		"Moosa can't use your location yet. You can allow it later in iOS Settings.",
 } as const;
 
 /** What the location switch means right now. */
