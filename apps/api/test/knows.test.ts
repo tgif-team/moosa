@@ -192,6 +192,7 @@ test("one source failing leaves the others standing", async (t) => {
 		summary: async () => null,
 		people: async () => [],
 		budget: async () => null,
+		commitments: async () => [],
 	});
 	assert.deepEqual(
 		out.lines.map((l) => l.id),
@@ -305,6 +306,7 @@ test("a loader that throws before returning a promise is isolated, and the warni
 		summary: async () => null,
 		people: async () => [],
 		budget: async () => null,
+		commitments: async () => [],
 	});
 	assert.deepEqual(
 		out.lines.map((l) => l.id),

@@ -125,7 +125,11 @@ export default function Today() {
 					entering={waited.current ? fadeIn : undefined}
 					style={styles.rest}
 				>
-					<MoosaCard step={step} />
+					<MoosaCard
+						step={step}
+						date={isReviewDay(day) ? shown : null}
+						dayWord={isReviewDay(day) ? day : dayHeading(shown)}
+					/>
 					<TodayRows review={review} day={day} />
 				</Animated.View>
 			) : query.isPending ? (

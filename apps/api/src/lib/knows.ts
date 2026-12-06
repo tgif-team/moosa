@@ -16,6 +16,7 @@ import {
 	PURCHASE_CONTEXT_LABELS,
 	type PurchaseContextKind,
 } from "@moosa/shared";
+import { recentCommitments } from "./commitments/service";
 import { habitRows } from "./habits/store";
 import { userSummary } from "./import/history";
 import { formatMoney } from "./money";
@@ -326,7 +327,9 @@ const EMPTY: KnowsInput = {
 
 export async function knowsFor(
 	userId: string,
-	deps: Partial<KnowsDeps> = {},
+	deps: Partial<KnowsDeps> & {
+		commitments?: typeof recentCommitments;
+	} = {},
 ): Promise<KnowsResponse> {
 	const use = { ...defaults, ...deps };
 	const names = Object.keys(EMPTY) as (keyof KnowsInput)[];
@@ -341,7 +344,30 @@ export async function knowsFor(
 			}
 		}),
 	);
-	return buildKnows(
+	const knows = buildKnows(
 		Object.fromEntries(names.map((n, i) => [n, values[i]])) as KnowsInput,
 	);
+	// #266: the steps you answered on Today, and how they went.
+	const promised = await (deps.commitments ?? recentCommitments)(userId).catch(
+		(error: unknown) => {
+			console.warn("[knows] commitments not read", error);
+			return [];
+		},
+	);
+	return {
+		...knows,
+		lines: [
+			...promised.map((c) => ({
+				id: `commitment:${c.id}`,
+				kind: "commitment" as const,
+				text: c.text.slice(0, 200),
+				evidence: c.evidence,
+				source: "Moosa's step on Today",
+				effect: null,
+				remove: null,
+				link: null,
+			})),
+			...knows.lines,
+		],
+	};
 }
