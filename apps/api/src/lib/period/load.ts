@@ -22,6 +22,7 @@ import {
 import { fillSharedLater } from "../categorise/shared";
 import { FIXED_CATEGORIES, fold } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
+import { sharesOf, yourPart } from "../money/splits";
 import { keyOf, labelsOf, looksLikePerson } from "../money/store";
 import type { StoredData } from "../patterns/store";
 import { DAY_LOAD_WINDOW_DAYS, HARD_DAY_ASK_AT } from "../score/constants";
@@ -70,7 +71,7 @@ async function loadTxs(
 	from: string,
 	to: string,
 ): Promise<PeriodTx[]> {
-	const [rows, labels] = await Promise.all([
+	const [rows, labels, shares] = await Promise.all([
 		db
 			.select({
 				id: transactions.id,
@@ -93,8 +94,9 @@ async function loadTxs(
 				sql`${transactions.userId} = ${userId} and ${transactions.occurredAt} >= ${utc(addDays(from, -1))} and ${transactions.occurredAt} < ${utc(addDays(to, 2))}`,
 			),
 		labelsOf(userId),
+		sharesOf(userId),
 	]);
-	return rows
+	return yourPart(rows, shares)
 		.map((r) => {
 			const date = localDay(r.occurredAt);
 			const key = keyOf(r);
