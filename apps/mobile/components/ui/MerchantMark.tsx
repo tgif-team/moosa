@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { categoryLook, IN_GREEN, wash } from "@/lib/categories";
-import { logoUrl } from "@/lib/feed";
+import { logoUrl, useLogoHeaders } from "@/lib/feed";
 import { colors } from "@/lib/theme";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 
 // Who's on the other side of a payment (#267, D4): the shop's logo when Moosa
 // knows it, otherwise initials on the category's wash (people get a neutral
-// one). Money in carries a small green arrow, like a bank app's thread.
+// one); the logo comes from our API with the session. Money in carries a small green arrow, like a bank app's thread.
 export function MerchantMark({
 	logo,
 	initials,
@@ -25,15 +25,16 @@ export function MerchantMark({
 	size?: number;
 }) {
 	const [failed, setFailed] = useState(false);
+	const headers = useLogoHeaders();
 	const look = categoryLook(category, kind);
 	const tint = person ? colors.textMuted : look.color;
 	const round = { width: size, height: size, borderRadius: size / 2 };
 	return (
 		<View style={round}>
-			{logo && !failed ? (
+			{logo && headers && !failed ? (
 				<View style={[styles.logo, round]}>
 					<Image
-						source={{ uri: logoUrl(logo) }}
+						source={{ uri: logoUrl(logo), headers }}
 						style={{ width: size * 0.62, height: size * 0.62 }}
 						resizeMode="contain"
 						onError={() => setFailed(true)}

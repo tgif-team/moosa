@@ -7,6 +7,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import { authClient } from "./auth-client";
 import { API_URL } from "./config";
@@ -104,6 +105,24 @@ export function useRecategorise(id: string) {
 			parseResponse(api.api.feed[":id"].category.$put({ param: { id }, json })),
 		onSuccess: () => qc.invalidateQueries({ queryKey: moneyKey }),
 	});
+}
+
+let sessionHeaders: Record<string, string> | null = null;
+
+/**
+ * The session for an image request, which can't go through the API client.
+ * Read once and kept; null until it is there, so no logo loads unsigned.
+ */
+export function useLogoHeaders(): Record<string, string> | null {
+	const [headers, setHeaders] = useState(sessionHeaders);
+	useEffect(() => {
+		if (sessionHeaders) return;
+		void authClient.getCookie().then((cookie) => {
+			sessionHeaders = cookie ? { Cookie: cookie } : {};
+			setHeaders(sessionHeaders);
+		});
+	}, []);
+	return headers;
 }
 
 /** A known shop's logo, served by our own API (no third party sees the phone). */
