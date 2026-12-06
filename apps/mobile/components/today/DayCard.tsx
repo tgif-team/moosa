@@ -103,6 +103,8 @@ const ROW_GAP = space.rowGap;
 export type DayCardProps = {
 	review: TodayResponse;
 	day: ReviewDay;
+	/** #237: the card has nothing to show (nothing to ask, or its run ended). */
+	onIdle?: () => void;
 };
 
 /**
@@ -118,7 +120,7 @@ export type DayCardProps = {
  * refetch that removes that purchase from the review changes nothing here.
  * "Settled" is only what this card saw happen in this visit.
  */
-export function DayCard({ review, day }: DayCardProps) {
+export function DayCard({ review, day, onIdle }: DayCardProps) {
 	const reduced = useReduceMotion();
 	const save = useSaveContext();
 	const [run, dispatch] = useReducer(runStep, NEW_RUN);
@@ -246,7 +248,14 @@ export function DayCard({ review, day }: DayCardProps) {
 			},
 		});
 
-	if (now.side === "none") return null;
+	const idle = now.side === "none";
+	const idleRef = useRef(onIdle);
+	idleRef.current = onIdle;
+	useEffect(() => {
+		if (idle) idleRef.current?.();
+	}, [idle]);
+
+	if (idle) return null;
 
 	const swapIn = reduced ? FADE_IN : TRAVEL_IN;
 	const swapOut = reduced ? FADE_OUT : TRAVEL_OUT;

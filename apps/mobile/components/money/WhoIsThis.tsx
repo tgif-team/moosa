@@ -1,5 +1,5 @@
 import type { TeachAsk } from "@moosa/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Unfold } from "@/components/ui";
 import { useAsks } from "@/lib/money";
 import { askId, currentAsk } from "@/lib/teach";
@@ -12,8 +12,17 @@ import { TeachCard } from "./TeachCard";
  * screen stays until its receipt is done, then folds away and the next one
  * comes in.
  */
-export function WhoIsThis() {
-	const asks = useAsks().data ?? [];
+export function WhoIsThis({
+	onIdle,
+}: {
+	/**
+	 * #237: called once nothing is on screen: nothing to ask once loaded, or
+	 * the last card has folded away (after its receipt or "Not now").
+	 */
+	onIdle?: () => void;
+}) {
+	const query = useAsks();
+	const asks = query.data ?? [];
 	// The card on screen, kept while its answer is saved and the list refetches.
 	const [held, setHeld] = useState<TeachAsk | null>(null);
 	const [done, setDone] = useState<string[]>([]);
@@ -24,6 +33,12 @@ export function WhoIsThis() {
 	useEffect(() => {
 		if (ask && !held) setHeld(ask);
 	}, [ask, held]);
+	const idle = !ask && !query.isPending;
+	const idleRef = useRef(onIdle);
+	idleRef.current = onIdle;
+	useEffect(() => {
+		if (idle) idleRef.current?.();
+	}, [idle]);
 	if (!ask) return null;
 	const id = askId(ask);
 	const all = [...new Set([...done, ...asks.map(askId)])];
