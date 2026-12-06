@@ -162,6 +162,20 @@ export function incomeLabel(category: string): string {
 	return INCOME_LABELS[category] ?? category.replace(/_/g, " ");
 }
 
+const NOT_KNOWN =
+	/^(i dont know|dont know|dunno|idk|no idea|not sure|no clue|nem tudom|fogalmam sincs|nem emlekszem|passz)( (what )?(this|it)( one| is| was)?)?$/;
+
+export function saysNotKnown(note: string | null | undefined): boolean {
+	const n = (note ?? "")
+		.normalize("NFD")
+		.replace(/\p{M}/gu, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9 ]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	return NOT_KNOWN.test(n);
+}
+
 export const incomeStreamSchema = z.object({
 	key: counterpartyKeySchema,
 	name: z.string().nullable(),

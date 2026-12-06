@@ -43,6 +43,7 @@ export function useTransaction(id: string) {
 				if (hit)
 					return {
 						...hit,
+						guessed: false,
 						purchaseContext: null,
 						contextOpen: false,
 						contextRemovable: false,

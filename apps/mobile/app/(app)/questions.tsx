@@ -41,7 +41,7 @@ import {
 import { deckKey, useDeckItems } from "@/lib/deck-data";
 import { localDate } from "@/lib/display";
 import { settled, tap } from "@/lib/haptics";
-import { moneyKey, useAnswer, useForget } from "@/lib/money";
+import { moneyKey, useAnswer, useAnswerQuestion, useForget } from "@/lib/money";
 import { timing } from "@/lib/motion";
 import { useRemoveContext, useSaveContext } from "@/lib/purchase-context";
 import { CONTEXT_CHOICES } from "@/lib/purchase-context-copy";
@@ -72,6 +72,7 @@ export default function Questions() {
 	const all = useDeckItems("all");
 	const client = useQueryClient();
 	const answer = useAnswer();
+	const answerQuestion = useAnswerQuestion();
 	const forget = useForget();
 	const saveContext = useSaveContext();
 	const removeContext = useRemoveContext();
@@ -132,6 +133,18 @@ export default function Questions() {
 	const commit = (item: DeckItem, a: Answer) => {
 		const label = a.choice?.label ?? null;
 		const late = item.kind === "older";
+		if (item.kind === "meaning") {
+			// #264: "accept" takes Moosa's offer, "fine" says it's fine. No undo.
+			answerQuestion.mutate(
+				{
+					id: item.question.id,
+					answer: a.choice?.id === "accept" ? "accept" : "fine",
+				},
+				{ onError: () => failed(item) },
+			);
+			if (label) say({ line: deckCopy.filed(label) });
+			return;
+		}
 		if (item.kind === "who") {
 			answer.mutate(
 				{
@@ -187,7 +200,7 @@ export default function Questions() {
 				{ key: item.ask.key, direction: item.ask.direction },
 				{ onError },
 			);
-		else
+		else if (item.kind !== "meaning")
 			removeContext.mutate(
 				item.kind === "day"
 					? item.ask.transactionId

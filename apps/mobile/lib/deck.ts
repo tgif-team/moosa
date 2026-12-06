@@ -1,6 +1,7 @@
 import type {
 	AskAbout,
 	Money,
+	MoneyQuestion,
 	OlderPurchase,
 	PurchaseContextKind,
 	ReviewTodayResponse,
@@ -14,8 +15,9 @@ import { formatMoney } from "./display";
 //
 // Order: what still moves a score (yesterday's, then today's purchases),
 // then "Who's this?" about payments from those two days, then the rest of
-// "Who's this?" (biggest first, as the API sends them), then older
-// purchases Moosa would like to understand.
+// "Who's this?" (biggest first, as the API sends them), then Moosa's
+// questions about what a group of purchases means (#264, model-written),
+// then older purchases Moosa would like to understand.
 
 export type DayName = "Yesterday" | "Today";
 
@@ -28,7 +30,8 @@ export type DeckItem =
 			ask: AskAbout;
 	  }
 	| { kind: "who"; id: string; ask: TeachAsk; recent: boolean }
-	| { kind: "older"; id: string; purchase: OlderPurchase };
+	| { kind: "older"; id: string; purchase: OlderPurchase }
+	| { kind: "meaning"; id: string; question: MoneyQuestion };
 
 /** "today": only what affects today's or yesterday's score (Today's row). */
 export type DeckScope = "all" | "today";
@@ -49,6 +52,8 @@ export function deckItems(input: {
 	yesterday: string;
 	asks: readonly TeachAsk[];
 	older: readonly OlderPurchase[];
+	/** #264: what a group of purchases means; optional for older callers. */
+	meanings?: readonly MoneyQuestion[];
 	dayOf: (iso: string) => string;
 }): DeckItem[] {
 	const { review, today, yesterday, asks, older, dayOf } = input;
@@ -78,6 +83,8 @@ export function deckItems(input: {
 		recent: isRecent(ask, [today, yesterday], dayOf),
 	}));
 	items.push(...who.filter((w) => w.recent), ...who.filter((w) => !w.recent));
+	for (const question of input.meanings ?? [])
+		items.push({ kind: "meaning", id: `meaning|${question.id}`, question });
 	for (const purchase of older) {
 		if (seen.has(purchase.transactionId)) continue;
 		seen.add(purchase.transactionId);
@@ -188,6 +195,12 @@ export const deckCopy = {
 	captionShop: "What was this?",
 	captionPerson: "Who's this?",
 	captionOlder: "Looking back",
+	/** #264: a question about what a group of purchases means. */
+	captionMeaning: "Moosa noticed",
+	fine: "That's fine",
+	/** "Wolt, Bolt Food · 4 purchases". */
+	meaningWhen: (names: readonly string[], count: number) =>
+		`${names.join(", ")} · ${count === 1 ? "1 purchase" : `${count} purchases`}`,
 	olderQuestion: "What was going on?",
 	filed: (label: string) => `Filed as ${label}.`,
 	filedLate: (label: string) =>
@@ -226,12 +239,14 @@ export function questionOf(item: DeckItem): string {
 				? deckCopy.captionPerson
 				: deckCopy.captionShop)
 		);
+	if (item.kind === "meaning") return item.question.question;
 	return deckCopy.olderQuestion;
 }
 
 export function captionOf(item: DeckItem): string {
 	if (item.kind === "day") return deckCopy.captionDay(item.day);
 	if (item.kind === "older") return deckCopy.captionOlder;
+	if (item.kind === "meaning") return deckCopy.captionMeaning;
 	return item.ask.subject === "person"
 		? deckCopy.captionPerson
 		: deckCopy.captionShop;
@@ -247,6 +262,16 @@ export function choicesOf(
 ): { shown: DeckChoice[]; more: DeckChoice[] } {
 	if (item.kind === "who")
 		return { shown: item.ask.options, more: item.ask.more };
+	if (item.kind === "meaning")
+		return {
+			shown: [
+				...(item.question.offerLabel
+					? [{ id: "accept", label: item.question.offerLabel }]
+					: []),
+				{ id: "fine", label: deckCopy.fine },
+			],
+			more: [],
+		};
 	const all = contextChoices.map((c) => ({ id: c.kind, label: c.label }));
 	const guess = guessOf(item, contextChoices);
 	if (!guess) return { shown: all, more: [] };
@@ -289,12 +314,14 @@ export function guessWhy(item: DeckItem): string | null {
 export function amountOf(item: DeckItem): Money {
 	if (item.kind === "who") return item.ask.total;
 	if (item.kind === "day") return item.ask.amount;
+	if (item.kind === "meaning") return item.question.total;
 	return item.purchase.amount;
 }
 
 export function nameOf(item: DeckItem): string {
 	if (item.kind === "who") return item.ask.name;
 	if (item.kind === "day") return item.ask.merchant;
+	if (item.kind === "meaning") return item.question.title;
 	return item.purchase.merchant;
 }
 
@@ -345,6 +372,8 @@ export function singleWhen(item: DeckItem): string | null {
 		if (list.length >= 2) return null;
 		return whenLine(list[0]?.occurredAt ?? item.ask.lastAt);
 	}
+	if (item.kind === "meaning")
+		return deckCopy.meaningWhen(item.question.names, item.question.count);
 	return item.day;
 }
 

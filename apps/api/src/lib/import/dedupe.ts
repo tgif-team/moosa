@@ -22,6 +22,18 @@ function keyOf(cents: number, currency: string, merchant: string, day: string) {
 	return `${cents}|${currency}|${merchant}|${day}`;
 }
 
+const rawKey = (merchantRaw: string) =>
+	merchantKey({
+		merchantName:
+			cleanMerchant(merchantRaw).merchantName ?? tidyMerchant(merchantRaw),
+		merchantRaw,
+	});
+
+export const storedKeys = (row: {
+	merchantName: string | null;
+	merchantRaw: string;
+}) => new Set([merchantKey(row), rawKey(row.merchantRaw)]);
+
 /** Splits candidates into new ones and duplicates (of stored rows or of each other). */
 export function dedupe(candidates: Candidate[], existing: Existing[]) {
 	const seen = new Map<string, Slot[]>();
@@ -34,17 +46,12 @@ export function dedupe(candidates: Candidate[], existing: Existing[]) {
 		);
 
 	for (const e of existing) {
-		const merchantName =
-			e.merchantName ??
-			cleanMerchant(e.merchantRaw).merchantName ??
-			tidyMerchant(e.merchantRaw);
-		const key = keyOf(
-			toCents(e.amount),
-			e.currency,
-			merchantKey({ merchantName, merchantRaw: e.merchantRaw }),
-			localDay(e.occurredAt),
-		);
-		remember(key, { minute: e.dateOnly ? null : minuteOf(e.occurredAt) });
+		const slot = { minute: e.dateOnly ? null : minuteOf(e.occurredAt) };
+		for (const merchant of storedKeys(e))
+			remember(
+				keyOf(toCents(e.amount), e.currency, merchant, localDay(e.occurredAt)),
+				slot,
+			);
 	}
 
 	const fresh: Candidate[] = [];

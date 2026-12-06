@@ -11,6 +11,7 @@ import {
 	sql,
 	transactions,
 } from "@moosa/db";
+import { saysNotKnown } from "@moosa/shared";
 import { keyOf } from "../categorise/names";
 import { formatMoney } from "../money";
 import {
@@ -193,9 +194,13 @@ export async function loadTold(userId: string, today: string): Promise<Told> {
 				),
 			),
 	]);
-	const notes = noteRows.filter((n) => n.note?.trim());
-	const labels = labelRows.filter((l) => l.note?.trim());
-	const purposes = purposeRows.filter((p) => p.note?.trim());
+	const notes = noteRows.filter((n) => n.note?.trim() && !saysNotKnown(n.note));
+	const labels = labelRows.filter(
+		(l) => l.note?.trim() && !saysNotKnown(l.note),
+	);
+	const purposes = purposeRows.filter(
+		(p) => p.note?.trim() && !saysNotKnown(p.note),
+	);
 	const byGroup = new Map<string, { ids: string[]; at: Date }>();
 	for (const p of purposeRows) {
 		if (!p.group) continue;

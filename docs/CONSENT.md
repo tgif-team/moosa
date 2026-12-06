@@ -131,6 +131,10 @@ Check before using it: removing a calendar is on the onboarding step; a screen f
 
 > Export a CSV file from your bank's app or website, then choose it here. Moosa keeps your purchases (when, how much and where) and leaves out income and recognised transfers. The file itself isn't kept.
 
+### Shop names and meaning groups (#264, 6 Dec)
+
+With "Let the AI read your purchase details" on, a business's merchant text (card and account numbers already removed) goes to the AI, which writes its clean name, its meaning group and whether it is a person. The results are kept for all users, with no user id. Questions to the user send business names, totals, counts, categories and meaning groups, never a person's name or the user's own words. With the setting off, nothing is sent; answers already saved may still apply.
+
 ### Incomes and people (#199, 5 Dec)
 
 What changed: money in is now kept, and the user can say who someone is. The phone's consent text now says (`apps/mobile/lib/onboarding/bank-consent.ts`, "What Moosa keeps"):

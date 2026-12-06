@@ -5,7 +5,7 @@ import { api } from "./api";
 import { authClient } from "./auth-client";
 import { type DeckItem, type DeckScope, deckItems, inScope } from "./deck";
 import { localDate } from "./display";
-import { useAsks } from "./money";
+import { useAsks, useMoneyQuestions } from "./money";
 import { useReviewToday } from "./review";
 import { dateOf } from "./week";
 
@@ -41,6 +41,7 @@ export function useDeckItems(scope: DeckScope): {
 } {
 	const review = useReviewToday();
 	const asks = useAsks();
+	const meanings = useMoneyQuestions();
 	const older = useOlder(scope === "all");
 	const today = localDate(new Date());
 	const yesterday = dateOf("Yesterday", today);
@@ -53,11 +54,20 @@ export function useDeckItems(scope: DeckScope): {
 					yesterday,
 					asks: asks.data ?? [],
 					older: older.data?.purchases ?? [],
+					meanings: scope === "all" ? (meanings.data ?? []) : [],
 					dayOf,
 				}),
 				scope,
 			),
-		[review.data, asks.data, older.data, today, yesterday, scope],
+		[
+			review.data,
+			asks.data,
+			older.data,
+			meanings.data,
+			today,
+			yesterday,
+			scope,
+		],
 	);
 	const queries = scope === "all" ? [review, asks, older] : [review, asks];
 	return {
