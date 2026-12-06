@@ -17,7 +17,9 @@ import { useEffect, useMemo, useRef } from "react";
 import { api } from "./api";
 import { authClient } from "./auth-client";
 import { latestRefreshSeq } from "./inbox";
+import { ensureNotificationChannel } from "./notifications";
 import { reviewKey } from "./review";
+import { rememberPushToken } from "./sign-out";
 import { transactionsKey } from "./transactions";
 
 export function useInboxId() {
@@ -110,15 +112,9 @@ export function usePushRegistration(enabled: boolean) {
 		done.current = true;
 		(async () => {
 			try {
+				// The foreground rules: lib/notifications.ts and lib/nudge-notifications.ts.
 				const Notifications = await import("expo-notifications");
-				Notifications.setNotificationHandler({
-					handleNotification: async () => ({
-						shouldShowBanner: false,
-						shouldShowList: false,
-						shouldPlaySound: false,
-						shouldSetBadge: false,
-					}),
-				});
+				await ensureNotificationChannel();
 				let { status } = await Notifications.getPermissionsAsync();
 				if (status !== "granted")
 					({ status } = await Notifications.requestPermissionsAsync());
@@ -129,6 +125,7 @@ export function usePushRegistration(enabled: boolean) {
 				const { data: token } = await Notifications.getExpoPushTokenAsync(
 					projectId ? { projectId } : undefined,
 				);
+				await rememberPushToken(token);
 				await parseResponse(api.api["push-token"].$post({ json: { token } }));
 			} catch {
 				done.current = false;

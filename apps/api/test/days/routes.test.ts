@@ -25,6 +25,7 @@ const service = {
 			comparisons: [],
 			calendar: false,
 			firstDay: null,
+			more: false,
 		};
 	},
 	async sources(user: string) {
@@ -101,4 +102,119 @@ test("a failing service is a 500 that does not quote the error", async () => {
 	assert.deepEqual(JSON.parse(text), {
 		error: "Your days could not be loaded.",
 	});
+});
+
+/* Day plans (#268): the routes hand the right things to the plan functions. */
+
+const planCalls: unknown[][] = [];
+const fakePlan = (date: string) => ({
+	date,
+	when: "ahead",
+	set: true,
+	items: [],
+	rest: { amount: "0", currency: "HUF" },
+	expected: { amount: "0", currency: "HUF" },
+	room: null,
+	goals: [],
+	suggestion: null,
+	intentions: [],
+	spent: null,
+	conclusion: null,
+	told: [],
+});
+const { PlanError } = await import("../../src/lib/days/plan");
+const record =
+	(name: string) =>
+	async (...args: unknown[]) => {
+		planCalls.push([name, ...args]);
+		if (args[1] === "2026-12-31") throw new PlanError(400, "Too far ahead.");
+		return fakePlan(args[1] as string) as never;
+	};
+const planApp = daysRoute(service, async (h) => h.get("x-user") ?? undefined, {
+	read: record("read"),
+	set: record("set"),
+	setItem: record("setItem"),
+	removeItem: record("removeItem"),
+	addSpend: record("addSpend"),
+	answer: record("answer"),
+} as never);
+const send = (method: string, path: string, body?: unknown, user = "a") =>
+	planApp.request(path, {
+		method,
+		headers: {
+			...(user ? { "x-user": user } : {}),
+			"Content-Type": "application/json",
+		},
+		body: body === undefined ? undefined : JSON.stringify(body),
+	});
+
+test("plan routes: each reaches its function with the user and the input", async () => {
+	const D = "2026-12-08";
+	assert.equal((await send("GET", `/plan/${D}`)).status, 200);
+	assert.equal((await send("POST", `/plan/${D}`, {})).status, 200);
+	assert.equal(
+		(await send("PATCH", `/plan/${D}/items/event:x`, { expected: 5000 }))
+			.status,
+		200,
+	);
+	assert.equal(
+		(await send("PATCH", `/plan/${D}/items/i1`, { expected: null })).status,
+		200,
+	);
+	assert.equal((await send("DELETE", `/plan/${D}/items/i1`)).status, 200);
+	assert.equal(
+		(await send("POST", `/plan/${D}/spend`, { title: "Lunch", expected: 2500 }))
+			.status,
+		200,
+	);
+	assert.equal(
+		(
+			await send("POST", `/plan/${D}/suggestion`, {
+				id: "add:pack_lunch",
+				answer: "skipped",
+			})
+		).status,
+		200,
+	);
+	assert.deepEqual(planCalls, [
+		["read", "a", D],
+		["set", "a", D],
+		["setItem", "a", D, "event:x", 5000],
+		["setItem", "a", D, "i1", null],
+		["removeItem", "a", D, "i1"],
+		["addSpend", "a", D, { title: "Lunch", expected: 2500 }],
+		["answer", "a", D, { id: "add:pack_lunch", answer: "skipped" }],
+	]);
+});
+
+test("plan routes: signed out 401, bad input 400, plan errors keep their status", async () => {
+	planCalls.length = 0;
+	assert.equal(
+		(await send("GET", "/plan/2026-12-08", undefined, "")).status,
+		401,
+	);
+	assert.equal((await send("GET", "/plan/tomorrow")).status, 400);
+	assert.equal((await send("POST", "/plan/2026-12-08", { x: 1 })).status, 400);
+	assert.equal(
+		(await send("PATCH", "/plan/2026-12-08/items/i1", { expected: -1 })).status,
+		400,
+	);
+	assert.equal(
+		(await send("POST", "/plan/2026-12-08/spend", { title: "", expected: 1 }))
+			.status,
+		400,
+	);
+	assert.equal(
+		(
+			await send("POST", "/plan/2026-12-08/suggestion", {
+				id: "x",
+				answer: "maybe",
+			})
+		).status,
+		400,
+	);
+	assert.equal(planCalls.length, 0);
+	const far = await send("GET", "/plan/2026-12-31");
+	assert.equal(far.status, 400);
+	assert.deepEqual(await far.json(), { error: "Too far ahead." });
 });

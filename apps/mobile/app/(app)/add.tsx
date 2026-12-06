@@ -1,4 +1,5 @@
 import { CHECKIN_FEEL_LABELS } from "@moosa/shared";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet } from "react-native";
 import Animated from "react-native-reanimated";
@@ -6,6 +7,7 @@ import { DayCheckIn } from "@/components/add/DayCheckIn";
 import { PurchaseForm } from "@/components/add/PurchaseForm";
 import { StepHeader } from "@/components/add/StepHeader";
 import { SheetNote } from "@/components/connections/Sheet";
+import { EventForm } from "@/components/days/EventForm";
 import { GlassSheet, Group, GroupRow, Loading } from "@/components/ui";
 import { addCopy } from "@/lib/add";
 import { useCheckin } from "@/lib/checkin";
@@ -14,14 +16,22 @@ import { openMoosa } from "@/lib/moosa-context";
 import { fadeIn } from "@/lib/motion";
 import { space } from "@/lib/theme";
 
-type Step = "menu" | "purchase" | "day";
+type Step = "menu" | "purchase" | "day" | "event";
+
+const STEPS: readonly Step[] = ["menu", "purchase", "day", "event"];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // One place to add anything (#236), from the "+" in every tab's header:
-// a purchase the bank didn't send, how today is going, or anything else,
-// which goes to Moosa. The three choices first; the one you pick takes
-// the sheet's place, with a way back.
+// a purchase the bank didn't send, an event (one Moosa didn't see, or one
+// you are planning, #268), how today is going, or anything else, which goes
+// to Moosa. The choices first; the one you pick takes the sheet's place,
+// with a way back. Your days opens it on a day (`date`) and a step.
 export default function AddScreen() {
-	const [step, setStep] = useState<Step>("menu");
+	const params = useLocalSearchParams<{ date?: string; step?: string }>();
+	const day = params.date && DATE.test(params.date) ? params.date : null;
+	const [step, setStep] = useState<Step>(() =>
+		STEPS.includes(params.step as Step) ? (params.step as Step) : "menu",
+	);
 	// The day the check-in is about, fixed while the sheet is open.
 	const [today] = useState(() => localDate(new Date()));
 	const checkin = useCheckin(today);
@@ -31,6 +41,8 @@ export default function AddScreen() {
 	const header =
 		step === "purchase" ? (
 			<StepHeader title={addCopy.purchase} onBack={back} />
+		) : step === "event" ? (
+			<StepHeader title={addCopy.event} onBack={back} />
 		) : step === "day" ? (
 			<StepHeader title={addCopy.dayTitle} onBack={back} />
 		) : (
@@ -48,6 +60,13 @@ export default function AddScreen() {
 								title={addCopy.purchase}
 								detail={addCopy.purchaseDetail}
 								onPress={() => setStep("purchase")}
+								chevron
+							/>
+							<GroupRow
+								tile={{ name: "calendar" }}
+								title={addCopy.event}
+								detail={addCopy.eventDetail}
+								onPress={() => setStep("event")}
 								chevron
 							/>
 							<GroupRow
@@ -73,7 +92,9 @@ export default function AddScreen() {
 							/>
 						</Group>
 					) : step === "purchase" ? (
-						<PurchaseForm onDone={() => close()} />
+						<PurchaseForm date={day} onDone={() => close()} />
+					) : step === "event" ? (
+						<EventForm date={day} onDone={() => close()} />
 					) : checkin.data ? (
 						<DayCheckIn date={today} saved={saved} onDone={() => close()} />
 					) : checkin.isError ? (

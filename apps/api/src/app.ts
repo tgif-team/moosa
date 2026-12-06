@@ -5,10 +5,13 @@ import { dotwire } from "./dotwire";
 import { refreshBankOnOpen } from "./lib/bank/refresh";
 import { account } from "./routes/account";
 import { bank } from "./routes/bank";
+import { breakdown } from "./routes/breakdown";
 import { calendar } from "./routes/calendar";
 import { chat } from "./routes/chat";
 import { checkin } from "./routes/checkin";
+import { commitments } from "./routes/commitments";
 import { days } from "./routes/days";
+import { daysLearn } from "./routes/days-learn";
 import { deck } from "./routes/deck";
 import { demo } from "./routes/demo";
 import { goals } from "./routes/goals";
@@ -19,8 +22,10 @@ import { money } from "./routes/money";
 import { moosaLine } from "./routes/moosa-line";
 import { moosaSuggestions } from "./routes/moosa-suggestions";
 import { moospause } from "./routes/moospause";
+import { nudges } from "./routes/nudges";
 import { onboarding } from "./routes/onboarding";
 import { moosaOpen } from "./routes/open";
+import { moosaOptions } from "./routes/options";
 import { patterns } from "./routes/patterns";
 import { period } from "./routes/period";
 import { profile } from "./routes/profile";
@@ -41,9 +46,12 @@ export const app = new Hono()
 	.route("/account", account)
 	.route("/calendar", calendar)
 	.route("/bank", bank)
+	.route("/breakdown", breakdown)
 	.route("/chat", chat)
 	.route("/checkin", checkin)
+	.route("/commitments", commitments)
 	.route("/days", days)
+	.route("/days", daysLearn)
 	.route("/deck", deck)
 	.route("/demo", demo)
 	.route("/goals", goals)
@@ -55,7 +63,9 @@ export const app = new Hono()
 	.route("/moosa", moosaOpen)
 	.route("/moosa-line", moosaLine)
 	.route("/moosa", moosaSuggestions)
+	.route("/moosa", moosaOptions)
 	.route("/money", money)
+	.route("/nudges", nudges)
 	.route("/patterns", patterns)
 	.route("/period", period)
 	.route("/profile", profile)

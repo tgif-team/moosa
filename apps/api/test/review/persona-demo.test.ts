@@ -71,7 +71,8 @@ const reasonOf = (r: Awaited<ReturnType<typeof review>>, key: string) =>
 
 test("demo: yesterday (Sat 5 Dec) is red, with the delivery over the weekly limit", async () => {
 	const r = await review("2026-12-05");
-	assert.equal(r.score, 35);
+	// 34 since #272 moved the one non-fast-food Tuesday to the oldest week.
+	assert.equal(r.score, 34);
 	assert.equal(r.tier?.key, "red");
 	assert.match(
 		reasonOf(r, "goals"),
@@ -85,6 +86,6 @@ test("demo: the demanding Monday (30 Nov) softens the delivery after it", async 
 	const r = await review("2026-11-30");
 	assert.equal(
 		reasonOf(r, "conscious_choices"),
-		"Unplanned food delivery (4 600 Ft) against a goal, softened for a demanding day: Booked until 19:30, 6½ hours later than you usually finish; 8 hours booked, more than on 4 of your last 4 Mondays (usually 3 hours)",
+		"Unplanned food delivery at Foodora (4 600 Ft) against a goal, softened for a demanding day: Booked until 19:30, 6½ hours later than you usually finish; 8 hours booked, more than on 4 of your last 4 Mondays (usually 3 hours)",
 	);
 });

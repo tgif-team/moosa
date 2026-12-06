@@ -1,5 +1,6 @@
 import { StyleSheet, Switch, View } from "react-native";
 import { Group, GroupRow, Text } from "@/components/ui";
+import { KEPT_LINE } from "@/lib/conversation-list";
 import { useLocationSwitch } from "@/lib/location";
 import { locationCopy, locationSwitchNote } from "@/lib/location-core";
 import { usePrivacySettings, useSavePrivacySettings } from "@/lib/settings";
@@ -54,6 +55,15 @@ export function PrivacyGroup() {
 				note={calendarSwitchNote(calendarOn)}
 			/>
 			<LocationBlock />
+			<View style={styles.block}>
+				<Text variant="amount" style={styles.label}>
+					Moosa conversations
+				</Text>
+				<Text variant="label">
+					{KEPT_LINE} Older ones are deleted on their own; you can also swipe
+					one away in Moosa's list.
+				</Text>
+			</View>
 			{save.isError ? (
 				<View style={styles.block}>
 					<Text variant="label" tone="danger" accessibilityRole="alert">
@@ -89,7 +99,7 @@ function LocationBlock() {
 	);
 }
 
-function SwitchBlock({
+export function SwitchBlock({
 	label,
 	value,
 	onChange,
@@ -100,7 +110,7 @@ function SwitchBlock({
 	value: boolean;
 	onChange: (next: boolean) => void;
 	what: string;
-	note: string;
+	note?: string;
 }) {
 	return (
 		<View style={styles.block}>
@@ -117,7 +127,7 @@ function SwitchBlock({
 				/>
 			</View>
 			<Text variant="label">{what}</Text>
-			<Text variant="label">{note}</Text>
+			{note ? <Text variant="label">{note}</Text> : null}
 		</View>
 	);
 }

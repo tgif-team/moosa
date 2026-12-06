@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { tap } from "@/lib/haptics";
+import { settled, tap } from "@/lib/haptics";
 import {
 	currentViewing,
 	type MoosaScreen,
@@ -23,20 +23,35 @@ export function MoosaButton({
 }: {
 	tab?: { viewing: MoosaViewing; accepts: MoosaScreen[] };
 }) {
+	const open = (fresh: boolean) => {
+		const now = currentViewing();
+		if (!tab) openMoosa(undefined, undefined, fresh);
+		else
+			openMoosa(
+				now && tab.accepts.includes(now.screen) ? now : tab.viewing,
+				undefined,
+				fresh,
+			);
+	};
 	return (
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel="Ask Moosa"
-			accessibilityHint="Opens Moosa about what's on this screen"
+			accessibilityHint="Opens Moosa about what's on this screen. Touch and hold for a new conversation."
+			accessibilityActions={[{ name: "longpress", label: "New conversation" }]}
+			onAccessibilityAction={(e) => {
+				if (e.nativeEvent.actionName === "longpress") open(true);
+			}}
 			onPress={() => {
 				tap();
-				const now = currentViewing();
-				if (!tab) openMoosa();
-				else
-					openMoosa(
-						now && tab.accepts.includes(now.screen) ? now : tab.viewing,
-					);
+				open(false);
 			}}
+			// #263: touch and hold starts a new conversation about this screen.
+			onLongPress={() => {
+				settled();
+				open(true);
+			}}
+			delayLongPress={350}
 			style={({ pressed }) => [styles.button, pressed && styles.pressed]}
 		>
 			<Icon name="sparkles" size={24} weight="semibold" color={colors.text} />

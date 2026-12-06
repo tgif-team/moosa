@@ -20,6 +20,7 @@ import {
 } from "./bank/client";
 import { deleteConnection } from "./bank/store";
 import { clearRoom } from "./chat-clear";
+import { conversationRooms } from "./conversations/store";
 import { type PendingDeletion, pendingDeletion } from "./pending-deletion";
 
 export {
@@ -166,7 +167,9 @@ async function clearChat(chat: ChatEraser, me: string, erasing: boolean) {
 	// Already erasing (a repeat): the rooms were cleared before it started,
 	// and the chat service now refuses to add the user back to read them.
 	if (!erasing) {
-		for (const room of [inboxRoomId(me), goalRoomId(me)]) {
+		// #263: every Moosa conversation room too.
+		const conversations = await conversationRooms(me);
+		for (const room of [inboxRoomId(me), goalRoomId(me), ...conversations]) {
 			try {
 				// A user who never opened a chat has no room to read yet.
 				await chat.addRoomMembers(room, [me]);
