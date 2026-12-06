@@ -108,21 +108,18 @@ export default function Today() {
 	const task = useTask(day, today);
 
 	// #315: the first open of the day starts with the morning flow, once
-	// yesterday's review is there. Finished or skipped, it waits for tomorrow.
+	// yesterday's review is there. Opening it marks the day as seen, so it
+	// shows once a day however it ends (a demo reset clears the mark).
 	const router = useRouter();
-	const { done } = useDailyStart();
+	const { done, markDone } = useDailyStart();
 	const yesterdayReady =
 		dayFrom(query.data, dateOf("Yesterday", today)) !== undefined;
-	const opened = useRef<string | null>(null);
-	// A demo reset forgets the day: the flow may open again in this session.
-	if (done === null && opened.current !== null) opened.current = null;
 	useFocusEffect(
 		useCallback(() => {
-			if (opened.current === today) return;
 			if (!startDue({ done, today, ready: yesterdayReady })) return;
-			opened.current = today;
+			markDone(today);
 			router.push("/start");
-		}, [done, today, yesterdayReady, router]),
+		}, [done, today, yesterdayReady, markDone, router]),
 	);
 
 	return (

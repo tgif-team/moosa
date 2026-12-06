@@ -20,7 +20,7 @@ export type StartStep = (typeof START_STEPS)[number];
 /**
  * Whether the flow opens now: once per calendar day, the first time Today
  * is opened, once yesterday's review is there. `done` is the last date the
- * flow was finished or skipped on this phone: `undefined` while the phone
+ * flow was opened on this phone: `undefined` while the phone
  * has not answered yet (then nothing is decided), `null` for never.
  */
 export function startDue(input: {

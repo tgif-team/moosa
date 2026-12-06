@@ -53,7 +53,7 @@ const ASK_MAX = 3;
  * The daily start (#315): the first open of the day, one thing per screen.
  * Yesterday (the score counting up, one sentence, what moved it), then what
  * only you can fill in, then the one thing for today. "Skip" on every step;
- * finished or skipped, it doesn't come back until tomorrow. `step=fill`
+ * once opened, it doesn't come back until tomorrow (Today marks the day). `step=fill`
  * opens it on the filling-in, from Today's "things left for yesterday" row.
  */
 export default function Start() {

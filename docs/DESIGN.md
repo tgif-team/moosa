@@ -145,7 +145,7 @@ The first open of each calendar day plays a short flow over Today (`app/(app)/st
 2. **Fill in yesterday**: the purchases still waiting (at most 3, one at a time, the deck's `QuestionCard`, a tap on an answer saves it), a "Yesterday 35 → 38" pill when an answer moves the score, then **How did the day feel?**: five round taps, one tap saves, "+ Add a word or a line" opens the tags and the line. Left out when there is nothing to fill in.
 3. **Your Sunday** (today): Moosa's step card ("I'll try it" / "Not for me") and two figures, safe to spend today and the goal's room today. **Start my day** closes it.
 
-Finished or skipped, it waits for tomorrow (the date is kept on the phone, `lib/daily-start-store.ts`; the demo reset clears it). A skipped flow leaves one slim row on Today, "2 things left for yesterday", that opens it on step 2.
+Once opened, it waits for tomorrow, however it ends (the date is kept on the phone, `lib/daily-start-store.ts`; the demo reset clears it). A skipped or abandoned flow leaves one slim row on Today, "2 things left for yesterday", that opens it on step 2.
 
 ## The score sheet (#266, #315)
 

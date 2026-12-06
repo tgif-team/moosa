@@ -3,7 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { useCallback } from "react";
 import { authClient } from "./auth-client";
 
-// The last day the daily start (#315) was finished or skipped on this phone.
+// The last day the daily start (#315) was opened on this phone.
 // Same pattern as reveal-store: every call swallows errors, because losing
 // the date only means the flow shows once more.
 
