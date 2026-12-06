@@ -21,10 +21,15 @@ import {
 import { Hono, type MiddlewareHandler } from "hono";
 import { auth } from "../auth";
 import { keyOf } from "../lib/categorise/names";
-import { sharedAnswers } from "../lib/categorise/shared";
+import {
+	SHARED_CONFIDENCE,
+	sharedAnswers,
+	sharedDetails,
+} from "../lib/categorise/shared";
 import { buildContext } from "../lib/context";
 import { dateOnlyIds } from "../lib/date-only";
 import { sharesOf, yourPart } from "../lib/money/splits";
+import { labelsOf } from "../lib/money/store";
 import { refreshLater } from "../lib/moosa/refresh";
 import { speakLater } from "../lib/moosa/speak";
 import {
@@ -58,6 +63,23 @@ const toWire = (
 	source: row.source,
 	purpose: purposes.get(row.id) ?? null,
 });
+
+const isGuess = async (me: string, row: Row) => {
+	if (!row.category) return false;
+	const key = keyOf(row);
+	const [labels, shared] = await Promise.all([
+		labelsOf(me),
+		sharedDetails([key]),
+	]);
+	if ([...labels.values()].some((l) => l.key === key && l.category))
+		return false;
+	const cached = shared.get(key);
+	return (
+		cached !== undefined &&
+		cached.confidence < SHARED_CONFIDENCE &&
+		cached.category === row.category
+	);
+};
 
 async function purposesOf(me: string): Promise<Map<string, PaymentPurpose>> {
 	const rows = await db
@@ -132,20 +154,23 @@ export const transactions = new Hono()
 		const id = idSchema.safeParse(c.req.param("id")).data;
 		const row = rows.find((r) => r.id === id);
 		if (!row) return c.json({ error: "Transaction not found" }, 404);
-		const [events, workouts, purchaseContext, purposes] = await Promise.all([
-			db.query.calendarEvents.findMany({
-				where: (e, { eq }) => eq(e.userId, me),
-			}),
-			db.query.workouts.findMany({
-				where: (w, { eq }) => eq(w.userId, me),
-			}),
-			getPurchaseContext(row.id),
-			purposesOf(me),
-		]);
+		const [events, workouts, purchaseContext, purposes, guessed] =
+			await Promise.all([
+				db.query.calendarEvents.findMany({
+					where: (e, { eq }) => eq(e.userId, me),
+				}),
+				db.query.workouts.findMany({
+					where: (w, { eq }) => eq(w.userId, me),
+				}),
+				getPurchaseContext(row.id),
+				purposesOf(me),
+				isGuess(me, row).catch(() => false),
+			]);
 		const dateOnly = await dateOnlyIds(rows.map((r) => r.id));
 		const timed = rows.map((r) => ({ ...r, dateOnly: dateOnly.has(r.id) }));
 		return c.json({
 			...toWire(row, purposes),
+			guessed: guessed && !purposes.get(row.id)?.category,
 			context: buildContext({
 				transaction: { ...row, dateOnly: dateOnly.has(row.id) },
 				events,

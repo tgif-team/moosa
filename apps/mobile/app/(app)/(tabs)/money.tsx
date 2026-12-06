@@ -18,6 +18,7 @@ import {
 	Panels,
 } from "@/components/money/MoneyCards";
 import { MoneyHero, type UnitLabel } from "@/components/money/MoneyHero";
+import { TeachEntry } from "@/components/money/TeachEntry";
 import { RangePicker } from "@/components/period/RangePicker";
 import { Empty, ErrorState, ListScreen, Loading, Text } from "@/components/ui";
 import { useBalance } from "@/lib/balance";
@@ -219,6 +220,7 @@ export default function MoneyScreen() {
 					}}
 				/>
 			) : null}
+			<TeachEntry />
 			{balance.data ? (
 				<BalanceCheck
 					balance={balance.data}

@@ -19,6 +19,7 @@ import {
 	type PeriodUnit,
 	type PurchaseContextKind,
 } from "@moosa/shared";
+import { payerName } from "../categorise/names";
 import { fillSharedLater } from "../categorise/shared";
 import { FIXED_CATEGORIES, fold } from "../import/normalise";
 import { localDay, localTime } from "../import/values";
@@ -119,7 +120,7 @@ export async function loadTxs(
 					bank &&
 					(labels.has(`out|${key}`) ||
 						(r.source === "bank" &&
-							r.category === null &&
+							(r.category === null || r.category === "transfer") &&
 							looksLikePerson(name))),
 				key,
 				// #270: paid in cash, so it never moved the account.
@@ -129,14 +130,7 @@ export async function loadTxs(
 		.filter((t) => t.date >= from && t.date <= to);
 }
 
-/** "Payment From Nagy Anna" → "Nagy Anna": the statement's words, not the name. */
-export const payerName = (raw: string) =>
-	raw
-		.replace(
-			/^(?:payment|transfer|money|utalas)\s+(?:from|to|tol|fele)\s+/i,
-			"",
-		)
-		.trim() || raw;
+export { payerName };
 
 /** The same person's key on both sides: letters and digits, no accents. */
 export const nameKey = (name: string) => fold(name).replace(/[^a-z0-9]/g, "");
@@ -183,6 +177,7 @@ export async function loadSaid(
 		.select({
 			transactionId: purchaseContext.transactionId,
 			kind: purchaseContext.kind,
+			note: purchaseContext.note,
 		})
 		.from(purchaseContext)
 		.where(
@@ -191,7 +186,10 @@ export async function loadSaid(
 				inArray(purchaseContext.transactionId, ids),
 			),
 		);
-	return new Map(rows.map((r) => [r.transactionId, r.kind]));
+	// An emptied late answer (kept only for its settled score) is no answer.
+	return new Map(
+		rows.filter((r) => r.kind || r.note).map((r) => [r.transactionId, r.kind]),
+	);
 }
 
 /** Purchase id → the pattern it is evidence of ("long Tuesdays"). */

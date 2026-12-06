@@ -1,4 +1,5 @@
 import {
+	boolean,
 	pgTable,
 	primaryKey,
 	real,
@@ -13,6 +14,9 @@ export const merchantAnswers = pgTable("merchant_answers", {
 	key: text("key").primaryKey(),
 	category: text("category"),
 	confidence: real("confidence").notNull(),
+	name: text("name"),
+	kind: text("kind"),
+	person: boolean("person").notNull().default(false),
 	decidedAt: timestamp("decided_at", { withTimezone: true })
 		.notNull()
 		.defaultNow(),

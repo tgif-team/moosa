@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Alert } from "react-native";
 import { GOAL_QUESTION, GoalWords } from "@/components/onboarding/GoalWords";
 import { StepScreen } from "@/components/onboarding/StepScreen";
-import { authClient } from "@/lib/auth-client";
 import { onboardingApi } from "@/lib/onboarding/api";
 import { addChipWords, presetFor } from "@/lib/onboarding/chip-input";
 import {
@@ -20,6 +19,7 @@ import {
 	pickChip,
 } from "@/lib/onboarding/goals";
 import { useOnboarding, useStep } from "@/lib/onboarding/store";
+import { signOut as leave } from "@/lib/sign-out";
 
 const NOTHING_YET = "Pick one above, or say it in your own words.";
 
@@ -32,7 +32,7 @@ const signOut = {
 				text: "Sign out",
 				style: "destructive",
 				onPress: () => {
-					void authClient.signOut().catch(() => {});
+					void leave();
 				},
 			},
 		]);

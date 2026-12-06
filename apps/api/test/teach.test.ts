@@ -51,6 +51,17 @@ test("subjectOf tells people from shops", () => {
 	assert.equal(subjectOf("Kovács Anna"), "person");
 	assert.equal(subjectOf("Tesco"), "shop");
 	assert.equal(subjectOf("Burger King Kft"), "shop");
+	assert.equal(subjectOf("Transfer to Kovács Anna"), "person");
+	assert.equal(
+		subjectOf("Marci", {
+			category: null,
+			confidence: 0,
+			name: null,
+			kind: null,
+			person: true,
+		}),
+		"person",
+	);
 });
 
 test("choicesFor depends on direction and subject", () => {

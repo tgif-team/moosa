@@ -1,6 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { idSchema, putPurchaseContextSchema } from "@moosa/shared";
 import { Hono, type MiddlewareHandler } from "hono";
+import { z } from "zod";
 import { auth } from "../auth";
 import {
 	type ContextDeps,
@@ -76,16 +77,25 @@ export function purchaseContextRouter(deps: PurchaseContextRouteDeps = {}) {
 				return c.json({ context: result.context, ...day }, 200);
 			},
 		)
-		.delete("/:id/context", async (c) => {
-			const result = await deletePurchaseContext(
-				c.get("userId"),
-				c.req.param("id"),
-				deps,
-			);
-			if (!result.ok) return c.json({ error: result.error }, result.status);
-			const day = await dayAfterAnswer(c.get("userId"), result.date, now());
-			return c.json({ context: null, ...day }, 200);
-		});
+		.delete(
+			"/:id/context",
+			// #265: the deck's Undo removes a late answer at any age.
+			zValidator("query", z.object({ source: z.literal("later").optional() })),
+			async (c) => {
+				const result = await deletePurchaseContext(
+					c.get("userId"),
+					c.req.param("id"),
+					{
+						...deps,
+						source: c.req.valid("query").source,
+					},
+				);
+				if (!result.ok) return c.json({ error: result.error }, result.status);
+				const day = await dayAfterAnswer(c.get("userId"), result.date, now());
+				// A kept (emptied) late row still reads as no answer to the phone.
+				return c.json({ context: null, ...day }, 200);
+			},
+		);
 }
 
 export const purchaseContextRoutes = purchaseContextRouter();

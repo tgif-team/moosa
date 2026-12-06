@@ -128,6 +128,24 @@ test("a new day or new data makes the result stale; row order does not", async (
 	);
 });
 
+test("the fingerprint ignores the saving window, which is not a list", () => {
+	const print = fingerprint(emptyRaw(), "2026-12-05");
+	assert.equal(
+		fingerprint({ ...emptyRaw(), saving: null }, "2026-12-05"),
+		print,
+	);
+	assert.equal(
+		fingerprint(
+			{
+				...emptyRaw(),
+				saving: { moves: [], goalOf: new Map(), startOf: new Map() },
+			},
+			"2026-12-05",
+		),
+		print,
+	);
+});
+
 test("an empty, learning result", async () => {
 	const { state, service } = setup();
 	state.detection = { patterns: [], learning: true };

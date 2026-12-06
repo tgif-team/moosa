@@ -505,6 +505,16 @@ describe("de-duplication", () => {
 		assert.equal(r.duplicates, 1);
 	});
 
+	test("a stored row renamed later still catches the same purchase", () => {
+		const raw = "ODDSHOP XYZ BT";
+		const again = cand({ merchantRaw: raw, merchantName: "Oddshop XYZ BT" });
+		const r = dedupe(
+			[again],
+			[stored({ merchantRaw: raw, merchantName: "Odd Shop" })],
+		);
+		assert.equal(r.duplicates, 1);
+	});
+
 	test("date-only rows compare by day", () => {
 		const r = dedupe(
 			[cand({ dateOnly: true, occurredAt: at("2026-11-03T11:00:00Z") })],

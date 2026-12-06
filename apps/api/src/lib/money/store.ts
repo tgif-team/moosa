@@ -30,13 +30,17 @@ import { ownCategoryIds, restoreOrigins, saveOrigins } from "./origins";
 import { detectStreams } from "./recurring";
 
 export const SNOOZE_DAYS = 3;
-const ASK_DAYS = 60;
+/** #265: the deck asks about anything unanswered from the last 90 days. */
+export const ASK_DAYS = 90;
 const DAY_MS = 86_400_000;
 
 type LabelRow = typeof counterpartyLabels.$inferSelect;
 type Labels = Map<string, LabelRow>;
 
 const labelId = (key: string, direction: Direction) => `${direction}|${key}`;
+
+const unsaid = (category: string | null) =>
+	category === null || category === "transfer";
 
 export { keyOf, looksLikePerson } from "../categorise/names";
 
@@ -59,7 +63,12 @@ export function maskPeople<
 		const answered = hidden.has(key);
 		const name = r.merchantName ?? r.merchantRaw;
 		if (isBusiness(r, answered)) return r;
-		if (!answered && !(r.category === null && looksLikePerson(name))) return r;
+		if (
+			!answered &&
+			r.category !== "transfer" &&
+			!(r.category === null && looksLikePerson(name))
+		)
+			return r;
 		const note = (r.id && own?.get(r.id)) || hidden.get(key);
 		const alias = note
 			? note
@@ -355,9 +364,10 @@ type Group = {
 	cents: number;
 	currency: string;
 	lastAt: Date;
+	payments: { at: Date; cents: number }[];
 };
 
-/** Pure: the people to ask about, biggest amount first. */
+/** Pure: the people to ask about, biggest amount first, each with its payments. */
 export function pickAsks(
 	rows: {
 		key: string;
@@ -384,6 +394,7 @@ export function pickAsks(
 		if (g) {
 			g.count++;
 			g.cents += cents;
+			g.payments.push({ at: r.occurredAt, cents });
 			if (r.occurredAt > g.lastAt) g.lastAt = r.occurredAt;
 		} else
 			groups.set(id, {
@@ -394,6 +405,7 @@ export function pickAsks(
 				cents,
 				currency: r.currency,
 				lastAt: r.occurredAt,
+				payments: [{ at: r.occurredAt, cents }],
 			});
 	}
 	const seen = new Set<string>();
@@ -416,6 +428,12 @@ export function pickAsks(
 			total: { amount: (g.cents / 100).toFixed(2), currency: g.currency },
 			lastAt: g.lastAt.toISOString(),
 			guess: null,
+			payments: g.payments
+				.sort((a, b) => b.at.getTime() - a.at.getTime())
+				.map((p) => ({
+					occurredAt: p.at.toISOString(),
+					amount: { amount: (p.cents / 100).toFixed(2), currency: g.currency },
+				})),
 		}));
 }
 
@@ -451,7 +469,7 @@ export async function asksFor(
 	const asks = pickAsks(
 		[
 			...out
-				.filter((r) => r.category === null)
+				.filter((r) => unsaid(r.category))
 				.map((r) => ({
 					key: keyOf(r),
 					direction: "out" as const,
@@ -487,7 +505,7 @@ function keyGuess(
 	name: string,
 ): CategoryGuess | null {
 	const rows = inputs.rows.filter(
-		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+		(r) => r.source === "bank" && keyOf(r) === key && unsaid(r.category),
 	);
 	const newest = rows[rows.length - 1];
 	if (!newest) return null;
@@ -557,13 +575,13 @@ export async function counterpartyOf(
 			unknown: false,
 			guess: null,
 		};
-	const unknown = row.category === null;
+	const unknown = unsaid(row.category);
 	const inputs = unknown
 		? await guessInputs(userId, new Date()).catch(() => null)
 		: null;
 	const self = inputs?.rows.find((r) => r.id === row.id);
 	const same = (inputs?.rows ?? []).filter(
-		(r) => r.source === "bank" && keyOf(r) === key && r.category === null,
+		(r) => r.source === "bank" && keyOf(r) === key && unsaid(r.category),
 	);
 	return {
 		key,

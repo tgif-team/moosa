@@ -52,6 +52,8 @@ test("the cost line is Péter's wording with the amount, and no guilt words", ()
 		assert.ok(!line.toLowerCase().includes(w), w);
 });
 
+const sent = async () => ({ sent: true as const, devices: 1 });
+
 const yes = {
 	potentiallyTrains: async () => true,
 	devices: async () => 1,
@@ -65,7 +67,7 @@ test("askUser pushes the question with the week, so the tap opens the sheet", as
 		...yes,
 		push: async (_u, p) => {
 			pushed.push(p);
-			return 1;
+			return { sent: true, devices: 1 };
 		},
 	});
 	assert.deepEqual(r, { asked: true, week: "2026-11-30", devices: 1 });
@@ -80,7 +82,7 @@ test("askUser asks nobody without a membership, without push, past the nudge lim
 	let pushes = 0;
 	const push = async () => {
 		pushes++;
-		return 1;
+		return { sent: true as const, devices: 1 };
 	};
 	const reason = async (deps: Parameters<typeof askUser>[2]) => {
 		const r = await askUser("u", SUNDAY_1915, { ...yes, push, ...deps });
@@ -94,6 +96,28 @@ test("askUser asks nobody without a membership, without push, past the nudge lim
 	assert.equal(await reason({ nudgesToday: async () => 2 }), "daily_limit");
 	assert.equal(await reason({ claim: async () => false }), "already_asked");
 	assert.equal(pushes, 0);
+});
+
+test("askUser keeps the week unclaimed in quiet hours, and reports what notify refused", async () => {
+	let claims = 0;
+	const claim = async () => {
+		claims++;
+		return true;
+	};
+	// 22:15 in Budapest: still inside the ask window.
+	const late = await askUser("u", new Date("2026-12-06T21:15:00Z"), {
+		...yes,
+		claim,
+		push: sent,
+	});
+	assert.deepEqual(late, { asked: false, week: "2026-11-30", reason: "quiet" });
+	assert.equal(claims, 0);
+	const off = await askUser("u", SUNDAY_1915, {
+		...yes,
+		claim,
+		push: async () => ({ sent: false, reason: "off" }),
+	});
+	assert.deepEqual(off, { asked: false, week: "2026-11-30", reason: "off" });
 });
 
 test("gymTick does nothing outside Sunday evening", async () => {
@@ -116,7 +140,7 @@ test("gymTick asks each user, and one failing user does not stop the rest", asyn
 			if (u === "a") throw new Error("db");
 			return true;
 		},
-		push: async () => 1,
+		push: sent,
 	});
 	assert.deepEqual(r, [{ asked: true, week: "2026-11-30", devices: 1 }]);
 });

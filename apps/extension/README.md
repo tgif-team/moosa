@@ -105,7 +105,9 @@ No `tabs`, `history`, `cookies`, `webRequest` or `scripting` permission.
 pnpm --filter @moosa/extension test:e2e        # HEADED=1 to watch
 ```
 
-Builds `dist-test/` (identical to `dist/` except the overlay's shadow root is `open` so Playwright can reach it; the real build uses a `closed` one) and runs 42 checks in real Chromium against the demo shop and a recording fake API: trigger/no-trigger per stage, breathing lock, reason required, Continue replay (form submit, JS button, link), cooldown, Leave it / Esc, non-shop page, API down and API slow fallbacks, payload shape, focus trap, reduced motion, 360 px viewport, switched-off state, settings page. It also regenerates the screenshots in `docs/screenshots/`.
+Needs Playwright's Chromium once per machine: `pnpm --filter @moosa/extension exec playwright install chromium` (without it the run fails with "Executable doesn't exist … chromium-…"), or point `CHROME_PATH` at an installed Chrome. The fake shop and fake APIs listen on free ports picked at start, so it runs alongside a `fixtures` server or another checkout's e2e.
+
+Builds `dist-test/` (identical to `dist/` except the overlay's shadow root is `open` so Playwright can reach it; the real build uses a `closed` one) and runs 44 checks in real Chromium against the demo shop and a recording fake API: trigger/no-trigger per stage, breathing lock, reason required, Continue replay (form submit, JS button, link), cooldown, Leave it / Esc, non-shop page, API down and API slow fallbacks, payload shape, focus trap, reduced motion, 360 px viewport, switched-off state, settings page. It also regenerates the screenshots in `docs/screenshots/`.
 
 ## Tested on real shops
 
