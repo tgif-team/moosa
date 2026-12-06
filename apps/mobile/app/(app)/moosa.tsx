@@ -1,7 +1,9 @@
 import { useRoom } from "@dotwire/react";
 import {
 	askEnvelope,
+	type CreateGoal,
 	categoryWords,
+	confirmMessage,
 	MOOSA_QUESTION_MAX,
 	type MoosaActionType,
 	parseMoosaCard,
@@ -22,6 +24,11 @@ import { ActionCard } from "@/components/moosa/ActionCard";
 import { ChatBubble } from "@/components/moosa/ChatBubble";
 import { ChatComposer } from "@/components/moosa/ChatComposer";
 import { StarterChip } from "@/components/moosa/StarterChip";
+import {
+	useFieldScroller,
+	useKeyboardHeight,
+} from "@/components/onboarding/keyboard";
+import { ScrollIntoViewContext } from "@/components/onboarding/ScrollContext";
 import { Button, GlassSheet, Icon, Loading, Text } from "@/components/ui";
 import { useFreshAfter } from "@/components/ui/RevealText";
 import { authClient } from "@/lib/auth-client";
@@ -43,6 +50,7 @@ import {
 } from "@/lib/inbox";
 import { useClearInbox, useInboxId } from "@/lib/moosa";
 import { type MoosaViewing, viewingFrom } from "@/lib/moosa-context";
+import { draftGoal, sentGoal } from "@/lib/moosa-goal-edit";
 import { firstName, greeting, startersFor } from "@/lib/moosa-suggestions";
 import { patternsKey } from "@/lib/patterns-data";
 import { dayFrom, reviewKey, useReviewToday } from "@/lib/review";
@@ -125,7 +133,9 @@ function Thread({
 	);
 	const separators = useMemo(() => separatorKeys(items), [items]);
 	const [ackSeq, setAckSeq] = useState<number | null>(null);
-	const scroller = useRef<ElementRef<typeof ScrollView>>(null);
+	// A goal card being edited keeps its focused field above the keyboard.
+	const fields = useFieldScroller(useKeyboardHeight());
+	const scroller = fields.ref;
 	const sending = useRef(false);
 	const loading = useRef(false);
 	const tried = useRef<{ seq: number; at: number } | null>(null);
@@ -198,13 +208,14 @@ function Thread({
 		seq: number,
 		results: number,
 		action: MoosaActionType,
+		goal?: CreateGoal,
 	) {
 		onSending(false, false);
 		setBusy((cur) => new Map(cur).set(seq, results));
 		setTimeout(() => releaseBusy(seq), BUSY_MS);
 		try {
-			await send(JSON.stringify({ type: "confirm", seq }), {
-				idempotencyKey: confirmKey(seq, results),
+			await send(confirmMessage(seq, goal), {
+				idempotencyKey: confirmKey(seq, results, goal),
 			});
 			// The query client outlives this layer, so closing it before the
 			// result arrives still refreshes goals and patterns.
@@ -257,111 +268,122 @@ function Thread({
 	};
 
 	return (
-		<ScrollView
-			ref={scroller}
-			style={styles.fill}
-			contentContainerStyle={styles.list}
-			maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-			keyboardShouldPersistTaps="handled"
-			keyboardDismissMode="interactive"
-			showsVerticalScrollIndicator={false}
-			scrollEventThrottle={16}
-			onScroll={(e) => {
-				const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-				// Reading back up holds the view; reaching the end lets it follow.
-				held.current =
-					contentOffset.y + layoutMeasurement.height <
-					contentSize.height - LOAD_OLDER_PX;
-				if (contentOffset.y < LOAD_OLDER_PX) older();
-			}}
-			onLayout={() => follow(false)}
-			onContentSizeChange={() => {
-				const last = items[items.length - 1]?.seq ?? null;
-				if (last !== bottom.current) held.current = false;
-				const animated = bottom.current !== null;
-				bottom.current = last;
-				follow(animated);
-			}}
-		>
-			{hasMore && stuck !== null && stuck === oldest ? (
-				<Text variant="label" tone="onDarkMuted" style={styles.separator}>
-					Couldn't load earlier messages. Scroll up to try again.
-				</Text>
-			) : null}
-			{connecting ? (
-				<Loading delay={400} />
-			) : items.length === 0 ? (
-				<ChatBubble from="moosa" text={greeting(name)}>
-					<View style={styles.starters}>
-						{starters.map((s) => (
-							<StarterChip key={s} label={s} onPress={() => submit(s)} />
-						))}
-					</View>
-				</ChatBubble>
-			) : (
-				items.map((item) => {
-					const card = item.card;
-					return (
-						<Fragment key={item.key}>
-							{item.time && separators.has(item.key) ? (
-								<Text
-									variant="label"
-									tone="onDarkMuted"
-									style={styles.separator}
-								>
-									{separatorLabel(item.time, now)}
-								</Text>
-							) : null}
-							<ChatBubble
-								from={item.from === "me" ? "you" : "moosa"}
-								text={item.body}
-								reveal={item.seq > fresh}
-							>
-								{item.from === "me" && item.viewing ? (
-									<Text variant="label" tone="onDarkMuted">
-										About {item.viewing}
+		<ScrollIntoViewContext.Provider value={fields.scrollIntoView}>
+			<ScrollView
+				ref={scroller}
+				style={styles.fill}
+				contentContainerStyle={styles.list}
+				maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+				keyboardShouldPersistTaps="handled"
+				keyboardDismissMode="interactive"
+				showsVerticalScrollIndicator={false}
+				scrollEventThrottle={16}
+				onScroll={(e) => {
+					fields.props.onScroll(e);
+					const { contentOffset, contentSize, layoutMeasurement } =
+						e.nativeEvent;
+					// Reading back up holds the view; reaching the end lets it follow.
+					held.current =
+						contentOffset.y + layoutMeasurement.height <
+						contentSize.height - LOAD_OLDER_PX;
+					if (contentOffset.y < LOAD_OLDER_PX) older();
+				}}
+				onLayout={(e) => {
+					follow(false);
+					fields.props.onLayout(e);
+				}}
+				onContentSizeChange={() => {
+					fields.props.onContentSizeChange();
+					const last = items[items.length - 1]?.seq ?? null;
+					if (last !== bottom.current) held.current = false;
+					const animated = bottom.current !== null;
+					bottom.current = last;
+					follow(animated);
+				}}
+			>
+				{hasMore && stuck !== null && stuck === oldest ? (
+					<Text variant="label" tone="onDarkMuted" style={styles.separator}>
+						Couldn't load earlier messages. Scroll up to try again.
+					</Text>
+				) : null}
+				{connecting ? (
+					<Loading delay={400} />
+				) : items.length === 0 ? (
+					<ChatBubble from="moosa" text={greeting(name)}>
+						<View style={styles.starters}>
+							{starters.map((s) => (
+								<StarterChip key={s} label={s} onPress={() => submit(s)} />
+							))}
+						</View>
+					</ChatBubble>
+				) : (
+					items.map((item) => {
+						const card = item.card;
+						return (
+							<Fragment key={item.key}>
+								{item.time && separators.has(item.key) ? (
+									<Text
+										variant="label"
+										tone="onDarkMuted"
+										style={styles.separator}
+									>
+										{separatorLabel(item.time, now)}
 									</Text>
 								) : null}
-								{card ? (
-									<View style={styles.card}>
-										<ActionCard
-											title={card.title}
-											detail={card.detail}
-											confirm={card.confirm}
-											state={card.state}
-											busy={
-												busy.has(item.seq) &&
-												busy.get(item.seq) === card.results
-											}
-											onConfirm={() =>
-												confirm(item.seq, card.results, card.action)
-											}
-										/>
-									</View>
-								) : null}
-								{item === hint && hint.suggestions?.length ? (
-									<View style={styles.starters}>
-										{hint.suggestions.map((s) => (
-											<StarterChip
-												key={s}
-												label={s}
-												onPress={() => submit(s)}
+								<ChatBubble
+									from={item.from === "me" ? "you" : "moosa"}
+									text={item.body}
+									reveal={item.seq > fresh}
+								>
+									{item.from === "me" && item.viewing ? (
+										<Text variant="label" tone="onDarkMuted">
+											About {item.viewing}
+										</Text>
+									) : null}
+									{card ? (
+										<View style={styles.card}>
+											<ActionCard
+												title={card.title}
+												detail={card.detail}
+												confirm={card.confirm}
+												action={card.action}
+												goal={draftGoal(messages, item.seq)}
+												sent={sentGoal(messages, item.seq, userId)}
+												state={card.state}
+												busy={
+													busy.has(item.seq) &&
+													busy.get(item.seq) === card.results
+												}
+												onConfirm={(goal) =>
+													confirm(item.seq, card.results, card.action, goal)
+												}
 											/>
-										))}
-									</View>
-								) : null}
-								{item === hint &&
-								action &&
-								(action.kind !== "retry" || asked) ? (
-									<Button label={action.label} onPress={runAction} />
-								) : null}
-							</ChatBubble>
-						</Fragment>
-					);
-				})
-			)}
-			{typing ? <ChatBubble from="moosa" thinking /> : null}
-		</ScrollView>
+										</View>
+									) : null}
+									{item === hint && hint.suggestions?.length ? (
+										<View style={styles.starters}>
+											{hint.suggestions.map((s) => (
+												<StarterChip
+													key={s}
+													label={s}
+													onPress={() => submit(s)}
+												/>
+											))}
+										</View>
+									) : null}
+									{item === hint &&
+									action &&
+									(action.kind !== "retry" || asked) ? (
+										<Button label={action.label} onPress={runAction} />
+									) : null}
+								</ChatBubble>
+							</Fragment>
+						);
+					})
+				)}
+				{typing ? <ChatBubble from="moosa" thinking /> : null}
+			</ScrollView>
+		</ScrollIntoViewContext.Provider>
 	);
 }
 

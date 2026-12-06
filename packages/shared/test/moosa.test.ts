@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	askEnvelope,
+	confirmMessage,
 	demoNudgeSchema,
 	moosaAnswerSchema,
 	moosaMessageSchema,
@@ -157,4 +158,30 @@ test("an ask envelope round-trips, anything else is plain text", () => {
 			text: content,
 			viewing: null,
 		});
+});
+
+test("a confirm may carry the edited goal, and old confirms stay valid", () => {
+	const goal = {
+		type: "limit" as const,
+		originalWords: "less delivery",
+		subject: "delivery",
+		cap: { amount: "8000", currency: "HUF" },
+		period: "week" as const,
+	};
+	assert.equal(confirmMessage(8), '{"type":"confirm","seq":8}');
+	assert.equal(confirmMessage(8, null), '{"type":"confirm","seq":8}');
+	assert.deepEqual(parseMoosaCard(confirmMessage(8)), {
+		type: "confirm",
+		seq: 8,
+	});
+	assert.deepEqual(parseMoosaCard(confirmMessage(8, goal)), {
+		type: "confirm",
+		seq: 8,
+		goal,
+	});
+	// An unfinished goal is still a confirm: the server refuses it calmly
+	// instead of reading it as a question.
+	const half = parseMoosaCard('{"type":"confirm","seq":8,"goal":{"type":"x"}}');
+	assert.equal(half?.type, "confirm");
+	assert.deepEqual(half?.type === "confirm" && half.goal, { type: "x" });
 });

@@ -134,8 +134,42 @@ export function questionBefore(
 	return best?.body ?? null;
 }
 
-export function confirmKey(seq: number, results: number): string {
-	return `confirm:${seq}:${results}`;
+/**
+ * The idempotency key of a tap on a card: a new one after each result, and a
+ * different one when the user edited the goal, so an edited confirm after a
+ * failed plain one is never deduped.
+ */
+export function confirmKey(
+	seq: number,
+	results: number,
+	goal?: unknown,
+): string {
+	const key = `confirm:${seq}:${results}`;
+	return goal === undefined || goal === null ? key : `${key}:${goalHash(goal)}`;
+}
+
+/** A short hash of a value that ignores key order (FNV-1a, base 36). */
+export function goalHash(value: unknown): string {
+	const text = stable(value);
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	return (h >>> 0).toString(36);
+}
+
+function stable(value: unknown): string {
+	if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+	if (value && typeof value === "object")
+		return `{${Object.keys(value)
+			.sort()
+			.map(
+				(k) =>
+					`${JSON.stringify(k)}:${stable((value as Record<string, unknown>)[k])}`,
+			)
+			.join(",")}}`;
+	return JSON.stringify(value) ?? "null";
 }
 
 export function touchedBy(

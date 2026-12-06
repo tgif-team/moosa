@@ -9,13 +9,23 @@ const SIZE = 44;
 // drawn like the close button on the glass layers so every way out of a
 // screen sits in the same spot and looks the same. The swipe from the left
 // edge still works; this is the visible way.
-export function BackButton({ onDark = false }: { onDark?: boolean }) {
+export function BackButton({
+	onDark = false,
+	onPress,
+}: {
+	onDark?: boolean;
+	/** Where back goes, when it isn't simply the screen before (onboarding). */
+	onPress?: () => void;
+}) {
 	const router = useRouter();
 	return (
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel="Back"
-			onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+			onPress={
+				onPress ??
+				(() => (router.canGoBack() ? router.back() : router.replace("/")))
+			}
 			style={({ pressed }) => [
 				styles.button,
 				onDark ? styles.dark : styles.light,

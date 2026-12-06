@@ -1,34 +1,38 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 // What Moosa is told you were looking at when you opened it (#236). Each
 // screen names itself while it is focused; the Moosa button reads the newest
 // one and opens the sheet with it. Coming back to a screen focuses it again,
 // so the context always follows what is on screen.
 
-export type MoosaScreen =
-	| "today"
-	| "money"
-	| "goals"
-	| "days"
-	| "purchase"
-	| "pauses"
-	| "week"
-	| "day";
+import type { MoosaViewing } from "./moosa-viewing";
 
-export type MoosaViewing = {
-	screen: MoosaScreen;
-	/** The chip the user sees: "This week", "Lidl · 3 450 Ft". */
-	label: string;
-	transactionId?: string;
-	/** YYYY-MM-DD, for a day. */
-	date?: string;
-};
+export type { MoosaScreen, MoosaViewing } from "./moosa-viewing";
+export { viewingFrom } from "./moosa-viewing";
 
 let current: MoosaViewing | null = null;
+const listeners = new Set<() => void>();
 
 export function currentViewing(): MoosaViewing | null {
 	return current;
+}
+
+function setCurrent(next: MoosaViewing | null) {
+	if (JSON.stringify(next) === JSON.stringify(current)) return;
+	current = next;
+	for (const l of listeners) l();
+}
+
+/** The context on screen, re-rendering when it changes (the dock's line). */
+export function useCurrentViewing(): MoosaViewing | null {
+	return useSyncExternalStore(
+		(l) => {
+			listeners.add(l);
+			return () => listeners.delete(l);
+		},
+		() => current,
+	);
 }
 
 /** While this screen is focused, Moosa opens knowing it. */
@@ -36,7 +40,7 @@ export function useMoosaContext(viewing: MoosaViewing | null) {
 	const key = viewing ? JSON.stringify(viewing) : "";
 	useFocusEffect(
 		useCallback(() => {
-			current = key ? (JSON.parse(key) as MoosaViewing) : null;
+			setCurrent(key ? (JSON.parse(key) as MoosaViewing) : null);
 		}, [key]),
 	);
 }
@@ -48,41 +52,4 @@ export function openMoosa(viewing?: MoosaViewing | null, text?: string) {
 	if (about) params.about = JSON.stringify(about);
 	if (text) params.text = text;
 	router.push({ pathname: "/moosa", params });
-}
-
-const SCREENS: readonly string[] = [
-	"today",
-	"money",
-	"goals",
-	"days",
-	"purchase",
-	"pauses",
-	"week",
-	"day",
-];
-
-/** The `about` route param back to a context; anything malformed is none. */
-export function viewingFrom(param: string | string[] | undefined) {
-	if (typeof param !== "string") return null;
-	try {
-		const v = JSON.parse(param) as Partial<MoosaViewing>;
-		if (
-			typeof v.screen !== "string" ||
-			!SCREENS.includes(v.screen) ||
-			typeof v.label !== "string" ||
-			!v.label.trim()
-		)
-			return null;
-		return {
-			screen: v.screen as MoosaScreen,
-			label: v.label.trim().slice(0, 80),
-			...(typeof v.transactionId === "string" && {
-				transactionId: v.transactionId,
-			}),
-			...(typeof v.date === "string" &&
-				/^\d{4}-\d{2}-\d{2}$/.test(v.date) && { date: v.date }),
-		};
-	} catch {
-		return null;
-	}
 }

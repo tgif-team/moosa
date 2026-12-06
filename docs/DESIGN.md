@@ -8,7 +8,7 @@ Moosa's pitch is "money that fits your day, no guilt". The look has to feel calm
 
 ## Decisions
 
-- **Layout D, "night hero + light body".** Each main screen opens with a dark indigo hero: radial violet and indigo glows, a hint of peach, and grain. The hero is drawn in code, not baked: overlapping gradients on an ink-to-night base with a repeating grain tile, so it has no seams and keeps its shape at any height. Each glow is its own layer, and the layers slide over each other as the phone tilts (see Motion), so the gradient is never a still picture. The hero holds one dominant number. Below it, a light grey page with white rounded cards. A black pill tab bar floats at the bottom.
+- **Layout D, "night hero + light body".** Each main screen opens with a dark indigo hero: radial violet and indigo glows, a hint of peach, and grain. The hero is drawn in code, not baked: overlapping gradients on an ink-to-night base with a repeating grain tile, so it has no seams and keeps its shape at any height. Each glow is its own layer, and the layers slide over each other as the phone tilts (see Motion), so the gradient is never a still picture. The hero holds one dominant number. Below it, a light grey page with white rounded cards. At the bottom, a dock (#236, `docs/NAVIGATION.md`): the black pill tab bar and, to its right, the round Moosa button. The dock sits under the page, never over it.
 - **Logo: Spark M.** A sharp, uneven zigzag M, half lightning bolt and half spending chart, drawn from Máté's sketch. It's white on dark and ink on light. The app icon is a white Spark M on a violet-to-ink gradient. The wordmark is the Spark M followed by calm geometric "oosa".
 - **Score display.** The score is a big bold number with the unit in grey ("72 /100"), with a gradient bar under it (`ScoreBar`). The fill runs deep violet to lilac. It is an indicator, so there is no slider thumb. No ring and no dot rows.
 - **Styling: plain React Native `StyleSheet`.** No NativeWind and no Tamagui. Styles come from one shared place, and each screen's own styling stays minimal (see Architecture).
@@ -78,7 +78,7 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 
 - Spacing scale: 4, 8, 12, 16, 20, 24, 32, 48. Screen side padding is 18; the gap between list rows is 6.
 - Radii: `sm` 10, `md` 18 (cards, rows), `lg` 30 (bottom of the hero), `pill` 999 (buttons, tabs, tags).
-- No shadows on cards; separation comes from white on `bg`. Only the floating tab bar gets a soft shadow.
+- No shadows on cards; separation comes from white on `bg`. Only the tab bar and the Moosa button get a soft shadow.
 
 ## Architecture: shared styles, minimal per-screen styling
 
@@ -103,11 +103,13 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | `ListRow` | Label, amount with faint "Ft", and a trailing `Tag` or chevron |
 | `PressScale` | A `Pressable` whose whole surface sinks to 0.97 under a finger and comes back on release; with Reduce Motion on it dims instead. For the chips and rows of Today's day card and Moosa's card on Today. `style` is the surface that sinks, `containerStyle` its place in the layout. Everything else keeps the opacity press |
 | `Unfold` | Opens on mount and closes on `open={false}`, with the page following (height, gap, 8 pt rise in: `enter` and `leave`). Fades only with Reduce Motion on. No fixed height once open, so text wrapping later is not clipped. Used by Moosa's card and live purchase rows |
-| `GlassSheet` | Layers over the screen you came from, which stays in sight behind, blurred (`expo-blur`). Layers stack, each blurring the one below. Opened as a `transparentModal` route; springs up, closes on a pull or flick down on its top part (Reanimated + Gesture Handler), and only fades with Reduce Motion on. Two variants. `panel`: a dark glass panel floating `sm` above the bottom, radius `lg`, for short pop-ups (each connection, Your usual month, What you do); a tap on the blur closes it. `Sheet` (`components/connections/Sheet.tsx`) is its icon, title and status header plus a line on what it does. `full`: the whole screen turns to dark glass in the Today hero's colours: night settling into ink, with the hero's indigo glowing in across the top and the faintest peach in the top right corner (`components/ui/glass.ts`; the panel uses the same glass), with a round 44pt glass close button top left and an optional centred title (Settings, Connections, Your goals, Change your goals). Inside either variant (`OnDark` context) text, `Group`, `Section`, chips, option rows, fields and the states draw white on translucent white, a primary button turns white, and errors use `dangerOnDark`; a `Card` stays white with ink text, so drafted goals stand out. An optional footer (the chat composer) stays pinned above the keyboard |
+| `GlassSheet` | Layers over the screen you came from, which stays in sight behind, blurred (`expo-blur`). Layers stack, each blurring the one below. Opened as a `transparentModal` route; springs up, closes on a pull or flick down on its top part (Reanimated + Gesture Handler), and only fades with Reduce Motion on. Two variants. `panel`: a dark glass panel floating `sm` above the bottom, radius `lg`, for short pop-ups (each connection, Your usual month, What you do); a tap on the blur closes it. `Sheet` (`components/connections/Sheet.tsx`) is its icon, title and status header plus a line on what it does. `full`: the whole screen turns to dark glass in the Today hero's colours: night settling into ink, with the hero's indigo glowing in across the top and the faintest peach in the top right corner (`components/ui/glass.ts`; the panel uses the same glass), with a round 44pt glass close button top left and an optional centred title (Settings, Connections, Your goals, Moosa). Inside either variant (`OnDark` context) text, `Group`, `Section`, chips, option rows, fields and the states draw white on translucent white, a primary button turns white, and errors use `dangerOnDark`; a `Card` stays white with ink text, so drafted goals stand out. An optional footer (the chat composer) stays pinned above the keyboard |
 | `Tag` | Pill, in sentence case whatever it is given. `tone` gives a tier gradient with white text; without a tone it's `solid` (white on ink, the default) or `soft` (ink on light grey) |
 | `Button` | `primary` black pill, `secondary` white pill with a 1pt `line` edge (so it still reads as a button on a white card), `ghost` text |
 | `PillTabs` | Segmented Today / Week / Month switcher |
-| `TabBar` | Floating black pill passed to expo-router `Tabs` (`tabBar` prop); the active tab is a white pill with ink text |
+| `TabBar` | The dock under every tab, passed to expo-router `Tabs` (`tabBar` prop): a black pill with an icon and a short label per tab (the active one white with ink), and the `MoosaButton` to its right |
+| `MoosaButton` | Round 64pt button in the lilac to peach spark with ink sparkles, bottom right on every tab and opened screen. Opens Moosa about what is on screen (`lib/moosa-context`). `Dock` is the same strip on an opened screen, with only this button; `Screen` adds it when `tabBar={false}` |
+| `BackButton` | Round 44pt chevron, top left of an opened screen, drawn like the glass layers' close button |
 | `TextField` | White field, radius `md`, label above |
 | `Loading`, `Empty`, `ErrorState` | One line of friendly copy plus an optional action. `Loading` shows `LoadingMark` over its line, only after `delay` (by default `LOADING_WAIT`) |
 | `LoadingMark` | The loading moment (#174): the still Spark M with a soft indigo glow breathing behind it (see Motion). `size="small"` (32) for in-page loads, `"large"` (96, the splash's size) for app start; white logo on dark (`onDark`, or the `OnDark` context), ink logo and a fainter glow on a light page. `LaunchFrame` is the full-screen ink frame shown at app start while the session loads |
@@ -124,7 +126,19 @@ React Native can't draw the zigzag without a library, so these are PNGs rendered
 
 In `app.json`: the splash `backgroundColor` and Android adaptive icon `backgroundColor` become `#070A18` and `#3A2FB0`. `userInterfaceStyle` becomes `"light"`, since there's no dark theme yet.
 
-## Goal check-ins
+## Today (#237)
+
+A 20-second daily ritual, not a dashboard. Top to bottom, and nothing else:
+
+1. **The score** (hero): tier word, the number, the bar. How the day went.
+2. **One sentence on why** (hero, under the bar): what moved the day, naming a real purchase or goal ("Unplanned food delivery against a goal, at Wolt."). Written by the server; no figures row under it.
+3. **One task card**: the one thing that teaches Moosa most right now, in a fixed order: the day card's purchase question, then one "Who's this?" person, then the morning check-in, then "Your week is ready", then "Did you train today?" (Today only). Answered, the next one comes; never two at once.
+4. **Moosa's line**: a fresh message from Moosa (under 36 hours), else the day's step ("For today: if Wolt is on your mind, decide before 22:00."). It names something real of this user or it isn't there.
+5. **Three quiet rows**: What shaped it (opens the breakdown in place), Your goals (the goal needing most attention, with a small bar; opens Goals), the day's money (purchases and the month's budget; opens the money history).
+
+Moved off Today: the week strip and the purchase and money-in lists (to the money history, #238), Your pauses (Settings), Ask Moosa (the Moosa button on every screen, #236). Cut: the hero's Spent / Room today / Days left figures.
+
+
 
 A goal's card on Today is built from parts, never from sentences (`checkInCard` in `lib/display.ts`): a title with a status `Tag`, one `figure`, a bar, and a row of `Stat`s. Each kind of goal has its own shape, so two goals are told apart at a glance.
 

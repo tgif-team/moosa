@@ -1,7 +1,7 @@
 import {
-	categoryWords,
 	type Goal,
 	type GoalCheckIn,
+	goalSubjectWords,
 	type TodaysRoom,
 } from "@moosa/shared";
 import { ON_PACE_BAND } from "./constants";
@@ -103,6 +103,27 @@ function swapCheckIn(p: Prepared, g: SwapGoal): GoalCheckIn {
 	};
 }
 
+const monthsLater = (date: string, n: number) => {
+	const [y = 0, m = 1, d = 1] = date.split("-").map(Number);
+	const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
+	return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last)))
+		.toISOString()
+		.slice(0, 10);
+};
+
+/** A repeating saving goal's current due date: its first one, moved on by whole periods. */
+export function nextDue(
+	by: string,
+	every: "week" | "month" | undefined,
+	today: string,
+): string {
+	if (!every) return by;
+	let due = by;
+	for (let n = 1; due < today; n++)
+		due = every === "week" ? addDays(by, 7 * n) : monthsLater(by, n);
+	return due;
+}
+
 /**
  * Goal check-ins for the reviewed day: limit goals against an even pace
  * (week = Monday to Sunday), swaps counted for the week so far, save-toward
@@ -114,13 +135,15 @@ export function goalCheckIns(p: Prepared): GoalCheckIn[] {
 		if (g.type === "limit") return limitCheckIn(p, g);
 		if (g.type === "swap") return swapCheckIn(p, g);
 		const target = Number(g.target.amount);
-		const daysLeft = Math.max(0, daysBetween(today, g.by) + 1);
+		const by = nextDue(g.by, g.every, today);
+		const daysLeft = Math.max(0, daysBetween(today, by) + 1);
 		return {
 			type: "save_toward",
 			goalId: g.id,
 			label: g.originalWords,
 			target: toMoney(target, g.target.currency),
-			by: g.by,
+			by,
+			...(g.every ? { every: g.every } : {}),
 			daysLeft,
 			perDayNeeded: toMoney(target / Math.max(1, daysLeft), g.target.currency),
 			status: "untracked",
@@ -141,7 +164,7 @@ export function todaysRoom(checkIns: GoalCheckIn[]): TodaysRoom | null {
 				tightness,
 				room: {
 					goalId: c.goalId,
-					label: categoryWords(c.subject),
+					label: goalSubjectWords(c.subject),
 					amount: c.todayRoom,
 					daysLeft: c.daysLeft,
 				},

@@ -18,9 +18,14 @@ One structure for the whole app. Decided by Péter on 6 Dec 2026. Build into thi
 - Pop-up layers (glass sheets), onboarding and the Moosa sheet itself have no dock.
 - A screen built with `<Screen>` gets the right bottom padding automatically. Never position anything absolutely at the bottom of a tab.
 
-## Settings
+## Settings and adding things
 
-- Only through the avatar (your initials), top right of every tab's header. No floating buttons anywhere.
+- Settings only through the avatar (your initials), top right of every tab's header. No floating buttons anywhere.
+- Right next to the avatar, a round **+**: the one place to add anything (a cash purchase, how your day is going, or anything else for Moosa). It opens the `/add` sheet.
+
+## Moosa's line
+
+- When Moosa has something useful to say about the screen you're on, one short line appears in the dock, above the tab bar (on an opened screen: left of the Moosa button). Tap it to ask Moosa about it; the x hides it until Moosa has something new. It comes from `GET /api/moosa-line` for the current context, so a screen that sets `useMoosaContext` gets the right line for free.
 
 ## Headers
 
@@ -29,7 +34,7 @@ One structure for the whole app. Decided by Péter on 6 Dec 2026. Build into thi
 
 ## Moosa (one chat)
 
-- One Moosa, one conversation (the Ask Moosa thread). The separate goal chat (`goals-chat`) is gone: adding, changing and removing goals happens in Moosa.
+- One Moosa, one conversation (the Ask Moosa thread). The separate goal chat (`goals-chat`) is gone: adding, changing and removing goals happens in Moosa, and a drafted goal can be edited right on its card before you confirm it.
 - Opens as a full dark-glass sheet from the Moosa button: `router.push("/moosa")`.
 - **It knows what you're looking at.** Each screen tells it with one hook:
 
@@ -45,7 +50,3 @@ useMoosaContext({ screen: "purchase", label: "Lidl · 3 450 Ft", transactionId: 
 - To open Moosa from your own button (e.g. "Ask Moosa about this"): `openMoosa(context?, text?)` from `@/lib/moosa-context`.
 - Suggested questions only show in an empty thread, picked for the screen, and only ones Moosa can answer.
 
-## Later (not built here)
-
-- A one-line AI summary strip above the Moosa button on some screens (Whoop-style). Owner: Péter.
-- One "+" to add things (a cash purchase, a note about your day). Needs a server way to add a purchase first. Owner: Péter.

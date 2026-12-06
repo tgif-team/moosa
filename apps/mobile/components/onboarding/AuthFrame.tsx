@@ -8,7 +8,7 @@ import {
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Hero, Logo, Text } from "@/components/ui";
+import { BackButton, Hero, Logo, Text } from "@/components/ui";
 import { base, space } from "@/lib/theme";
 import { useFieldScroller, useKeyboardHeight } from "./keyboard";
 import { ScrollIntoViewContext } from "./ScrollContext";
@@ -41,17 +41,7 @@ export function AuthFrame({
 				<Hero height={0}>
 					<View style={[styles.top, typing && styles.topCompact]}>
 						{canGoBack ? (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Back"
-								onPress={() => router.back()}
-								hitSlop={8}
-								style={styles.link}
-							>
-								<Text variant="amount" tone="onDarkMuted">
-									Back
-								</Text>
-							</Pressable>
+							<BackButton onDark onPress={() => router.back()} />
 						) : (
 							<View />
 						)}
@@ -100,7 +90,6 @@ const styles = StyleSheet.create({
 		minHeight: 44,
 	},
 	topCompact: { marginBottom: -space.md },
-	link: { minHeight: 44, justifyContent: "center" },
 	title: { marginTop: space.xl, marginBottom: space.xs },
 	body: {
 		paddingHorizontal: space.screen,

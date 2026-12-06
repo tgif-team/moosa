@@ -1,4 +1,4 @@
-import type { MoosaViewing } from "./moosa-context";
+import type { MoosaViewing } from "./moosa-viewing";
 
 // Ready-made first questions for an empty conversation (#236), picked for the
 // screen Moosa was opened from. Every one is something Moosa can answer from
