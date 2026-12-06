@@ -1,4 +1,4 @@
-import { categoryWords, type Goal, sentenceCase } from "@moosa/shared";
+import { type Goal, goalSubjectWords, sentenceCase } from "@moosa/shared";
 import { formatMoney } from "../money";
 import {
 	CONSCIOUS_COST_FACTOR,
@@ -97,7 +97,7 @@ function limitPart(p: Prepared, day: DayData, g: LimitGoal): GoalPart | null {
 	}[g.period];
 	const money = (n: number) => formatMoney(n, p.currency);
 	// "fast_food" reads as "fast food"; a reason starts with a capital.
-	const subject = categoryWords(g.subject);
+	const subject = goalSubjectWords(g.subject);
 	const when = p.reviewIsToday ? "today" : `on ${weekdayName(day.date)}`;
 	if (today.length === 0) {
 		if (day.purchases.length === 0) return null;

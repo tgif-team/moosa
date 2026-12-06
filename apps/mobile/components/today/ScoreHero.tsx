@@ -10,18 +10,10 @@ import {
 	PillTabs,
 	RollingNumber,
 	ScoreBar,
-	Stat,
 	Tag,
 	Text,
 } from "@/components/ui";
-import {
-	type formatMoney,
-	learningFraction,
-	scoreFraction,
-	splitMoney,
-	sumMoney,
-	tierTone,
-} from "@/lib/display";
+import { learningFraction, scoreFraction, tierTone } from "@/lib/display";
 import { settled } from "@/lib/haptics";
 import { cssEaseOut, timing } from "@/lib/motion";
 import { contextCopy } from "@/lib/purchase-context-copy";
@@ -29,13 +21,16 @@ import { revealDue } from "@/lib/reveal";
 import { useRevealed } from "@/lib/reveal-store";
 import { REVIEW_DAYS, type ReviewDay } from "@/lib/review";
 import { space } from "@/lib/theme";
-import { dayCardCopy } from "@/lib/today-copy";
 import {
 	type DaySelection,
 	dayHeading,
 	dayLabel,
 	isReviewDay,
 } from "@/lib/week";
+
+// The hero grows with its sentence; without the old figures row it needs
+// less room than the shared default.
+const TODAY_HERO_HEIGHT = 280;
 
 export type ScoreHeroProps = {
 	/** Yesterday, Today, or an older day picked from the week. */
@@ -44,6 +39,11 @@ export type ScoreHeroProps = {
 	/** Undefined while the day is loading or when it failed to load. */
 	review?: TodayResponse;
 	loading: boolean;
+	/**
+	 * #237: one sentence on why, from the insight. It names the purchase or
+	 * goal that moved the day, so the number never stands unexplained.
+	 */
+	why?: string | null;
 };
 
 export function ScoreHero({
@@ -51,6 +51,7 @@ export function ScoreHero({
 	onDayChange,
 	review,
 	loading,
+	why,
 }: ScoreHeroProps) {
 	const { revealed, markRevealed } = useRevealed();
 	// Yesterday is where the score counts up, and that depends on what the
@@ -58,7 +59,7 @@ export function ScoreHero({
 	// waits, so it never shows finished first and then starts again from 0.
 	const known = revealed !== undefined || day !== "Yesterday";
 	return (
-		<Hero>
+		<Hero height={TODAY_HERO_HEIGHT}>
 			<View style={styles.top}>
 				<PillTabs
 					options={REVIEW_DAYS}
@@ -72,7 +73,7 @@ export function ScoreHero({
 			    there. Only a change within one day moves. */}
 			{review && known ? (
 				review.score === null || review.tier === null ? (
-					<Learning key={review.date} review={review} day={day} />
+					<Learning key={review.date} review={review} day={day} why={why} />
 				) : (
 					<Scored
 						key={review.date}
@@ -82,6 +83,7 @@ export function ScoreHero({
 						tier={review.tier}
 						revealed={revealed}
 						onRevealed={markRevealed}
+						why={why}
 					/>
 				)
 			) : (
@@ -115,12 +117,13 @@ function Waiting({ day, loading }: { day: DaySelection; loading: boolean }) {
 function Learning({
 	review,
 	day: selection,
+	why,
 }: {
 	review: TodayResponse;
 	day: DaySelection;
+	why?: string | null;
 }) {
-	const { daysCounted, daysNeeded, purchasesCounted, purchasesNeeded } =
-		review.learning;
+	const { daysCounted, daysNeeded } = review.learning;
 	const day = Math.min(daysCounted, daysNeeded);
 	return (
 		<>
@@ -141,14 +144,7 @@ function Learning({
 				onDark
 				accessibilityLabel="Learning progress"
 			/>
-			<View style={styles.stats}>
-				<Stat
-					label="Purchases so far"
-					value={String(Math.min(purchasesCounted, purchasesNeeded))}
-					unit={`of ${purchasesNeeded}`}
-					onDark
-				/>
-			</View>
+			<Why text={why} />
 		</>
 	);
 }
@@ -160,6 +156,7 @@ function Scored({
 	tier,
 	revealed,
 	onRevealed,
+	why,
 }: {
 	review: TodayResponse;
 	day: DaySelection;
@@ -168,6 +165,7 @@ function Scored({
 	/** The day this phone last revealed (lib/reveal-store). */
 	revealed: string | null | undefined;
 	onRevealed: (date: string) => void;
+	why?: string | null;
 }) {
 	const inFront = useIsFocused();
 	const moment = { selection: day, date: review.date, revealed };
@@ -203,17 +201,6 @@ function Scored({
 	// roll down to it.
 	const play = waiting ? "waiting" : reveals;
 	const shown = waiting ? 0 : score;
-	// The room and days left are for the day after the reviewed one, so an
-	// older day leaves them out.
-	const room = isReviewDay(day) ? review.todaysRoom : null;
-	// Flexible spending only: rent and bills are not part of the day's rhythm.
-	// A day with none still shows "0 Ft" when the currency is known, so the row
-	// keeps its shape from day to day.
-	const spent =
-		sumMoney(review.timeline.filter((t) => !t.fixedCost).map((t) => t.money)) ??
-		(review.todaysRoom
-			? { amount: "0", currency: review.todaysRoom.amount.currency }
-			: null);
 	return (
 		<>
 			<DayHeading day={day} />
@@ -246,20 +233,7 @@ function Scored({
 				onDark
 				accessibilityLabel="Score"
 			/>
-			<View style={styles.stats}>
-				{spent ? <MoneyStat label="Spent" money={spent} /> : null}
-				{room ? (
-					<MoneyStat label={dayCardCopy.roomToday} money={room.amount} />
-				) : null}
-				{room ? (
-					<Stat
-						label="Days left"
-						value={String(room.daysLeft)}
-						unit={room.daysLeft === 1 ? "day" : "days"}
-						onDark
-					/>
-				) : null}
-			</View>
+			<Why text={why} />
 		</>
 	);
 }
@@ -314,15 +288,15 @@ function DayHeading({ day }: { day: DaySelection }) {
 	);
 }
 
-function MoneyStat({
-	label,
-	money,
-}: {
-	label: string;
-	money: Parameters<typeof formatMoney>[0];
-}) {
-	const { value, unit } = splitMoney(money);
-	return <Stat label={label} value={value} unit={unit} onDark />;
+// The why sentence under the bar: white for the reading, two lines at
+// most so the hero keeps its height from day to day.
+function Why({ text }: { text?: string | null }) {
+	if (!text) return null;
+	return (
+		<Text variant="body" tone="onDark" numberOfLines={3} style={styles.why}>
+			{text}
+		</Text>
+	);
 }
 
 // Reanimated's own stylesheet: it knows the transition properties.
@@ -355,5 +329,5 @@ const styles = StyleSheet.create({
 	number: { flexShrink: 1 },
 	// "For now" over the early tag's place, from its bottom right corner.
 	over: { position: "absolute", right: 0, bottom: 0 },
-	stats: { flexDirection: "row", gap: space.xl, marginTop: space.lg },
+	why: { marginTop: space.lg, fontSize: 16, lineHeight: 22 },
 });
