@@ -391,7 +391,7 @@ function cardBody(goal: WeekGoal): Omit<WeekGoalCard, "title" | "tag"> {
 	return {
 		headline: {
 			...splitMoney(goal.target),
-			note: `by ${formatDate(goal.by)}`,
+			note: `${goal.every ? `this ${goal.every}, ` : ""}by ${formatDate(goal.by)}`,
 		},
 		bar: null,
 		line: "Moosa can't see your savings yet.",
