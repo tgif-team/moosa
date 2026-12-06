@@ -3,6 +3,7 @@ import {
 	date,
 	index,
 	integer,
+	numeric,
 	pgTable,
 	text,
 	timestamp,
@@ -58,6 +59,11 @@ export const bankAccounts = pgTable(
 		identity: text("identity").notNull(),
 		last4: text("last4").notNull().default(""),
 		currency: text("currency"),
+		/**
+		 * The bank's account type (#307), ISO 20022 cash account type: CACC
+		 * current, SVGS savings, CARD, LOAN… Null when the bank didn't say.
+		 */
+		kind: text("kind"),
 	},
 	(t) => [
 		uniqueIndex("bank_accounts_identity_idx").on(t.connectionId, t.identity),
@@ -79,6 +85,8 @@ export const bankEntries = pgTable(
 		owned: boolean("owned").notNull(),
 		/** Not booked yet: the bank may still change or drop it. */
 		pending: boolean("pending").notNull().default(false),
+		/** The account's balance right after this entry, when the bank gives it (#307). */
+		balanceAfter: numeric("balance_after", { precision: 14, scale: 2 }),
 	},
 	(t) => [
 		uniqueIndex("bank_entries_ref_idx").on(t.accountId, t.refHash),
