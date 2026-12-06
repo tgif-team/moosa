@@ -13,6 +13,7 @@ import {
 	isPublicAddress,
 	type Resolver,
 } from "../src/lib/calendar/fetch";
+import { parseIcs } from "../src/lib/calendar/ics";
 
 const code = async (p: Promise<unknown>) => {
 	try {
@@ -194,6 +195,22 @@ describe("fetcher against a local fixture server (test policy)", () => {
 					.end(ICS);
 			} else if (path === "/gzip.ics") {
 				res.writeHead(200, { "content-encoding": "gzip" }).end(gzipSync(ICS));
+			} else if (path === "/folded.ics" || path === "/folded-cr.ics") {
+				const eol = path === "/folded.ics" ? "\r\n" : "\r";
+				const o = Buffer.from("ő");
+				res
+					.writeHead(200)
+					.end(
+						Buffer.concat([
+							Buffer.from(
+								`BEGIN:VCALENDAR${eol}BEGIN:VEVENT${eol}DTSTART:20261206T090000Z${eol}SUMMARY:El`,
+							),
+							o.subarray(0, 1),
+							Buffer.from(`${eol} `),
+							o.subarray(1),
+							Buffer.from(`adás${eol}END:VEVENT${eol}END:VCALENDAR${eol}`),
+						]),
+					);
 			} else if (path === "/html") {
 				res
 					.writeHead(200, { "content-type": "text/html" })
@@ -248,6 +265,21 @@ describe("fetcher against a local fixture server (test policy)", () => {
 		});
 		const g = await f(`${base}/gzip.ics`);
 		assert.ok(g.status === "ok" && g.body === ICS);
+	});
+
+	test("joins lines folded mid-character before decoding (CRLF and bare CR)", async () => {
+		for (const path of ["/folded.ics", "/folded-cr.ics"]) {
+			const r = await f(`${base}${path}`);
+			assert.equal(r.status, "ok");
+			const { events } = parseIcs(r.status === "ok" ? r.body : "", {
+				now: new Date("2026-12-06T00:00:00Z"),
+				daysBack: 1,
+				daysAhead: 1,
+				maxEvents: 10,
+				maxTitleLength: 200,
+			});
+			assert.equal(events[0]?.title, "Előadás", path);
+		}
 	});
 
 	test("follows up to 3 redirects and re-checks every hop", async () => {

@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { DeleteDataGroup } from "@/components/settings/DeleteDataGroup";
+import { NotificationsGroup } from "@/components/settings/NotificationsGroup";
 import { PrivacyGroup } from "@/components/settings/PrivacyGroup";
 import { Avatar, GlassSheet, Group, GroupRow, Text } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";
@@ -21,6 +22,7 @@ import {
 	initials,
 	usualMonthDetail,
 } from "@/lib/settings-hub";
+import { signOut } from "@/lib/sign-out";
 import { space } from "@/lib/theme";
 
 // Settings (#73), a full-height dark glass page like a Revolut profile: a
@@ -149,13 +151,15 @@ export default function Settings() {
 				/>
 			</Group>
 
+			<NotificationsGroup />
+
 			<PrivacyGroup />
 
 			<Group>
 				<GroupRow
 					icon="rectangle.portrait.and.arrow.right"
 					title="Log out"
-					onPress={() => authClient.signOut().catch(() => {})}
+					onPress={() => void signOut()}
 				/>
 			</Group>
 

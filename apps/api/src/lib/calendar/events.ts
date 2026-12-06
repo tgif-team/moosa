@@ -1,4 +1,8 @@
-import { CALENDAR_LIMITS, type DeviceCalendarEvent } from "@moosa/shared";
+import {
+	CALENDAR_LIMITS,
+	cutChars,
+	type DeviceCalendarEvent,
+} from "@moosa/shared";
 import { normalise } from "../score/util";
 import {
 	addDaysWall,
@@ -95,6 +99,54 @@ export function toRows(events: ImportedEvent[]): EventRow[] {
 	return rows;
 }
 
+export type StoredEventRow = EventRow & { id: string };
+
+/**
+ * Half an emoji (a lone surrogate), left in rows stored before #279 cut on
+ * whole characters, or sent by a phone. Node's UTF-8 encoding turns it into
+ * U+FFFD on the way to the database, so the stored title has U+FFFD there.
+ */
+const LONE_SURROGATE =
+	/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * An event row as the database will hold it. Typed by EventRow's fields, so
+ * a field added to EventRow must be added here too, or the type-check fails.
+ */
+const rowKey = (r: EventRow) => {
+	const k: Record<keyof EventRow, string | number> = {
+		kind: r.kind,
+		startsAt: r.startsAt.getTime(),
+		endsAt: r.endsAt.getTime(),
+		title: r.title.replace(LONE_SURROGATE, "�"),
+	};
+	// The title last, so a "|" in it cannot blur the other fields.
+	return `${k.kind}|${k.startsAt}|${k.endsAt}|${k.title}`;
+};
+
+/**
+ * What a sync must change (#276): a stored row whose kind, title and times
+ * all match an incoming row stays, with its id, so answers keyed by event id
+ * (the AI's exception kinds) still point at it. Only rows that went away are
+ * removed and only new ones inserted. Identical events are matched one to
+ * one, so a calendar holding the same event twice keeps two rows.
+ */
+export function diffEventRows(
+	stored: StoredEventRow[],
+	incoming: EventRow[],
+): { remove: string[]; insert: EventRow[] } {
+	const unmatched = new Map<string, string[]>();
+	for (const s of stored) {
+		const ids = unmatched.get(rowKey(s));
+		if (ids) ids.push(s.id);
+		else unmatched.set(rowKey(s), [s.id]);
+	}
+	const insert: EventRow[] = [];
+	for (const r of incoming)
+		if (!unmatched.get(rowKey(r))?.shift()) insert.push(r);
+	return { remove: [...unmatched.values()].flat(), insert };
+}
+
 /** [now − 120 days, now + 60 days]. */
 export function syncWindow(now: Date) {
 	return {
@@ -135,7 +187,7 @@ export function fromDevice(
 		}
 		if (end < lo || start > hi) continue;
 		out.push({
-			title: e.title.slice(0, CALENDAR_LIMITS.maxTitleLength).trim(),
+			title: cutChars(e.title, CALENDAR_LIMITS.maxTitleLength).trim(),
 			start: new Date(start),
 			end: new Date(end),
 			allDay: e.allDay,

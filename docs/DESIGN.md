@@ -120,6 +120,8 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | `Loading`, `Empty`, `ErrorState` | One line of friendly copy plus an optional action. `Loading` shows `LoadingMark` over its line, only after `delay` (by default `LOADING_WAIT`); with `quiet` (onboarding's in-between loading screens) it draws only the mark and keeps the line as its accessibilityLabel |
 | `LoadingMark` | The loading moment (#174): the still Spark M with a soft indigo glow breathing behind it (see Motion). `size="small"` (32) for in-page loads, `"large"` (96, the splash's size) for app start; white logo on dark (`onDark`, or the `OnDark` context), ink logo and a fainter glow on a light page. `LaunchFrame` is the full-screen ink frame shown at app start while the session loads |
 | `Logo` | Spark M image, `variant="mark" \| "wordmark"`, `onDark` for the white version |
+| `SwipeCard` | A card you throw (#265), Reanimated + Gesture Handler on the UI thread. Dragged sideways it follows the finger and leans (up to about 18° at full width); past 30% of the width (`SWIPE_THRESHOLD`), or flicked faster than 800 pt/s, it flies off that side on a critically damped spring that keeps the flick's speed, and `onSwipe` says which side. Short of it, it springs back (damping 0.72). Crossing the threshold gives a light haptic. A stamp fades in on the side it is heading to (`leftLabel` "Later", `rightLabel` "Yes, Software"). `canRight={false}` makes the right side resist (it follows at a quarter), springs back and calls `onBlocked`. `fling(side)` on its ref throws it from code (a chip picked, a button). `enterFrom` brings it back in from a side (Undo). Vertical drags and taps pass through to what is inside. With Reduce Motion on it fades instead of flying |
+| `Deck` | A stack of `SwipeCard`s (#265): the first item on top takes the gestures, two more peek out under it (5% smaller, scaled from the bottom edge, and 10 pt lower each) and rise with the top card's drag, so when it flies off the next is already in place: no remount, no jump, no refetch flash. The deck owns no order; `onSwipe(item, side)` tells the parent, which answers the item or sends it to the back. An item thrown off starts a new "round", so when it comes back (to the back of the ring, or on top after an Undo, from the side it left by) it is a fresh card. The question deck (`app/(app)/questions.tsx`, logic in `lib/deck.ts`) is its first use |
 
 ## Images (baked, no SVG)
 
@@ -138,7 +140,7 @@ A 20-second daily ritual, not a dashboard. Top to bottom, and nothing else:
 
 1. **The score** (hero): tier word, the number, the bar. How the day went.
 2. **One sentence on why** (hero, under the bar): what moved the day, naming a real purchase or goal ("Unplanned food delivery against a goal, at Wolt."). Written by the server; no figures row under it.
-3. **One task card**: the one thing that teaches Moosa most right now, in a fixed order: the day card's purchase question, then one "Who's this?" person, then the morning check-in, then "Your week is ready", then "Did you train today?" (Today only). Answered, the next one comes; never two at once.
+3. **One task card**: the one thing that teaches Moosa most right now, in a fixed order: the question row, then the morning check-in, then "Your week is ready", then "Did you train today?" (Today only). Answered, the next one comes; never two at once. The question row (#265) is one slim row, "2 quick ones before your score settles", only for purchases that still move today's or yesterday's score; it opens the question deck on just those. Every other question ("Who's this?", older purchases) lives in the deck, reached from Money ("Moosa has 7 questions") and from Moosa, never on Today.
 4. **Moosa's line**: a fresh message from Moosa (under 36 hours), else the day's step ("For today: if Wolt is on your mind, decide before 22:00."). It names something real of this user or it isn't there.
 5. **Three quiet rows**: What shaped it (opens the breakdown in place), Your goals (the goal needing most attention, with a small bar; opens Goals), the day's money (purchases and the month's budget; opens the money history).
 
@@ -157,6 +159,18 @@ The status `Tag` is ink (`solid`), or `soft` when there is nothing to judge yet.
 | Save toward | The target, "by 1 March 2027" | None: progress is not tracked yet, so the card states the plan | What a day needs, days left |
 
 Status words are calm and short: "Room to spare", "On pace", "Going fast", "Over the limit"; "On track", "Mixed", "No data yet"; "Saving".
+
+## The question deck (#265)
+
+Every question Moosa has, in one swipeable stack over dark glass (`app/(app)/questions.tsx`, order and words in `lib/deck.ts`). Benchmarks for feel: a Tinder-style swipe, Revolut's categorisation sheet, Copilot Money's review queue.
+
+- **Order.** What still moves a score (yesterday's purchases, then today's), then "Who's this?" about payments from those two days, then the rest of "Who's this?" (biggest first), then older purchases from the last 90 days (pattern matches first, then the biggest).
+- **Gestures.** Swipe right accepts Moosa's guess (shown on the card with its reason). Swipe left is "later": the card goes to the back and the deck cycles freely; nothing is snoozed, so the count stays honest. A tap opens the answers in place: picking one throws the card right. A card with no guess resists a right swipe and opens its answers. Two round buttons under the deck do the same for anyone who prefers to tap.
+- **Progress.** "2 of 7" over a thin lilac bar of what has been sorted this visit. From Today the deck also shows the day's score, which moves with each answer.
+- **Optimistic.** A card is gone the moment it flies; the save runs behind it. The receipt ("Filed as Software. Undo") stays 4 s at the bottom; Undo brings the card back on top from the right. A failed save brings it back with a line saying so. Nothing refetches in front of the user: the deck keeps its own order on the phone and only adds new questions at the end.
+- **Merged cards** list every payment inside (date, time, amount), three and "and 2 more".
+- **Older purchases** (#258) can be answered at any age. The answer counts everywhere (Money's unplanned view, patterns, Ask Moosa, future guesses) except a settled day's score, which stays as it was; the receipt says so.
+- **Haptics.** A light tap when a drag crosses the threshold and on each answer; the success haptic when the last question is answered.
 
 ## Your week
 

@@ -3,6 +3,7 @@ export { BackButton } from "./BackButton";
 export { BigNumber } from "./BigNumber";
 export { Button } from "./Button";
 export { Card } from "./Card";
+export { Deck, type DeckProps } from "./Deck";
 export { GlassSheet } from "./GlassSheet";
 export { Group, GroupRow, IconTile, RowAction } from "./Group";
 export { Hero, type HeroScene } from "./Hero";
@@ -24,6 +25,13 @@ export { Section } from "./Section";
 export { SPLIT_STRENGTH, SplitBar, SplitSwatch } from "./SplitBar";
 export { Stat } from "./Stat";
 export { Empty, ErrorState, Loading } from "./States";
+export {
+	SWIPE_THRESHOLD,
+	SwipeCard,
+	type SwipeCardHandle,
+	type SwipeCardProps,
+	type SwipeSide,
+} from "./SwipeCard";
 export { useStatusBarStyle } from "./statusBar";
 export { TabBar, type TabBarProps } from "./TabBar";
 export { Tag } from "./Tag";

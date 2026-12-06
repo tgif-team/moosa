@@ -317,7 +317,12 @@ function requestOnce(
 					resolve({
 						status,
 						headers: res.headers,
-						body: Buffer.concat(chunks).toString("utf8"),
+						body: Buffer.from(
+							Buffer.concat(chunks)
+								.toString("latin1")
+								.replace(/(\r\n?|\n)[ \t]/g, ""),
+							"latin1",
+						).toString("utf8"),
 					}),
 				);
 				stream.on("error", (e) => reject(e));

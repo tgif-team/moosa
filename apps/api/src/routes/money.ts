@@ -35,6 +35,7 @@ import {
 } from "../lib/money/store";
 import { saveAnswer, teachAsksFor, teachOne } from "../lib/money/teach";
 import { refreshLater } from "../lib/moosa/refresh";
+import { freezeSettledForKey } from "../lib/review/freeze";
 
 const userId = async (headers: Headers) =>
 	(await auth.api.getSession({ headers }))?.user.id;
@@ -159,6 +160,8 @@ export const money = new Hono()
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		const key = parseKey(c.req.param("key"));
 		if (!key) return c.json({ error: "Unknown person" }, 404);
+		// #258: settled days keep the category they were scored with.
+		await freezeSettledForKey(me, key);
 		const result = await saveAnswer(me, key, c.req.valid("json"));
 		if (!result.ok) return c.json({ error: result.error }, result.status);
 		refreshLater(me);
@@ -172,6 +175,7 @@ export const money = new Hono()
 			if (!me) return c.json({ error: "Unauthorized" }, 401);
 			const key = parseKey(c.req.param("key"));
 			if (!key) return c.json({ error: "Unknown person" }, 404);
+			await freezeSettledForKey(me, key);
 			const removed = await removeLabel(
 				me,
 				key,

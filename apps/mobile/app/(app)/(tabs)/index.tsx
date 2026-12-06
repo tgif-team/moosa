@@ -1,4 +1,4 @@
-import type { TodayResponse } from "@moosa/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { useCallback, useRef, useState } from "react";
@@ -6,9 +6,8 @@ import { StyleSheet } from "react-native";
 import Animated from "react-native-reanimated";
 import { SavingFor } from "@/components/money/SavingFor";
 import { SplitOffer } from "@/components/money/SplitOffer";
-import { WhoIsThis } from "@/components/money/WhoIsThis";
 import { CheckIn } from "@/components/today/CheckIn";
-import { DayCard } from "@/components/today/DayCard";
+import { DayCard, useDayQuestions } from "@/components/today/DayCard";
 import { MoosaCard } from "@/components/today/MoosaCard";
 import { ScoreHero } from "@/components/today/ScoreHero";
 import { TodayRows } from "@/components/today/TodayRows";
@@ -16,10 +15,10 @@ import { TrainedToday } from "@/components/today/TrainedToday";
 import { WeekReadyCard } from "@/components/today/WeekReadyCard";
 import { Card, ErrorState, Screen } from "@/components/ui";
 import { useCheckin } from "@/lib/checkin";
+import { commitmentsKey } from "@/lib/commitments";
 import { localDate, splitInsight } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
 import { useWorkoutToday } from "@/lib/gym";
-import { useAsks } from "@/lib/money";
 import { useMoosaContext } from "@/lib/moosa-context";
 import { fadeIn } from "@/lib/motion";
 import { dayFrom, useReviewToday } from "@/lib/review";
@@ -57,8 +56,17 @@ export default function Today() {
 	const review = dayFrom(query.data, dateOf(day, today));
 	const waited = useRef(false);
 	if (query.isPending && !review) waited.current = true;
-	// The pull's spinner shows until this refetch settles (Screen, #266).
-	const refresh = useCallback(() => query.refetch(), [query.refetch]);
+	// The pull refetches the day and Moosa's step state; its spinner shows
+	// until both settle (Screen, #266).
+	const client = useQueryClient();
+	const refresh = useCallback(
+		() =>
+			Promise.all([
+				query.refetch(),
+				client.refetchQueries({ queryKey: commitmentsKey, type: "active" }),
+			]),
+		[query.refetch, client],
+	);
 	// Coming back to the tab refetches, so a purchase that arrived meanwhile
 	// shows up. The first focus is the mount, which already fetches.
 	const { refetch } = query;
@@ -92,7 +100,7 @@ export default function Today() {
 		isReviewDay(day) ? day : "older",
 	);
 
-	const task = useTask(day, today, review);
+	const task = useTask(day, today);
 
 	return (
 		<Screen
@@ -146,27 +154,19 @@ export default function Today() {
 
 // The one task card (lib/today-flow.ts has the order). A card that is
 // mid-answer keeps its place; answered, the next one takes it.
-function useTask(
-	selection: DaySelection,
-	todayDate: string,
-	shownReview: TodayResponse | undefined,
-) {
+function useTask(selection: DaySelection, todayDate: string) {
 	const router = useRouter();
 	const yesterday = dateOf("Yesterday", todayDate);
-	const asks = useAsks().data ?? [];
+	// #265: only what still moves today's or yesterday's score, as one row.
+	const questions = useDayQuestions();
 	const checkin = useCheckin(yesterday);
 	const workout = useWorkoutToday().data;
 	const goalIds = (useGoals().data ?? []).map((g) => g.id);
 	const week = useWeekAnswers(checkInWeekStart(todayDate));
 	const [held, setHeld] = useState<TaskKey | null>(null);
-	const [dayRunning, setDayRunning] = useState(true);
-	const [whoRunning, setWhoRunning] = useState(true);
 	const [checkinOpen, setCheckinOpen] = useState(true);
-	const reviewDay = isReviewDay(selection);
 	const pending = pendingTasks({
-		day:
-			reviewDay && shownReview !== undefined && shownReview.askAbout.length > 0,
-		who: asks.length > 0,
+		day: questions > 0,
 		checkin:
 			selection === "Yesterday" &&
 			checkin.isSuccess &&
@@ -178,32 +178,14 @@ function useTask(
 			workout.trained !== "recorded",
 	});
 	const now = currentTask(pending, held, (k) =>
-		k === "day"
-			? dayRunning && reviewDay && shownReview !== undefined
-			: k === "who"
-				? whoRunning
-				: k === "checkin"
-					? checkinOpen && selection === "Yesterday"
-					: false,
+		k === "checkin" ? checkinOpen && selection === "Yesterday" : false,
 	);
 	if (now !== held) {
 		setHeld(now);
-		if (now === "day") setDayRunning(true);
-		if (now === "who") setWhoRunning(true);
 		if (now === "checkin") setCheckinOpen(true);
 	}
 	let node: ReactNode = null;
-	if (now === "day" && shownReview && isReviewDay(selection))
-		node = (
-			<DayCard
-				key={shownReview.date}
-				review={shownReview}
-				day={selection}
-				onIdle={() => setDayRunning(false)}
-			/>
-		);
-	else if (now === "who")
-		node = <WhoIsThis onIdle={() => setWhoRunning(false)} />;
+	if (now === "day") node = <DayCard />;
 	else if (now === "checkin")
 		node = (
 			<CheckIn
