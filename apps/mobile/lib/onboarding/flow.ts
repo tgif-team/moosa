@@ -17,6 +17,8 @@ export const FLOW: readonly FlowStep[] = [
 	{ key: "goal", path: "/onboarding/goal", needsGoal: false },
 	{ key: "activities", path: "/onboarding/activities", needsGoal: true },
 	{ key: "purchases", path: "/onboarding/purchases", needsGoal: true },
+	// #270: right after the bank, which may already have given a balance.
+	{ key: "balance", path: "/onboarding/balance", needsGoal: true },
 	{ key: "day", path: "/onboarding/day", needsGoal: true },
 	{ key: "location", path: "/onboarding/location", needsGoal: true },
 	{ key: "done", path: "/onboarding/done", needsGoal: true },
@@ -48,6 +50,8 @@ export const BEFORE_FLOW = [] as const;
 export function savedStep(key: OnboardingStep): OnboardingStep {
 	if (key === "location") return "day";
 	if (key === "activities") return "goal";
+	// Not known to the deployed API either: resuming lands on the bank step.
+	if (key === "balance") return "purchases";
 	return key;
 }
 

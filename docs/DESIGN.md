@@ -119,6 +119,9 @@ All type uses the system font. Sizes are in points, and letter spacing is in poi
 | `TextField` | White field, radius `md`, label above |
 | `Loading`, `Empty`, `ErrorState` | One line of friendly copy plus an optional action. `Loading` shows `LoadingMark` over its line, only after `delay` (by default `LOADING_WAIT`); with `quiet` (onboarding's in-between loading screens) it draws only the mark and keeps the line as its accessibilityLabel |
 | `LoadingMark` | The loading moment (#174): the still Spark M with a soft indigo glow breathing behind it (see Motion). `size="small"` (32) for in-page loads, `"large"` (96, the splash's size) for app start; white logo on dark (`onDark`, or the `OnDark` context), ink logo and a fainter glow on a light page. `LaunchFrame` is the full-screen ink frame shown at app start while the session loads |
+| `ListScreen` | `Screen` for a long list (#267): the same hero and dock padding over a virtualised list, with sticky rows (the feed's bar), more loading near the end, and the hero's glows still following the scroll |
+| `CategoryIcon` | A category's SF Symbol on a soft wash of its colour (see Categories) |
+| `MerchantMark` | Who is on the other side of a payment: the shop's logo (served by our API) when Moosa knows the shop, else initials on the category's wash (people on a neutral one); money in gets a small green arrow |
 | `Logo` | Spark M image, `variant="mark" \| "wordmark"`, `onDark` for the white version |
 | `SwipeCard` | A card you throw (#265), Reanimated + Gesture Handler on the UI thread. Dragged sideways it follows the finger and leans (up to about 18° at full width); past 30% of the width (`SWIPE_THRESHOLD`), or flicked faster than 800 pt/s, it flies off that side on a critically damped spring that keeps the flick's speed, and `onSwipe` says which side. Short of it, it springs back (damping 0.72). Crossing the threshold gives a light haptic. A stamp fades in on the side it is heading to (`leftLabel` "Later", `rightLabel` "Yes, Software"). `canRight={false}` makes the right side resist (it follows at a quarter), springs back and calls `onBlocked`. `fling(side)` on its ref throws it from code (a chip picked, a button). `enterFrom` brings it back in from a side (Undo). Vertical drags and taps pass through to what is inside. With Reduce Motion on it fades instead of flying |
 | `Deck` | A stack of `SwipeCard`s (#265): the first item on top takes the gestures, two more peek out under it (5% smaller, scaled from the bottom edge, and 10 pt lower each) and rise with the top card's drag, so when it flies off the next is already in place: no remount, no jump, no refetch flash. The deck owns no order; `onSwipe(item, side)` tells the parent, which answers the item or sends it to the back. An item thrown off starts a new "round", so when it comes back (to the back of the ring, or on top after an Undo, from the side it left by) it is a fresh card. The question deck (`app/(app)/questions.tsx`, logic in `lib/deck.ts`) is its first use |
@@ -159,6 +162,42 @@ The status `Tag` is ink (`solid`), or `soft` when there is nothing to judge yet.
 | Save toward | The target, "by 1 March 2027" | None: progress is not tracked yet, so the card states the plan | What a day needs, days left |
 
 Status words are calm and short: "Room to spare", "On pace", "Going fast", "Over the limit"; "On track", "Mixed", "No data yet"; "Saving".
+
+## Money (#267, #270)
+
+What came in, what's left, where it went, and what to do about it, in one screen. Top to bottom, and nothing else:
+
+1. **Hero.** The big title "Money" (`display`), then the live balance as the one dominant number with where it comes from under it ("From your bank, 10:42" or "Counted from what you told Moosa, 4 Dec"; a tap opens the balance sheet). Without a balance, one line and "Add your balance". Under it the period: ‹ title › (a tap on the title shows Day / Week / Month / Custom), with the pay cycle as the default once Moosa knows a payday. Then two `Stat`s, In and Out, and a slim strip of the period's days (`HeroBars`, peach for today; a bar opens that day).
+2. **The one insight** (highlight card): one sentence and one real action. "Set a limit" drafts the limit in the card and one tap saves it; "See the 3 purchases" filters the feed; otherwise it opens a panel.
+3. **Three panels** in a row: Where it went (the top three category icons and what went out), Money in, With friends (the net). Each opens a full glass sheet (`money-panel`) with depth: category tiles, a category's six-period trend and its purchases; sources and payments in; each friend's sent, back and net. The sheet's sparkle button opens Moosa about that panel.
+4. **The feed**: every transaction in one thread, newest first, on `ListScreen` so a year scrolls smoothly. A sticky bar holds the search field, a filter toggle (Unplanned, Biggest, Money in, Friends, Bills) and the month tabs. Each day has a header (its name and net on the left, the balance it ended on, faint, on the right) and a white card of rows: `MerchantMark`, name, "22:36, Food delivery", amount (money in green with a plus, a real minus otherwise). Holding a row shows the balance right after it in an ink pill at the top (`BalanceHold`), wherever the thread is scrolled.
+
+Removed: the separate Unplanned and Biggest lists (now filters and insight inputs), "Everything, day by day" (the feed), the "Moosa" row (the Moosa button does that), and every sentence that restated a number on screen.
+
+**Transaction detail** adds the balance after it, the category (change it for just this one or always for this shop) and "That day". Money in opens a simpler version of the same screen.
+
+**Goals** leads with safe to spend per day: the balance minus bills still due before payday and what saving goals set aside, over the days left. A tap shows how Moosa got it.
+
+### Categories (D12, decided by Péter 6 Dec)
+
+Categories are the one place outside the violet family: twelve soft hues at about the same lightness, each with an SF Symbol, used **only** for category icons and tiles (`CategoryIcon`, the initials in `MerchantMark`). Each sits on a 14% wash of itself. Bills share one slate, "Not spending" and "Other" a grey. Money in is a calm green (`IN_GREEN` `#1F8A5B`, 4.6:1 on white). The values live in `lib/categories.ts`.
+
+| Category | Hex | Icon |
+|---|---|---|
+| Groceries | `#2E9E6E` | cart.fill |
+| Eating out | `#E0644F` | fork.knife |
+| Fast food | `#E5862D` | takeoutbag.and.cup.and.straw.fill |
+| Food delivery | `#D64B8C` | bicycle |
+| Coffee | `#A0704A` | cup.and.saucer.fill |
+| Canteen | `#C2962A` | fork.knife.circle.fill |
+| Bars | `#8B5CD6` | wineglass.fill |
+| Transport | `#2B8FD0` | tram.fill |
+| Shopping | `#4A63DB` | bag.fill |
+| Entertainment | `#B04FC4` | ticket.fill |
+| Fitness | `#1F9C96` | figure.run |
+| Health | `#DB4F63` | cross.case.fill |
+| Subscriptions | `#6E5BFF` | repeat |
+| Rent, utilities, phone, insurance | `#6F6A8C` | house, bolt, iphone, shield |
 
 ## The question deck (#265)
 

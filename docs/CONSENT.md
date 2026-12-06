@@ -26,7 +26,7 @@ Consequences for #46:
 
 | Topic | What the code does |
 |---|---|
-| Access | Reads account details and transactions. No payment calls. Balances are not requested |
+| Access | Reads account details, transactions and, since #270, each account's balance (when the app opens, at most once a minute while you use it). No payment calls |
 | Received | All transactions of every account shared at the bank login, **including income and transfers**: 89 days on the first sync |
 | Stored per purchase | Amount, currency, date (a time only sometimes), merchant name or, without one, the payment note, category, fixed-cost flag. Money moved to a vault or broker is stored as "Saved / invested"; money back from a vault as money in "From your savings". Card, account and long reference numbers are removed from the text |
 | Stored per income (#199) | Amount, currency, date, the payer's name as the bank gives it (or the payment note without card, account and long reference numbers), a category (guessed from words or a regular rhythm, or the user's answer). Shown to the user only; context only, never moves the score |
@@ -54,6 +54,9 @@ Consequences for #46:
 | Statement file | File not kept. Purchases and import counts stored. For an unknown layout, column names and 3 masked rows can go to Mistral |
 | Phone calendar | Titles and times, last 90 and next 30 days, **stored on our server**. Once connected, the app sends them again each time it opens, when they changed, so edits and deletions on the phone reach the server (#275) |
 | What you do (onboarding step and Settings) | The chips you pick or type ("Studying", "Climbing") are stored on our server with your profile. They are not sent to any AI service and not yet used for the score: the only readers are the profile read and write and a flag that says whether any are saved. The step can be skipped |
+| Balance (#270) | **Stored on our server:** the balance you type (in onboarding, on Money or in Settings), with when you typed it and what Moosa had counted just before, so it can see how far its count drifted; or, with a bank connected, each account's balance as the bank reports it (one per account, replaced on every read, deleted with the connection). The live balance shown is that number plus money in and minus purchases since; cash you add by hand doesn't move it. "Remove my balance" in its sheet deletes every balance you typed. **AI:** not sent to any AI service yet. When Moosa's tools (#262) use it, only the number and its date go, never an account, bank or payer name, and only with "Let the AI read your purchase details" on |
+| Shop logos (#267) | For shops on Moosa's own list (about 100 well-known brands), our server fetches the shop's icon from Google's public icon service by the shop's web address (for example `wolt.com`) and keeps it for a week. Only that web address is sent: never a person, an amount, a date or anything about you, and the phone never calls Google: it loads the icon from our server. People and other shops get initials, drawn on the phone |
+| Exchange rates (#270) | When a balance or a purchase is in another currency, our server asks Frankfurter (a free public service publishing the European Central Bank's daily rates) for that day's rates, at most twice a day. Only currency codes are sent |
 | Calendar link | The private link itself and its events are stored; the server fetches it again |
 | Pause (MoosPause) | Shop site, page title, items, total, the question, your reason and decision are stored |
 | Account | Name, email, hashed password; sign-in sessions keep IP address and browser details |

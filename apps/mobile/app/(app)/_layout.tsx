@@ -97,6 +97,8 @@ export default function AppLayout() {
 					<Stack.Screen name="knows" options={sheetOptions} />
 					<Stack.Screen name="day-patterns" options={sheetOptions} />
 					<Stack.Screen name="budget" options={sheetOptions} />
+					<Stack.Screen name="balance" options={sheetOptions} />
+					<Stack.Screen name="money-panel" options={sheetOptions} />
 					<Stack.Screen name="contributor/[key]" options={sheetOptions} />
 					<Stack.Screen name="score" options={sheetOptions} />
 					<Stack.Screen name="gym-week" options={sheetOptions} />

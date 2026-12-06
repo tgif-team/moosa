@@ -1,6 +1,12 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import {
+	BalanceAfter,
+	CategoryEditor,
+	MoneyInDetail,
+	ThatDay,
+} from "@/components/money/feed/DetailParts";
 import { PaymentPurpose } from "@/components/money/PaymentPurpose";
 import { OfferCard } from "@/components/money/SplitOffer";
 import { TeachForm } from "@/components/money/TeachCard";
@@ -29,6 +35,7 @@ import {
 	sourceLabel,
 	splitMoney,
 } from "@/lib/display";
+import { useFeedDetail } from "@/lib/feed";
 import { moneyCopy, useCounterpartyOf, useTeach } from "@/lib/money";
 import { useMoosaContext } from "@/lib/moosa-context";
 import { useDoTap } from "@/lib/moosa-do";
@@ -40,10 +47,19 @@ import { isNotFound, usePauseFor, useTransaction } from "@/lib/transactions";
 
 // One purchase and the day behind it: what it was, the moment it happened in,
 // and what you told MoosPause if you paused on it.
-export default function TransactionDetail() {
+export default function TransactionOrMoneyIn() {
 	const { id } = useLocalSearchParams<{ id: string }>();
+	// #267: the feed opens money in here too; it has no purchase behind it.
+	const detail = useFeedDetail(id).data;
+	if (detail?.item.kind === "in") return <MoneyInDetail id={id} />;
+	return <TransactionDetail id={id} />;
+}
+
+function TransactionDetail({ id }: { id: string }) {
 	const router = useRouter();
 	const query = useTransaction(id);
+	// #267/#270: the balance after it, its category, the day around it.
+	const detail = useFeedDetail(id).data;
 	const purchase = query.data;
 	const pause = usePauseFor(purchase);
 	// #199: who's on the other side of a bank payment, and what Moosa knows.
@@ -117,6 +133,7 @@ export default function TransactionDetail() {
 							{purchaseWhen(purchase.occurredAt, purchase.context)}
 						</Text>
 					) : null}
+					<BalanceAfter detail={detail} />
 				</Hero>
 			}
 		>
@@ -266,20 +283,24 @@ export default function TransactionDetail() {
 					) : null}
 					<Section title="Details">
 						<Card style={styles.details}>
-							<View style={styles.pair}>
-								<Text variant="label">Category</Text>
-								<Text variant="body">{categoryLabel(purchase.category)}</Text>
-								{purchase.guessed ? (
-									<Text
-										variant="label"
-										tone="muted"
-										accessibilityRole={teach ? "button" : undefined}
-										onPress={teach ? () => setChanging(true) : undefined}
-									>
-										{teach ? "Moosa's guess · tap to change" : "Moosa's guess"}
-									</Text>
-								) : null}
-							</View>
+							{detail ? (
+								<CategoryEditor detail={detail} />
+							) : (
+								<View style={styles.pair}>
+									<Text variant="label">Category</Text>
+									<Text variant="body">{categoryLabel(purchase.category)}</Text>
+								</View>
+							)}
+							{purchase.guessed ? (
+								<Text
+									variant="label"
+									tone="muted"
+									accessibilityRole={teach ? "button" : undefined}
+									onPress={teach ? () => setChanging(true) : undefined}
+								>
+									{teach ? "Moosa's guess, tap to change" : "Moosa's guess"}
+								</Text>
+							) : null}
 							{source ? (
 								<View style={styles.pair}>
 									<Text variant="label">Added from</Text>
@@ -295,6 +316,7 @@ export default function TransactionDetail() {
 							) : null}
 						</Card>
 					</Section>
+					{detail ? <ThatDay detail={detail} /> : null}
 				</>
 			) : query.isError ? (
 				isNotFound(query.error) ? (

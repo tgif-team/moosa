@@ -14,6 +14,7 @@ export const ONBOARDING_STEPS = [
 	"goal",
 	"activities",
 	"purchases",
+	"balance",
 	"spending",
 	"day",
 	"location",

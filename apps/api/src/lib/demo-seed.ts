@@ -1,4 +1,5 @@
 import { LATEST_SEED, type SeedVersion, seedUser } from "@moosa/db";
+import { clearBalance, setBalance } from "./balance/store";
 import type { decide } from "./decide";
 import { teachAsksFor } from "./money/teach";
 
@@ -26,17 +27,25 @@ const seededGuess = (async ({ state, fallback }) => {
 	};
 }) as typeof decide;
 
+/** The demo persona's balance when seeded, two days after an 81 000 Ft payday. */
+export const DEMO_BALANCE = 96450;
+
 export async function seedDemo(
 	userId: string,
 	version: SeedVersion = LATEST_SEED,
 	now = new Date(),
 ) {
 	const result = await seedUser(userId, now, version);
-	if (version === "v2")
+	if (version === "v2") {
 		await teachAsksFor(userId, now, {
 			decide: seededGuess,
 			aiOn: async () => true,
 			isLive: () => false,
 		});
+		// #270: the persona has told Moosa their balance, so Money and Goals
+		// open on a live balance and safe-to-spend, two days after payday.
+		await clearBalance(userId);
+		await setBalance(userId, DEMO_BALANCE, "HUF", now);
+	}
 	return result;
 }

@@ -1,3 +1,4 @@
+export * from "./balance";
 export * from "./bank";
 export * from "./breakdown";
 export * from "./calendar";
@@ -8,6 +9,7 @@ export * from "./common";
 export * from "./context";
 export * from "./days";
 export * from "./deck";
+export * from "./feed";
 export * from "./goal";
 export * from "./goal-chat";
 export * from "./gym";

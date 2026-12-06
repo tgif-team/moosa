@@ -4,6 +4,7 @@ import { auth } from "./auth";
 import { dotwire } from "./dotwire";
 import { refreshBankOnOpen } from "./lib/bank/refresh";
 import { account } from "./routes/account";
+import { balance } from "./routes/balance";
 import { bank } from "./routes/bank";
 import { breakdown } from "./routes/breakdown";
 import { calendar } from "./routes/calendar";
@@ -14,10 +15,12 @@ import { days } from "./routes/days";
 import { daysLearn } from "./routes/days-learn";
 import { deck } from "./routes/deck";
 import { demo } from "./routes/demo";
+import { feed } from "./routes/feed";
 import { goals } from "./routes/goals";
 import { gym } from "./routes/gym";
 import { habits } from "./routes/habits";
 import { importer } from "./routes/import";
+import { logo } from "./routes/logo";
 import { money } from "./routes/money";
 import { moosaLine } from "./routes/moosa-line";
 import { moosaSuggestions } from "./routes/moosa-suggestions";
@@ -43,6 +46,7 @@ export const app = new Hono()
 	.post("/dotwire/presend", (c) => dotwire.handlePresendWebhook(c.req.raw))
 	.post("/dotwire/postsend", (c) => dotwire.handlePostSendWebhook(c.req.raw))
 	.route("/account", account)
+	.route("/balance", balance)
 	.route("/calendar", calendar)
 	.route("/bank", bank)
 	.route("/breakdown", breakdown)
@@ -53,11 +57,13 @@ export const app = new Hono()
 	.route("/days", daysLearn)
 	.route("/deck", deck)
 	.route("/demo", demo)
+	.route("/feed", feed)
 	.route("/goals", goals)
 	.route("/moospause", moospause)
 	.route("/gym", gym)
 	.route("/habits", habits)
 	.route("/import", importer)
+	.route("/logo", logo)
 	.route("/onboarding", onboarding)
 	.route("/moosa", moosaOpen)
 	.route("/moosa-line", moosaLine)

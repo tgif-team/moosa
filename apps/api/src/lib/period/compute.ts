@@ -46,6 +46,8 @@ export type PeriodTx = {
 	fixed: boolean;
 	person: boolean;
 	key: string;
+	/** #270: paid in cash; it never moved the account. */
+	cash?: boolean;
 };
 
 export type PeriodIn = {
@@ -94,7 +96,7 @@ export type ComputeInput = {
 };
 
 /** Answers that make a purchase "impulse" (D7 in #238). */
-const IMPULSE: ReadonlySet<PurchaseContextKind> = new Set([
+export const IMPULSE: ReadonlySet<PurchaseContextKind> = new Set([
 	"impulse",
 	"rough_day",
 ]);
