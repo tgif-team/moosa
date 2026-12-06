@@ -146,12 +146,16 @@ export const KIND_ICON = {
 	other: "suitcase",
 } as const satisfies Record<TripKind, string>;
 
+/** An ended trip keeps its card this long, so forecast against actual stays a tap away. */
+export const LAST_TRIP_DAYS = 30;
+
 /** The trips worth a card on Your days: upcoming and on, then one ended lately. */
 export function daysTrips(trips: TripSummary[], today: string) {
 	const coming = trips.filter((t) => t.phase !== "after").slice(0, 2);
 	const last =
-		trips.find((t) => t.phase === "after" && daysBetween(t.to, today) <= 14) ??
-		null;
+		trips.find(
+			(t) => t.phase === "after" && daysBetween(t.to, today) <= LAST_TRIP_DAYS,
+		) ?? null;
 	return { coming, last };
 }
 

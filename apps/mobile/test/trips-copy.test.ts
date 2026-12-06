@@ -89,7 +89,7 @@ test("the month, kindly when it doesn't fit", () => {
 });
 
 test("which trips get a card", () => {
-	const ended = trip({ id: "e", phase: "after", to: "2026-11-30" });
+	const ended = trip({ id: "e", phase: "after", to: "2026-11-15" });
 	const old = trip({ id: "o", phase: "after", to: "2026-10-01" });
 	const soon = trip({ id: "s", daysAway: 5 });
 	const far = trip({ id: "f", daysAway: 40 });

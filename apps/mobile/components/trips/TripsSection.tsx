@@ -16,7 +16,7 @@ function Label({ text }: { text: string }) {
 
 /**
  * Your days (#269): trips coming up or on now (two at most), then the last
- * one that ended in the past two weeks, so its forecast against actual is a
+ * one that ended in the past 30 days, so its forecast against actual is a
  * tap away. Nothing at all without trips.
  */
 export function DaysTrips() {
