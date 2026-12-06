@@ -1,4 +1,11 @@
-import { db, eq, sql, transactionFlags, transactions } from "@moosa/db";
+import {
+	db,
+	eq,
+	inArray,
+	sql,
+	transactionFlags,
+	transactions,
+} from "@moosa/db";
 import { categoryWords, type PurchaseContextKind } from "@moosa/shared";
 import { shopName } from "../habits/claims";
 import type { HabitRow } from "../habits/facts";
@@ -90,24 +97,51 @@ export function recentFor(
 	return { recent, purchases };
 }
 
+const purchaseColumns = {
+	id: transactions.id,
+	amount: transactions.amount,
+	currency: transactions.currency,
+	merchantRaw: transactions.merchantRaw,
+	merchantName: transactions.merchantName,
+	category: transactions.category,
+	occurredAt: transactions.occurredAt,
+	fixedCost: transactionFlags.fixedCost,
+	dateOnly: transactionFlags.dateOnly,
+	source: transactions.source,
+};
+
+async function readyForAi(
+	userId: string,
+	rows: {
+		id: string;
+		amount: string;
+		currency: string;
+		merchantRaw: string;
+		merchantName: string | null;
+		category: string | null;
+		occurredAt: Date;
+		fixedCost: boolean | null;
+		dateOnly: boolean | null;
+		source: string;
+	}[],
+): Promise<PurchaseRow[]> {
+	// #199: a bank payment to someone Moosa doesn't know, or one the user
+	// labelled, is often a private person: their name never reaches an AI.
+	const hidden = await hiddenKeys(userId);
+	return maskPeople(rows, hidden).map((r) => ({
+		...r,
+		fixedCost: (r.fixedCost ?? false) || FIXED_CATEGORIES.has(r.category ?? ""),
+		dateOnly: r.dateOnly ?? false,
+	}));
+}
+
 export async function loadPurchases(
 	userId: string,
 	from: string,
 	to: string,
 ): Promise<PurchaseRow[]> {
 	const rows = await db
-		.select({
-			id: transactions.id,
-			amount: transactions.amount,
-			currency: transactions.currency,
-			merchantRaw: transactions.merchantRaw,
-			merchantName: transactions.merchantName,
-			category: transactions.category,
-			occurredAt: transactions.occurredAt,
-			fixedCost: transactionFlags.fixedCost,
-			dateOnly: transactionFlags.dateOnly,
-			source: transactions.source,
-		})
+		.select(purchaseColumns)
 		.from(transactions)
 		.leftJoin(
 			transactionFlags,
@@ -117,20 +151,32 @@ export async function loadPurchases(
 			sql`${transactions.userId} = ${userId} and ${transactions.occurredAt} >= ${new Date(`${addDays(from, -1)}T00:00:00Z`)} and ${transactions.occurredAt} < ${new Date(`${addDays(to, 2)}T00:00:00Z`)}`,
 		)
 		.orderBy(sql`${transactions.occurredAt} desc`);
-	// #199: a bank payment to someone Moosa doesn't know, or one the user
-	// labelled, is often a private person: their name never reaches an AI.
-	const hidden = await hiddenKeys(userId);
-	return maskPeople(
+	return readyForAi(
+		userId,
 		rows.filter((r) => {
 			const day = localDay(r.occurredAt);
 			return day >= from && day <= to;
 		}),
-		hidden,
-	).map((r) => ({
-		...r,
-		fixedCost: (r.fixedCost ?? false) || FIXED_CATEGORIES.has(r.category ?? ""),
-		dateOnly: r.dateOnly ?? false,
-	}));
+	);
+}
+
+export async function loadPurchasesByIds(
+	userId: string,
+	ids: string[],
+): Promise<PurchaseRow[]> {
+	if (ids.length === 0) return [];
+	const rows = await db
+		.select(purchaseColumns)
+		.from(transactions)
+		.leftJoin(
+			transactionFlags,
+			eq(transactionFlags.transactionId, transactions.id),
+		)
+		.where(
+			sql`${transactions.userId} = ${userId} and ${inArray(transactions.id, ids)}`,
+		)
+		.orderBy(sql`${transactions.occurredAt} desc`);
+	return readyForAi(userId, rows);
 }
 
 export async function loadSaid(

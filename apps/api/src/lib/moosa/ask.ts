@@ -15,6 +15,7 @@ import {
 	type ReviewRangeItem,
 } from "@moosa/shared";
 import { z } from "zod";
+import { dayFeels } from "../checkin";
 import { type Answer, decide } from "../decide";
 import { draftGoals } from "../goal-draft";
 import { confirmedHabits } from "../habits/store";
@@ -46,6 +47,7 @@ import {
 	type PackPurchase,
 	recentFor,
 } from "./purchases";
+import { loadTold, type ToldLine, type ToldLink } from "./told";
 
 export const ASK_LIMIT = 8;
 export const ASK_MODEL = "mistral-medium-latest";
@@ -72,9 +74,9 @@ export const ASK_NO_DATA = "I can't see that in your data.";
 
 export const ASK_TASK = [
 	"You are Moosa, a calm money companion. Answer the user's question about their own spending, goals and days, using only the facts in the input.",
-	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date, and every (week or month) when it repeats: then the date is only its first due day), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed). Also: today (the date, the weekday, and ready-made dates: weekAgo, monthAgo, thisMonthFrom, lastMonthFrom, lastMonthTo), recent (the purchases of today and the six days before, newest first: ref, day, time, merchant, category, amount, currency, and said, which is what the user already said was behind it), a ref on each goal, patterns (things that keep repeating in the user's spending: ref, what, seen, and answer, the user's answer so far) and, only after a lookup, found (what the lookup returned).",
-	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say plainly what you cannot see instead of guessing. lookup when the question needs purchases older than recent, a total over more than the last 7 days, the reasons behind the score of a day other than yesterday, or what the user wrote at a Pause; then fill lookup. Never answer lookup when found is present. act when the user tells you what was behind a purchase, wants a goal added, changed or removed, says they want to spend less or save toward something, asks for saving tips, a plan or how much to save or spend, or tells you how they feel about a pattern; then fill action. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
-	"lookup: lookup.what is none unless kind is lookup. purchases: from and to are YYYY-MM-DD dates copied or counted from the dates in today (last month is lastMonthFrom to lastMonthTo); merchant or category only when the user names one, category being one of the presets. day: the date in from. pauses: what the user wrote at a Pause (a Pause is MoosPause stopping an online checkout); nothing else is needed. Fields that do not apply are null.",
+	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date, and every (week or month) when it repeats: then the date is only its first due day), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed). Also: today (the date, the weekday, and ready-made dates: weekAgo, monthAgo, thisMonthFrom, lastMonthFrom, lastMonthTo), recent (the purchases of today and the six days before, newest first: ref, day, time, merchant, category, amount, currency, and said, which is what the user already said was behind it), a ref on each goal, patterns (things that keep repeating in the user's spending: ref, what, seen, and answer, the user's answer so far) and, only after a lookup, found (what the lookup returned). told (what the user told Moosa in their own words: ref, words, and about, what the words are attached to) and, in week, feel and tags (how the user said that day felt).",
+	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say what you can see that is closest, and ask one short question that would help. When the question is about something the user told Moosa (a trip, a person, an event or a reason), and words in told match it, answer lookup with what told, never no_data. lookup when the question needs purchases older than recent, a total over more than the last 7 days, the reasons behind the score of a day other than yesterday, or what the user wrote at a Pause; then fill lookup. Never answer lookup when found is present. act when the user tells you what was behind a purchase, wants a goal added, changed or removed, says they want to spend less or save toward something, asks for saving tips, a plan or how much to save or spend, or tells you how they feel about a pattern; then fill action. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
+	"lookup: lookup.what is none unless kind is lookup. purchases: from and to are YYYY-MM-DD dates copied or counted from the dates in today (last month is lastMonthFrom to lastMonthTo); merchant or category only when the user names one, category being one of the presets. day: the date in from. pauses: what the user wrote at a Pause (a Pause is MoosPause stopping an online checkout); nothing else is needed. told: told is the list of refs from told whose words match the question; from, to, merchant and category are null. Fields that do not apply are null.",
 	"action: action.type is none unless kind is act. purchase_context: the user says why they made a purchase that is in recent; ref is that purchase's ref and contextKind the closest of planned (decided in advance), needed (a necessity), treat (a deliberate treat), rough_day (a hard day, comfort), impulse (just wanted it), or unclear when they do not say why. When you cannot tell which purchase they mean, or no purchase is named and none is in the history, ref is null. goal_draft: a new goal, or a change to a goal's amount, period or words, or a wish to spend less or save, or a request for tips or a plan; ref is null. goal_remove: the user wants a goal gone; ref is that goal's ref. pattern_answer: the user says a pattern in patterns is fine for them (verdict fine) or that they want to change it (verdict yes); ref is the pattern's ref. Fields that do not apply are null, unclear or none.",
 	"When found has a range, say it in the answer the way it is written (for example: From 1–30 November you spent…).",
 	"For act and lookup, body is one short neutral sentence. Never say that anything was saved, changed or removed: the app asks the user to confirm first. Name a day the way its day field does (today, yesterday, Thursday). Never write a date you worked out yourself.",
@@ -99,11 +101,12 @@ export const askSchema = z.object({
 	]),
 	body: z.string(),
 	lookup: z.object({
-		what: z.enum(["none", "purchases", "day", "pauses"]),
+		what: z.enum(["none", "purchases", "day", "pauses", "told"]),
 		from: z.string().nullable(),
 		to: z.string().nullable(),
 		merchant: z.string().nullable(),
 		category: z.string().nullable(),
+		told: z.array(z.string()).nullable(),
 	}),
 	action: z.object({
 		type: z.enum([
@@ -127,6 +130,7 @@ export const NO_LOOKUP: AskReply["lookup"] = {
 	to: null,
 	merchant: null,
 	category: null,
+	told: null,
 };
 
 export const NO_ACTION: AskReply["action"] = {
@@ -160,11 +164,14 @@ export type AskPack = {
 		date: string;
 		score: number | null;
 		tier: string | null;
+		feel?: string;
+		tags?: string[];
 	}[];
 	habits: string[];
 	today: TodayFacts;
 	recent: PackPurchase[];
 	patterns: PatternLine[];
+	told: ToldLine[];
 	/** #199: the month in numbers (budget, spent, payday); never a payer's name. */
 	money?: ReturnType<typeof budgetForAi>;
 };
@@ -185,6 +192,8 @@ type More = {
 	at: Date;
 	recent: PackPurchase[];
 	patterns: PatternLine[];
+	told?: ToldLine[];
+	feels?: ReadonlyMap<string, { feel: string; tags: string[] }>;
 	money?: ReturnType<typeof budgetForAi>;
 	/** False with "Let the AI read your calendar" off. */
 	calendar?: boolean;
@@ -264,11 +273,13 @@ export function buildPack(
 			date: d.date,
 			score: d.score,
 			tier: d.tier?.label ?? null,
+			...more?.feels?.get(d.date),
 		})),
 		habits,
 		today: todayFacts(todayIn(at)),
 		recent: more?.recent ?? [],
 		patterns: more?.patterns ?? [],
+		told: more?.told ?? [],
 		...(more?.money ? { money: more.money } : {}),
 	};
 }
@@ -532,12 +543,14 @@ export type AskRefs = {
 	purchases: Map<string, { id: string; title: string; settled?: boolean }>;
 	goals: Map<string, Goal>;
 	patterns: Map<string, { id: string; what: string }>;
+	told: Map<string, ToldLink>;
 };
 
 export const NO_REFS: AskRefs = {
 	purchases: new Map(),
 	goals: new Map(),
 	patterns: new Map(),
+	told: new Map(),
 };
 
 export type Loaded = { pack: AskPack; refs: AskRefs };
@@ -606,7 +619,7 @@ async function patternsOrNone(userId: string) {
 
 async function loadPack(userId: string, at: Date): Promise<Loaded> {
 	const date = defaultReviewDate(at);
-	const [now, range, habits, goals, recent, patterns, money, privacy] =
+	const [now, range, habits, goals, recent, patterns, money, privacy, told] =
 		await Promise.all([
 			loadNow(userId, at),
 			getReviewRange(userId, addDays(date, -6), date),
@@ -621,7 +634,15 @@ async function loadPack(userId: string, at: Date): Promise<Loaded> {
 					return null;
 				}),
 			privacySettings(userId),
+			loadTold(userId, todayIn(at)).catch(() => {
+				console.warn("[moosa] told not read");
+				return { lines: [], links: new Map<string, ToldLink>() };
+			}),
 		]);
+	const feels = await dayFeels(userId, addDays(date, -6), date).catch(() => {
+		console.warn("[moosa] check-ins not read");
+		return undefined;
+	});
 	const [row] = await db
 		.select({ review: reviewCache.review })
 		.from(reviewCache)
@@ -642,6 +663,8 @@ async function loadPack(userId: string, at: Date): Promise<Loaded> {
 				seen,
 				answer,
 			})),
+			told: told.lines,
+			feels,
 			money,
 			calendar: privacy.aiUsesCalendar,
 		},
@@ -659,6 +682,7 @@ async function loadPack(userId: string, at: Date): Promise<Loaded> {
 					{ id: p.id, what: p.what },
 				]),
 			),
+			told: told.links,
 		},
 	};
 }
@@ -756,6 +780,7 @@ export async function answerFor(
 			words ? "dates:words" : asked.from ? "dates:model" : "dates:default",
 			lookup.category ?? "-",
 			lookup.merchant ? "merchant" : "-",
+			lookup.told?.length ?? 0,
 		);
 		const found = await d.lookup(userId, lookup, at, refs);
 		allowed = { ...pack, found };

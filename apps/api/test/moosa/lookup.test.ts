@@ -285,3 +285,64 @@ test("pauses are newest first and bounded", async () => {
 	);
 	assert.equal(found.count, 10);
 });
+
+test("told words add up the purchases they are linked to, fixed costs included", async () => {
+	const rows = [
+		row({ id: "a", amount: "24000.00" }),
+		row({ id: "b", amount: "24000.00" }),
+		row({ id: "c", amount: "24000.00", fixedCost: true }),
+	];
+	const refs = {
+		...NO_REFS,
+		purchases: new Map(),
+		told: new Map([
+			[
+				"w1",
+				{
+					words: "my half of the skiing trip",
+					purchases: ["a", "b", "c"],
+					moneyIn: [],
+				},
+			],
+		]),
+	};
+	const found = await runLookup(
+		"u1",
+		{ ...NO_LOOKUP, what: "told", told: ["w1", "nope"] },
+		at,
+		refs,
+		{ byIds: async () => rows, moneyIn: async () => [] },
+	);
+	assert.equal(found.count, 3);
+	assert.equal(found.total, "72000.00");
+	assert.equal(found.currency, "HUF");
+	assert.equal(found.moneyIn, null);
+	const none = await runLookup(
+		"u1",
+		{ ...NO_LOOKUP, what: "told", told: [] },
+		at,
+		refs,
+		{ byIds: async () => rows, moneyIn: async () => [] },
+	);
+	assert.equal(none.count, 0);
+});
+
+test("told words with no purchase left, or a failing read, still answer", async () => {
+	const refs = {
+		...NO_REFS,
+		purchases: new Map(),
+		told: new Map([["w1", { words: "x", purchases: ["gone"], moneyIn: [] }]]),
+	};
+	const lookup = { ...NO_LOOKUP, what: "told" as const, told: ["w1"] };
+	const empty = await runLookup("u1", lookup, at, refs, {
+		byIds: async () => [],
+		moneyIn: async () => [],
+	});
+	assert.equal(empty.count, 0);
+	const broken = await runLookup("u1", lookup, at, refs, {
+		byIds: async () => {
+			throw new Error("db down");
+		},
+	});
+	assert.equal(broken.count, 0);
+});
