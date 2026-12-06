@@ -224,6 +224,8 @@ async function namesOf(userId: string, transactionId: string) {
 		.select({
 			merchantName: transactions.merchantName,
 			merchantRaw: transactions.merchantRaw,
+			category: transactions.category,
+			source: transactions.source,
 		})
 		.from(transactions)
 		.where(
@@ -232,15 +234,28 @@ async function namesOf(userId: string, transactionId: string) {
 	return row ?? null;
 }
 
+export function shopRow(row: {
+	merchantName: string | null;
+	merchantRaw: string;
+	category: string | null;
+	source?: string;
+}): boolean {
+	return (
+		isBusiness(row) ||
+		!looksLikePerson(row.merchantName ?? row.merchantRaw) ||
+		(row.source !== "manual" &&
+			row.category !== null &&
+			row.category !== "transfer")
+	);
+}
+
 export async function shopLike(
 	userId: string,
 	transactionId: string,
 ): Promise<boolean> {
 	const row = await namesOf(userId, transactionId);
 	if (!row || (await hiddenKeys(userId)).has(keyOf(row))) return false;
-	return (
-		isBusiness(row) || !looksLikePerson(row.merchantName ?? row.merchantRaw)
-	);
+	return shopRow(row);
 }
 
 async function exampleKey(
@@ -638,6 +653,7 @@ export async function applyAction(
 			if (!key) return fail(PURCHASE_GONE);
 			if (
 				action.category !== null &&
+				action.category !== "" &&
 				!(side === "out" ? OUT_CATEGORIES : IN_CATEGORIES).includes(
 					action.category,
 				)
@@ -648,7 +664,7 @@ export async function applyAction(
 			const undo: MoosaAction = {
 				type: "rule_set",
 				like: action.like,
-				category: was?.category ?? null,
+				category: was ? (was.category ?? "") : null,
 				note: was?.note ?? null,
 				goalId: was?.goalId ?? null,
 			};
@@ -656,6 +672,10 @@ export async function applyAction(
 				await removeLabel(userId, key, side);
 				await categoriseStored(userId);
 				return { ok: true, body: "Done. That answer is gone.", undo };
+			}
+			if (action.category === "" && was?.category) {
+				await removeLabel(userId, key, side);
+				await categoriseStored(userId);
 			}
 			const goalId =
 				action.goalId &&
@@ -671,7 +691,11 @@ export async function applyAction(
 			});
 			return {
 				ok: true,
-				body: `Done. ${n} ${n === 1 ? "payment" : "payments"} changed, and new ones will follow.`,
+				body:
+					action.category === "" ||
+					(action.note !== null && action.category === was?.category)
+						? "Done. I'll remember that."
+						: `Done. ${n} ${n === 1 ? "payment" : "payments"} changed, and new ones will follow.`,
 				undo,
 			};
 		}
