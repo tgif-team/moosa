@@ -7,11 +7,13 @@ import {
 	idSchema,
 	moneyInQuerySchema,
 	setBudgetSchema,
+	setSavingGoalSchema,
 } from "@moosa/shared";
 import { Hono } from "hono";
 import { auth } from "../auth";
 import { memoryAids } from "../lib/categorise/aids";
 import { categoriseStored } from "../lib/categorise/resolve";
+import { savingDestinations, setSavingGoal } from "../lib/categorise/savings";
 import { budgetFor, setBudget } from "../lib/money/budget";
 import {
 	asksFor,
@@ -56,6 +58,23 @@ export const money = new Hono()
 		const me = await userId(c.req.raw.headers);
 		if (!me) return c.json({ error: "Unauthorized" }, 401);
 		return c.json(await asksFor(me));
+	})
+	.get("/saving", async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		return c.json(await savingDestinations(me));
+	})
+	.put("/saving/:key", zValidator("json", setSavingGoalSchema), async (c) => {
+		const me = await userId(c.req.raw.headers);
+		if (!me) return c.json({ error: "Unauthorized" }, 401);
+		const ok = await setSavingGoal(
+			me,
+			c.req.param("key"),
+			c.req.valid("json").goalId,
+		);
+		if (!ok) return c.json({ error: "Unknown goal" }, 404);
+		refreshLater(me);
+		return c.json({ ok: true });
 	})
 	.get("/aids/:key", async (c) => {
 		const me = await userId(c.req.raw.headers);

@@ -88,4 +88,6 @@ export type ScoreInput = {
 	};
 	/** transactionId → goals it counts toward. Overrides the rules for every transaction listed. */
 	goalMatches?: Record<string, GoalMatch[]>;
+	/** goal id → money saved toward a save_toward goal this period (`savingFor`). Only the check-in reads it, never the score. */
+	saving?: Record<string, { saved: string; from: string }>;
 };

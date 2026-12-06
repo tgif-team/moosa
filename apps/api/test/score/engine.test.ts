@@ -449,6 +449,39 @@ test("save-toward goals get a check-in but no daily signal", () => {
 	assert.equal(r.contributors.find((x) => x.key === "goals")?.value, null);
 });
 
+test("saved money sets the save-toward status and never the score", () => {
+	const id = "00000000-0000-4000-9000-000000000009";
+	const goals = [
+		{
+			id,
+			type: "save_toward" as const,
+			originalWords: "save for a ski trip",
+			target: { amount: "200000", currency: "HUF" },
+			by: "2026-12-31",
+		},
+	];
+	const withSaving = (saved: string) =>
+		review(
+			scenario(typicalDay, {
+				goals,
+				saving: { [id]: { saved, from: "2026-11-01" } },
+			}),
+		);
+	const half = (r: ReturnType<typeof review>) => {
+		const c = r.goalCheckIns[0];
+		assert.ok(c?.type === "save_toward");
+		return c;
+	};
+	const on = half(withSaving("120000.00"));
+	assert.equal(on.status, "on_track");
+	assert.equal(on.saved?.amount, "120000.00");
+	assert.equal(half(withSaving("60000.00")).status, "behind");
+	const plain = review(scenario(typicalDay, { goals }));
+	assert.equal(half(plain).status, "untracked");
+	assert.equal(half(plain).saved, undefined);
+	assert.equal(withSaving("120000.00").score, plain.score);
+});
+
 test("#229: a repeating saving goal renews every period", () => {
 	const goal = (every: "week" | "month", by: string, n: number) => ({
 		id: `00000000-0000-4000-9000-00000000001${n}`,
