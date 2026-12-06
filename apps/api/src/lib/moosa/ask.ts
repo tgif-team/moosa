@@ -15,17 +15,22 @@ import {
 	type ReviewRangeItem,
 } from "@moosa/shared";
 import { z } from "zod";
+import { mainCurrency } from "../days/build";
+import { compareDays } from "../days/compare";
+import { type WeekdayLine, weekdayProfile } from "../days/profile";
 import { type Answer, decide } from "../decide";
 import { draftGoals } from "../goal-draft";
 import { confirmedHabits } from "../habits/store";
 import { askOrNull } from "../llm-seam";
 import { formatMoney } from "../money";
 import { budgetFor, budgetForAi } from "../money/budget";
+import { usesOf } from "../patterns/explain";
 import { dbPatternStore } from "../patterns/store";
 import { getUserGoals } from "../pause/goals";
 import { CHAT_CONTEXT_WINDOW_DAYS } from "../purchase-context/rules";
 import { defaultReviewDate, todayIn } from "../review/dates";
 import { BANNED_WORDS, insightInput, numbersIn } from "../review/insight";
+import { loadRawWindow } from "../review/load";
 import { getReviewRange } from "../review/service";
 import { addDays } from "../score/util";
 import { aiUsesPurchaseDetails, privacySettings } from "../settings";
@@ -72,7 +77,7 @@ export const ASK_NO_DATA = "I can't see that in your data.";
 
 export const ASK_TASK = [
 	"You are Moosa, a calm money companion. Answer the user's question about their own spending, goals and days, using only the facts in the input.",
-	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed). Also: today (the date, the weekday, and ready-made dates: weekAgo, monthAgo, thisMonthFrom, lastMonthFrom, lastMonthTo), recent (the purchases of today and the six days before, newest first: ref, day, time, merchant, category, amount, currency, and said, which is what the user already said was behind it), a ref on each goal, patterns (things that keep repeating in the user's spending: ref, what, seen, and answer, the user's answer so far) and, only after a lookup, found (what the lookup returned).",
+	"Input: question (as the user typed it), history (the last few messages of this conversation, oldest first; may be empty), now (the current situation and what they usually buy at this time), goals (the ones the user set: title, and for a limit the subject, cap and period; for a swap the situation, what to avoid and what to prefer; for save_toward the target and the date), yesterday (the reviewed day: score, tier, contributors with reasons, goal check-ins with amounts, leftInPeriod per limit), week (score per day, oldest first) and habits (ones the user confirmed). Also: today (the date, the weekday, and ready-made dates: weekAgo, monthAgo, thisMonthFrom, lastMonthFrom, lastMonthTo), recent (the purchases of today and the six days before, newest first: ref, day, time, merchant, category, amount, currency, and said, which is what the user already said was behind it), a ref on each goal, patterns (things that keep repeating in the user's spending: ref, what, seen, and answer, the user's answer so far), days when present (counted from their calendar and purchases over the last 6 weeks: per weekday the average hours booked, the average spent per day and how many of those days were booked past 6 pm; and comparisons, sentences about busy and free days) and, only after a lookup, found (what the lookup returned). When asked why they spend more on some days, answer from days and patterns: say what the numbers show side by side, never a cause they do not show.",
 	"kind: answer when the input answers the question. no_data when the input does not hold what is asked; then say plainly what you cannot see instead of guessing. lookup when the question needs purchases older than recent, a total over more than the last 7 days, the reasons behind the score of a day other than yesterday, or what the user wrote at a Pause; then fill lookup. Never answer lookup when found is present. act when the user tells you what was behind a purchase, wants a goal added, changed or removed, says they want to spend less or save toward something, asks for saving tips, a plan or how much to save or spend, or tells you how they feel about a pattern; then fill action. unsupported_claim when the user states a figure or fact about their own spending that the input does not support. today_pending when the question is about today's score, tier or why today is red or green, because today is not scored yet (how much was spent today is answer, from now.spentToday). off_topic when the question is not about their own money or days, or asks for advice on investing, loans, products, health or what to buy.",
 	"lookup: lookup.what is none unless kind is lookup. purchases: from and to are YYYY-MM-DD dates copied or counted from the dates in today (last month is lastMonthFrom to lastMonthTo); merchant or category only when the user names one, category being one of the presets. day: the date in from. pauses: what the user wrote at a Pause (a Pause is MoosPause stopping an online checkout); nothing else is needed. Fields that do not apply are null.",
 	"action: action.type is none unless kind is act. purchase_context: the user says why they made a purchase that is in recent; ref is that purchase's ref and contextKind the closest of planned (decided in advance), needed (a necessity), treat (a deliberate treat), rough_day (a hard day, comfort), impulse (just wanted it), or unclear when they do not say why. When you cannot tell which purchase they mean, or no purchase is named and none is in the history, ref is null. goal_draft: a new goal, or a change to a goal's amount, period or words, or a wish to spend less or save, or a request for tips or a plan; ref is null. goal_remove: the user wants a goal gone; ref is that goal's ref. pattern_answer: the user says a pattern in patterns is fine for them (verdict fine) or that they want to change it (verdict yes); ref is the pattern's ref. Fields that do not apply are null, unclear or none.",
@@ -167,6 +172,14 @@ export type AskPack = {
 	patterns: PatternLine[];
 	/** #199: the month in numbers (budget, spent, payday); never a payer's name. */
 	money?: ReturnType<typeof budgetForAi>;
+	/** #239: the user's days in numbers; only with the calendar switch on. */
+	days?: DaysFacts;
+};
+
+/** Counted from the calendar and purchases (#239). No event titles. */
+export type DaysFacts = {
+	weekdays: WeekdayLine[];
+	comparisons: string[];
 };
 
 type TodayFacts = {
@@ -188,6 +201,7 @@ type More = {
 	money?: ReturnType<typeof budgetForAi>;
 	/** False with "Let the AI read your calendar" off. */
 	calendar?: boolean;
+	days?: DaysFacts | null;
 };
 
 function todayFacts(date: string): TodayFacts {
@@ -270,6 +284,7 @@ export function buildPack(
 		recent: more?.recent ?? [],
 		patterns: more?.patterns ?? [],
 		...(more?.money ? { money: more.money } : {}),
+		...(calendar && more?.days ? { days: more.days } : {}),
 	};
 }
 
@@ -594,6 +609,7 @@ async function patternsOrNone(userId: string) {
 				ref: `n${i + 1}`,
 				id: r.id,
 				what: `${categoryWords(r.data.category)} on ${r.data.situation.label}`,
+				calendar: usesOf(r.data.situation).includes("calendar"),
 				seen: `${r.data.matched} of your last ${r.data.of} ${r.data.situation.label}`,
 				answer: r.verdict,
 			}));
@@ -603,9 +619,31 @@ async function patternsOrNone(userId: string) {
 	}
 }
 
+/** The days are an extra: Ask Moosa answers without them. */
+async function daysFactsOrNone(
+	userId: string,
+	at: Date,
+): Promise<DaysFacts | null> {
+	try {
+		const today = todayIn(at);
+		const raw = await loadRawWindow(userId, today, today);
+		if (!raw.events.length) return null;
+		const currency = mainCurrency(
+			raw.transactions.filter((t) => Number(t.amount) > 0),
+		);
+		return {
+			weekdays: weekdayProfile(raw, at, currency),
+			comparisons: compareDays(raw, at).map((c) => c.sentence),
+		};
+	} catch {
+		console.warn("[moosa] days not read");
+		return null;
+	}
+}
+
 async function loadPack(userId: string, at: Date): Promise<Loaded> {
 	const date = defaultReviewDate(at);
-	const [now, range, habits, goals, recent, patterns, money, privacy] =
+	const [now, range, habits, goals, recent, found, money, privacy, days] =
 		await Promise.all([
 			loadNow(userId, at),
 			getReviewRange(userId, addDays(date, -6), date),
@@ -620,7 +658,12 @@ async function loadPack(userId: string, at: Date): Promise<Loaded> {
 					return null;
 				}),
 			privacySettings(userId),
+			daysFactsOrNone(userId, at),
 		]);
+	// #239: a pattern counted from the calendar stays out with the switch off.
+	const patterns = privacy.aiUsesCalendar
+		? found
+		: found.filter((p) => !p.calendar);
 	const [row] = await db
 		.select({ review: reviewCache.review })
 		.from(reviewCache)
@@ -643,6 +686,7 @@ async function loadPack(userId: string, at: Date): Promise<Loaded> {
 			})),
 			money,
 			calendar: privacy.aiUsesCalendar,
+			days,
 		},
 	);
 	return {

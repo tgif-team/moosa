@@ -17,6 +17,7 @@ import { getUserGoals } from "../pause/goals";
 import { todayIn } from "../review/dates";
 import { loadRawWindow, type RawWindow } from "../review/load";
 import { median, sum, toMoney } from "../score/util";
+import { privacySettings } from "../settings";
 import { careSentence } from "./care";
 import { coveringGoalId } from "./covered";
 import {
@@ -63,6 +64,20 @@ export type PatternDeps = {
 	goals: (userId: string) => Promise<Goal[]>;
 	now: () => Date;
 	budgetMs: number;
+	/**
+	 * "Let the AI read your calendar" (#239): off, a pattern found with the
+	 * calendar keeps the rule's words and its situation never reaches the AI.
+	 */
+	aiUsesCalendar: (userId: string) => Promise<boolean>;
+};
+
+/** Fails closed: unread, the calendar's patterns stay with the rule's words. */
+const calendarSwitch = async (userId: string) => {
+	try {
+		return (await privacySettings(userId)).aiUsesCalendar;
+	} catch {
+		return false;
+	}
 };
 
 const sha = (value: unknown) =>
@@ -183,6 +198,7 @@ export function makePatternService(
 		goals: getUserGoals,
 		now: () => new Date(),
 		budgetMs: EXPLAIN_BUDGET_MS,
+		aiUsesCalendar: calendarSwitch,
 		...overrides,
 	};
 	// Two loads at once ask the model once.
@@ -209,7 +225,11 @@ export function makePatternService(
 	): Promise<Map<string, string>> {
 		const out = new Map(rows.map((r) => [r.id, storedSentence(r)]));
 		if (!deps.explainer.isLive) return out;
+		const calendar = await deps.aiUsesCalendar(userId);
 		const due = rows
+			.filter(
+				(row) => calendar || !usesOf(row.data.situation).includes("calendar"),
+			)
 			.flatMap((row) => {
 				const input = explainInput(row.data);
 				if (!input) return [];
