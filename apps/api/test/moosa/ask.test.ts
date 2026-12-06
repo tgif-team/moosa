@@ -490,7 +490,7 @@ const coffee = {
 	period: "week",
 } as const;
 
-test("a goal card is replayed as the goal", () => {
+test("a goal card is replayed as a sentence, like every other card", () => {
 	const thread = [
 		{
 			seq: 2,
@@ -510,14 +510,7 @@ test("a goal card is replayed as the goal", () => {
 	assert.deepEqual(recentHistory(thread, "u1", at), [
 		{
 			from: "moosa",
-			text: JSON.stringify([
-				{
-					type: "limit",
-					subject: "coffee",
-					cap: { amount: "5000", currency: "HUF" },
-					period: "week",
-				},
-			]),
+			text: "Add this goal? At most 5 000 Ft a week on coffee",
 		},
 	]);
 });

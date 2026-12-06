@@ -388,13 +388,6 @@ function turnOf(m: ThreadMessage, userId: string): HistoryTurn | null {
 			? null
 			: { from: "user", text: parseUserMessage(m.content).text };
 	if (m.senderId !== MOOSA_SENDER_ID) return null;
-	if (
-		card?.type === "proposal" &&
-		(card.action.type === "goal_add" || card.action.type === "goal_update")
-	) {
-		const { originalWords: _words, ...rest } = card.action.goal;
-		return { from: "moosa", text: JSON.stringify([rest]) };
-	}
 	if (card?.type === "proposal") {
 		const { action } = card;
 		const bare =
