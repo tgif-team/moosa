@@ -352,8 +352,14 @@ function TripBody({ trip, onRemoved }: { trip: Trip; onRemoved: () => void }) {
 			{trip.phase !== "ahead" ? (
 				<Section title={tripCopy.spent}>
 					<Card style={styles.spent}>
+						{/* Animated: it is measured before the first paint, so a bar
+						    past 100% is drawn full and not empty until a layout. */}
 						<ScoreBar
-							value={Math.max(0.02, share(trip.spent, trip.forecast))}
+							animated
+							value={Math.min(
+								1,
+								Math.max(0.02, share(trip.spent, trip.forecast)),
+							)}
 							accessibilityLabel={spentLine(
 								trip.spent,
 								trip.forecast,
