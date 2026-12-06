@@ -63,6 +63,16 @@ const MCC: Record<string, string> = {
 	"7922": "entertainment",
 	"7941": "fitness",
 	"7997": "fitness",
+	"5912": "health",
+	"8011": "health",
+	"8021": "health",
+	"8043": "health",
+	"8099": "health",
+	"5941": "fitness",
+	"5311": "shopping",
+	"5331": "shopping",
+	"5811": "restaurant",
+	"4789": "transport",
 };
 
 const merchantOf = (t: EbTransaction) => {

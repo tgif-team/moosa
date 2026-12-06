@@ -1,7 +1,7 @@
 // Parsed rows -> purchases ready to store. Spending only: income and
 // transfers are counted and dropped. Fixed costs are flagged (the score
 // excludes them, docs/SCORE.md "Spending rhythm").
-import { cleanMerchant } from "../notification";
+import { cleanMerchant } from "../categorise/brands";
 import type { Mapping } from "./layout";
 import {
 	type DateOrder,
