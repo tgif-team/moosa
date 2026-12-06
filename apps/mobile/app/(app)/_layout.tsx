@@ -86,6 +86,7 @@ export default function AppLayout() {
 					<Stack.Screen name="transaction/[id]" />
 					<Stack.Screen name="options" />
 					<Stack.Screen name="group/[id]" />
+					<Stack.Screen name="trip/[id]" />
 					<Stack.Screen name="pauses" />
 					<Stack.Screen name="demo" />
 					<Stack.Screen name="settings" options={sheetOptions} />
@@ -98,6 +99,7 @@ export default function AppLayout() {
 					<Stack.Screen name="week" options={sheetOptions} />
 					<Stack.Screen name="knows" options={sheetOptions} />
 					<Stack.Screen name="privacy" options={sheetOptions} />
+					<Stack.Screen name="notifications" options={sheetOptions} />
 					<Stack.Screen name="day-patterns" options={sheetOptions} />
 					<Stack.Screen name="budget" options={sheetOptions} />
 					<Stack.Screen name="balance" options={sheetOptions} />
@@ -109,6 +111,11 @@ export default function AppLayout() {
 					<Stack.Screen name="teach" options={sheetOptions} />
 					<Stack.Screen name="nudge/[patternId]" options={sheetOptions} />
 					<Stack.Screen name="questions" options={sheetOptions} />
+					{/* #315: the first open of the day, over Today. */}
+					<Stack.Screen
+						name="start"
+						options={{ presentation: "fullScreenModal", animation: "fade" }}
+					/>
 				</Stack.Protected>
 				<Stack.Protected guard={!hasGoals}>
 					<Stack.Screen name="onboarding" />

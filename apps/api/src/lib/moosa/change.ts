@@ -212,7 +212,13 @@ const whole = (n: string) => String(Math.round(Number(n)));
 function heardIn(question: string) {
 	const amounts = new Set(numbersIn(question).map(whole));
 	const words = new Set(wordsOf(question));
+	const lower = new Set(
+		(question.match(/\p{L}+/gu) ?? [])
+			.filter((w) => !/^\p{Lu}/u.test(w))
+			.map(fold),
+	);
 	return {
+		typedLower: (name: string) => wordsOf(name).some((w) => lower.has(w)),
 		amount: (p: { amount: string; paid?: string }) =>
 			[p.amount, p.paid].some((a) => a !== undefined && amounts.has(whole(a))),
 		person: (name: string | null | undefined) =>
@@ -604,12 +610,11 @@ async function grounded(
 					change.category && OUT_CATEGORIES.includes(change.category)
 						? change.category
 						: null;
-				const name = personLike({
-					merchantName: merchant,
-					merchantRaw: merchant,
-				})
-					? FRIEND
-					: merchant;
+				const name =
+					personLike({ merchantName: merchant, merchantRaw: merchant }) &&
+					!heard.typedLower(merchant)
+						? FRIEND
+						: merchant;
 				return {
 					body: "Add this?",
 					title: `${name} · ${formatMoney(amount, currency)} · ${dayLabel(date, today)}`,

@@ -16,6 +16,7 @@ import {
 import { reviewCache } from "../../tables/review-cache";
 import { dailyScores } from "../../tables/scores";
 import { transactions } from "../../tables/transactions";
+import { trips } from "../../tables/trips";
 import { buildGymMembership, buildPersona } from "./persona";
 
 export { buildGymMembership, buildPersona, localDate } from "./persona";
@@ -53,6 +54,7 @@ export async function seedUser(userId: string, now = new Date()) {
 			purchaseChecks,
 			noticedHabits,
 			reviewCache,
+			trips,
 			goals,
 			transactions,
 			importRuns,

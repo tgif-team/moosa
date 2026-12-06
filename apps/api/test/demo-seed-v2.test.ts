@@ -206,10 +206,15 @@ test("v2 leaves the score and the patterns as v1 has them, with Japan tracked", 
 		await json("GET", "/api/review"),
 		await json("GET", "/api/patterns"),
 	];
+	// #269: v2 also adds the ski weekend's bucket (a saving goal, untracked
+	// in the score) and the Balaton weekend's purchases; trip days are
+	// planned exceptions, so the score moves no more than v2's other data.
 	const [a, b] = [v1[0] as Review, v2[0] as Review];
 	assert.ok(Math.abs(a.score - b.score) <= 2, `${a.score} → ${b.score}`);
 	assert.deepEqual(b.tier, a.tier);
-	const japan = b.goalCheckIns.find((g) => g.type === "save_toward");
+	const japan = b.goalCheckIns.find(
+		(g) => g.type === "save_toward" && g.label.startsWith("Japan"),
+	);
 	assert.equal(japan?.status, "on_track");
 	assert.equal(japan?.saved?.amount, "70000.00");
 	assert.equal(shape(v2[1]), shape(v1[1]));

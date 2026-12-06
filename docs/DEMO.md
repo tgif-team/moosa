@@ -9,7 +9,7 @@ Names: the product is **Moosa**, the checkout feature is **Pause**, the Chrome e
 | What | State before we start |
 | --- | --- |
 | Simulator A | Signed out, on the welcome screen (the fresh account is made live, at 0:30). The demo bank CSV (`tools/demo-csv/revolut-demo.csv`) is already in the simulator's Files. Notifications already allowed for the app |
-| Simulator B | The demo persona account: reset to seed that morning, which also sets its two goals, **limit, delivery, 6 500 Ft a week** (sized 15 % under her usual 7 500, #240) and **Japan trip, 300 000 Ft by 1 July** (70 000 saved in her Japan pocket, on track, #240). Today checked once after the reset, then reset again and left on Demo controls, so the count-up is still to come (see Before going on stage). Reduce Motion off |
+| Simulator B | The demo persona account: reset to seed that morning, which also sets its two goals, **limit, delivery, 6 500 Ft a week** (sized 15 % under her usual 7 500, #240) and **Japan trip, 300 000 Ft by 1 July** (70 000 saved in her Japan pocket, on track, #240). Today checked once after the reset, then reset again and left on Demo controls, so the morning flow and its count-up are still to come (see Before going on stage). Reduce Motion off |
 | Chrome | MoosPause loaded, signed in as the persona, demo mode **off**, a food delivery order open, one click before checkout (wolt.com). On a clothes or electronics shop the Pause does not ask about her goal |
 | API and database | Running locally. The app and MoosPause now default to the deployed server, so point them at the local one |
 
@@ -26,8 +26,8 @@ Why two accounts: the fresh one shows onboarding and the CSV head start. The per
 | 0:50 | A: what you do | Tap **Skip** (or pick **Studying** and tap **Continue**) | "Moosa also asks what you do. It is saved to your profile for later, and you can skip it." |
 | 0:55 | A: bank | On the bank step tap **Connect**, then on "Pick your bank" choose **Upload a statement file instead** (that link shows only when bank connection is available; otherwise the bank step goes straight to the file) and pick the CSV | "Moosa learns you before it scores you: at least 7 days and 10 purchases. Until then there is no score, because we don't make one up. If you bring your history, you don't wait." |
 | 1:10 | A: what we found | Show the summary, confirm, **Skip** the calendar, **Skip** location, tap **Open Moosa**, land on the first score | "Six weeks of statements become your own baseline. You are compared with your usual, not with other people." |
-| 1:25 | B: Today | Swipe back from Demo controls: the score counts up to **35**, red, "for now". On the card under it (Wolt, 6 220 Ft) tap **Rough day**: **38**, still red, "for now" leaves | "This is our student persona's yesterday: red, off rhythm. Delivery went over this week's limit. Moosa asks what was going on. One tap, and the day settles. Being honest is never punished." |
-| 1:40 | B: breakdown | Under **What shaped the score** (below the "How did yesterday feel?" card: scroll past it, do not tap it), show the four contributors, and today's room (0 Ft) | "Goals, spending rhythm, conscious choices, day fit. Each has a reason. Plain maths makes the number. The AI only judges whether a hard day explains a quick dinner, like you tapping 'Rough day', and your own answer always wins." |
+| 1:25 | B: morning flow | Swipe back from Demo controls: the morning flow opens over Today (#315) and the score counts up to **31**, red, "for now", with "What moved it" under it (the Wolt order first, its points in peach). Tap **Next**. On the Wolt card (6 220 Ft) tap **Rough day**: the pill shows **Yesterday 31 → 34**. Skip the feel row. Tap **Next**, then **Start my day** | "This is our student persona's morning. Moosa opens with yesterday: red, off rhythm, and exactly what moved it: delivery went over this week's limit. Then it asks what only she knows. One tap, and the day settles. Being honest is never punished." |
+| 1:40 | B: score sheet | On Today tap the big number: "How yesterday scored", **34**, "26 below your typical day", the Wolt order first under **Pulled it down**, the sparkle line "Letting Wolt (22:36, 6 220 Ft) wait would have made the day 58", and **Move today's score** ("Give food delivery a day off.", 0 Ft of delivery room today) | "Against her own typical day, not anyone else's. Every point has a real purchase behind it, and the sheet ends on what she can do today. Plain maths makes the number. The AI only judges whether a hard day explains a quick dinner, like you tapping 'Rough day', and your own answer always wins." |
 | 1:55 | B: transaction detail | Under Purchases, open the Wolt: "Saturday night, at home", chips "deadline soon" and "27h since food" | "Here is the why: deadline night." |
 | 2:10 | Chrome | Go to checkout on the delivery order | "Now the moment before the next purchase." |
 | 2:20 | Pause | Read the question, type one sentence, choose **Leave it** | "Pause asks about your own goal. It never blocks you." |
@@ -154,6 +154,21 @@ Numbers are from the v2 seed on Sun 6 Dec (local API, rules only): usual Burger 
 | Buzz but no buttons | Long-press the notification (buttons only show expanded). Tapping it opens the same card |
 | "Also nearby" empty | Fine: the two named places carry the beat. It is filled from a saved OpenStreetMap snapshot when the live servers are busy |
 
+## The trip beat (#269, 20 s)
+
+Moosa sees a ski weekend coming and what it does to her month. One phone (Expo Go), the v2 persona after a reset. No AI key needed: the forecast, the month effect and the matching are rules.
+
+| Time | Screen | Do | Say |
+| --- | --- | --- | --- |
+| 0:00 | Your days | Top card under "Coming up": "Skiing in Jasná", Fri–Sun in mid-February, "≈ 86 000 Ft", "12 000 Ft put aside · on track". Tap it | "She's going skiing in February. Moosa already knows what that costs her." |
+| 0:05 | Trip | "What it could cost": travel, stay, food, lift pass. Then "Safe to spend 2 776 → 1 511 Ft a day until payday", "Japan trip next summer · still on track" | "From her own history first: food is raised because her last trip ran over. And what it does to this month, not a budget category." |
+| 0:12 | Trip, bucket | The bucket: about 1 100 Ft a day until then. "Moosa keeps count. Your money stays where it is." | "A bucket, not a bank account. Moosa never moves money." |
+| 0:16 | Back, "Last trip" | Tap "Balaton weekend": forecast against actual, "Food ran 6 300 Ft over. Moosa plans for it next trip." | "And afterwards it learns." |
+
+Numbers are from the v2 seed on Sun 6 Dec with the demo balance (96 450 Ft) and payday on the 28th. They follow the demo date; read them off the screen.
+
+**Backup beat (live add, about 30 s):** **+**, **A trip or a few days away**, "Síelés Ausztriában", three days in March, **Save**. The forecast shows at once, and its food line says "raised from your last trips".
+
 ## Fallback path
 
 | If this fails | Do this |
@@ -169,7 +184,7 @@ Numbers are from the v2 seed on Sun 6 Dec (local API, rules only): usual Burger 
 | Ask Moosa answers "I couldn't reach my brain just now, try again." or says it can only answer while "Let the AI read your purchase details" is on | Ask Moosa has no rule-based answer. Turn the setting on, or fix the AI key, and ask again; if it stays down, skip Optional beat 2 and say what it does. The first row of this table (remove `MISTRAL_API_KEY`) switches this beat off too |
 | Ask Moosa asks "Which purchase do you mean?" | Name the shop: "the Wolt purchase was planned" |
 | Ask Moosa says the purchase is already saved, or a card has no button | The Wolt was already answered, or you asked again before tapping the card. Reset to seed (not on stage), or skip the step |
-| The score is already there at 1:25 (no count-up) | Carry on with the card: the tap and the new number still show |
+| The morning flow doesn't open at 1:25 (already seen today) | On Today tap the slim "things left for yesterday" row: it opens the flow on the Wolt card, and the tap and the new number still show. Or, on Yesterday, tap the score for the sheet |
 | Venue network is down | Run everything locally |
 
 ## Real vs mocked
@@ -229,9 +244,12 @@ Numbers are from the v2 seed on Sun 6 Dec (local API, rules only): usual Burger 
 - [ ] Database schema pushed for everything merged (`pnpm db:push`); #145 adds `hard_day_decisions` and `gym_checkins`, #66 adds `checkins`
 - [ ] Reset the persona to seed on the demo morning, **after the last rehearsal** (hidden demo menu or `pnpm db:seed <email>`). Since #143 a reset gives the same state every time: the persona's purchases, calendar and workouts, exactly two goals (limit, delivery, 6 500 Ft a week, and saving for the Japan trip; any other goal on the account is removed), and no Pause checks or reflections, purchase answers, Moosa messages (so the 2-a-day nudge limit starts again), noticed habits or cached reviews. Since the v2 seed (#291) it also replaces check-ins and the budget with the persona's, so yesterday's morning check-in card is back after every reset (the v1 seed keeps both). Rehearse the Pause on another account if you don't want to reset afterwards
 - [ ] The reset does not clear Moosa's chat on the phone: if rehearsal nudges or Ask Moosa messages still show, use "Clear conversation" on the Moosa screen
-- [ ] After the reset, open Today once on simulator B and wait for the score (with a Mistral key the first review waits for Mistral). Check it shows red with the delivery reason. Tap nothing on the day card or the check-in
-- [ ] Then, right before going on stage: long-press the profile avatar, **Reset to seed** again, and **stay on Demo controls**. The count-up plays once per day on a phone; the check above used it up, and this reset (from the demo menu, not `pnpm db:seed`) brings it back. Swipe back to Today at 1:25
-- [ ] Do not answer "How did yesterday feel?" on the persona on the demo day: no reset removes it, and the card then shows folded with the insight starting from it
+- [ ] After the reset, open Today once on simulator B and wait for the morning flow (with a Mistral key the first review waits for Mistral). Check step 1 shows red with the delivery reason, then tap **Skip** (answer nothing)
+- [ ] Then, right before going on stage: long-press the profile avatar, **Reset to seed** again, and **stay on Demo controls**. The morning flow (and its count-up) plays once per day on a phone; the check above used it up, and this reset (from the demo menu, not `pnpm db:seed`) brings it back. Swipe back to Today at 1:25
+- [ ] Do not answer "How did the day feel?" (flow step 2) on the persona on the demo day: the v1 seed does not remove it, and the insight then starts from it. On stage, skip the feel row and go straight to **Next**
+- [ ] Numbers at 1:25 and 1:40 were read off the screen on 6 Dec after #316 (v2 seed, local API, rules only): 31, then 34 after Rough day, "26 below your typical day". Read them again on the stage build after the last reset
+- [ ] If a tap does nothing right after a screen appears (seen a few times in the simulator on 6 Dec, cause not found), wait a beat and tap once more; don't double-tap
+- [ ] Expo Go's floating blue gear (its "Tools button", not ours) is off on simulator B and on any phone shown: tap it once, scroll the sheet, switch **Tools button** off. Shaking the phone (or Cmd+D on the simulator) still opens the menu
 - [ ] Reduce Motion off on simulator B, or the count-up and the card's motion become fades. The simulator has no haptics: do not mention them
 - [ ] Simulator A: allow notifications before going on stage. The app asks as soon as the account has a goal, so the prompt would pop up during onboarding or over the first score. Sign in once with any account that has a goal, choose Allow, sign out; the permission stays with the app until it is reinstalled
 - [ ] Simulator A: put the demo CSV into Files. If the demo is not on Sun 6 Dec, regenerate it first: `node tools/demo-csv/make.mjs` (runs up to yesterday; or give the last day, e.g. `node tools/demo-csv/make.mjs 2026-12-05`). Drag `tools/demo-csv/revolut-demo.csv` onto the simulator window, save it to On My iPhone in Files, and check it shows in the bank step's file picker

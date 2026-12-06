@@ -79,6 +79,8 @@ export type GroupRowProps = {
 	chevron?: boolean;
 	trailing?: ReactNode;
 	busy?: boolean;
+	/** A destructive row: red icon and title. */
+	danger?: boolean;
 	accessibilityLabel?: string;
 };
 
@@ -91,6 +93,7 @@ export function GroupRow({
 	chevron = false,
 	trailing,
 	busy = false,
+	danger = false,
 	accessibilityLabel,
 }: GroupRowProps) {
 	const dark = useOnDark();
@@ -109,13 +112,24 @@ export function GroupRow({
 			{tile ? <IconTile name={tile.name} on={tile.on} /> : null}
 			{icon ? (
 				<View style={styles.iconBox}>
-					<Icon name={icon} color={dark ? colors.onDark : colors.violet} />
+					<Icon
+						name={icon}
+						color={
+							danger
+								? dark
+									? colors.dangerOnDark
+									: colors.danger
+								: dark
+									? colors.onDark
+									: colors.violet
+						}
+					/>
 				</View>
 			) : null}
 			<View style={styles.text}>
 				<Text
 					variant="amount"
-					tone={dark ? "onDark" : "default"}
+					tone={danger ? "danger" : dark ? "onDark" : "default"}
 					numberOfLines={1}
 				>
 					{title}

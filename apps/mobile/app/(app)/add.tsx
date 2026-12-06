@@ -1,5 +1,5 @@
 import { CHECKIN_FEEL_LABELS } from "@moosa/shared";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet } from "react-native";
 import Animated from "react-native-reanimated";
@@ -8,6 +8,7 @@ import { PurchaseForm } from "@/components/add/PurchaseForm";
 import { StepHeader } from "@/components/add/StepHeader";
 import { SheetNote } from "@/components/connections/Sheet";
 import { EventForm } from "@/components/days/EventForm";
+import { TripForm } from "@/components/trips/TripForm";
 import { GlassSheet, Group, GroupRow, Loading } from "@/components/ui";
 import { addCopy } from "@/lib/add";
 import { useCheckin } from "@/lib/checkin";
@@ -15,10 +16,11 @@ import { localDate } from "@/lib/display";
 import { openMoosa } from "@/lib/moosa-context";
 import { fadeIn } from "@/lib/motion";
 import { space } from "@/lib/theme";
+import { tripCopy } from "@/lib/trips-copy";
 
-type Step = "menu" | "purchase" | "day" | "event";
+type Step = "menu" | "purchase" | "day" | "event" | "trip";
 
-const STEPS: readonly Step[] = ["menu", "purchase", "day", "event"];
+const STEPS: readonly Step[] = ["menu", "purchase", "day", "event", "trip"];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // One place to add anything (#236), from the "+" in every tab's header:
@@ -28,6 +30,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // with a way back. Your days opens it on a day (`date`) and a step.
 export default function AddScreen() {
 	const params = useLocalSearchParams<{ date?: string; step?: string }>();
+	const router = useRouter();
 	const day = params.date && DATE.test(params.date) ? params.date : null;
 	const [step, setStep] = useState<Step>(() =>
 		STEPS.includes(params.step as Step) ? (params.step as Step) : "menu",
@@ -43,6 +46,8 @@ export default function AddScreen() {
 			<StepHeader title={addCopy.purchase} onBack={back} />
 		) : step === "event" ? (
 			<StepHeader title={addCopy.event} onBack={back} />
+		) : step === "trip" ? (
+			<StepHeader title={tripCopy.add} onBack={back} />
 		) : step === "day" ? (
 			<StepHeader title={addCopy.dayTitle} onBack={back} />
 		) : (
@@ -67,6 +72,13 @@ export default function AddScreen() {
 								title={addCopy.event}
 								detail={addCopy.eventDetail}
 								onPress={() => setStep("event")}
+								chevron
+							/>
+							<GroupRow
+								tile={{ name: "suitcase" }}
+								title={tripCopy.add}
+								detail={tripCopy.addDetail}
+								onPress={() => setStep("trip")}
 								chevron
 							/>
 							<GroupRow
@@ -95,6 +107,14 @@ export default function AddScreen() {
 						<PurchaseForm date={day} onDone={() => close()} />
 					) : step === "event" ? (
 						<EventForm date={day} onDone={() => close()} />
+					) : step === "trip" ? (
+						<TripForm
+							onDone={(id) =>
+								close(() =>
+									router.push({ pathname: "/trip/[id]", params: { id } }),
+								)
+							}
+						/>
 					) : checkin.data ? (
 						<DayCheckIn date={today} saved={saved} onDone={() => close()} />
 					) : checkin.isError ? (
