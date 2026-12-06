@@ -21,7 +21,10 @@ const FALLBACKS = [
 	"I can't see that in your data",
 ];
 
-/** The questions, as a user would type them; the chips are added as they come. */
+/**
+ * The benchmark questions, fitted to the demo persona's shops (42 days of
+ * data); the chips are added as they come.
+ */
 const LIVE_QUESTIONS = [
 	"How was my November? What was my biggest expense category, and what were my worst purchases, like impulse buying-wise?",
 	"What was my biggest expense category last month?",
@@ -34,15 +37,15 @@ const LIVE_QUESTIONS = [
 	"How is this week going compared to last week?",
 	"Why was Tuesday so expensive?",
 	"Why did I spend so much on 14 November?",
-	"How much have I spent on the ski trip?",
-	"How much did I spend on my trip in November?",
+	"How much did I spend at Szimpla Kert?",
+	"How much did I spend at KFC in the last 3 months?",
 	"Which shops did I spend the most at this month?",
-	"How much did I spend at Wolt in the last 3 months?",
+	"How much did I spend at Foodora in the last 3 months?",
 	"What did I spend in September?",
-	"Am I spending more at Wolt than usual?",
+	"Am I spending more at Foodora than usual?",
 	"What did I spend most on this month?",
 	"Where did my money go in the last 30 days?",
-	"What did I spend on transport in November, and at which companies?",
+	"What did I spend on fast food in November, and where?",
 	"Mennyit költöttem novemberben?",
 	"Mire költöttem a legtöbbet a múlt héten?",
 	"How much did I spend yesterday?",
