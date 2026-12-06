@@ -1,4 +1,5 @@
 import type { CreateGoal } from "@moosa/shared";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Card, PillTabs, Text } from "@/components/ui";
 import { describeGoal, formatDate } from "@/lib/display";
@@ -26,6 +27,11 @@ export type GoalCardEditorProps = {
 	today: string;
 	/** Shown once the user tried to continue with this card unfinished. */
 	errors?: CardErrors;
+	/**
+	 * When given (null included), replaces the Edit and Remove links, so a
+	 * screen can put its own actions in the card (Moosa's goal card).
+	 */
+	footer?: ReactNode;
 };
 
 const PERIOD_LABELS = PERIODS.map((p) => p.label);
@@ -46,6 +52,7 @@ export function GoalCardEditor({
 	onToggleOpen,
 	today,
 	errors = {},
+	footer,
 }: GoalCardEditorProps) {
 	const { kind, title } = describeGoal(card);
 	const incomplete = Object.keys(errors).length > 0;
@@ -68,20 +75,24 @@ export function GoalCardEditor({
 				<Fields card={card} onChange={onChange} today={today} errors={errors} />
 			) : null}
 
-			<View style={styles.actions}>
-				<CardLink
-					label={open ? "Done editing" : "Edit"}
-					onPress={onToggleOpen}
-					hint={`${open ? "Close" : "Edit"} the goal: ${title}`}
-				/>
-				{onRemove ? (
+			{footer !== undefined ? (
+				footer
+			) : (
+				<View style={styles.actions}>
 					<CardLink
-						label="Remove"
-						onPress={onRemove}
-						hint={`Remove the goal: ${title}`}
+						label={open ? "Done editing" : "Edit"}
+						onPress={onToggleOpen}
+						hint={`${open ? "Close" : "Edit"} the goal: ${title}`}
 					/>
-				) : null}
-			</View>
+					{onRemove ? (
+						<CardLink
+							label="Remove"
+							onPress={onRemove}
+							hint={`Remove the goal: ${title}`}
+						/>
+					) : null}
+				</View>
+			)}
 		</Card>
 	);
 }

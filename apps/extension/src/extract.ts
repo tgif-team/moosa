@@ -45,8 +45,21 @@ export function extractContext(): PurchaseCheckRequest {
 		site: location.hostname,
 		pageTitle,
 		items,
-		total: toMoney(total?.value, total?.currency ?? pageCurrency),
+		total:
+			toMoney(total?.value, total?.currency ?? pageCurrency) ??
+			sumPrices(items.map((item) => item.price)),
 	};
+}
+
+export function sumPrices(prices: (Money | null)[]): Money | null {
+	const currency = prices[0]?.currency;
+	if (!currency) return null;
+	let cents = 0;
+	for (const price of prices) {
+		if (price?.currency !== currency) return null;
+		cents += Math.round(Number(price.amount) * 100);
+	}
+	return toMoney(cents / 100, currency);
 }
 
 /** 24.9 + "EUR" -> { amount: "24.90", currency: "EUR" }; null when unknown. */

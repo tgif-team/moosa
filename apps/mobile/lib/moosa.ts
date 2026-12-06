@@ -32,18 +32,6 @@ export function useInboxId() {
 	});
 }
 
-export function useGoalRoomId() {
-	const { data: session } = authClient.useSession();
-	const userId = session?.user.id;
-	return useQuery({
-		queryKey: ["goal-room", userId],
-		queryFn: () => parseResponse(api.api.chat.rooms.$get()),
-		enabled: userId !== undefined,
-		select: (rooms) => rooms.goals,
-		staleTime: Number.POSITIVE_INFINITY,
-	});
-}
-
 export function useClearInbox(): UseMutationResult<
 	{ cleared: number; failed: number },
 	Error,
@@ -51,16 +39,6 @@ export function useClearInbox(): UseMutationResult<
 > {
 	return useMutation({
 		mutationFn: () => parseResponse(api.api.chat.inbox.$delete()),
-	});
-}
-
-export function useClearGoalChat(): UseMutationResult<
-	{ cleared: number; failed: number },
-	Error,
-	void
-> {
-	return useMutation({
-		mutationFn: () => parseResponse(api.api.chat.goals.$delete()),
 	});
 }
 

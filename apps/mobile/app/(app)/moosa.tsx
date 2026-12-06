@@ -1,12 +1,15 @@
 import { useRoom } from "@dotwire/react";
 import {
+	askEnvelope,
+	type CreateGoal,
 	categoryWords,
+	confirmMessage,
 	MOOSA_QUESTION_MAX,
 	type MoosaActionType,
 	parseMoosaCard,
 } from "@moosa/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
 	type ElementRef,
 	Fragment,
@@ -16,33 +19,18 @@ import {
 	useRef,
 	useState,
 } from "react";
-import {
-	Alert,
-	KeyboardAvoidingView,
-	Platform,
-	Pressable,
-	ScrollView,
-	StyleSheet,
-	View,
-} from "react-native";
-import Animated from "react-native-reanimated";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ActionCard } from "@/components/moosa/ActionCard";
+import { ChatBubble } from "@/components/moosa/ChatBubble";
+import { ChatComposer } from "@/components/moosa/ChatComposer";
+import { StarterChip } from "@/components/moosa/StarterChip";
 import {
-	BackButton,
-	Button,
-	Card,
-	Hero,
-	Loading,
-	Screen,
-	Text,
-	TextField,
-} from "@/components/ui";
-import {
-	MESSAGE_IN,
-	RevealText,
-	useFreshAfter,
-} from "@/components/ui/RevealText";
-import { Typing } from "@/components/ui/Typing";
+	useFieldScroller,
+	useKeyboardHeight,
+} from "@/components/onboarding/keyboard";
+import { ScrollIntoViewContext } from "@/components/onboarding/ScrollContext";
+import { Button, GlassSheet, Icon, Loading, Text } from "@/components/ui";
+import { useFreshAfter } from "@/components/ui/RevealText";
 import { authClient } from "@/lib/auth-client";
 import { localDate } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
@@ -61,20 +49,30 @@ import {
 	touchedBy,
 } from "@/lib/inbox";
 import { useClearInbox, useInboxId } from "@/lib/moosa";
+import { type MoosaViewing, viewingFrom } from "@/lib/moosa-context";
 import { REFRESH_KEYS } from "@/lib/moosa-do";
+import { draftGoal, sentGoal } from "@/lib/moosa-goal-edit";
+import { firstName, greeting, startersFor } from "@/lib/moosa-suggestions";
 import { dayFrom, useReviewToday } from "@/lib/review";
-import { base, colors, HERO_HEIGHT, space } from "@/lib/theme";
+import { colors, space } from "@/lib/theme";
 import { dateOf } from "@/lib/week";
+
+// Moosa (#236): the one conversation, as a dark glass layer over whatever
+// screen you opened it from. It knows that screen (the chip above the input,
+// which you can remove), answers questions about your own money and days,
+// and changes goals and purchases with a card you confirm. The thread loads
+// older messages as you scroll up and follows the newest one otherwise.
 
 const TYPING_MS = 20_000;
 const BUSY_MS = 20_000;
 const LOAD_OLDER_PX = 200;
 const FILL_ITEMS = 12;
 const RETRY_OLDER_MS = 5_000;
+const CLEAR = 44;
 
-// Chips for an empty thread, from what the app already loaded. Until it has
-// loaded they fall back to the neutral two.
-function useEmptySuggestions(): string[] {
+// General first questions, from what the app already loaded. Until it has
+// loaded they fall back to the neutral ones.
+function useGeneralSuggestions(): string[] {
 	const goals = useGoals().data;
 	const week = useReviewToday().data;
 	const yesterday = dayFrom(week, dateOf("Yesterday", localDate(new Date())));
@@ -99,7 +97,23 @@ function useEmptySuggestions(): string[] {
 	});
 }
 
-function Thread({ inbox }: { inbox: string }) {
+type Close = (then?: () => void) => void;
+
+function Thread({
+	inbox,
+	about,
+	close,
+	setText,
+	sendRef,
+	onSending,
+}: {
+	inbox: string;
+	about: MoosaViewing | null;
+	close: Close;
+	setText: (t: string | ((cur: string) => string)) => void;
+	sendRef: { current: ((t: string) => void) | null };
+	onSending: (busy: boolean, failed: boolean) => void;
+}) {
 	const router = useRouter();
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
@@ -111,10 +125,10 @@ function Thread({ inbox }: { inbox: string }) {
 		[messages, userId],
 	);
 	const separators = useMemo(() => separatorKeys(items), [items]);
-	const [text, setText] = useState("");
-	const [failed, setFailed] = useState(false);
 	const [ackSeq, setAckSeq] = useState<number | null>(null);
-	const scroller = useRef<ElementRef<typeof ScrollView>>(null);
+	// A goal card being edited keeps its focused field above the keyboard.
+	const fields = useFieldScroller(useKeyboardHeight());
+	const scroller = fields.ref;
 	const sending = useRef(false);
 	const loading = useRef(false);
 	const tried = useRef<{ seq: number; at: number } | null>(null);
@@ -129,7 +143,7 @@ function Thread({ inbox }: { inbox: string }) {
 		if (t?.seq === oldest && Date.now() - t.at < RETRY_OLDER_MS) return;
 		loading.current = true;
 		loadOlder()
-			.catch((e) => console.warn("ask moosa history failed", e))
+			.catch((e) => console.warn("moosa history failed", e))
 			.finally(() => {
 				loading.current = false;
 				tried.current = { seq: oldest, at: Date.now() };
@@ -153,7 +167,8 @@ function Thread({ inbox }: { inbox: string }) {
 		connecting ? undefined : (items.at(-1)?.seq ?? 0),
 	);
 	const queryClient = useQueryClient();
-	const suggestions = useEmptySuggestions();
+	const general = useGeneralSuggestions();
+	const starters = startersFor(about, general);
 	const reloaded = useRef(new Set<number>());
 	const [busy, setBusy] = useState<Map<number, number>>(new Map());
 
@@ -186,28 +201,29 @@ function Thread({ inbox }: { inbox: string }) {
 		seq: number,
 		results: number,
 		action: MoosaActionType,
+		goal?: CreateGoal,
 	) {
-		setFailed(false);
+		onSending(false, false);
 		setBusy((cur) => new Map(cur).set(seq, results));
 		setTimeout(() => releaseBusy(seq), BUSY_MS);
 		try {
-			await send(JSON.stringify({ type: "confirm", seq }), {
-				idempotencyKey: confirmKey(seq, results),
+			await send(confirmMessage(seq, goal), {
+				idempotencyKey: confirmKey(seq, results, goal),
 			});
-			// The query client outlives this screen, so leaving before the
+			// The query client outlives this layer, so closing it before the
 			// result arrives still refreshes goals and patterns.
 			scheduleRefresh(action, (k) =>
 				queryClient.invalidateQueries({ queryKey: REFRESH_KEYS[k] }),
 			);
 		} catch (e) {
-			console.warn("ask moosa confirm failed", e);
-			setFailed(true);
+			console.warn("moosa confirm failed", e);
+			onSending(false, true);
 			releaseBusy(seq);
 		}
 	}
 
 	async function undo(seq: number) {
-		setFailed(false);
+		onSending(false, false);
 		setBusy((cur) => new Map(cur).set(seq, 0));
 		setTimeout(() => releaseBusy(seq), BUSY_MS);
 		try {
@@ -215,8 +231,8 @@ function Thread({ inbox }: { inbox: string }) {
 				idempotencyKey: `undo:${seq}`,
 			});
 		} catch (e) {
-			console.warn("ask moosa undo failed", e);
-			setFailed(true);
+			console.warn("moosa undo failed", e);
+			onSending(false, true);
 			releaseBusy(seq);
 		}
 	}
@@ -227,123 +243,132 @@ function Thread({ inbox }: { inbox: string }) {
 		sending.current = true;
 		held.current = false;
 		setText("");
-		setFailed(false);
+		onSending(true, false);
 		try {
-			const ack = await send(t);
+			const ack = await send(about ? askEnvelope(t, about) : t);
 			setAckSeq(ack.seq);
+			onSending(false, false);
 		} catch (e) {
-			console.warn("ask moosa send failed", e);
-			setFailed(true);
+			console.warn("moosa send failed", e);
+			onSending(false, true);
 			setText((cur) => cur || t);
 		} finally {
 			sending.current = false;
 		}
 	}
+	sendRef.current = submit;
 
 	const hint = typing ? null : hintItem(items);
 	const action = hint ? actionFor(hint.reason) : null;
 	const asked = hint && action ? questionBefore(items, hint.seq) : null;
 	const now = new Date();
+	const name = firstName(session?.user.name);
 
 	function runAction() {
 		if (!action) return;
-		if (action.kind === "settings") router.push("/settings");
-		else if (action.kind === "today") router.push("/");
-		else if (action.kind === "goals")
-			router.push({
-				pathname: "/goals-chat",
-				params: asked ? { text: asked } : {},
-			});
+		if (action.kind === "settings") close(() => router.push("/settings"));
+		else if (action.kind === "today") close(() => router.navigate("/"));
 		else if (asked) submit(asked);
 	}
 
+	const follow = (animated: boolean) => {
+		if (!held.current) scroller.current?.scrollToEnd({ animated });
+	};
+
 	return (
-		<View style={styles.thread}>
+		<ScrollIntoViewContext.Provider value={fields.scrollIntoView}>
 			<ScrollView
 				ref={scroller}
 				style={styles.fill}
 				contentContainerStyle={styles.list}
 				maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+				keyboardShouldPersistTaps="handled"
+				keyboardDismissMode="interactive"
+				showsVerticalScrollIndicator={false}
 				scrollEventThrottle={16}
 				onScroll={(e) => {
-					if (e.nativeEvent.contentOffset.y >= LOAD_OLDER_PX) return;
-					held.current = true;
-					older();
+					fields.props.onScroll(e);
+					const { contentOffset, contentSize, layoutMeasurement } =
+						e.nativeEvent;
+					// Reading back up holds the view; reaching the end lets it follow.
+					held.current =
+						contentOffset.y + layoutMeasurement.height <
+						contentSize.height - LOAD_OLDER_PX;
+					if (contentOffset.y < LOAD_OLDER_PX) older();
+				}}
+				onLayout={(e) => {
+					follow(false);
+					fields.props.onLayout(e);
 				}}
 				onContentSizeChange={() => {
+					fields.props.onContentSizeChange();
 					const last = items[items.length - 1]?.seq ?? null;
 					if (last !== bottom.current) held.current = false;
 					const animated = bottom.current !== null;
 					bottom.current = last;
-					if (!held.current) scroller.current?.scrollToEnd({ animated });
+					follow(animated);
 				}}
 			>
 				{hasMore && stuck !== null && stuck === oldest ? (
-					<Text variant="caption" style={styles.separator}>
+					<Text variant="label" tone="onDarkMuted" style={styles.separator}>
 						Couldn't load earlier messages. Scroll up to try again.
 					</Text>
 				) : null}
 				{connecting ? (
 					<Loading delay={400} />
 				) : items.length === 0 ? (
-					suggestions.map((s) => (
-						<Pressable
-							key={s}
-							accessibilityRole="button"
-							onPress={() => submit(s)}
-						>
-							<Card variant="alt">
-								<Text variant="body">{s}</Text>
-							</Card>
-						</Pressable>
-					))
+					<ChatBubble from="moosa" text={greeting(name)}>
+						<View style={styles.starters}>
+							{starters.map((s) => (
+								<StarterChip key={s} label={s} onPress={() => submit(s)} />
+							))}
+						</View>
+					</ChatBubble>
 				) : (
 					items.map((item) => {
 						const card = item.card;
 						return (
 							<Fragment key={item.key}>
 								{item.time && separators.has(item.key) ? (
-									<Text variant="caption" style={styles.separator}>
+									<Text
+										variant="label"
+										tone="onDarkMuted"
+										style={styles.separator}
+									>
 										{separatorLabel(item.time, now)}
 									</Text>
 								) : null}
-								<Animated.View
-									entering={item.seq > fresh ? MESSAGE_IN : undefined}
-									style={item.from === "me" ? styles.mine : styles.theirs}
+								<ChatBubble
+									from={item.from === "me" ? "you" : "moosa"}
+									text={item.body}
+									reveal={item.seq > fresh}
 								>
+									{item.from === "me" && item.viewing ? (
+										<Text variant="label" tone="onDarkMuted">
+											About {item.viewing}
+										</Text>
+									) : null}
 									{card ? (
-										<>
-											<Card variant="highlight" style={styles.cardLine}>
-												<RevealText
-													text={item.body}
-													reveal={item.seq > fresh}
-												/>
-											</Card>
+										<View style={styles.card}>
 											<ActionCard
 												title={card.title}
 												detail={card.detail}
 												confirm={card.confirm}
+												action={card.action}
+												goal={draftGoal(messages, item.seq)}
+												sent={sentGoal(messages, item.seq, userId)}
 												state={card.state}
 												busy={
 													busy.has(item.seq) &&
 													busy.get(item.seq) === card.results
 												}
-												onConfirm={() =>
-													confirm(item.seq, card.results, card.action)
+												onConfirm={(goal) =>
+													confirm(item.seq, card.results, card.action, goal)
 												}
 											/>
-										</>
-									) : (
-										<Card variant={item.from === "moosa" ? "highlight" : "alt"}>
-											<RevealText
-												text={item.body}
-												reveal={item.from === "moosa" && item.seq > fresh}
-											/>
-										</Card>
-									)}
-								</Animated.View>
-								{item.undo === "can" ? (
-									<View style={styles.theirs}>
+										</View>
+									) : null}
+									{item.undo === "can" ? (
 										<Button
 											label="Undo"
 											variant="secondary"
@@ -351,55 +376,42 @@ function Thread({ inbox }: { inbox: string }) {
 											disabled={busy.has(item.seq)}
 											onPress={() => undo(item.seq)}
 										/>
-									</View>
-								) : item.undo === "done" ? (
-									<Text variant="caption" style={styles.theirs}>
-										Undone
-									</Text>
-								) : null}
-								{item === hint
-									? hint.suggestions?.map((s) => (
-											<Pressable
-												key={s}
-												accessibilityRole="button"
-												onPress={() => submit(s)}
-												style={styles.theirs}
-											>
-												<Card variant="alt">
-													<Text variant="body">{s}</Text>
-												</Card>
-											</Pressable>
-										))
-									: null}
-								{item === hint &&
-								action &&
-								(action.kind !== "retry" || asked) ? (
-									<View style={styles.theirs}>
+									) : item.undo === "done" ? (
+										<Text variant="caption">Undone</Text>
+									) : null}
+									{item === hint && hint.suggestions?.length ? (
+										<View style={styles.starters}>
+											{hint.suggestions.map((s) => (
+												<StarterChip
+													key={s}
+													label={s}
+													onPress={() => submit(s)}
+												/>
+											))}
+										</View>
+									) : null}
+									{item === hint &&
+									action &&
+									(action.kind !== "retry" || asked) ? (
 										<Button label={action.label} onPress={runAction} />
-									</View>
-								) : null}
+									) : null}
+								</ChatBubble>
 							</Fragment>
 						);
 					})
 				)}
-				{typing ? <Typing /> : null}
+				{typing ? <ChatBubble from="moosa" thinking /> : null}
 			</ScrollView>
-			<View style={styles.input}>
-				<TextField
-					label="Your question"
-					value={text}
-					onChangeText={setText}
-					maxLength={MOOSA_QUESTION_MAX}
-					multiline
-					error={failed ? "Couldn't send. Try again." : undefined}
-				/>
-				<Button label="Send" onPress={() => submit(text)} />
-			</View>
-		</View>
+		</ScrollIntoViewContext.Provider>
 	);
 }
 
 export default function Moosa() {
+	const params = useLocalSearchParams<{ about?: string; text?: string }>();
+	const [about, setAbout] = useState(() => viewingFrom(params.about));
+	const [text, setText] = useState(params.text ?? "");
+	const [state, setState] = useState({ busy: false, failed: false });
+	const sendRef = useRef<((t: string) => void) | null>(null);
 	const inbox = useInboxId().data;
 	const clear = useClearInbox();
 	const caption = clear.isError
@@ -418,78 +430,136 @@ export default function Moosa() {
 		);
 	}
 	return (
-		<KeyboardAvoidingView
-			style={styles.fill}
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-		>
-			<Screen
-				scroll={false}
-				tabBar={false}
-				hero={
-					<Hero height={HERO_HEIGHT * 0.5}>
-						<View style={styles.row}>
-							<BackButton onDark />
-							{inbox ? (
+		<GlassSheet
+			variant="full"
+			title="Moosa"
+			scroll={false}
+			barEnd={
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Clear conversation"
+					disabled={!inbox || clear.isPending}
+					onPress={confirmClear}
+					style={({ pressed }) => [
+						styles.clear,
+						(pressed || clear.isPending) && styles.pressed,
+					]}
+				>
+					<Icon
+						name="trash"
+						size={16}
+						weight="semibold"
+						color={colors.onDark}
+					/>
+				</Pressable>
+			}
+			footer={
+				<View style={styles.footer}>
+					{about ? (
+						<View style={styles.aboutRow}>
+							<View style={styles.about}>
+								<Icon name="scope" size={13} color={colors.onDarkMuted} />
+								<Text
+									variant="label"
+									tone="onDarkMuted"
+									numberOfLines={1}
+									style={styles.aboutText}
+								>
+									{about.label}
+								</Text>
 								<Pressable
 									accessibilityRole="button"
-									accessibilityLabel="Clear conversation"
-									disabled={clear.isPending}
-									hitSlop={8}
-									onPress={confirmClear}
-									style={({ pressed }) => [
-										base.pill,
-										styles.clear,
-										{ backgroundColor: colors.onDarkTrack },
-										(pressed || clear.isPending) && styles.pressed,
-									]}
+									accessibilityLabel={`Don't ask about ${about.label}`}
+									hitSlop={12}
+									onPress={() => setAbout(null)}
 								>
-									<Text variant="label" tone="onDark">
-										Clear
-									</Text>
+									<Icon
+										name="xmark"
+										size={11}
+										weight="bold"
+										color={colors.onDarkFaint}
+									/>
 								</Pressable>
-							) : null}
+							</View>
 						</View>
-						<Text
-							variant="title"
-							tone="onDark"
-							accessibilityRole="header"
-							style={styles.title}
-						>
-							Ask Moosa
+					) : null}
+					{state.failed ? (
+						<Text variant="label" tone="danger">
+							Couldn't send. Try again.
 						</Text>
-						<Text variant="body" tone="onDarkMuted" style={styles.lead}>
-							Ask about your spending, or tell Moosa what to change.
+					) : null}
+					<ChatComposer
+						value={text}
+						onChange={setText}
+						onSend={() => sendRef.current?.(text)}
+						busy={state.busy || !inbox}
+						placeholder="Ask Moosa"
+						maxLength={MOOSA_QUESTION_MAX}
+					/>
+				</View>
+			}
+		>
+			{(close) => (
+				<>
+					{caption ? (
+						<Text variant="label" tone="onDarkMuted" style={styles.caption}>
+							{caption}
 						</Text>
-						{caption ? (
-							<Text variant="caption" tone="onDarkMuted">
-								{caption}
-							</Text>
-						) : null}
-					</Hero>
-				}
-			>
-				{inbox ? <Thread inbox={inbox} /> : <Loading delay={400} />}
-			</Screen>
-		</KeyboardAvoidingView>
+					) : null}
+					{inbox ? (
+						<Thread
+							inbox={inbox}
+							about={about}
+							close={close}
+							setText={setText}
+							sendRef={sendRef}
+							onSending={(busy, failed) => setState({ busy, failed })}
+						/>
+					) : (
+						<Loading delay={400} />
+					)}
+				</>
+			)}
+		</GlassSheet>
 	);
 }
 
 const styles = StyleSheet.create({
-	row: { flexDirection: "row", justifyContent: "space-between" },
-	clear: {
-		alignSelf: "flex-start",
-		paddingHorizontal: space.lg,
-		paddingVertical: space.sm,
-	},
-	pressed: { opacity: 0.7 },
-	title: { marginTop: space.xxl, marginBottom: space.sm },
-	lead: { marginTop: space.sm },
 	fill: { flex: 1 },
-	thread: { flex: 1, gap: space.lg },
-	input: { gap: space.md },
-	list: { gap: space.rowGap },
+	list: {
+		gap: space.lg,
+		paddingHorizontal: space.screen,
+		paddingTop: space.md,
+		paddingBottom: space.lg,
+	},
 	separator: { alignSelf: "center" },
-	mine: { alignSelf: "flex-end", maxWidth: "85%" },
-	theirs: { alignSelf: "flex-start", maxWidth: "85%" },
-	cardLine: { marginBottom: space.sm },
+	starters: { gap: space.sm, alignItems: "flex-start", marginTop: space.xs },
+	card: { width: "85%" },
+	caption: { alignSelf: "center", marginTop: space.sm },
+	clear: {
+		width: CLEAR,
+		height: CLEAR,
+		borderRadius: CLEAR / 2,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: colors.onDarkTrack,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: colors.onDarkLine,
+	},
+	pressed: { opacity: 0.6 },
+	footer: { gap: space.sm },
+	aboutRow: { flexDirection: "row" },
+	about: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: space.xs,
+		maxWidth: "100%",
+		paddingHorizontal: space.md,
+		paddingVertical: space.xs + 2,
+		borderRadius: 999,
+		backgroundColor: colors.onDarkTrack,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: colors.onDarkLine,
+	},
+	aboutText: { flexShrink: 1 },
 });

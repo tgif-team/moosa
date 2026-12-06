@@ -6,6 +6,7 @@ import {
 	clearedLine,
 	confirmKey,
 	emptySuggestions,
+	goalHash,
 	hintItem,
 	latestRefreshSeq,
 	questionBefore,
@@ -74,10 +75,8 @@ test("actionFor picks the one next step that fits", () => {
 		kind: "retry",
 		label: "Try again",
 	});
-	assert.deepEqual(actionFor("goal"), {
-		kind: "goals",
-		label: "Open goal chat",
-	});
+	// One Moosa (#236): goal changes happen in the same conversation.
+	assert.equal(actionFor("goal"), null);
 	assert.equal(actionFor("off_topic"), null);
 	assert.equal(actionFor("answered"), null);
 	assert.equal(actionFor(undefined), null);
@@ -497,6 +496,8 @@ test("typing ends on a card, and a retry gets a new key", () => {
 	assert.equal(awaitingAnswer(threadItems([proposal(4, 3)], "u1"), 3), false);
 	assert.equal(confirmKey(4, 0), "confirm:4:0");
 	assert.equal(confirmKey(4, 1), "confirm:4:1");
+	assert.equal(confirmKey(4, 1, undefined), "confirm:4:1");
+	assert.equal(confirmKey(4, 1, null), "confirm:4:1");
 	assert.deepEqual(touchedBy("goal_remove"), ["goals", "review"]);
 	assert.deepEqual(touchedBy(null), []);
 	assert.deepEqual(touchedBy("split"), [
@@ -568,4 +569,58 @@ test("scheduleRefresh invalidates the touched keys at each delay", () => {
 	assert.deepEqual(seen, []);
 	for (const [fn] of timers) fn();
 	assert.deepEqual(seen, ["patterns", "review", "patterns", "review"]);
+});
+
+test("threadItems shows the text of an ask envelope and what was open", () => {
+	const content = JSON.stringify({
+		type: "ask",
+		text: "was this planned?",
+		viewing: { screen: "purchase", label: "Wolt \u00b7 4 890 Ft" },
+	});
+	const items = threadItems(
+		[
+			{ seq: 1, senderId: "u1", content },
+			{ seq: 2, senderId: "u1", content: "plain" },
+		],
+		"u1",
+	);
+	assert.deepEqual(items, [
+		{
+			key: "1",
+			seq: 1,
+			from: "me",
+			kind: "message",
+			body: "was this planned?",
+			viewing: "Wolt \u00b7 4 890 Ft",
+		},
+		{ key: "2", seq: 2, from: "me", kind: "message", body: "plain" },
+	]);
+	assert.equal(questionBefore(items, 2), "was this planned?");
+});
+
+test("an edited confirm gets its own key, stable whatever the key order", () => {
+	const goal = {
+		type: "limit",
+		originalWords: "less delivery",
+		subject: "delivery",
+		cap: { amount: "8000", currency: "HUF" },
+		period: "week",
+	};
+	const reordered = {
+		period: "week",
+		cap: { currency: "HUF", amount: "8000" },
+		subject: "delivery",
+		originalWords: "less delivery",
+		type: "limit",
+	};
+	const key = confirmKey(4, 1, goal);
+	assert.match(key, /^confirm:4:1:[0-9a-z]{1,7}$/);
+	assert.equal(confirmKey(4, 1, reordered), key);
+	assert.notEqual(
+		confirmKey(4, 1, { ...goal, cap: { amount: "9000", currency: "HUF" } }),
+		key,
+	);
+	assert.notEqual(confirmKey(4, 0, goal), key);
+	assert.equal(goalHash(goal), goalHash(reordered));
+	assert.notEqual(goalHash([1, 2]), goalHash([2, 1]));
 });

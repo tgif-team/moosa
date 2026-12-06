@@ -7,7 +7,7 @@ import { MESSAGE_IN, RevealText } from "@/components/ui/RevealText";
 import { Typing } from "@/components/ui/Typing";
 import { colors, radius, space } from "@/lib/theme";
 
-// One message in the goals chat, which lives on dark glass. Moosa's sit left
+// One message in the Moosa chat, which lives on dark glass. Moosa's sit left
 // in translucent white; yours sit right in the highlight card's lilac to
 // peach with ink text (11:1 or better), so who said what never depends on
 // reading the words.
@@ -15,6 +15,7 @@ export function ChatBubble({
 	from,
 	text,
 	thinking = false,
+	thinkingLabel = "Thinking",
 	reveal = false,
 	children,
 }: {
@@ -22,6 +23,8 @@ export function ChatBubble({
 	text?: string;
 	/** Moosa is still answering: a spinner instead of words. */
 	thinking?: boolean;
+	/** What the spinner says while Moosa answers. */
+	thinkingLabel?: string;
 	reveal?: boolean;
 	children?: ReactNode;
 }) {
@@ -43,7 +46,7 @@ export function ChatBubble({
 						<View style={styles.thinking}>
 							<Typing />
 							<Text variant="body" tone="onDarkMuted">
-								Shaping your goals
+								{thinkingLabel}
 							</Text>
 						</View>
 					) : (

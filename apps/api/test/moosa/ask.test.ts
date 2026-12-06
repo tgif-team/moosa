@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	askEnvelope,
 	type DailyReview,
 	type Goal,
 	MOOSA_QUESTION_MAX,
@@ -38,7 +39,9 @@ import {
 	shortAmounts,
 	suggestionsFor,
 	todayPending,
+	type ViewedRow,
 } from "../../src/lib/moosa/ask";
+import { runLookup } from "../../src/lib/moosa/lookup";
 import type { NowContext } from "../../src/lib/moosa/now";
 
 const now = {
@@ -127,6 +130,12 @@ function fakes(over: Partial<AskDeps> = {}) {
 		deliver: async (_u, c) => {
 			calls.sent.push(c);
 		},
+		reportData: async () => ({
+			rows: [],
+			firstDay: null,
+			days: new Map(),
+			specialDays: [],
+		}),
 		...over,
 	};
 	return { calls, deps };
@@ -420,7 +429,7 @@ test("a number that is not in the pack drops the answer", async () => {
 	assert.ok(!guardAnswer("3000 Ft fits.", pack));
 	assert.ok(guardAnswer("You have 2 300 Ft left.", pack));
 	assert.ok(!guardAnswer("That was a bad day.", pack));
-	assert.ok(!guardAnswer("x".repeat(501), pack));
+	assert.ok(!guardAnswer("x".repeat(601), pack));
 	assert.ok(!guardAnswer("A deadline in 48 hours.", pack));
 	assert.ok(
 		!guardAnswer("That was 12 Ft.", { items: [{ ref: "p12", amount: 5 }] }),
@@ -758,10 +767,14 @@ test("a made-up claim is told what the data shows, not that it is off topic", as
 			action: NO_ACTION,
 		}),
 	});
-	assert.equal(
-		await askMoosa("u1", "i spent 1000000 on sides today", echo.deps, at),
-		ASK_FALLBACK,
+	// #224 D9: refused twice, the answer comes from the report, never the echo.
+	const echoed = await askMoosa(
+		"u1",
+		"i spent 1000000 on sides today",
+		echo.deps,
+		at,
 	);
+	assert.ok(!echoed?.includes("1000000"));
 	const earlier = fakes({
 		thread: async () => [
 			mine(1, 60_000, "i spent 1000000 on sides today"),
@@ -774,7 +787,8 @@ test("a made-up claim is told what the data shows, not that it is off topic", as
 			action: NO_ACTION,
 		}),
 	});
-	assert.equal(await askMoosa("u1", "so?", earlier.deps, at, 2), ASK_FALLBACK);
+	const followUp = await askMoosa("u1", "so?", earlier.deps, at, 2);
+	assert.ok(!followUp?.includes("1000000"));
 });
 
 test("today gets a set reply with what was spent so far", async () => {
@@ -1140,6 +1154,26 @@ test("with the AI switch off nothing is loaded", async () => {
 	assert.equal(await askMoosa("u1", "Why?", f.deps, at), ASK_AI_OFF);
 });
 
+const octoberRow = (id: string, amount: string, day: string) => ({
+	id,
+	amount,
+	currency: "HUF",
+	shop: "Wolt",
+	category: "delivery",
+	occurredAt: new Date(`${day}T18:00:00Z`),
+	dateOnly: false,
+	fixedCost: false,
+});
+const octoberData = {
+	rows: [
+		octoberRow("o1", "40000.00", "2026-10-10"),
+		octoberRow("o2", "21240.00", "2026-10-20"),
+	],
+	firstDay: "2026-10-01",
+	days: new Map(),
+	specialDays: [],
+};
+
 const lookupReply = (): AskReply => ({
 	kind: "lookup",
 	body: "x",
@@ -1152,39 +1186,38 @@ test("a lookup is run and the model answers from what was found", async () => {
 		lookupReply(),
 		{
 			kind: "answer",
-			body: "12 orders, 61 240 Ft in all.",
+			body: "2 orders, 61 240 Ft in all.",
 			lookup: NO_LOOKUP,
 			action: NO_ACTION,
 		},
 	];
-	const f = fakes();
+	const f = fakes({ reportData: async () => octoberData });
 	f.deps.ask = async (input) => {
 		f.calls.asked.push(input);
 		return replies.shift() ?? null;
 	};
-	f.deps.lookup = async () => ({
-		what: "purchases",
-		count: 12,
-		total: "61240.00",
-		rows: [],
-	});
 	await askMoosa("u1", "what did I spend in October?", f.deps, at);
-	assert.equal(sent(f.calls).body, "12 orders, 61 240 Ft in all.");
+	assert.equal(sent(f.calls).body, "2 orders, 61 240 Ft in all.");
 	assert.equal(f.calls.asked[1].lookupDone, true);
-	assert.equal((f.calls.asked[1].found as { count: number }).count, 12);
+	const found = f.calls.asked[1].found as { count: number; spent: string };
+	assert.equal(found.count, 2);
+	assert.equal(found.spent, "61 240 Ft");
 });
 
-test("a second lookup is no data", async () => {
-	const f = fakes();
+test("a second lookup is answered from the report in code (#224)", async () => {
+	const f = fakes({ reportData: async () => octoberData });
 	f.deps.ask = async (input) => {
 		f.calls.asked.push(input);
 		return lookupReply();
 	};
-	f.deps.lookup = async () => ({ what: "purchases", count: 0 });
 	await askMoosa("u1", "what did I spend in October?", f.deps, at);
-	assert.equal(sent(f.calls).reason, "no_data");
-	assert.equal(sent(f.calls).body, ASK_NO_DATA);
+	assert.equal(sent(f.calls).reason, "answered");
+	assert.match(sent(f.calls).body, /^From 1–31 October you spent 61 240 Ft/);
 	assert.equal(f.calls.asked.length, 2);
+	const none = fakes();
+	none.deps.ask = async () => lookupReply();
+	await askMoosa("u1", "what's the weather like", none.deps, at);
+	assert.equal(sent(none.calls).body, ASK_NO_DATA);
 });
 
 test("a number that is in neither the pack nor what was found is blocked", async () => {
@@ -1197,12 +1230,22 @@ test("a number that is in neither the pack nor what was found is blocked", async
 			action: NO_ACTION,
 		},
 	];
-	const f = fakes();
+	const f = fakes({ reportData: async () => octoberData });
 	f.deps.ask = async () => replies.shift() ?? null;
-	f.deps.lookup = async () => ({ what: "purchases", count: 12 });
 	await askMoosa("u1", "what did I spend in October?", f.deps, at);
-	assert.equal(sent(f.calls).reason, "blocked");
-	assert.equal(sent(f.calls).body, ASK_FALLBACK);
+	// #224 D9: blocked, retried, then answered from the report in code.
+	assert.ok(!sent(f.calls).body.includes("99 999"));
+	assert.match(sent(f.calls).body, /61 240 Ft/);
+	const off = fakes();
+	off.deps.ask = async () => ({
+		kind: "answer",
+		body: "99 999 Ft in all.",
+		lookup: NO_LOOKUP,
+		action: NO_ACTION,
+	});
+	await askMoosa("u1", "tell me a story", off.deps, at);
+	assert.equal(sent(off.calls).reason, "blocked");
+	assert.equal(sent(off.calls).body, ASK_FALLBACK);
 });
 
 test("a card after the question ends the clarify reply", async () => {
@@ -1272,16 +1315,15 @@ test("the words fix the lookup dates, even when the model sent none or wrong one
 		{ from: null, to: null },
 		{ from: "2026-01-01", to: "2026-01-31" },
 	]) {
-		const seen: AskReply["lookup"][] = [];
+		// #224: a purchases lookup is answered with a report for that period.
+		const seen: Record<string, unknown>[] = [];
 		let calls = 0;
 		const f = fakes({
-			ask: async () =>
-				++calls === 1
+			ask: async (input) => {
+				if (input.found) seen.push(input.found as Record<string, unknown>);
+				return ++calls === 1
 					? lookupAsk(sentDates)
-					: answerReply("Delivery was quiet."),
-			lookup: async (_u, lookup) => {
-				seen.push(lookup);
-				return { what: "purchases", count: 0 };
+					: answerReply("Delivery was quiet.");
 			},
 		});
 		await askMoosa(
@@ -1297,16 +1339,14 @@ test("the words fix the lookup dates, even when the model sent none or wrong one
 });
 
 test("a lookup whose words name no range keeps the model's dates", async () => {
-	const seen: AskReply["lookup"][] = [];
+	const seen: Record<string, unknown>[] = [];
 	let calls = 0;
 	const f = fakes({
-		ask: async () =>
-			++calls === 1
+		ask: async (input) => {
+			if (input.found) seen.push(input.found as Record<string, unknown>);
+			return ++calls === 1
 				? lookupAsk({ from: "2026-11-10", to: "2026-11-12" })
-				: answerReply("Delivery was quiet."),
-		lookup: async (_u, lookup) => {
-			seen.push(lookup);
-			return { what: "purchases", count: 0 };
+				: answerReply("Delivery was quiet.");
 		},
 	});
 	await askMoosa("u1", "how much on delivery on the 10th", f.deps, at);
@@ -1434,6 +1474,184 @@ test("calendar switch off: no calendar facts in the pack", () => {
 	assert.equal("longDay" in buildPack(now, null, [], []).now, true);
 });
 
+const viewingAt = (over: Record<string, unknown> = {}) =>
+	askEnvelope("was this planned?", {
+		screen: "purchase",
+		label: "Wolt \u00b7 9 999 Ft",
+		...over,
+	});
+
+test("an ask envelope reaches the model as its text, and history never shows JSON", async () => {
+	const env = viewingAt();
+	const thread = [
+		mine(
+			3,
+			60_000,
+			askEnvelope("why so much?", { screen: "today", label: "Today" }),
+		),
+		moosa(4, 30_000, "Delivery went over."),
+	];
+	assert.deepEqual(recentHistory(thread, "u1", at), [
+		{ from: "user", text: "why so much?" },
+		{ from: "moosa", text: "Delivery went over." },
+	]);
+	const { calls, deps } = fakes({ thread: async () => thread });
+	await askMoosa("u1", env, deps, at, 5);
+	assert.equal(calls.asked[0].question, "was this planned?");
+	assert.deepEqual(calls.asked[0].viewing, {
+		screen: "purchase",
+		label: "Wolt \u00b7 9 999 Ft",
+	});
+	assert.equal(recentQuestions([mine(1, 0, env)], "u1", at), 1);
+});
+
+test("the length gate reads the text, not the envelope", async () => {
+	const { deps } = fakes();
+	const short = askEnvelope(`why${"?".repeat(250)}`, {
+		screen: "week",
+		label: "x".repeat(80),
+		date: "2026-11-30",
+	});
+	assert.ok(short.length > MOOSA_QUESTION_MAX);
+	assert.match((await askMoosa("u1", short, deps, at)) ?? "", /4 890/);
+	const long = askEnvelope("a".repeat(MOOSA_QUESTION_MAX + 1), {
+		screen: "today",
+		label: "Today",
+	});
+	assert.equal(await askMoosa("u1", long, fakes().deps, at), ASK_TOO_LONG);
+});
+
+test("a viewed purchase in recent keeps its ref and the date passes through", async () => {
+	let looked = 0;
+	const { calls, deps } = fakes({
+		loadPack: async () => withWolt(),
+		findPurchase: async () => {
+			looked++;
+			return null;
+		},
+	});
+	await askMoosa(
+		"u1",
+		viewingAt({ transactionId: WOLT_ID, date: "2026-12-04" }),
+		deps,
+		at,
+	);
+	assert.equal(looked, 0);
+	assert.deepEqual(calls.asked[0].viewing, {
+		screen: "purchase",
+		label: "Wolt \u00b7 9 999 Ft",
+		purchase: "p2",
+		date: "2026-12-04",
+	});
+});
+
+const OTHER_ID = "22222222-2222-4222-8222-222222222222";
+
+test("a transaction that isn't the user's is ignored", async () => {
+	const asked: [string, string][] = [];
+	const { calls, deps } = fakes({
+		loadPack: async () => withWolt(),
+		findPurchase: async (u, id) => {
+			asked.push([u, id]);
+			return null;
+		},
+	});
+	await askMoosa("u1", viewingAt({ transactionId: OTHER_ID }), deps, at);
+	assert.deepEqual(asked, [["u1", OTHER_ID]]);
+	assert.deepEqual(calls.asked[0].viewing, {
+		screen: "purchase",
+		label: "Wolt \u00b7 9 999 Ft",
+	});
+	assert.equal((calls.asked[0].recent as unknown[]).length, 1);
+});
+
+const older: ViewedRow = {
+	id: OTHER_ID,
+	amount: "12500.00",
+	currency: "HUF",
+	merchantRaw: "IKEA BUDAORS",
+	merchantName: "IKEA",
+	category: "home",
+	occurredAt: new Date("2026-11-20T15:30:00.000Z"),
+	fixedCost: false,
+	dateOnly: false,
+	source: "bank",
+	said: null,
+} as unknown as ViewedRow;
+
+test("a viewed purchase outside recent is loaded from the user's rows and can be acted on", async () => {
+	const { calls, deps } = fakes({
+		loadPack: async () => withWolt(),
+		findPurchase: async () => ({
+			...older,
+			occurredAt: new Date("2026-12-03T15:30:00.000Z"),
+		}),
+		ask: async (input) => {
+			calls.asked.push(input);
+			return actReply({
+				type: "purchase_context",
+				ref: "v2",
+				contextKind: "planned",
+			});
+		},
+	});
+	const out = await askMoosa(
+		"u1",
+		viewingAt({ transactionId: OTHER_ID }),
+		deps,
+		at,
+		9,
+	);
+	const input = calls.asked[0];
+	assert.equal((input.viewing as { purchase?: string }).purchase, "v2");
+	const added = (input.recent as { ref: string; amount: string }[]).at(-1);
+	assert.deepEqual([added?.ref, added?.amount], ["v2", "12500.00"]);
+	assert.equal(out, "Save this?");
+	const card = moosaProposalSchema.parse(JSON.parse(calls.sent[0] ?? ""));
+	assert.equal(card.action.type, "purchase_context");
+	assert.equal(
+		card.action.type === "purchase_context" && card.action.transactionId,
+		OTHER_ID,
+	);
+});
+
+test("an older viewed purchase is settled, and its amount is a fact but the label's is not", async () => {
+	const { deps } = fakes({
+		loadPack: async () => withWolt(),
+		findPurchase: async () => older,
+		ask: async () =>
+			actReply({ type: "purchase_context", ref: "v2", contextKind: "planned" }),
+	});
+	assert.notEqual(
+		await askMoosa("u1", viewingAt({ transactionId: OTHER_ID }), deps, at),
+		"Save this?",
+	);
+	const say = (body: string) =>
+		fakes({
+			loadPack: async () => withWolt(),
+			findPurchase: async () => older,
+			ask: async () => ({
+				kind: "answer" as const,
+				body,
+				lookup: NO_LOOKUP,
+				action: NO_ACTION,
+			}),
+		}).deps;
+	assert.equal(
+		await askMoosa(
+			"u1",
+			viewingAt({ transactionId: OTHER_ID }),
+			say("IKEA was 12 500 Ft."),
+			at,
+		),
+		"IKEA was 12 500 Ft.",
+	);
+	assert.equal(
+		await askMoosa("u1", viewingAt(), say("Wolt was 9 999 Ft."), at),
+		ASK_FALLBACK,
+	);
+});
+
 test("told words reach the model, a told lookup is run and answered", async () => {
 	const line = {
 		ref: "w1",
@@ -1473,6 +1691,72 @@ test("told words reach the model, a told lookup is run and answered", async () =
 	assert.equal(out.body, "You spent 72 000 Ft on the ski trip.");
 	assert.equal(out.reason, "answered");
 	assert.deepEqual(f.calls.asked[0].told, [line]);
+});
+
+test("a told question runs the told lookup even when the model picks purchases", async () => {
+	const line = {
+		ref: "w1",
+		words: "my half of the skiing trip",
+		about: "payments to a friend (3, 55 000 Ft)",
+	};
+	const pack = buildPack(now, review, week, [], [], {
+		at,
+		recent: [],
+		patterns: [],
+		told: [line],
+	});
+	const refs = {
+		...NO_REFS,
+		told: new Map([
+			[
+				"w1",
+				{
+					words: line.words,
+					purchases: ["a", "b", "c"],
+					moneyIn: [] as string[],
+				},
+			],
+		]),
+	};
+	const replies: AskReply[] = [
+		{
+			kind: "lookup",
+			body: "",
+			lookup: {
+				...NO_LOOKUP,
+				what: "purchases",
+				from: "2026-10-05",
+				to: "2026-12-05",
+			},
+			action: NO_ACTION,
+		},
+		answerReply("You spent 55 000 Ft on the ski trip."),
+	];
+	const asked: string[][] = [];
+	const f = fakes({
+		loadPack: async () => ({ pack, refs }),
+		lookup: (userId, lookup, when, r) =>
+			runLookup(userId, lookup, when, r, {
+				byIds: async (_u, ids) => {
+					asked.push(ids);
+					return [];
+				},
+				moneyIn: async () => [],
+			}),
+	});
+	f.deps.ask = async (input) => {
+		f.calls.asked.push(input);
+		return replies.shift() ?? null;
+	};
+	const out = await answerFor(
+		"u1",
+		"How much were my skiing expenses in the past couple of months?",
+		f.deps,
+		at,
+	);
+	assert.deepEqual(asked, [["a", "b", "c"]]);
+	assert.equal((f.calls.asked[1].found as { what: string }).what, "told");
+	assert.equal(out.body, "You spent 55 000 Ft on the ski trip.");
 });
 
 test("no payee name reaches the model input", async () => {

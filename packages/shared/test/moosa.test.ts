@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+	askEnvelope,
+	confirmMessage,
 	demoNudgeSchema,
 	isGoalAction,
 	moosaActionSchema,
@@ -10,6 +12,7 @@ import {
 	PURCHASE_CONTEXT_KINDS,
 	PURCHASE_CONTEXT_LABELS,
 	parseMoosaCard,
+	parseUserMessage,
 	pushTokenSchema,
 } from "../src/index";
 
@@ -241,4 +244,61 @@ test("no action carries a counterparty key, and only goal actions are goal actio
 		assert.equal(Object.keys(o.shape).includes("key"), false);
 	assert.equal(isGoalAction("split"), false);
 	assert.equal(isGoalAction("goal_update"), true);
+});
+
+test("an ask envelope round-trips, anything else is plain text", () => {
+	const viewing = {
+		screen: "purchase" as const,
+		label: "Wolt · 4 890 Ft",
+		transactionId: "11111111-1111-4111-8111-111111111111",
+		date: "2026-12-04",
+	};
+	const env = askEnvelope("was this planned?", viewing);
+	assert.deepEqual(parseUserMessage(env), {
+		text: "was this planned?",
+		viewing,
+	});
+	assert.equal(parseMoosaCard(env), null);
+	for (const content of [
+		"why was yesterday red?",
+		"{",
+		"null",
+		"42",
+		'{"type":"confirm","seq":3}',
+		'{"type":"ask","text":"hi"}',
+		'{"type":"ask","text":"hi","viewing":{"screen":"nowhere","label":"x"}}',
+		'{"type":"ask","text":"hi","viewing":{"screen":"day","label":"x","date":"5 Dec"}}',
+		'{"type":"ask","text":"hi","viewing":{"screen":"purchase","label":"x","transactionId":"nope"}}',
+		'{"type":"ask","text":"hi","viewing":{"screen":"today","label":"  "}}',
+	])
+		assert.deepEqual(parseUserMessage(content), {
+			text: content,
+			viewing: null,
+		});
+});
+
+test("a confirm may carry the edited goal, and old confirms stay valid", () => {
+	const goal = {
+		type: "limit" as const,
+		originalWords: "less delivery",
+		subject: "delivery",
+		cap: { amount: "8000", currency: "HUF" },
+		period: "week" as const,
+	};
+	assert.equal(confirmMessage(8), '{"type":"confirm","seq":8}');
+	assert.equal(confirmMessage(8, null), '{"type":"confirm","seq":8}');
+	assert.deepEqual(parseMoosaCard(confirmMessage(8)), {
+		type: "confirm",
+		seq: 8,
+	});
+	assert.deepEqual(parseMoosaCard(confirmMessage(8, goal)), {
+		type: "confirm",
+		seq: 8,
+		goal,
+	});
+	// An unfinished goal is still a confirm: the server refuses it calmly
+	// instead of reading it as a question.
+	const half = parseMoosaCard('{"type":"confirm","seq":8,"goal":{"type":"x"}}');
+	assert.equal(half?.type, "confirm");
+	assert.deepEqual(half?.type === "confirm" && half.goal, { type: "x" });
 });

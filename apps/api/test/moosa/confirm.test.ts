@@ -12,6 +12,8 @@ import {
 	CARD_GONE,
 	CARD_SUPERSEDED,
 	confirmAction,
+	EDIT_INVALID,
+	editedGoal,
 	inboxRoute,
 	PURCHASE_GONE,
 	type Ran,
@@ -252,6 +254,11 @@ test("only a confirm is routed to the executor", () => {
 		'{"type":"proposal","asked":1}',
 		card(8, 7).content,
 		"{",
+		JSON.stringify({
+			type: "ask",
+			text: "was this planned?",
+			viewing: { screen: "today", label: "Today" },
+		}),
 	])
 		assert.deepEqual(inboxRoute(text), { to: "ask" });
 });
@@ -456,4 +463,174 @@ test("cards that follow a result are sent after it with the same asked", async (
 		asked: 7,
 		...rest,
 	});
+});
+
+// #236: a drafted goal edited on the card before confirming.
+const limitDraft = {
+	type: "limit" as const,
+	originalWords: "spend less on delivery",
+	subject: "delivery",
+	cap: { amount: "10000", currency: "HUF" },
+	period: "week" as const,
+};
+const goalProposal = (action: MoosaProposal["action"]) => ({
+	seq: 8,
+	senderId: "moosa",
+	time: T,
+	content: JSON.stringify({ ...proposal(), confirm: "Add it", action }),
+});
+function goalDeps(action: MoosaProposal["action"]) {
+	const cards: MoosaProposal[] = [];
+	const d = deps({
+		messageAt: async () => goalProposal(action),
+		run: async (_u, c) => {
+			cards.push(c);
+			return runAction("u1", c, {
+				goals: async () => [],
+				addGoal: async () => delivery,
+				updateGoal: async () => delivery,
+			});
+		},
+	});
+	return { ...d, cards };
+}
+
+test("an edited new goal is saved instead of the draft and named in the result", async () => {
+	const d = goalDeps({ type: "goal_add", goal: limitDraft });
+	const edited = {
+		...limitDraft,
+		originalWords: "  delivery only on Fridays ",
+		cap: { amount: "6000", currency: "HUF" },
+		period: "month",
+	};
+	const r = await confirmAction("u1", 8, d.deps, edited);
+	assert.deepEqual(d.cards[0]?.action, {
+		type: "goal_add",
+		goal: {
+			...limitDraft,
+			originalWords: "delivery only on Fridays",
+			cap: { amount: "6000", currency: "HUF" },
+			period: "month",
+		},
+	});
+	assert.equal(r?.ok, true);
+	assert.equal(
+		r?.body,
+		"Done. \u201cAt most 6 000 Ft a month on food delivery\u201d is one of your goals now.",
+	);
+	assert.deepEqual(d.refreshed, ["u1"]);
+});
+
+test("an edited change keeps the user's words when the title is left empty", async () => {
+	const d = goalDeps({ type: "goal_update", goalId: G1, goal: limitDraft });
+	const r = await confirmAction("u1", 8, d.deps, {
+		...limitDraft,
+		originalWords: "   ",
+		subject: " coffee ",
+	});
+	const action = d.cards[0]?.action;
+	assert.equal(action?.type, "goal_update");
+	assert.deepEqual(action?.type === "goal_update" && action.goal, {
+		...limitDraft,
+		subject: "coffee",
+	});
+	assert.equal(action?.type === "goal_update" && action.goalId, G1);
+	assert.equal(
+		r?.body,
+		"Done. Your goal now reads: At most 10 000 Ft a week on coffee.",
+	);
+});
+
+test("an edit that can't be saved is refused calmly and saves nothing", async () => {
+	const saving = {
+		type: "save_toward" as const,
+		originalWords: "a trip",
+		target: { amount: "200000", currency: "HUF" },
+		by: "2027-06-01",
+	};
+	const bad: [MoosaProposal["action"], unknown][] = [
+		[
+			{ type: "goal_add", goal: limitDraft },
+			{ ...limitDraft, subject: " " },
+		],
+		[
+			{ type: "goal_add", goal: limitDraft },
+			{ ...limitDraft, cap: { amount: "0", currency: "HUF" } },
+		],
+		[
+			{ type: "goal_add", goal: limitDraft },
+			{ ...limitDraft, cap: { amount: "5000", currency: "EUR" } },
+		],
+		[{ type: "goal_add", goal: limitDraft }, { ...saving }],
+		[{ type: "goal_add", goal: limitDraft }, "less delivery"],
+		[{ type: "goal_add", goal: limitDraft }, null],
+		[
+			{ type: "goal_add", goal: saving },
+			{ ...saving, by: "2026-12-05" },
+		],
+		[
+			{ type: "goal_add", goal: saving },
+			{ ...saving, by: "soon" },
+		],
+		[
+			{ type: "goal_update", goalId: G1, goal: limitDraft },
+			{ ...limitDraft, subject: "x".repeat(81) },
+		],
+	];
+	for (const [action, goal] of bad) {
+		const d = goalDeps(action);
+		const r = await confirmAction("u1", 8, d.deps, goal);
+		assert.deepEqual(r, {
+			type: "result",
+			seq: 8,
+			ok: false,
+			body: EDIT_INVALID,
+			action: action.type,
+		});
+		assert.equal(d.cards.length, 0);
+		assert.deepEqual(d.refreshed, []);
+	}
+});
+
+test("a goal sent with any other card is ignored", async () => {
+	const d = deps({ messageAt: async () => card(8, 7) });
+	const seen: MoosaProposal[] = [];
+	d.deps.run = async (_u, c) => {
+		seen.push(c);
+		return { ok: true, body: "Saved." };
+	};
+	const r = await confirmAction("u1", 8, d.deps, limitDraft);
+	assert.equal(r?.ok, true);
+	assert.deepEqual(seen[0], proposal(7));
+	const remove = goalDeps({ type: "goal_remove", goalId: G1 });
+	await confirmAction("u1", 8, remove.deps, limitDraft);
+	assert.deepEqual(remove.cards[0]?.action, {
+		type: "goal_remove",
+		goalId: G1,
+	});
+});
+
+test("a plain confirm still saves the draft as Moosa wrote it", async () => {
+	const d = goalDeps({ type: "goal_add", goal: limitDraft });
+	const r = await confirmAction("u1", 8, d.deps);
+	assert.deepEqual(d.cards[0]?.action, { type: "goal_add", goal: limitDraft });
+	assert.equal(
+		r?.body,
+		"Done. \u201cAt most 10 000 Ft a week on food delivery\u201d is one of your goals now.",
+	);
+});
+
+test("the edited goal travels from the inbox message to the executor", () => {
+	assert.deepEqual(
+		inboxRoute(JSON.stringify({ type: "confirm", seq: 8, goal: limitDraft })),
+		{ to: "confirm", seq: 8, goal: limitDraft },
+	);
+	assert.deepEqual(
+		inboxRoute('{"type":"confirm","seq":8,"goal":{"type":"x"}}'),
+		{ to: "confirm", seq: 8, goal: { type: "x" } },
+	);
+	assert.equal(
+		editedGoal(limitDraft, limitDraft, "2026-12-05")?.subject,
+		"delivery",
+	);
 });

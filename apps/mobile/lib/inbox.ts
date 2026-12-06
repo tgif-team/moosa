@@ -7,6 +7,7 @@ import {
 	moosaAnswerSchema,
 	moosaMessageSchema,
 	parseMoosaCard,
+	parseUserMessage,
 } from "@moosa/shared";
 
 export type InboxMessage = {
@@ -21,6 +22,8 @@ export type ThreadItem = {
 	from: "moosa" | "me";
 	kind: "answer" | "message" | "proposal";
 	body: string;
+	/** #236: the label of what the user had open when asking. */
+	viewing?: string;
 	reason?: MoosaAnswerReason;
 	suggestions?: string[];
 	time?: string;
@@ -37,7 +40,7 @@ export type ThreadItem = {
 };
 export type CardState = "open" | "done" | "failed" | "closed";
 export type ThreadAction = {
-	kind: "settings" | "today" | "retry" | "goals";
+	kind: "settings" | "today" | "retry";
 	label: string;
 };
 
@@ -128,7 +131,6 @@ export function actionFor(
 	if (reason === "ai_off") return { kind: "settings", label: "Open Settings" };
 	if (reason === "today_pending") return { kind: "today", label: "Open Today" };
 	if (reason === "unavailable") return { kind: "retry", label: "Try again" };
-	if (reason === "goal") return { kind: "goals", label: "Open goal chat" };
 	return null;
 }
 
@@ -143,8 +145,42 @@ export function questionBefore(
 	return best?.body ?? null;
 }
 
-export function confirmKey(seq: number, results: number): string {
-	return `confirm:${seq}:${results}`;
+/**
+ * The idempotency key of a tap on a card: a new one after each result, and a
+ * different one when the user edited the goal, so an edited confirm after a
+ * failed plain one is never deduped.
+ */
+export function confirmKey(
+	seq: number,
+	results: number,
+	goal?: unknown,
+): string {
+	const key = `confirm:${seq}:${results}`;
+	return goal === undefined || goal === null ? key : `${key}:${goalHash(goal)}`;
+}
+
+/** A short hash of a value that ignores key order (FNV-1a, base 36). */
+export function goalHash(value: unknown): string {
+	const text = stable(value);
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	return (h >>> 0).toString(36);
+}
+
+function stable(value: unknown): string {
+	if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+	if (value && typeof value === "object")
+		return `{${Object.keys(value)
+			.sort()
+			.map(
+				(k) =>
+					`${JSON.stringify(k)}:${stable((value as Record<string, unknown>)[k])}`,
+			)
+			.join(",")}}`;
+	return JSON.stringify(value) ?? "null";
 }
 
 const PAYMENT_KEYS: RefreshKey[] = ["transactions", "review", "money", "knows"];
@@ -229,14 +265,17 @@ export function threadItems(
 			}
 		} else if (userId !== undefined && m.senderId === userId) {
 			const type = parseMoosaCard(m.content)?.type;
-			if (type !== "confirm" && type !== "do" && type !== "undo")
+			if (type !== "confirm" && type !== "do" && type !== "undo") {
+				const { text, viewing } = parseUserMessage(m.content);
 				item = {
 					key: String(m.seq),
 					seq: m.seq,
 					from: "me",
 					kind: "message",
-					body: m.content,
+					body: text,
+					...(viewing && { viewing: viewing.label }),
 				};
+			}
 		}
 		if (item)
 			items.push(m.time === undefined ? item : { ...item, time: m.time });

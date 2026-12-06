@@ -15,15 +15,20 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReduceMotion } from "@/lib/motion";
-import { base, colors, space, TAB_BAR_HEIGHT } from "@/lib/theme";
+import { base, colors, space } from "@/lib/theme";
 import { HeroScroll } from "./Hero";
+import { Dock } from "./MoosaButton";
 import { useStatusBarStyle } from "./statusBar";
 
 export type ScreenProps = {
 	hero?: ReactNode;
 	children: ReactNode;
 	scroll?: boolean;
+	/** On a tab: the tab bar's dock sits under the page. Off for a screen
+	 * opened from a tab, which gets its own dock with the Moosa button. */
 	tabBar?: boolean;
+	/** Off: no Moosa dock on an opened screen (demo controls). */
+	dock?: boolean;
 	/** Pull to refresh. Only applies when the screen scrolls. */
 	refresh?: { refreshing: boolean; onRefresh: () => void };
 	/** The page has a text field: it scrolls clear of the keyboard (iOS). */
@@ -37,6 +42,7 @@ export function Screen({
 	children,
 	scroll = true,
 	tabBar = true,
+	dock = true,
 	refresh,
 	keyboard = false,
 	scrollRef,
@@ -63,23 +69,28 @@ export function Screen({
 		// With Reduce Motion on, the glows go back to rest and stay there.
 		if (!follow) scrollY.setValue(0);
 	}, [follow, scrollY]);
-	const paddingBottom = tabBar
-		? TAB_BAR_HEIGHT + insets.bottom + space.lg
-		: insets.bottom + space.lg;
+	// The tab bar and the Moosa dock sit under the page, not over it, so the
+	// page only keeps a little air above them.
+	const docked = tabBar || dock;
+	const paddingBottom = docked ? space.lg : insets.bottom + space.lg;
 	const paddingTop = hasHero ? 0 : insets.top;
 	const body = (
 		<View style={[styles.body, !scroll && styles.fill]}>{children}</View>
 	);
 
+	const ownDock = !tabBar && dock ? <Dock /> : null;
 	if (!scroll) {
 		return (
-			<View style={[base.screen, { paddingTop, paddingBottom }]}>
-				{hero}
-				{body}
+			<View style={base.screen}>
+				<View style={[styles.fill, { paddingTop, paddingBottom }]}>
+					{hero}
+					{body}
+				</View>
+				{ownDock}
 			</View>
 		);
 	}
-	return (
+	const page = (
 		<Animated.ScrollView
 			ref={scrollRef}
 			style={base.screen}
@@ -106,6 +117,13 @@ export function Screen({
 			) : null}
 			{body}
 		</Animated.ScrollView>
+	);
+	if (!ownDock) return page;
+	return (
+		<View style={base.screen}>
+			{page}
+			{ownDock}
+		</View>
 	);
 }
 

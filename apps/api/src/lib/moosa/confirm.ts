@@ -1,4 +1,6 @@
 import {
+	type CreateGoal,
+	createGoalSchema,
 	MOOSA_PROPOSAL_TTL_MS,
 	MOOSA_SENDER_ID,
 	type MoosaCard,
@@ -8,6 +10,7 @@ import {
 	moosaResultSchema,
 	parseMoosaCard,
 } from "@moosa/shared";
+import { todayIn } from "../review/dates";
 import {
 	ACT_FAILED,
 	type ActionDeps,
@@ -31,6 +34,76 @@ export const CARD_GONE = "I can't find that card any more.";
 export const CARD_SUPERSEDED =
 	"That card is from an earlier question. Ask me again.";
 export const CARD_EXPIRED = "That card has expired. Ask me again.";
+export const EDIT_INVALID =
+	"That goal is missing a detail or has one that doesn't fit. Edit it and try again.";
+
+const TEXT_MAX = 80;
+const WORDS_MAX = 1000;
+
+/**
+ * The goal the user edited on a goal_add or goal_update card, checked like a
+ * goal the app saves itself: the shared schema, the same goal type and
+ * currency as the draft, real text, an amount above zero and, for saving, a
+ * date after today. Empty words fall back to the draft's words. Null when the
+ * edit can't be saved.
+ */
+export function editedGoal(
+	draft: CreateGoal,
+	raw: unknown,
+	today: string,
+): CreateGoal | null {
+	if (typeof raw !== "object" || raw === null) return null;
+	const given = raw as Record<string, unknown>;
+	const words =
+		typeof given.originalWords === "string" ? given.originalWords.trim() : "";
+	const parsed = createGoalSchema.safeParse({
+		...given,
+		originalWords: words || draft.originalWords,
+	});
+	if (!parsed.success) return null;
+	const g = parsed.data;
+	if (g.type !== draft.type || g.originalWords.length > WORDS_MAX) return null;
+	const text = (t: string) => {
+		const v = t.trim();
+		return v.length > 0 && v.length <= TEXT_MAX ? v : null;
+	};
+	const above = (amount: string) => Number(amount) > 0;
+	if (g.type === "limit" && draft.type === "limit") {
+		const subject = text(g.subject);
+		if (!subject || !above(g.cap.amount)) return null;
+		if (g.cap.currency !== draft.cap.currency) return null;
+		return { ...g, subject };
+	}
+	if (g.type === "swap") {
+		const situation = text(g.situation);
+		const avoid = text(g.avoid);
+		const prefer = text(g.prefer);
+		if (!situation || !avoid || !prefer) return null;
+		return { ...g, situation, avoid, prefer };
+	}
+	if (g.type === "save_toward" && draft.type === "save_toward") {
+		if (!above(g.target.amount) || g.by <= today) return null;
+		if (g.target.currency !== draft.target.currency) return null;
+		return g;
+	}
+	return null;
+}
+
+/**
+ * The card as the user confirmed it: on a goal card with an edited goal, the
+ * edit takes the draft's place. A goal on any other card is ignored.
+ */
+export function withEdit(
+	card: MoosaProposal,
+	raw: unknown,
+	today: string,
+): MoosaProposal | null {
+	const action = card.action;
+	if (raw === undefined) return card;
+	if (action.type !== "goal_add" && action.type !== "goal_update") return card;
+	const goal = editedGoal(action.goal, raw, today);
+	return goal ? { ...card, action: { ...action, goal } } : null;
+}
 
 export type Ran = { ok: boolean; body: string; followUps?: MoosaCard[] };
 
@@ -94,10 +167,12 @@ const defaultDeps: ConfirmDeps = {
 
 const running = new Map<string, Promise<MoosaResult | null>>();
 
+/** `goal` is the edited goal from the confirm message, if the user sent one. */
 export async function confirmAction(
 	userId: string,
 	seq: number,
 	deps: Partial<ConfirmDeps> = {},
+	goal?: unknown,
 ): Promise<MoosaResult | null> {
 	const key = `${userId}:${seq}`;
 	const active = running.get(key);
@@ -105,7 +180,7 @@ export async function confirmAction(
 		await active.catch(() => {});
 		return null;
 	}
-	const p = confirmOnce(userId, seq, { ...defaultDeps, ...deps });
+	const p = confirmOnce(userId, seq, { ...defaultDeps, ...deps }, goal);
 	running.set(key, p);
 	try {
 		return await p;
@@ -118,6 +193,7 @@ async function confirmOnce(
 	userId: string,
 	seq: number,
 	d: ConfirmDeps,
+	goal: unknown,
 ): Promise<MoosaResult | null> {
 	const send = async (given: MoosaResult) => {
 		const r = moosaResultSchema.safeParse(given).success
@@ -154,9 +230,11 @@ async function confirmOnce(
 	if (superseded) return refuse(CARD_SUPERSEDED);
 	if (d.now().getTime() - Date.parse(found.time) > MOOSA_PROPOSAL_TTL_MS)
 		return refuse(CARD_EXPIRED);
+	const confirmed = withEdit(card, goal, todayIn(d.now()));
+	if (!confirmed) return refuse(EDIT_INVALID);
 	let ran: Ran;
 	try {
-		ran = await d.run(userId, card);
+		ran = await d.run(userId, confirmed);
 	} catch {
 		ran = { ok: false, body: ACT_FAILED };
 	}
@@ -179,17 +257,22 @@ async function confirmOnce(
 	return result;
 }
 
-export function confirmLater(userId: string, seq: number): void {
-	void confirmAction(userId, seq).catch((e) => {
+export function confirmLater(
+	userId: string,
+	seq: number,
+	goal?: unknown,
+): void {
+	void confirmAction(userId, seq, {}, goal).catch((e) => {
 		console.warn("[moosa] confirm failed", e);
 	});
 }
 
 export function inboxRoute(
 	content: string,
-): { to: "confirm"; seq: number } | { to: "ask" } {
+): { to: "confirm"; seq: number; goal?: unknown } | { to: "ask" } {
 	const card = parseMoosaCard(content);
-	return card?.type === "confirm"
+	if (card?.type !== "confirm") return { to: "ask" };
+	return card.goal === undefined
 		? { to: "confirm", seq: card.seq }
-		: { to: "ask" };
+		: { to: "confirm", seq: card.seq, goal: card.goal };
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatMoney } from "../../src/lib/money";
 import { keyOf, maskPeople } from "../../src/lib/money/store";
-import { TOLD_MAX, toldLines } from "../../src/lib/moosa/told";
+import { TOLD_MAX, toldLines, toldRefsFor } from "../../src/lib/moosa/told";
 
 const at = new Date("2026-12-01T10:00:00Z");
 const out = ["a", "b", "c"].map((id) => ({
@@ -155,4 +155,23 @@ test("an incoming label links its money in", () => {
 	});
 	assert.equal(lines[0]?.about, "money from a friend (1)");
 	assert.deepEqual(links.get("w1")?.moneyIn, ["m1"]);
+});
+
+test("told refs follow the words a question shares with them", () => {
+	const lines = [
+		{ ref: "w1", words: "my half of the skiing trip", about: "x" },
+		{ ref: "w2", words: "birthday dinner for mum", about: "y" },
+	];
+	assert.deepEqual(
+		toldRefsFor(
+			"How much were my skiing expenses in the past couple of months?",
+			lines,
+		),
+		["w1"],
+	);
+	assert.deepEqual(toldRefsFor("How was my ski week?", lines), ["w1"]);
+	assert.deepEqual(
+		toldRefsFor("How much did I spend on transport last month?", lines),
+		[],
+	);
 });
