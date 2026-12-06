@@ -1,9 +1,9 @@
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { MoosaCard } from "@/components/goals/MoosaCard";
+import { SafeToSpendHero } from "@/components/money/SafeToSpend";
 import { ProfileButton } from "@/components/settings/ProfileButton";
 import {
-	BigNumber,
 	Card,
 	ErrorState,
 	Hero,
@@ -16,7 +16,7 @@ import { describeGoal } from "@/lib/display";
 import { useGoals } from "@/lib/goals";
 import { colors, HERO_HEIGHT, space } from "@/lib/theme";
 
-// Your goals, read-only. The gear opens goal settings (change a goal's
+// Your goals, read-only, under what's safe to spend each day (#270). The gear opens goal settings (change a goal's
 // details or remove one); the dark card under the list opens the goal chat,
 // where Moosa drafts a new goal or a swap from your own words.
 
@@ -32,21 +32,14 @@ export default function Goals() {
 	return (
 		<Screen
 			hero={
-				<Hero height={HERO_HEIGHT / 2}>
+				<Hero height={Math.round(HERO_HEIGHT * 0.62)}>
 					<View style={styles.top}>
 						<Logo onDark size={28} />
 						<ProfileButton />
 					</View>
 					<View style={styles.count}>
-						<BigNumber
-							value={String(list.length)}
-							unit={list.length === 1 ? "goal" : "goals"}
-							onDark
-						/>
+						<SafeToSpendHero />
 					</View>
-					<Text variant="body" tone="onDarkMuted">
-						Goals in your own words.
-					</Text>
 				</Hero>
 			}
 		>

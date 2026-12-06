@@ -248,20 +248,33 @@ function filtered(items: Raw[], filter: FeedFilter): Raw[] {
 /** Search the last year, or filter one month. */
 export async function feedSearch(
 	userId: string,
-	opts: { q?: string; filter?: FeedFilter; month?: string },
+	opts: {
+		q?: string;
+		filter?: FeedFilter;
+		month?: string;
+		category?: string;
+		from?: string;
+		to?: string;
+	},
 	today: string,
 	now = new Date(),
 ): Promise<FeedSearch> {
 	const live = await liveBalance(userId, now);
 	const currency = live?.currency ?? "HUF";
-	const from = opts.month
-		? `${opts.month}-01`
-		: addDays(today, -PERIOD_BACK_DAYS);
-	const to =
-		opts.month && monthEnd(opts.month) < today ? monthEnd(opts.month) : today;
+	const from =
+		opts.from ??
+		(opts.month ? `${opts.month}-01` : addDays(today, -PERIOD_BACK_DAYS));
+	const end =
+		opts.to ??
+		(opts.month && monthEnd(opts.month) < today ? monthEnd(opts.month) : today);
+	const to = end < today ? end : today;
 	let items = (await itemsSince(userId, from, today, live)).filter(
 		(i) => i.date >= from && i.date <= to,
 	);
+	if (opts.category)
+		items = items.filter(
+			(i) => i.kind === "out" && i.category === opts.category,
+		);
 	if (opts.filter) items = filtered(items, opts.filter);
 	if (opts.q) items = items.filter((i) => matches(i, opts.q as string));
 	const count = items.length;

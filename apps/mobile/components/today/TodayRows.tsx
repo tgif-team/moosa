@@ -3,7 +3,9 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
+import { untilWords } from "@/components/money/SafeToSpend";
 import { Group, GroupRow, Icon, ScoreBar } from "@/components/ui";
+import { formatSigned, useSafeToSpend } from "@/lib/balance";
 import { biggestPull, checkInCard } from "@/lib/display";
 import { useBudget } from "@/lib/money";
 import { fadeIn } from "@/lib/motion";
@@ -40,6 +42,11 @@ export function TodayRows({
 	const bar = lead ? checkInCard(lead, label).bar : null;
 	const budget = useBudget().data;
 	const month = monthLeft(budget);
+	// #270: with a balance, the day's money ends on what's safe to spend.
+	const safe = useSafeToSpend().data;
+	const safeLine = safe?.perDay
+		? `${formatSigned(safe.perDay)} a day safe to spend ${untilWords(safe)}`
+		: null;
 	return (
 		<View style={styles.rows}>
 			{review.contributors.length > 0 ? (
@@ -94,7 +101,11 @@ export function TodayRows({
 				)}
 				<GroupRow
 					title={moneyTitle(label)}
-					detail={moneyLine(review.timeline, month)}
+					detail={
+						safeLine
+							? `${moneyLine(review.timeline, null)}\n${safeLine}`
+							: moneyLine(review.timeline, month)
+					}
 					onPress={() => router.navigate(historyHref(review.date))}
 					chevron
 				/>

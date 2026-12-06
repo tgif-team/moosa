@@ -64,6 +64,7 @@ export const radius = {
 } as const;
 
 export type TypeVariant =
+	| "display"
 	| "hero"
 	| "heroUnit"
 	| "figure"
@@ -76,6 +77,8 @@ export type TypeVariant =
 	| "tag";
 
 export const type: Record<TypeVariant, TextStyle> = {
+	// A tab's own big title, "Money" (#267): large and calm, like iOS's.
+	display: { fontSize: 32, fontWeight: "700", letterSpacing: -0.8 },
 	// Numbers keep their width as they change (9 to 10, a score ticking).
 	hero: {
 		fontSize: 76,

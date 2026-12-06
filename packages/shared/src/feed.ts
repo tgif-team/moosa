@@ -79,6 +79,13 @@ export const feedSearchQuerySchema = z.object({
 	filter: feedFilterSchema.optional(),
 	/** Filters look at one month; search looks at the whole last year. */
 	month: monthSchema.optional(),
+	/** One category's purchases ("Where it went"), within `from`–`to`. */
+	category: z
+		.string()
+		.regex(/^[a-z_]{2,30}$/)
+		.optional(),
+	from: dateSchema.optional(),
+	to: dateSchema.optional(),
 });
 export type FeedSearchQuery = z.infer<typeof feedSearchQuerySchema>;
 

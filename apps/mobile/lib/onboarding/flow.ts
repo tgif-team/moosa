@@ -23,6 +23,13 @@ export const FLOW: readonly FlowStep[] = [
 		skippable: true,
 		needsGoal: true,
 	},
+	// #270: right after the bank, which may already have given a balance.
+	{
+		key: "balance",
+		path: "/onboarding/balance",
+		skippable: true,
+		needsGoal: true,
+	},
 	{
 		key: "spending",
 		path: "/onboarding/spending",

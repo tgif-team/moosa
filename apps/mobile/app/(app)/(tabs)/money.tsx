@@ -1,27 +1,31 @@
-import type { PeriodSummary } from "@moosa/shared";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Breakdown } from "@/components/period/Breakdown";
-import { PeriodBars } from "@/components/period/PeriodBars";
-import { DaysList, Friends, RowList } from "@/components/period/PeriodLists";
-import { RangePicker } from "@/components/period/RangePicker";
-import { ProfileButton } from "@/components/settings/ProfileButton";
+import type { FeedFilter, FeedItem } from "@moosa/shared";
+import { type Href, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FlatList, StyleSheet, View } from "react-native";
+import { BalanceHold } from "@/components/money/BalanceHold";
+import { DayHeader } from "@/components/money/feed/DayHeader";
+import { FeedBar } from "@/components/money/feed/FeedBar";
+import { FeedRow } from "@/components/money/feed/FeedRow";
 import {
-	BigNumber,
-	Card,
-	ErrorState,
-	Hero,
-	ListRow,
-	Loading,
-	PillTabs,
-	Screen,
-	Section,
-	Stat,
-	Text,
-} from "@/components/ui";
-import { localDate, splitMoney } from "@/lib/display";
-import { openMoosa, useMoosaContext } from "@/lib/moosa-context";
+	feedRows,
+	monthLabel,
+	type FeedRow as Row,
+} from "@/components/money/feed/rows";
+import {
+	BalanceCheck,
+	InsightCard,
+	type Panel,
+	Panels,
+} from "@/components/money/MoneyCards";
+import { MoneyHero, type UnitLabel } from "@/components/money/MoneyHero";
+import { RangePicker } from "@/components/period/RangePicker";
+import { Empty, ErrorState, ListScreen, Loading, Text } from "@/components/ui";
+import { useBalance } from "@/lib/balance";
+import { localDate } from "@/lib/display";
+import { useFeed, useFeedSearch } from "@/lib/feed";
+import { useBudget } from "@/lib/money";
+import { cycleOf, isCycle, shiftCycle } from "@/lib/money-period";
+import { useMoosaContext } from "@/lib/moosa-context";
 import { usePeriod, usePeriodStory } from "@/lib/period";
 import {
 	canShift,
@@ -33,37 +37,22 @@ import {
 	periodTitle,
 	shiftPeriod,
 } from "@/lib/period-dates";
-import { space } from "@/lib/theme";
+import { colors, radius, space } from "@/lib/theme";
 
-// The Money tab (#238): your money over any period: a day, a week, a month or any range,
-// understood in five seconds: what went out against the usual, where, what
-// was impulse, what came in, and why.
+// Money (#267): what came in, what's left, where it went, and what to do
+// about it, in one screen. The hero holds the live balance (#270) and the
+// period; under it one insight with a real action and three panels; then
+// every transaction as one continuous thread, newest first.
 
-const UNITS = ["Day", "Week", "Month", "Custom"] as const;
-type UnitLabel = (typeof UNITS)[number];
 const unitOf = (l: UnitLabel) => l.toLowerCase() as Period["unit"];
-const labelOf = (u: Period["unit"]) =>
-	UNITS.find((l) => unitOf(l) === u) ?? "Week";
-
-const money = (m: { amount: string; currency: string }) => {
-	const s = splitMoney(m);
-	return `${s.value} ${s.unit}`;
-};
-
-function deltaLine(s: PeriodSummary): string {
-	if (!s.usual) return "Moosa is still learning your usual";
-	if (!s.delta || s.delta.sign === "same")
-		return `About the same as ${s.usual.against}`;
-	const arrow = s.delta.sign === "up" ? "▲" : "▼";
-	const word = s.delta.sign === "up" ? "more" : "less";
-	return `${arrow} ${money(s.delta)} ${word} than ${s.usual.against}`;
-}
-
-/** One line of "why" at the top of a section, in Moosa's words. */
-function Why({ text }: { text: string | null }) {
-	if (!text) return null;
-	return <Text variant="body">{text}</Text>;
-}
+const labelOf = (u: Period["unit"]): UnitLabel =>
+	u === "day"
+		? "Day"
+		: u === "week"
+			? "Week"
+			: u === "month"
+				? "Month"
+				: "Custom";
 
 export default function MoneyScreen() {
 	const router = useRouter();
@@ -73,143 +62,168 @@ export default function MoneyScreen() {
 		to?: string;
 	}>();
 	const today = localDate(new Date());
+	const linked = Boolean(params.unit || params.from);
 	const [period, setPeriod] = useState<Period>(() =>
-		periodFromParams(params, today),
+		linked ? periodFromParams(params, today) : periodOf("month", today),
 	);
 	const [picking, setPicking] = useState(false);
+	const [ranging, setRanging] = useState(false);
+	const budget = useBudget().data;
+	// D6: the pay cycle by default, once Moosa knows the payday.
+	const cycle = useMemo(
+		() => (budget?.payday ? cycleOf(budget.payday, today) : null),
+		[budget?.payday, today],
+	);
+	const chosen = useRef(linked);
+	useEffect(() => {
+		if (cycle && !chosen.current) {
+			chosen.current = true;
+			setPeriod(cycle);
+		}
+	}, [cycle]);
+	const inCycle = cycle !== null && isCycle(period, cycle, budget?.payday);
+
 	const query = usePeriod(period);
 	const s = query.data;
 	const story = usePeriodStory(period, s !== undefined && s.purchases > 0);
 	const stale = query.isPlaceholderData;
+	const balance = useBalance();
 
-	// The period lives in the route too, so a link or Ask Moosa can name it.
 	useEffect(() => {
 		router.setParams(moneyParams(period));
 	}, [period, router]);
 
-	const title = periodTitle(period, today);
+	const title = inCycle ? "This pay cycle" : periodTitle(period, today);
 	const dates = periodDates(period, today);
+	const shift = (dir: -1 | 1) => {
+		chosen.current = true;
+		setPeriod((p) =>
+			budget?.payday && isCycle(p, cycle, budget.payday)
+				? shiftCycle(p, dir, today)
+				: shiftPeriod(p, dir),
+		);
+	};
 	const back = canShift(period, -1, today);
-	const forward = canShift(period, 1, today);
-	const amount = s ? splitMoney(s.spent) : null;
-	const headline = story.data?.text ?? s?.why.headline ?? null;
-	const inCount = s?.moneyIn.rows.length ?? 0;
-	// Moosa, opened from the dock or from here, knows the period on screen.
-	const viewing = {
-		screen: "money" as const,
+	const forward = period.to < today && canShift(period, 1, today);
+
+	useMoosaContext({
+		screen: "money",
 		label: title,
 		...(period.unit === "day" && { date: period.from }),
+	});
+
+	// The feed starts at the period's month (D5) and runs back from there.
+	const [start, setStart] = useState(
+		period.to.slice(0, 7) > today.slice(0, 7)
+			? today.slice(0, 7)
+			: period.to.slice(0, 7),
+	);
+	useEffect(() => {
+		const m = period.to.slice(0, 7);
+		setStart(m > today.slice(0, 7) ? today.slice(0, 7) : m);
+	}, [period.to, today]);
+	const feed = useFeed(start);
+	const [query_, setQuery] = useState("");
+	const [filter, setFilter] = useState<FeedFilter | null>(null);
+	const search = useFeedSearch({ q: query_, filter, month: start });
+	const searching = query_.trim().length > 0 || filter !== null;
+	const [visibleMonth, setVisibleMonth] = useState(start);
+	useEffect(() => setVisibleMonth(start), [start]);
+	const months = feed.data?.pages[0]?.months ?? [start];
+
+	const rows = useMemo(() => {
+		if (searching) {
+			const r = search.data;
+			return feedRows(
+				[{ month: null, days: r?.days ?? [] }],
+				search.isFetching ? "Looking…" : "Nothing matches.",
+			);
+		}
+		const pages = feed.data?.pages ?? [];
+		return feedRows(
+			pages.map((p) => ({ month: p.month, days: p.days })),
+			feed.isPending ? "" : "Nothing went out or came in yet.",
+		);
+	}, [searching, search.data, search.isFetching, feed.data, feed.isPending]);
+
+	const listRef = useRef<FlatList<Row>>(null);
+	const [held, setHeld] = useState<FeedItem | null>(null);
+	const openItem = useCallback(
+		(item: FeedItem) => router.push(`/transaction/${item.id}`),
+		[router],
+	);
+	const release = useCallback(() => setHeld(null), []);
+
+	const toBar = () =>
+		listRef.current?.scrollToIndex({
+			index: 0,
+			viewPosition: 0,
+			animated: true,
+		});
+	const applyFilter = (f: FeedFilter) => {
+		setFilter(f);
+		setTimeout(toBar, 50);
 	};
-	useMoosaContext(viewing);
+	const openPanel = (p: Panel, category: string | null = null) =>
+		router.push({
+			pathname: "/money-panel" as Href as never,
+			params: {
+				panel: p,
+				...moneyParams(period),
+				title,
+				...(category ? { category } : {}),
+			},
+		});
+	const pickMonth = (m: string) => {
+		const i = rows.findIndex(
+			(r) =>
+				(r.type === "month" && r.month === m) ||
+				(r.type === "day" && r.day.date.slice(0, 7) === m),
+		);
+		if (i > 0)
+			listRef.current?.scrollToIndex({
+				index: i,
+				viewPosition: 0,
+				viewOffset: 120,
+			});
+		else setStart(m);
+	};
 
 	const pick = (label: UnitLabel) => {
+		chosen.current = true;
 		const unit = unitOf(label);
 		if (unit === "custom") {
-			setPicking(true);
+			setRanging(true);
+			setPicking(false);
 			return;
 		}
 		setPicking(false);
-		// Keep the place: the week of the day you were on, that week's month.
 		const anchor = [period.to, today].sort()[0] as string;
 		setPeriod(periodOf(unit, unit === period.unit ? today : anchor));
 	};
 
-	const sections = s ?? null;
+	const empty =
+		s !== undefined && s.purchases === 0 && Number(s.in.amount) === 0;
+	const insight = story.data;
 
-	return (
-		<Screen
-			refresh={{
-				refreshing: query.isRefetching && !stale,
-				onRefresh: () => {
-					query.refetch();
-					story.refetch();
-				},
-			}}
-			hero={
-				<Hero height={300}>
-					<View style={styles.top}>
-						<PillTabs
-							options={UNITS}
-							value={picking ? "Custom" : labelOf(period.unit)}
-							onChange={pick}
-							onDark
-						/>
-						<ProfileButton />
-					</View>
-					<View style={styles.switcher}>
-						<Pressable
-							onPress={() => setPeriod(shiftPeriod(period, -1))}
-							disabled={!back}
-							hitSlop={14}
-							accessibilityRole="button"
-							accessibilityLabel="Earlier"
-							style={styles.arrow}
-						>
-							<Text
-								variant="figure"
-								tone={back ? "onDark" : "onDarkMuted"}
-								style={!back && styles.off}
-							>
-								‹
-							</Text>
-						</Pressable>
-						<View style={styles.name}>
-							<Text variant="title" tone="onDark" accessibilityRole="header">
-								{title}
-							</Text>
-							<Text variant="label" tone="onDarkMuted">
-								{dates}
-							</Text>
-						</View>
-						<Pressable
-							onPress={() => setPeriod(shiftPeriod(period, 1))}
-							disabled={!forward}
-							hitSlop={14}
-							accessibilityRole="button"
-							accessibilityLabel="Later"
-							style={styles.arrow}
-						>
-							<Text
-								variant="figure"
-								tone={forward ? "onDark" : "onDarkMuted"}
-								style={!forward && styles.off}
-							>
-								›
-							</Text>
-						</Pressable>
-					</View>
-					<View style={[styles.figure, stale && styles.stale]}>
-						{amount ? (
-							<BigNumber value={amount.value} unit={amount.unit} onDark />
-						) : (
-							<BigNumber value="" onDark loading={query.isPending} />
-						)}
-						<Text variant="body" tone="onDarkMuted">
-							{s ? `spent · ${deltaLine(s)}` : " "}
-						</Text>
-					</View>
-					{s ? (
-						<View style={[styles.stats, stale && styles.stale]}>
-							<Stat label="Came in" {...splitMoney(s.in)} onDark />
-							<Stat label="Unplanned" {...splitMoney(s.impulse.total)} onDark />
-							<Stat label="Rent & bills" {...splitMoney(s.fixed)} onDark />
-						</View>
-					) : null}
-				</Hero>
-			}
-		>
-			{picking ? (
-				<View style={styles.picker}>
-					<RangePicker
-						initial={period}
-						today={today}
-						onCancel={() => setPicking(false)}
-						onPick={(p) => {
-							setPicking(false);
-							setPeriod(p);
-						}}
-					/>
-				</View>
+	const header = (
+		<>
+			{ranging ? (
+				<RangePicker
+					initial={period}
+					today={today}
+					onCancel={() => setRanging(false)}
+					onPick={(p) => {
+						setRanging(false);
+						setPeriod(p);
+					}}
+				/>
+			) : null}
+			{balance.data ? (
+				<BalanceCheck
+					balance={balance.data}
+					onFix={() => router.push("/balance" as Href)}
+				/>
 			) : null}
 			{query.isError && !s ? (
 				<ErrorState
@@ -217,156 +231,154 @@ export default function MoneyScreen() {
 					onRetry={() => query.refetch()}
 					retrying={query.isRefetching}
 				/>
-			) : !sections ? (
+			) : !s ? (
 				<Loading label="Adding up your money…" />
-			) : sections.purchases === 0 && inCount === 0 ? (
-				<Card style={styles.card}>
-					<Text variant="body">
-						{`Nothing went out or came in ${period.unit === "day" ? "on this day" : "in this period"}.`}
-					</Text>
-				</Card>
-			) : (
-				<View style={[styles.body, stale && styles.stale]}>
-					{headline ? (
-						<Card variant="highlight" style={styles.card}>
-							<Text variant="body">{headline}</Text>
-						</Card>
-					) : null}
-
-					{sections.purchases > 0 && sections.bars.length > 1 ? (
-						<Section
-							title={
-								sections.barUnit === "week" ? "Week by week" : "Day by day"
-							}
-						>
-							<Card style={styles.card}>
-								<Why text={sections.why.days} />
-								<PeriodBars
-									summary={sections}
-									onOpen={(b) =>
-										setPeriod(
-											b.from === b.to
-												? periodOf("day", b.from)
-												: periodOf("week", b.from),
-										)
-									}
-								/>
-							</Card>
-						</Section>
-					) : null}
-
-					{sections.categories.length > 0 ? (
-						<Section title="Where it went">
-							<Card style={styles.card}>
-								<Why text={sections.why.categories} />
-								<Breakdown
-									categories={sections.categories}
-									learning={sections.usual === null}
-								/>
-							</Card>
-						</Section>
-					) : null}
-
-					{sections.purchases > 0 ? (
-						<Section title="Unplanned">
-							<Why text={sections.why.impulse} />
-							<RowList
-								rows={sections.impulse.rows.map((r) => ({
-									row: r.row,
-									note: r.reason,
-								}))}
-								today={today}
-							/>
-						</Section>
-					) : null}
-
-					{sections.biggest.length > 1 ? (
-						<Section title="Biggest">
-							<RowList
-								rows={sections.biggest.map((row) => ({ row }))}
-								today={today}
-							/>
-						</Section>
-					) : null}
-
-					{inCount > 0 ? (
-						<Section title="Money in">
-							<Card style={styles.card}>
-								<Why text={sections.why.moneyIn} />
-								{sections.moneyIn.bySource.map((x) => (
-									<View key={x.label} style={styles.line}>
-										<Text variant="amount" style={styles.flex}>
-											{x.label}
-										</Text>
-										<Text variant="amount">{money(x.money)}</Text>
-									</View>
-								))}
-							</Card>
-							<RowList
-								rows={sections.moneyIn.rows.slice(0, 5).map((row) => ({ row }))}
-								today={today}
-							/>
-						</Section>
-					) : null}
-
-					{sections.friends.people.length > 0 ? (
-						<Section title="With friends">
-							<Card style={styles.card}>
-								<Why text={sections.why.friends} />
-								<View style={styles.statRow}>
-									<Stat
-										label="You sent"
-										{...splitMoney(sections.friends.sent)}
-									/>
-									<Stat
-										label="Came back"
-										{...splitMoney(sections.friends.back)}
-									/>
-								</View>
-							</Card>
-							<Friends friends={sections.friends} />
-						</Section>
-					) : null}
-
-					<Section title="Everything, day by day">
-						<DaysList days={sections.days} today={today} />
-					</Section>
-
-					<Section title="Moosa">
-						<ListRow
-							title={`Ask Moosa about ${title === "Today" || title === "Yesterday" ? title.toLowerCase() : title}`}
-							subtitle="It knows this period's numbers and your days"
-							onPress={() => openMoosa(viewing, sections.ask)}
-						/>
-					</Section>
+			) : empty ? null : (
+				<View style={[styles.cards, stale && styles.stale]}>
+					<InsightCard
+						key={`${period.from}-${period.to}`}
+						text={insight?.text ?? s.why.headline}
+						action={insight?.action ?? null}
+						onFilter={applyFilter}
+						onPanel={openPanel}
+					/>
+					<Panels summary={s} onOpen={(p) => openPanel(p)} />
 				</View>
 			)}
-		</Screen>
+		</>
+	);
+
+	const renderItem = ({ item: row }: { item: Row }) => {
+		switch (row.type) {
+			case "bar":
+				return (
+					<FeedBar
+						months={months}
+						month={visibleMonth}
+						today={today}
+						onMonth={pickMonth}
+						query={query_}
+						onQuery={setQuery}
+						filter={filter}
+						onFilter={setFilter}
+					/>
+				);
+			case "month":
+				return (
+					<Text variant="title" style={styles.month} accessibilityRole="header">
+						{monthLabel(row.month, today)}
+					</Text>
+				);
+			case "day":
+				return <DayHeader day={row.day} today={today} />;
+			case "item":
+				return (
+					<FeedRow
+						item={row.item}
+						first={row.first}
+						last={row.last}
+						onOpen={openItem}
+						onHold={setHeld}
+						onRelease={release}
+					/>
+				);
+			case "empty":
+				return row.text ? (
+					<View style={styles.empty}>
+						<Empty title={row.text} />
+					</View>
+				) : (
+					<Loading label="Loading your transactions…" />
+				);
+		}
+	};
+
+	return (
+		<View style={styles.fill}>
+			<ListScreen
+				listRef={listRef}
+				hero={
+					<MoneyHero
+						balance={balance.data}
+						held={held}
+						summary={s}
+						title={title}
+						dates={dates}
+						unit={labelOf(period.unit)}
+						picking={picking}
+						onTogglePicker={() => setPicking((x) => !x)}
+						onPickUnit={pick}
+						back={back}
+						forward={forward}
+						onShift={shift}
+						onBar={(b) => {
+							chosen.current = true;
+							setPeriod(
+								b.from === b.to
+									? periodOf("day", b.from)
+									: periodOf("week", b.from),
+							);
+						}}
+						stale={stale}
+						today={today}
+					/>
+				}
+				header={header}
+				data={rows}
+				renderItem={renderItem}
+				keyExtractor={(r) => r.key}
+				stickyIndices={[0]}
+				onEndReached={() => {
+					if (!searching && feed.hasNextPage && !feed.isFetchingNextPage)
+						void feed.fetchNextPage();
+				}}
+				footer={
+					!searching && feed.isFetchingNextPage ? (
+						<Loading label="Earlier months…" />
+					) : searching && search.data && search.data.count > 0 ? (
+						<Text variant="label" style={styles.count}>
+							{search.data.count === 1
+								? "1 transaction"
+								: `${search.data.count} transactions`}
+						</Text>
+					) : null
+				}
+				refresh={{
+					refreshing: query.isRefetching && !stale,
+					onRefresh: () => {
+						void query.refetch();
+						void story.refetch();
+						void balance.refetch();
+						void feed.refetch();
+					},
+				}}
+				onViewable={(items) => {
+					const first = items.find((v) => v.item.type === "day");
+					if (first?.item.type === "day")
+						setVisibleMonth(first.item.day.date.slice(0, 7));
+				}}
+			/>
+			<BalanceHold item={held} today={today} />
+		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	top: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-		gap: space.sm,
-	},
-	switcher: {
-		flexDirection: "row",
-		alignItems: "center",
-		marginTop: space.xl,
-	},
-	arrow: { width: 36, alignItems: "center" },
-	off: { opacity: 0.35 },
-	name: { flex: 1, alignItems: "center", gap: 2 },
-	figure: { marginTop: space.lg, gap: space.xs },
-	stats: { flexDirection: "row", gap: space.lg, marginTop: space.xl },
+	fill: { flex: 1, backgroundColor: colors.bg },
+	cards: { gap: space.sm },
 	stale: { opacity: 0.55 },
-	body: { gap: space.rowGap },
-	picker: { marginTop: space.lg },
-	card: { gap: space.md },
-	line: { flexDirection: "row", alignItems: "baseline", gap: space.sm },
-	flex: { flex: 1 },
-	statRow: { flexDirection: "row", gap: space.lg },
+	month: {
+		paddingHorizontal: space.screen + 4,
+		paddingTop: space.xxxl,
+	},
+	empty: {
+		marginHorizontal: space.screen,
+		marginTop: space.md,
+		backgroundColor: colors.surface,
+		borderRadius: radius.md,
+	},
+	count: {
+		textAlign: "center",
+		paddingTop: space.lg,
+	},
 });

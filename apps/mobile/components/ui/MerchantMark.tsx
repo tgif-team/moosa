@@ -1,0 +1,92 @@
+import { useState } from "react";
+import { Image, StyleSheet, View } from "react-native";
+import { categoryLook, IN_GREEN, wash } from "@/lib/categories";
+import { logoUrl } from "@/lib/feed";
+import { colors } from "@/lib/theme";
+import { Icon } from "./Icon";
+import { Text } from "./Text";
+
+// Who's on the other side of a payment (#267, D4): the shop's logo when Moosa
+// knows it, otherwise initials on the category's wash (people get a neutral
+// one). Money in carries a small green arrow, like a bank app's thread.
+export function MerchantMark({
+	logo,
+	initials,
+	category,
+	kind,
+	person,
+	size = 42,
+}: {
+	logo: string | null;
+	initials: string;
+	category: string | null;
+	kind: "in" | "out";
+	person: boolean;
+	size?: number;
+}) {
+	const [failed, setFailed] = useState(false);
+	const look = categoryLook(category, kind);
+	const tint = person ? colors.textMuted : look.color;
+	const round = { width: size, height: size, borderRadius: size / 2 };
+	return (
+		<View style={round}>
+			{logo && !failed ? (
+				<View style={[styles.logo, round]}>
+					<Image
+						source={{ uri: logoUrl(logo) }}
+						style={{ width: size * 0.62, height: size * 0.62 }}
+						resizeMode="contain"
+						onError={() => setFailed(true)}
+						accessibilityIgnoresInvertColors
+					/>
+				</View>
+			) : (
+				<View
+					style={[styles.center, round, { backgroundColor: wash(tint, 0.16) }]}
+				>
+					<Text
+						style={[styles.initials, { color: tint, fontSize: size * 0.36 }]}
+					>
+						{initials}
+					</Text>
+				</View>
+			)}
+			{kind === "in" ? (
+				<View style={styles.badge}>
+					<Icon
+						name="arrow.down.left"
+						size={9}
+						color={colors.surface}
+						weight="bold"
+					/>
+				</View>
+			) : null}
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	logo: {
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: colors.surface,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: colors.line,
+		overflow: "hidden",
+	},
+	center: { alignItems: "center", justifyContent: "center" },
+	initials: { fontWeight: "600", letterSpacing: 0.2 },
+	badge: {
+		position: "absolute",
+		right: -2,
+		bottom: -2,
+		width: 17,
+		height: 17,
+		borderRadius: 9,
+		backgroundColor: IN_GREEN,
+		borderWidth: 2,
+		borderColor: colors.surface,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+});
