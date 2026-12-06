@@ -1,8 +1,12 @@
 import type { TodayResponse } from "@moosa/shared";
 import { useRouter } from "expo-router";
-import { Empty, ListRow, Tag } from "@/components/ui";
+import { useRef } from "react";
+import { Empty, ListRow, Tag, Unfold } from "@/components/ui";
 import { contextChips, formatTime, subjectWords } from "@/lib/display";
 import { moneyCopy } from "@/lib/money";
+import { space } from "@/lib/theme";
+import { type RowTrack, trackRows } from "@/lib/timeline-grow";
+import { rowTag } from "@/lib/today-copy";
 
 type Item = TodayResponse["timeline"][number];
 
@@ -20,9 +24,6 @@ function goalTags(checkIns: TodayResponse["goalCheckIns"]) {
 }
 
 function subtitle(item: Item, chips: number): string {
-	// #199: a bank payment Moosa can't place yet, often to a person.
-	if (item.source === "bank" && item.category === null)
-		return moneyCopy.timelineUnknown;
 	// The row is one line that ends in an ellipsis, so the merchant survives
 	// and the chips go first; they are capped to what usually fits.
 	const facts = contextChips(item.context).slice(0, chips);
@@ -37,11 +38,19 @@ function subtitle(item: Item, chips: number): string {
 export function Timeline({
 	timeline,
 	checkIns,
+	settled,
 }: {
 	timeline: TodayResponse["timeline"];
 	checkIns: TodayResponse["goalCheckIns"];
+	settled: boolean;
 }) {
 	const router = useRouter();
+	const track = useRef<RowTrack | null>(null);
+	track.current = trackRows(
+		track.current,
+		timeline.map((item) => item.id),
+		settled,
+	);
 	if (timeline.length === 0) {
 		return <Empty title="No purchases on this day." />;
 	}
@@ -49,34 +58,39 @@ export function Timeline({
 	return (
 		<>
 			{[...timeline].reverse().map((item) => {
-				const goal = tags.get(item.id);
-				const tagged = item.fixedCost || goal !== undefined;
-				return (
+				// #199, #235: a bank payment Moosa can't place yet opens its card.
+				const unknown = item.source === "bank" && item.category === null;
+				const tag = unknown
+					? { label: moneyCopy.rowAsk, variant: "soft" as const }
+					: rowTag(item, tags.get(item.id));
+				const row = (
 					<ListRow
 						key={item.id}
 						title={item.merchantName ?? item.merchantRaw}
-						subtitle={subtitle(item, tagged ? 1 : 2)}
+						subtitle={subtitle(item, tag ? 1 : 2)}
 						money={item.money}
 						onPress={() =>
-							router.push({
-								pathname: "/transaction/[id]",
-								params: { id: item.id },
-							})
+							unknown
+								? router.push({
+										pathname: "/teach",
+										params: { transactionId: item.id },
+									})
+								: router.push({
+										pathname: "/transaction/[id]",
+										params: { id: item.id },
+									})
 						}
 						trailing={
-							item.fixedCost ? (
-								<Tag
-									variant="soft"
-									// #199: paying someone back is left out like a bill, but is not one.
-									label={
-										item.category === "transfer" ? "not spending" : "fixed cost"
-									}
-								/>
-							) : goal ? (
-								<Tag label={goal} />
-							) : undefined
+							tag ? <Tag label={tag.label} variant={tag.variant} /> : undefined
 						}
 					/>
+				);
+				return track.current?.grown.has(item.id) ? (
+					<Unfold key={item.id} open gap={space.sm}>
+						{row}
+					</Unfold>
+				) : (
+					row
 				);
 			})}
 		</>

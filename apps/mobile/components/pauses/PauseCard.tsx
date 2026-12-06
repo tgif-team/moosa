@@ -3,15 +3,17 @@ import { Card, Tag, Text } from "@/components/ui";
 import {
 	type AnsweredPause,
 	decisionLabel,
+	pauseItems,
 	pauseMeta,
 } from "@/lib/pause-history";
 import { base, space } from "@/lib/theme";
 
-// One saved pause: where it was, what MoosPause asked, what you wrote and
-// what you did. Leaving and going ahead get the same plain tag: neither is
+// One saved pause: where it was, what you were buying, what MoosPause asked,
+// what you wrote and what you did. Leaving and going ahead get the same plain tag: neither is
 // the right answer.
 export function PauseCard({ pause, now }: { pause: AnsweredPause; now: Date }) {
 	const { reason, decision } = pause.reflection;
+	const items = pauseItems(pause);
 	return (
 		<Card style={styles.card}>
 			<View style={base.row}>
@@ -23,6 +25,26 @@ export function PauseCard({ pause, now }: { pause: AnsweredPause; now: Date }) {
 				</View>
 				<Tag variant="soft" label={decisionLabel(decision)} />
 			</View>
+			{items.lines.length > 0 ? (
+				<View style={styles.pair}>
+					<Text variant="caption" tone="muted">
+						You were buying
+					</Text>
+					{items.lines.map((item) => (
+						<View key={item.key} style={styles.item}>
+							<Text variant="body" numberOfLines={2} style={styles.itemName}>
+								{item.name}
+							</Text>
+							{item.price ? <Text variant="amount">{item.price}</Text> : null}
+						</View>
+					))}
+					{items.more > 0 ? (
+						<Text variant="body" tone="muted">
+							and {items.more} more
+						</Text>
+					) : null}
+				</View>
+			) : null}
 			<View style={styles.pair}>
 				<Text variant="caption" tone="muted">
 					MoosPause asked
@@ -49,4 +71,11 @@ const styles = StyleSheet.create({
 	card: { gap: space.lg },
 	head: { flex: 1, gap: 2, marginRight: space.md },
 	pair: { gap: space.xs },
+	item: {
+		flexDirection: "row",
+		alignItems: "baseline",
+		justifyContent: "space-between",
+		gap: space.md,
+	},
+	itemName: { flex: 1 },
 });

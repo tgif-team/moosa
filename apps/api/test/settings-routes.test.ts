@@ -186,7 +186,8 @@ test("habits and the review follow the setting", { skip }, async () => {
 	globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
 		sentToAi.push(String(init?.body ?? ""));
 		const content = JSON.stringify({
-			insight: "A calm day. Try tomorrow: keep the same rhythm.",
+			insight:
+				"A calm day at Lidl. Try tomorrow: let one purchase like Lidl wait a day.",
 		});
 		return new Response(
 			JSON.stringify({ choices: [{ message: { content } }] }),
@@ -209,7 +210,7 @@ test("habits and the review follow the setting", { skip }, async () => {
 		);
 		assert.equal(
 			worded.body.insight,
-			"A calm day. Try tomorrow: keep the same rhythm.",
+			"A calm day at Lidl. Try tomorrow: let one purchase like Lidl wait a day.",
 		);
 
 		// Off again: the stored AI wording is not shown.

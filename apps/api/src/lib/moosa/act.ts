@@ -2,6 +2,7 @@ import {
 	type CreateGoal,
 	categoryWords,
 	type Goal,
+	goalPurpose,
 	type MoosaCard,
 	PURCHASE_CONTEXT_LABELS,
 } from "@moosa/shared";
@@ -46,7 +47,22 @@ export function goalLine(goal: CreateGoal): string {
 		return `At most ${formatMoney(Number(goal.cap.amount), goal.cap.currency)} a ${goal.period} on ${categoryWords(goal.subject)}`;
 	if (goal.type === "swap")
 		return `${goal.situation.charAt(0).toUpperCase()}${goal.situation.slice(1)}: ${categoryWords(goal.prefer)} instead of ${categoryWords(goal.avoid)}`;
-	return `Save ${formatMoney(Number(goal.target.amount), goal.target.currency)} by ${dateFmt.format(new Date(`${goal.by}T00:00:00Z`))}`;
+	const money = formatMoney(Number(goal.target.amount), goal.target.currency);
+	const amount = goal.every
+		? `${money} every ${goal.every}`
+		: `${money} by ${dateFmt.format(new Date(`${goal.by}T00:00:00Z`))}`;
+	// What the saving is for comes first (#227); "save" is not said twice.
+	const purpose = goalPurpose(
+		goal.originalWords,
+		"Saving",
+		amount,
+		`Save ${amount}`,
+	);
+	if (!purpose) return `Save ${amount}`;
+	const head = `${purpose.charAt(0).toUpperCase()}${purpose.slice(1)}`;
+	return /^sav(e|ings?)\b/i.test(purpose)
+		? `${head}: ${amount}`
+		: `${head}: save ${amount}`;
 }
 
 export function targetFor(draft: CreateGoal, goals: Goal[]): Goal | null {
@@ -73,19 +89,17 @@ export function goalCards(drafts: CreateGoal[], goals: Goal[]): Acted {
 	let adds = 0;
 	for (const draft of drafts) {
 		const target = targetFor(draft, goals);
-		if (target)
+		if (target) {
+			// The goal keeps its own words, so the card shows those (#227).
+			const goal = { ...draft, originalWords: target.originalWords };
 			cards.push({
 				body: "Change this goal?",
-				title: goalLine(draft),
+				title: goalLine(goal),
 				detail: `replaces: ${goalLine(target)}`,
 				confirm: "Change it",
-				action: {
-					type: "goal_update",
-					goalId: target.id,
-					goal: { ...draft, originalWords: target.originalWords },
-				},
+				action: { type: "goal_update", goalId: target.id, goal },
 			});
-		else if (goals.length + adds < MAX_GOALS) {
+		} else if (goals.length + adds < MAX_GOALS) {
 			adds++;
 			cards.push({
 				body: "Add this goal?",
@@ -178,7 +192,9 @@ export function proposalsFor(
 			if (
 				!purchase ||
 				!packed ||
-				!purchaseNamed(packed, ctx.pack.recent, ctx.question, ctx.history)
+				// #236: the purchase open on screen is named by "this".
+				(ctx.pack.viewing?.purchase !== action.ref &&
+					!purchaseNamed(packed, ctx.pack.recent, ctx.question, ctx.history))
 			)
 				return {
 					line: whichPurchase(ctx.pack.recent),

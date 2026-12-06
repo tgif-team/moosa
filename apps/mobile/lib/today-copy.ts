@@ -2,6 +2,7 @@ import type {
 	AskAbout,
 	ContributorKey,
 	PurchaseContextKind,
+	TimelineItem,
 } from "@moosa/shared";
 import { contributorLabel, ROOM_TODAY, subjectWords } from "@/lib/display";
 import { contextCopy } from "@/lib/purchase-context-copy";
@@ -113,6 +114,38 @@ export function answerLine(kind: PurchaseContextKind): string {
 	return `Counted as ${COUNTED_AS[kind]}.`;
 }
 
+const ANSWER_TAG: Record<PurchaseContextKind, string> = {
+	planned: "planned",
+	needed: "needed",
+	rough_day: "rough day",
+	treat: "treat",
+	impulse: "wanted it",
+};
+
+export function answerTag(kind: PurchaseContextKind): string {
+	return ANSWER_TAG[kind];
+}
+
+export function rowTag(
+	item: Pick<TimelineItem, "fixedCost" | "category" | "contextKind">,
+	goal: string | undefined,
+): { label: string; variant: "soft" | "solid" } | null {
+	if (item.fixedCost)
+		return {
+			label:
+				item.category === "saved"
+					? "saved"
+					: item.category === "transfer"
+						? "not spending"
+						: "fixed cost",
+			variant: "soft",
+		};
+	if (item.contextKind)
+		return { label: answerTag(item.contextKind), variant: "soft" };
+	if (goal) return { label: goal, variant: "solid" };
+	return null;
+}
+
 /** The day's score after an answer: "Yesterday is 37.", "Today is 37 so far." */
 export function dayScoreLine(day: DayWord, score: number): string {
 	const value = Math.round(score);
@@ -142,4 +175,18 @@ export const dayCardCopy = {
 	addWords: contextCopy.notePlaceholder,
 	/** Beside today's room at the end of the run. */
 	roomToday: ROOM_TODAY,
+	wordsPlaceholder: "Or in your words, e.g. birthday dinner",
+	/** While Moosa reads words given without a chip. */
+	reading: "Reading your words…",
+	wordsKept: "Your words are saved",
 } as const;
+
+/** #235: over the chips while Moosa's guess is the one chosen. */
+export function guessLine(why?: "hard_day" | "usual"): string {
+	if (why === "hard_day") return "Moosa's guess: your day looked full";
+	if (why === "usual") return "Moosa's guess: what you usually say";
+	return "Moosa's guess";
+}
+
+/** #235: an answer Moosa filed from words given without a chip. */
+export const fromWordsLine = (label: string) => `${label}, from your words`;

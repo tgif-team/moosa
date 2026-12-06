@@ -47,9 +47,9 @@ export const bankConsent = {
 	footnote:
 		"Enable Banking, a licensed provider, links Moosa to your bank and shows its own terms first. Access lasts up to 90 days, then stops until you connect again.",
 	continueLabel: (bank: string) => `Continue to ${bank}`,
-	/** Under the rows when the picked bank is Enable Banking's sandbox bank. */
+	/** Under the rows when the picked bank is a test bank (Moosa's own, or a sandbox one). */
 	testBankNote:
-		"This is a test bank. Its purchases are made up, and nothing from a real bank is read.",
+		"This is a test bank. There's no login, its purchases are made up, and nothing from a real bank is read.",
 	/** Back from the bank, while /complete runs and the first purchases come in. */
 	connecting: "Bringing in your purchases. This takes a few seconds.",
 	/** Back on the step after the user cancelled at the bank. */

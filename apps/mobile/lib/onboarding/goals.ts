@@ -161,7 +161,7 @@ export function cardErrors(card: CreateGoal, today: string): CardErrors {
 			break;
 		case "save_toward":
 			if (!positive(card.target.amount)) e.amount = "Add an amount.";
-			if (card.by <= today) e.by = "Pick a date in the future.";
+			if (!card.every && card.by <= today) e.by = "Pick a date in the future.";
 			break;
 	}
 	return e;

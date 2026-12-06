@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "../auth-schema";
 import { bankAccounts } from "./bank";
+import { goals } from "./goals";
 import { importRuns } from "./profile";
 
 /**
@@ -64,6 +65,10 @@ export const counterpartyLabels = pgTable(
 		/** Null while only snoozed ("Not now"). */
 		category: text("category"),
 		note: text("note"),
+		/** #235: "this served my goal": the shop's purchases count as planned. */
+		goalId: uuid("goal_id").references(() => goals.id, {
+			onDelete: "set null",
+		}),
 		snoozedUntil: timestamp("snoozed_until", { withTimezone: true }),
 		updatedAt: timestamp("updated_at", { withTimezone: true })
 			.defaultNow()

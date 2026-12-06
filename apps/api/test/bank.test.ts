@@ -84,11 +84,16 @@ test("two setups: production next to the sandbox, for listed users only", () => 
 		sandbox: false,
 		allowedUserIds: ["owner"],
 	});
+	// Moosa's own test bank is there for everyone, whatever else is set.
 	assert.deepEqual(Object.keys(setupsFor(both, "owner")), [
 		"default",
 		"production",
+		"demo",
 	]);
-	assert.deepEqual(Object.keys(setupsFor(both, "someone")), ["default"]);
+	assert.deepEqual(Object.keys(setupsFor(both, "someone")), [
+		"default",
+		"demo",
+	]);
 	// A production application alone is closed to everyone not listed.
 	const prodOnly = { default: null, production: both.production };
 	assert.deepEqual(Object.keys(setupsFor(prodOnly, "someone")), []);
@@ -196,4 +201,14 @@ test("a continued Pause gives the time only when it can't be another one", () =>
 		pauseTime(purchase, [{ ...pause, total: null }], [purchase]),
 		null,
 	);
+});
+
+test("a merchant code places a shop the name rules do not know", () => {
+	const [purchase] = toPurchases([
+		entry({
+			creditor: { name: "Corner Dental" },
+			merchant_category_code: "5912",
+		}),
+	]);
+	assert.equal(purchase?.category, "health");
 });

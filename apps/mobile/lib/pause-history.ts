@@ -98,6 +98,33 @@ export function pauseMeta(
 	return pause.total ? `${time}, ${formatMoney(pause.total)}` : time;
 }
 
+/** How many items a pause card lists before "and N more". */
+export const PAUSE_ITEMS_SHOWN = 3;
+
+export type PauseItemLine = { key: string; name: string; price: string | null };
+
+/**
+ * What the user was about to buy (issue #242): the first few items MoosPause
+ * read from the page, each with its price when the page showed one, and how
+ * many more there were. Items without a name are skipped.
+ */
+export function pauseItems(
+	pause: PauseHistoryItem,
+	max = PAUSE_ITEMS_SHOWN,
+): { lines: PauseItemLine[]; more: number } {
+	const named = pause.items
+		.map((item) => ({ ...item, name: item.name.trim() }))
+		.filter((item) => item.name.length > 0);
+	return {
+		lines: named.slice(0, max).map((item, i) => ({
+			key: `${i}:${item.name}`,
+			name: item.name,
+			price: item.price ? formatMoney(item.price) : null,
+		})),
+		more: Math.max(0, named.length - max),
+	};
+}
+
 /** Pauses (already newest first) in one group per day, newest day first. */
 export function groupByDay(
 	pauses: AnsweredPause[],

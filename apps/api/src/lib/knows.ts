@@ -92,8 +92,7 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 	}
 
 	for (const p of input.patterns) {
-		if (p.verdict !== "fine" && p.verdict !== "yes" && p.verdict !== "tweak")
-			continue;
+		if (p.verdict === "none") continue;
 		const words = categoryWords(p.category);
 		lines.push({
 			id: `pattern:${p.id}`,
@@ -101,7 +100,9 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 			text: cut(
 				p.verdict === "fine"
 					? `${upFirst(words)} on ${p.label} is fine for you.`
-					: `You want to change ${words} on ${p.label}.`,
+					: p.verdict === "not_me"
+						? `${upFirst(words)} on ${p.label} isn't you. Moosa won't show it again.`
+						: `You want to change ${words} on ${p.label}.`,
 				200,
 			),
 			// `of` counts the situation's days, so they are what is named.
@@ -166,7 +167,7 @@ export function buildKnows(input: KnowsInput): KnowsResponse {
 			source: "Your answer about this person. Their name stays with Moosa.",
 			effect: !out
 				? "Shown as money in. It never moves your score."
-				: p.category === "transfer"
+				: p.category === "transfer" || p.category === "saved"
 					? "Left out of your score."
 					: `Counts as ${categoryWords(p.category)} in your score.`,
 			remove: { type: "person", key: p.key, direction: p.direction },

@@ -3,8 +3,10 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { createGoalSchema } from "@moosa/shared";
 import {
 	ahead,
+	checked,
 	draftGoals,
 	FOLLOW_UP,
+	ruleDraft,
 	SAVE_HOW_MUCH,
 	STILL_THERE,
 	saveTitle,
@@ -59,7 +61,7 @@ test("the demo sentence gives a 10,000 Ft weekly delivery limit", async () => {
 test("Hungarian input works", async () => {
 	const [limit] = await goalsFor("Kevesebbet akarok költeni rendelésre");
 	assert.ok(limit?.type === "limit" && limit.subject === "delivery");
-	const [save] = await goalsFor("Spórolni akarok 200 ezer forintot");
+	const [save] = await goalsFor("Spórolni akarok 200 ezer forintot nyárig");
 	assert.ok(save?.type === "save_toward");
 	assert.equal(save.target.amount, "200000");
 	assert.equal(save.by, "2027-06-05");
@@ -147,7 +149,9 @@ test("model off: a follow-up with an amount refines the goal before it", async (
 });
 
 test("model off: the new amount wins over the earlier one", async () => {
-	const result = await draftGoals("make it 300k", TODAY, [user("save 200k")]);
+	const result = await draftGoals("make it 300k", TODAY, [
+		user("save 200k by summer"),
+	]);
 	assert.ok("goals" in result);
 	const [goal] = result.goals;
 	assert.ok(goal?.type === "save_toward");
@@ -753,4 +757,163 @@ test("#197: with no AI, a date alone completes the saving goal asked about", asy
 	const [goal] = result.goals;
 	assert.equal(goal?.type, "save_toward");
 	assert.equal(goal?.type === "save_toward" && goal.target.amount, "100000");
+});
+
+const fund = (
+	every: "week" | "month" | null,
+	originalWords: string,
+	by = "2026-12-12",
+) => ({
+	type: "save_toward",
+	originalWords,
+	target: { amount: "15000", currency: "HUF" },
+	by,
+	every,
+});
+const kept = (
+	originalWords: string,
+	by: string,
+	amount = "15000",
+	every?: "week" | "month",
+) => [
+	{
+		type: "save_toward",
+		originalWords,
+		target: { amount, currency: "HUF" },
+		by,
+		...(every ? { every } : {}),
+	},
+];
+
+test("#133: a regular saving amount keeps its purpose and rhythm on the card", async () => {
+	const cases: [unknown, unknown, boolean?][] = [
+		[
+			fund("week", "Car maintenance fund"),
+			kept("Car maintenance fund", "2026-12-12", "15000", "week"),
+		],
+		[
+			fund("month", "New laptop", "2026-12-31"),
+			kept("New laptop", "2026-12-12", "15000", "week"),
+		],
+		[
+			fund("week", "Weekly car fund", TODAY),
+			kept("Weekly car fund", "2026-12-12", "15000", "week"),
+		],
+		[
+			fund("week", "Car fund", "2027-06-30"),
+			kept("Car fund", "2027-06-30", "435000"),
+			true,
+		],
+		[
+			fund("week", "Car fund", "2026-06-30"),
+			kept("Car fund", "2027-06-30", "435000"),
+			true,
+		],
+		[
+			fund(null, "Summer trip", "2027-03-01"),
+			kept("Summer trip", "2027-03-01", "180000"),
+			true,
+		],
+	];
+	for (const [goal, expected, dated] of cases) {
+		modelReplies({ goals: [goal], followUp: null });
+		const result = await draftGoals(
+			`15000 a week for car maintenance${dated ? " until June" : ""}`,
+			TODAY,
+		);
+		assert.ok("goals" in result);
+		assert.deepEqual(result.goals, expected);
+	}
+});
+
+test("#133: a regular saving goal is not sent again, and a tweak keeps its rhythm", async () => {
+	const earlier = [
+		user("15000 a week for car maintenance"),
+		moosa(
+			JSON.stringify([
+				{
+					type: "save_toward",
+					target: { amount: "15000", currency: "HUF" },
+					by: "2026-12-12",
+					every: "week",
+				},
+			]),
+		),
+	];
+	modelReplies({ goals: [fund("week", "Car fund")], followUp: null });
+	assert.deepEqual(await draftGoals("thanks", TODAY, earlier), {
+		followUp: STILL_THERE,
+	});
+	modelReplies({ goals: [fund("week", "Car fund")], followUp: null });
+	const result = await draftGoals("make it 20000", TODAY, earlier);
+	assert.ok("goals" in result);
+	assert.deepEqual(
+		result.goals,
+		kept("Car fund", "2026-12-12", "20000", "week"),
+	);
+});
+
+test("#133: model off, a weekly saving amount keeps its purpose and rhythm", async () => {
+	assert.deepEqual(
+		await goalsFor("save 15000 a week for car maintenance"),
+		kept("Save for car maintenance", "2026-12-12", "15000", "week"),
+	);
+	assert.deepEqual(
+		await goalsFor("save 300000 for a trip by summer"),
+		kept("Save for a trip", "2027-06-05", "300000"),
+	);
+});
+
+test("#226: saving goals keep the user's rhythm and date, and titles carry no amounts", () => {
+	const save = {
+		type: "save_toward" as const,
+		originalWords: "Save 15 000 Ft",
+		target: { amount: "15000", currency: "HUF" },
+		by: "2027-01-06",
+		every: "month" as const,
+	};
+	assert.deepEqual(
+		checked(save, "heti 10 ezret félretennék nyaralásra", "2026-12-06"),
+		{
+			...save,
+			originalWords: "Save money",
+			every: "week",
+			by: "2026-12-13",
+		},
+	);
+	const once = { ...save, every: null, originalWords: "Car savings" };
+	assert.equal(checked(once, "save 200000", "2026-12-06").by, "2026-12-06");
+	assert.equal(
+		checked(once, "save 500000 for a car by December", "2026-12-06").by,
+		"2027-01-06",
+	);
+	assert.equal(
+		checked(once, "300 ezret nyárig", "2026-12-06").by,
+		"2027-01-06",
+	);
+	const [hu] = ruleDraft("heti 10 ezret félretennék", "2026-12-06").goals;
+	assert.equal(hu?.type === "save_toward" && hu.target.amount, "10000");
+});
+
+test("#229: no invented purpose, and next December said in December is next year", () => {
+	const save = {
+		type: "save_toward" as const,
+		originalWords: "Save toward repair",
+		target: { amount: "15000", currency: "HUF" },
+		by: "2026-12-31",
+		every: null,
+	};
+	const title = (said: string) =>
+		checked(save, said, "2026-12-06").originalWords;
+	assert.equal(title("save 15000 a week"), "Save money");
+	assert.equal(title("spórolni szeretnék 300 ezret nyárig"), "Save money");
+	assert.equal(title("car repair, 15000 a week"), "Save toward repair");
+	assert.equal(
+		title("heti 10 ezret félretennék nyaralásra"),
+		"Save toward repair",
+	);
+	const by = (said: string) => checked(save, said, "2026-12-06").by;
+	assert.equal(by("save 300000 by next December"), "2027-12-31");
+	assert.equal(by("save 300000 by December"), "2026-12-31");
+	assert.equal(by("300 ezret jövő decemberig"), "2027-12-31");
 });

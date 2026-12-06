@@ -134,6 +134,16 @@ test("describeGoal turns each goal type into a label and a sentence", () => {
 		}),
 		{ kind: "Saving", title: "150\u00A0000\u00A0Ft by 1 March 2027" },
 	);
+	assert.deepEqual(
+		describeGoal({
+			type: "save_toward",
+			originalWords: "car fund",
+			target: { amount: "15000", currency: "HUF" },
+			by: "2026-12-13",
+			every: "week",
+		}),
+		{ kind: "Saving", title: "15\u00A0000\u00A0Ft every week" },
+	);
 });
 
 test("describeGoal leaves out the catch-all 'other' category", () => {
@@ -466,6 +476,43 @@ test("checkInCard gives swap and saving goals their own shape", () => {
 				{ label: "Days left", value: "86", unit: "" },
 			],
 		},
+	);
+	const weekly = checkInCard(
+		{
+			type: "save_toward",
+			goalId: "g4",
+			label: "car fund",
+			target: { amount: "15000", currency: "HUF" },
+			by: "2026-12-13",
+			every: "week",
+			daysLeft: 3,
+			perDayNeeded: { amount: "5000", currency: "HUF" },
+			status: "untracked",
+		},
+		"Yesterday",
+	);
+	assert.equal(weekly.headline?.note, "this week, by 13 December 2026");
+
+	const tracked = checkInCard(
+		{
+			type: "save_toward",
+			goalId: "g5",
+			label: "car fund",
+			target: { amount: "200000", currency: "HUF" },
+			by: "2027-03-01",
+			daysLeft: 86,
+			perDayNeeded: { amount: "1000", currency: "HUF" },
+			saved: { amount: "120000", currency: "HUF" },
+			status: "on_track",
+		},
+		"Yesterday",
+	);
+	assert.deepEqual(tracked.status, { label: "On track", tone: "good" });
+	assert.equal(tracked.bar?.value, 0.6);
+	assert.ok(
+		tracked.headline?.note
+			.replace(/[^\x20-\x7e]/g, " ")
+			.startsWith("of 200 000 Ft, by "),
 	);
 });
 

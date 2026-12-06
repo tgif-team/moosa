@@ -3,6 +3,7 @@ import { AccessibilityInfo } from "react-native";
 import {
 	cubicBezier,
 	Easing,
+	Keyframe,
 	ReduceMotion,
 	type SharedValue,
 	useReducedMotion,
@@ -38,6 +39,8 @@ export const timing = {
 	swapIn: { duration: 200, easing: EASE_OUT, ...always },
 	/** Chips and rows in the day card, under a finger. */
 	press: { duration: 120, easing: EASE_OUT, ...always },
+	enter: { duration: 250, easing: EASE_OUT, ...always },
+	leave: { duration: 150, easing: EASE_OUT, ...always },
 	/** Loaded content, and every change while Reduce Motion is on. */
 	fade: { duration: 200, easing: EASE_OUT, ...always },
 	/**
@@ -58,8 +61,16 @@ export const LOADING_HOLD = 600;
 export const SWAP_DISTANCE = 16;
 /** How far a chip or a row sinks under a finger. */
 export const PRESS_SCALE = 0.97;
+export const ENTER_RISE = 8;
 /** The ease-out curve again, in the form Reanimated's CSS transitions take. */
 export const cssEaseOut = cubicBezier(0.23, 1, 0.32, 1);
+
+export const fadeIn = new Keyframe({
+	0: { opacity: 0 },
+	100: { opacity: 1, easing: timing.fade.easing },
+})
+	.duration(timing.fade.duration)
+	.reduceMotion(ReduceMotion.Never);
 
 // Reduce Motion, asked once for the whole app and kept current: null until
 // the phone has answered.

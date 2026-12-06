@@ -62,7 +62,7 @@ Tiers: 67–100 green (In rhythm), 40–66 yellow (Steady), 0–39 red (Off rhyt
 
 ### Bank connection step (decided 5 Dec; in the app since #80)
 
-A short, separate step on its own account, not the persona's: in onboarding's bank step tap **Connect**, log in to the **sandbox test bank**, come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." The app side and the bank code are on `main` and deployed (#80); real banks for allow-listed team accounts are merged too (#153), and #46 is closed (the live connection works on the deployed server, #152). Still to do: show the sandbox test bank on its own account in a rehearsal. Where the step goes in the three minutes (instead of the CSV at 0:55, or after the close) is to be settled in rehearsal. If the sandbox run fails, the CSV step stays and the bank connection is mentioned only.
+A short, separate step on its own account, not the persona's: in onboarding's bank step tap **Connect**, choose **Moosa Test Bank** (our own, no sign-in), come back to the app and see the purchases arrive. Say: "This is a test bank. With a real bank it is the same flow; today that is limited to our own accounts." The app side and the bank code are on `main` and deployed (#80); real banks for allow-listed team accounts are merged too (#153), and #46 is closed (the live connection works on the deployed server, #152). Still to do: show the test bank on its own account in a rehearsal. Where the step goes in the three minutes (instead of the CSV at 0:55, or after the close) is to be settled in rehearsal. If the test bank run fails, the CSV step stays and the bank connection is mentioned only.
 
 **What the persona shows on Sun 6 Dec** (computed on the merged code with #143 and #145: the reset persona with its one goal, as if on Sun 6 Dec 08:00, rules only, no Mistral key and no `DECISION_API_KEY`; was 33 before the #145 seed): **35, red, Off rhythm**. Goals 25 (18 100 of 10 000 Ft this week), spending rhythm 60 (16 130 Ft, close to a usual Saturday), conscious choices 32 (unplanned delivery, 6 220 Ft), day fit 45 (deadline coming, 1.6× similar days). The deadline's delivery is not softened: it belongs to her deadline habit. The reset sets the goal this needs: with a weekly cap of 18 100 Ft or more, or no goal, the day is yellow (49–52). The number changes with the demo date, with a Mistral key (AI goal matching and exception days, #65), with `DECISION_API_KEY` (the hard-day decision, #145), and if the seed or score code changes. A Pause or a goal rehearsed on the persona also moves it until the next reset. "Fine for me" on her deadline pattern (Patterns tab) does **not** lift this day: she is over the weekly delivery limit, and since #182's cap a "Fine for me" purchase counts as a treat only while the week stays within the goal's limit, so Sat 5 Dec stays **35, red, Off rhythm** (before the cap it read 49, yellow). With the weekly cap raised to 30 000 Ft the same tap gives **54, yellow, Steady** (goals 62, choices 66: "Fine for you (deadline days): food delivery (6 220 Ft)"). Measured on the real API, rules only, on `feat/182-fine-cap`.
 
@@ -147,7 +147,7 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 | Bank CSV import | Real parser, invented sample file | On `main`; layouts not checked against a real export. Demo file: `tools/demo-csv/revolut-demo.csv` (#143) |
 | App screens | Real | On `main`: onboarding with the bank connection as the main head start (#80), Today (#45, design pass #59), transaction detail (#48), Your pauses (#51), Patterns tab (#68), your week and the weekly check-in (#69), Settings (#73), Ask Moosa (#70), hidden demo menu (#50), Today's score reveal and day card (#101) |
 | Transactions | **Mocked**: seeded persona, about 120 over six weeks | On `main` |
-| Bank connection | Real flow, **sandbox test bank** (disclosed) | API (#49) and app (#80) on `main` and deployed; real banks for allow-listed accounts merged (#153); sandbox step not yet rehearsed for the demo |
+| Bank connection | Real app flow, **our own test bank with invented purchases** (disclosed; no Enable Banking in this step) | API (#49) and app (#80) on `main` and deployed; real banks for allow-listed accounts merged (#153); test bank step not yet rehearsed for the demo |
 | Habits the AI noticed in your history | Real, Mistral; you confirm or reject each | On `main` (#80) |
 | Bank notifications | **Mocked**: injector, a demo tool only. We do not read notifications and no longer plan to in the hackathon | On `main`, in the hidden demo menu |
 | Calendar, deadlines, workouts, location | **Mocked**: seeded | Seed on `main`; real calendar sync is on `main` (#42), not in the script |
@@ -167,7 +167,7 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 
 - [x] Sample CSV: `tools/demo-csv/revolut-demo.csv` runs from Mon 26 Oct to Sat 5 Dec (#143). If the demo day moves, regenerate it (see Before going on stage)
 - [x] "Show the saved reflection" (2:35): the Your pauses screen (#51), reached from Today by the "Your pauses" row under the purchases
-- [ ] Bank step: where it goes in the three minutes, and one rehearsal of it with the sandbox test bank on its own account (#46 is closed)
+- [ ] Bank step: where it goes in the three minutes, and one rehearsal of it with Moosa Test Bank on its own account (#46 is closed)
 - [ ] Goal drafting has not been run against the real Mistral model (on #18's checklist)
 - [x] The persona's goal: the reset now replaces the account's goals with exactly limit, delivery, 10 000 Ft a week (#143)
 - [x] Red tier label: decided in #109, the app keeps the API words In rhythm / Steady / Off rhythm
@@ -206,7 +206,7 @@ What the #145 seed adds (all relative to the reset day, so it holds on any demo 
 | # | Screen | Shot | Length |
 | --- | --- | --- | --- |
 | 1 | A: onboarding | Get started, create the account, type "Less food delivery, 10 000 Ft a week" in your own words (no chip), Continue | 20 s |
-| 2 | A: bank to done | Bank step with the sample CSV (or connect the sandbox test bank), the summary, Skip the calendar and location, Open Moosa, land on the first score | 20 s |
+| 2 | A: bank to done | Bank step with the sample CSV (or connect Moosa Test Bank), the summary, Skip the calendar and location, Open Moosa, land on the first score | 20 s |
 | 3 | B: Today | The score counts up, then one answer on the day card (**Rough day**) | 15 s |
 | 4 | B: breakdown | The four contributors with their reasons | 15 s |
 | 5 | B: transaction detail | The late delivery with its context chips | 10 s |

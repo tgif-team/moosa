@@ -9,6 +9,7 @@ import {
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+	BackButton,
 	Button,
 	Hero,
 	type HeroScene,
@@ -234,23 +235,7 @@ export function TopBar({
 	return (
 		<View style={styles.top}>
 			<View style={styles.lead}>
-				{onBack ? (
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Back"
-						onPress={onBack}
-						style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-					>
-						<View style={styles.backCircle}>
-							<Icon
-								name="chevron.left"
-								size={16}
-								weight="semibold"
-								color={colors.onDark}
-							/>
-						</View>
-					</Pressable>
-				) : null}
+				{onBack ? <BackButton onDark onPress={onBack} /> : null}
 				{hideLogo ? null : <Logo variant="wordmark" onDark size={24} />}
 			</View>
 			{onSkip ? <HeroLink label="Skip" onPress={onSkip} /> : null}
@@ -280,10 +265,7 @@ export function HeroLink({
 	);
 }
 
-// The round Back: a 36pt circle inside a 44pt target, pulled left by the
-// difference so the circle itself sits on the screen margin.
 const TOUCH = 44;
-const BACK = 36;
 
 const styles = StyleSheet.create({
 	flex: { flex: 1 },
@@ -298,21 +280,6 @@ const styles = StyleSheet.create({
 		minHeight: TOUCH,
 	},
 	lead: { flexDirection: "row", alignItems: "center", gap: space.sm },
-	back: {
-		width: TOUCH,
-		height: TOUCH,
-		marginLeft: -(TOUCH - BACK) / 2,
-		alignItems: "center",
-		justifyContent: "center",
-	},
-	backCircle: {
-		width: BACK,
-		height: BACK,
-		borderRadius: radius.pill,
-		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: colors.onDarkTrack,
-	},
 	link: { minHeight: TOUCH, justifyContent: "center" },
 	pressed: { opacity: 0.6 },
 	// The answers scroll edge to edge; the column keeps the screen margin.

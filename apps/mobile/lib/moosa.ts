@@ -32,18 +32,6 @@ export function useInboxId() {
 	});
 }
 
-export function useGoalRoomId() {
-	const { data: session } = authClient.useSession();
-	const userId = session?.user.id;
-	return useQuery({
-		queryKey: ["goal-room", userId],
-		queryFn: () => parseResponse(api.api.chat.rooms.$get()),
-		enabled: userId !== undefined,
-		select: (rooms) => rooms.goals,
-		staleTime: Number.POSITIVE_INFINITY,
-	});
-}
-
 export function useClearInbox(): UseMutationResult<
 	{ cleared: number; failed: number },
 	Error,
@@ -54,17 +42,9 @@ export function useClearInbox(): UseMutationResult<
 	});
 }
 
-export function useClearGoalChat(): UseMutationResult<
-	{ cleared: number; failed: number },
-	Error,
-	void
-> {
-	return useMutation({
-		mutationFn: () => parseResponse(api.api.chat.goals.$delete()),
-	});
-}
-
-export function useMoosaInbox(inbox: string): MoosaMessage | null {
+export function useMoosaInbox(
+	inbox: string,
+): { message: MoosaMessage; live: boolean } | null {
 	const queryClient = useQueryClient();
 	const { messages, status } = useRoom(inbox, { history: 50 });
 	const latest = useMemo(() => {
@@ -83,6 +63,9 @@ export function useMoosaInbox(inbox: string): MoosaMessage | null {
 		}
 		return best;
 	}, [messages]);
+	const readyAt = useRef<number | null>(null);
+	if (readyAt.current === null && status === "ready")
+		readyAt.current = latest?.seq ?? 0;
 	const seen = useRef<number | null>(null);
 	const seq = latest?.seq ?? null;
 	useEffect(() => {
@@ -108,7 +91,12 @@ export function useMoosaInbox(inbox: string): MoosaMessage | null {
 		}, 1000);
 		return () => clearTimeout(timer);
 	}, [status, refreshSeq, queryClient]);
-	return latest?.message ?? null;
+	return latest
+		? {
+				message: latest.message,
+				live: readyAt.current !== null && latest.seq > readyAt.current,
+			}
+		: null;
 }
 
 // Expo Go has no remote push since SDK 53, and even importing

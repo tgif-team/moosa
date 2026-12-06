@@ -115,7 +115,8 @@ function stubModel(mode: "answer" | "hang" | "throw"): Stub {
 		else {
 			stub.insightCalls++;
 			if (stub.insightCalls === 1) await stub.onFirstInsight?.();
-			content = { insight: "A calm day. Try tomorrow: the same." };
+			// The engine's own draft passes the guard whatever the day holds.
+			content = { insight: String(input.draft) };
 		}
 		return new Response(
 			JSON.stringify({
