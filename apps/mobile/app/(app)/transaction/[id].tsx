@@ -154,6 +154,7 @@ export default function TransactionDetail() {
 									personKey={other.key}
 									direction={other.direction}
 									saved={other.label}
+									guess={other.guess}
 								/>
 							</Card>
 						</Section>

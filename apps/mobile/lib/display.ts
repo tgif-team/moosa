@@ -124,7 +124,7 @@ export function describeGoal(goal: CreateGoal): GoalText {
 
 // The server reviews days in this zone, so the app reads the clock the same
 // way wherever the phone is.
-const REVIEW_TIME_ZONE = "Europe/Budapest";
+export const REVIEW_TIME_ZONE = "Europe/Budapest";
 
 const TIER_TONES: Record<ScoreTier["key"], Tier> = {
 	green: "good",

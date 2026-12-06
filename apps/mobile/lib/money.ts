@@ -1,16 +1,12 @@
 // Incomes, answers about people and the month's budget (#199).
-import {
-	type CounterpartyLabel,
-	type Direction,
-	INCOME_CATEGORIES,
-	incomeLabel,
-	PERSON_OUT_CATEGORIES,
-} from "@moosa/shared";
+import type { CounterpartyLabel, Direction } from "@moosa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
-import { categoryLabel } from "./display";
+
+export { aidLines, choicesFor } from "./money-data";
+
 import { knowsKey } from "./knows";
 import { reviewKey } from "./review";
 import { transactionsKey } from "./transactions";
@@ -49,6 +45,18 @@ export function useCounterpartyOf(transactionId: string | undefined) {
 				}),
 			),
 		enabled: userId !== undefined && transactionId !== undefined,
+	});
+}
+
+export function useAids(key: string | null) {
+	const userId = useUser();
+	return useQuery({
+		queryKey: [...moneyKey, "aids", userId, key],
+		queryFn: () =>
+			parseResponse(
+				api.api.money.aids[":key"].$get({ param: { key: key ?? "" } }),
+			),
+		enabled: userId !== undefined && key !== null,
 	});
 }
 
@@ -94,16 +102,6 @@ export const useSetBudget = () =>
 		parseResponse(api.api.money.budget.$put({ json: { amount } })),
 	);
 
-/** The quick answers, in order, for money out or in. */
-export function choicesFor(direction: Direction) {
-	return direction === "out"
-		? PERSON_OUT_CATEGORIES.map((c) => ({
-				category: c,
-				label: categoryLabel(c),
-			}))
-		: INCOME_CATEGORIES.map((c) => ({ category: c, label: incomeLabel(c) }));
-}
-
 export const moneyCopy = {
 	askTitle: "Who's this?",
 	askBody: "Moosa doesn't know these yet. Tell it once and it remembers.",
@@ -116,6 +114,10 @@ export const moneyCopy = {
 	notePlaceholder: "e.g. my flatmate, we split dinners",
 	notNow: "Not now",
 	saved: (name: string) => `Got it. Moosa will remember ${name}.`,
+	guess: (label: string, why: string) => `Moosa guesses: ${label} (${why})`,
+	notSure: "Not sure?",
+	dontRemember: "Don't remember",
+	aidsFailed: "Moosa couldn't load that.",
 	saveFailed: "Moosa couldn't save that. Try again.",
 	moneyIn: "Money in",
 	unsure: "Who's this?",

@@ -44,6 +44,7 @@ function Ask({ ask }: { ask: CounterpartyAsk }) {
 				personKey={ask.key}
 				direction={ask.direction}
 				saved={null}
+				guess={ask.guess}
 			/>
 		</Card>
 	);
