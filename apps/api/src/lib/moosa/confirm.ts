@@ -1,7 +1,4 @@
 import {
-	type CreateGoal,
-	categoryWords,
-	type Goal,
 	MOOSA_PROPOSAL_TTL_MS,
 	MOOSA_SENDER_ID,
 	type MoosaCard,
@@ -11,142 +8,43 @@ import {
 	moosaResultSchema,
 	parseMoosaCard,
 } from "@moosa/shared";
-import { addGoal, MAX_GOALS, removeGoal, updateGoal } from "../goals";
-import { patternService } from "../patterns/default";
-import { getUserGoals } from "../pause/goals";
-import { CHAT_CONTEXT_CLOSED_MESSAGE } from "../purchase-context/rules";
-import { savePurchaseContext } from "../purchase-context/service";
-import { dayAfterAnswer } from "../review/after-answer";
-import { todayIn } from "../review/dates";
-import { ASK_ONLY_GOAL, goalCards, goalLine } from "./act";
+import {
+	ACT_FAILED,
+	type ActionDeps,
+	type Applied,
+	applyAction,
+} from "./actions";
 import type { ThreadMessage } from "./ask";
 import { deliverAsMoosa } from "./deliver";
-import { dayLabel } from "./purchases";
 import { refreshLater } from "./refresh";
+
+export {
+	ACT_FAILED,
+	type ActionDeps as RunDeps,
+	GOAL_GONE,
+	GOALS_FULL,
+	PATTERN_GONE,
+	PURCHASE_GONE,
+} from "./actions";
 
 export const CARD_GONE = "I can't find that card any more.";
 export const CARD_SUPERSEDED =
 	"That card is from an earlier question. Ask me again.";
 export const CARD_EXPIRED = "That card has expired. Ask me again.";
-export const ACT_FAILED = "That didn't go through. Try again.";
-export const PURCHASE_GONE = "I can't find that purchase any more.";
-export const GOAL_GONE = "I can't find that goal any more.";
-export const PATTERN_GONE = "I can't find that pattern any more.";
-export const GOALS_FULL = "You already have three goals. Remove one first.";
 
 export type Ran = { ok: boolean; body: string; followUps?: MoosaCard[] };
-
-export type RunDeps = {
-	saveContext: typeof savePurchaseContext;
-	dayAfter: typeof dayAfterAnswer;
-	now: () => Date;
-	goals: (userId: string) => Promise<Goal[]>;
-	addGoal: typeof addGoal;
-	updateGoal: typeof updateGoal;
-	removeGoal: typeof removeGoal;
-	verdict: (
-		userId: string,
-		id: string,
-		verdict: "yes" | "tweak" | "fine",
-	) => Promise<{ draft: CreateGoal | null; what?: string } | null>;
-};
 
 export async function runAction(
 	userId: string,
 	card: MoosaProposal,
-	deps: Partial<RunDeps> = {},
-): Promise<Ran> {
-	const d: RunDeps = {
-		saveContext: savePurchaseContext,
-		dayAfter: dayAfterAnswer,
-		now: () => new Date(),
-		goals: getUserGoals,
-		addGoal,
-		updateGoal,
-		removeGoal,
-		verdict: async (u, id, v) => {
-			const r =
-				v === "fine"
-					? { ...(await patternService.verdict(u, id, v)), draft: null }
-					: await patternService.draft(u, id);
-			if (!r?.pattern) return null;
-			// #197: the line names the pattern from its data, not the card title.
-			const { category, situation } = r.pattern;
-			return {
-				draft: r.draft,
-				what: `${categoryWords(category)} on ${situation.label}`,
-			};
-		},
-		...deps,
-	};
-	const action = card.action;
-	if (action.type === "purchase_context") {
-		if (action.kind === null) return { ok: false, body: ACT_FAILED };
-		const saved = await d.saveContext(
-			userId,
-			action.transactionId,
-			{ kind: action.kind, note: action.note },
-			"chat",
-		);
-		if (!saved.ok)
-			return {
-				ok: false,
-				body:
-					saved.status === 400 ? CHAT_CONTEXT_CLOSED_MESSAGE : PURCHASE_GONE,
-			};
-		let body = `Saved. ${card.title}: ${card.detail}.`;
-		const now = d.now();
-		const today = todayIn(now);
-		if (saved.date < today) {
-			try {
-				const after = await d.dayAfter(userId, saved.date, now);
-				if (after.score !== null && after.score !== undefined) {
-					const day = dayLabel(saved.date, today);
-					body += ` ${day.charAt(0).toUpperCase()}${day.slice(1)}'s score is now ${after.score}.`;
-				}
-			} catch {}
-		}
-		return { ok: true, body };
-	}
-	if (action.type === "goal_add") {
-		if ((await d.goals(userId)).length >= MAX_GOALS)
-			return { ok: false, body: GOALS_FULL };
-		await d.addGoal(userId, action.goal);
-		return {
-			ok: true,
-			body: `Done. \u201c${goalLine(action.goal)}\u201d is one of your goals now.`,
-		};
-	}
-	if (action.type === "goal_update") {
-		const updated = await d.updateGoal(userId, action.goalId, action.goal);
-		if (!updated) return { ok: false, body: GOAL_GONE };
-		return {
-			ok: true,
-			body: `Done. Your goal now reads: ${goalLine(action.goal)}.`,
-		};
-	}
-	if (action.type === "goal_remove") {
-		const all = await d.goals(userId);
-		if (all.length <= 1) return { ok: false, body: ASK_ONLY_GOAL };
-		const goal = all.find((g) => g.id === action.goalId);
-		if (!goal || !(await d.removeGoal(userId, action.goalId)))
-			return { ok: false, body: GOAL_GONE };
-		return { ok: true, body: `Removed \u201c${goalLine(goal)}\u201d.` };
-	}
-	if (action.type === "pattern_answer") {
-		if (action.verdict === "none") return { ok: false, body: ACT_FAILED };
-		const answered = await d.verdict(userId, action.patternId, action.verdict);
-		if (!answered) return { ok: false, body: PATTERN_GONE };
-		if (action.verdict === "fine" || !answered.draft)
-			return {
-				ok: true,
-				body: `Got it. I won't bring up ${answered.what ?? "this one"} again.${action.verdict === "fine" ? " It now counts as a treat on purpose in your score, up to any limit you've set for it." : ""}`,
-			};
-		const offered = goalCards([answered.draft], await d.goals(userId));
-		if ("line" in offered) return { ok: true, body: `Noted. ${offered.line}` };
-		return { ok: true, body: "Noted.", followUps: offered.cards };
-	}
-	return { ok: false, body: ACT_FAILED };
+	deps: Partial<ActionDeps> = {},
+): Promise<Applied> {
+	return applyAction(
+		userId,
+		card.action,
+		{ title: card.title, detail: card.detail },
+		deps,
+	);
 }
 
 export type ConfirmDeps = {

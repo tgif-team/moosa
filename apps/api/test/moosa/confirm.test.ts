@@ -198,6 +198,7 @@ test("saving context says what was saved and the day's new score", async () => {
 	const run = (over = {}) =>
 		runAction("u1", proposal(), {
 			saveContext: async () => saved,
+			context: async () => null,
 			dayAfter: async () => ({ score: 38 }) as never,
 			now: () => new Date("2026-12-06T10:00:00+01:00"),
 			...over,
@@ -205,6 +206,12 @@ test("saving context says what was saved and the day's new score", async () => {
 	assert.deepEqual(await run(), {
 		ok: true,
 		body: "Saved. Wolt · 4 890 Ft · yesterday: Planned it. Yesterday's score is now 38.",
+		undo: {
+			type: "purchase_context",
+			transactionId: "00000000-0000-4000-8000-000000000001",
+			kind: null,
+			note: null,
+		},
 	});
 	assert.equal(
 		(await run({ saveContext: async () => ({ ...saved, date: "2026-12-06" }) }))
@@ -225,13 +232,13 @@ test("saving context says what was saved and the day's new score", async () => {
 		await run({
 			saveContext: async () => ({ ok: false, status: 400, error: "x" }),
 		}),
-		{ ok: false, body: CHAT_CONTEXT_CLOSED_MESSAGE },
+		{ ok: false, body: CHAT_CONTEXT_CLOSED_MESSAGE, undo: null },
 	);
 	assert.deepEqual(
 		await run({
 			saveContext: async () => ({ ok: false, status: 404, error: "x" }),
 		}),
-		{ ok: false, body: PURCHASE_GONE },
+		{ ok: false, body: PURCHASE_GONE, undo: null },
 	);
 });
 
@@ -288,7 +295,11 @@ test("goal actions are checked against the goals the user has", async () => {
 			...base,
 			goals: async () => [delivery, other, delivery],
 		}),
-		{ ok: false, body: "You already have three goals. Remove one first." },
+		{
+			ok: false,
+			body: "You already have three goals. Remove one first.",
+			undo: null,
+		},
 	);
 	assert.equal(added, 0);
 	const done = await runAction("u1", add, {
@@ -306,18 +317,20 @@ test("goal actions are checked against the goals the user has", async () => {
 		goalId: G1,
 		goal: newGoal as never,
 	});
+	const goals = async () => [delivery, other];
 	assert.deepEqual(
-		await runAction("u1", update, { updateGoal: async () => null }),
-		{ ok: false, body: "I can't find that goal any more." },
+		await runAction("u1", update, { goals, updateGoal: async () => null }),
+		{ ok: false, body: "I can't find that goal any more.", undo: null },
 	);
 	assert.equal(
-		(await runAction("u1", update, { updateGoal: async () => delivery })).body,
+		(await runAction("u1", update, { goals, updateGoal: async () => delivery }))
+			.body,
 		"Done. Your goal now reads: At most 10 000 Ft a week on food delivery.",
 	);
 	const remove = goalCard({ type: "goal_remove", goalId: G1 });
 	assert.deepEqual(
 		await runAction("u1", remove, { ...base, goals: async () => [delivery] }),
-		{ ok: false, body: ASK_ONLY_GOAL },
+		{ ok: false, body: ASK_ONLY_GOAL, undo: null },
 	);
 	assert.equal(removed, 0);
 	assert.deepEqual(
@@ -328,6 +341,7 @@ test("goal actions are checked against the goals the user has", async () => {
 		{
 			ok: true,
 			body: "Removed \u201cAt most 10 000 Ft a week on food delivery\u201d.",
+			undo: { type: "goal_add", id: G1, goal: newGoal },
 		},
 	);
 	assert.equal(removed, 1);
@@ -349,12 +363,22 @@ const swapDraft = {
 	avoid: "fast_food",
 	prefer: "groceries",
 } as never;
+const patterns = async () => [
+	{ id: "99999999-9999-4999-8999-999999999999", verdict: "none" as const },
+];
+const takeBack = {
+	type: "pattern_answer",
+	patternId: "99999999-9999-4999-8999-999999999999",
+	verdict: "none",
+	restore: true,
+};
 
 test("the verdict line names the pattern from its data, whatever the card title says", async () => {
 	const out = await runAction(
 		"u1",
 		{ ...patternCard("fine"), title: "A totally different title" },
 		{
+			patterns,
 			verdict: async () => ({
 				draft: null,
 				what: "food delivery on long Tuesdays",
@@ -364,12 +388,14 @@ test("the verdict line names the pattern from its data, whatever the card title 
 	assert.deepEqual(out, {
 		ok: true,
 		body: "Got it. I won't bring up food delivery on long Tuesdays again. It now counts as a treat on purpose in your score, up to any limit you've set for it.",
+		undo: takeBack,
 	});
 });
 
 test("a pattern answer saves the verdict and offers the goal", async () => {
 	assert.deepEqual(
 		await runAction("u1", patternCard("fine"), {
+			patterns,
 			verdict: async () => ({
 				draft: null,
 				what: "fast food on long Tuesdays",
@@ -378,6 +404,7 @@ test("a pattern answer saves the verdict and offers the goal", async () => {
 		{
 			ok: true,
 			body: "Got it. I won't bring up fast food on long Tuesdays again. It now counts as a treat on purpose in your score, up to any limit you've set for it.",
+			undo: takeBack,
 		},
 	);
 	// #197: the line comes from the pattern's data, never the card title.
@@ -386,7 +413,7 @@ test("a pattern answer saves the verdict and offers the goal", async () => {
 			await runAction(
 				"u1",
 				{ ...patternCard("fine"), title: "Something else" },
-				{ verdict: async () => ({ draft: null }) },
+				{ patterns, verdict: async () => ({ draft: null }) },
 			)
 		).body,
 		/^Got it\. I won't bring up this one again\./,
@@ -405,11 +432,11 @@ test("a pattern answer saves the verdict and offers the goal", async () => {
 			verdict,
 			goals: async () => [delivery, other, delivery],
 		}),
-		{ ok: true, body: `Noted. ${ASK_GOALS_FULL}` },
+		{ ok: true, body: `Noted. ${ASK_GOALS_FULL}`, undo: null },
 	);
 	assert.deepEqual(
 		await runAction("u1", patternCard("yes"), { verdict: async () => null }),
-		{ ok: false, body: "I can't find that pattern any more." },
+		{ ok: false, body: "I can't find that pattern any more.", undo: null },
 	);
 });
 
