@@ -77,9 +77,9 @@ const swap = (
 	avoid,
 	prefer,
 });
-const save = (target: string, by: string): CreateGoal => ({
+const save = (target: string, by: string, originalWords = ""): CreateGoal => ({
 	type: "save_toward",
-	originalWords: "x",
+	originalWords,
 	target: money(target),
 	by,
 });
@@ -191,6 +191,86 @@ test("a goal reads as one line", () => {
 		goalLine(save("100000", "2027-06-01")),
 		"Save 100 000 Ft by 1 June 2027",
 	);
+});
+
+test("a saving goal's line starts with what it is for (#227)", () => {
+	const weekly = (words: string): CreateGoal =>
+		({
+			...save("15000", "2026-12-13", words),
+			every: "week",
+		}) as CreateGoal;
+	assert.equal(
+		goalLine(weekly("Car maintenance fund")),
+		"Car maintenance fund: save 15 000 Ft every week",
+	);
+	assert.equal(
+		goalLine(save("100000", "2027-06-01", "Save for a trip")),
+		"Save for a trip: 100 000 Ft by 1 June 2027",
+	);
+	assert.equal(
+		goalLine(save("100000", "2027-06-01", "Saving for a car")),
+		"Saving for a car: 100 000 Ft by 1 June 2027",
+	);
+	assert.equal(
+		goalLine(save("100000", "2027-06-01", "Savings for Lisbon")),
+		"Savings for Lisbon: 100 000 Ft by 1 June 2027",
+	);
+	assert.equal(
+		goalLine(save("300000", "2027-06-01", "Lisszaboni út")),
+		"Lisszaboni út: save 300 000 Ft by 1 June 2027",
+	);
+	assert.equal(
+		goalLine(save("300000", "2027-06-01", "“Lisbon trip”")),
+		"Lisbon trip: save 300 000 Ft by 1 June 2027",
+	);
+	assert.equal(
+		goalLine(save("300000", "2027-06-01", "car fund")),
+		"Car fund: save 300 000 Ft by 1 June 2027",
+	);
+});
+
+test("a saving goal with no purpose worth showing reads as before", () => {
+	const weekly = (words: string): CreateGoal =>
+		({
+			...save("15000", "2026-12-13", words),
+			every: "week",
+		}) as CreateGoal;
+	for (const words of [
+		"",
+		"   ",
+		"-",
+		"Saving",
+		"Save money",
+		"Save 15 000 Ft every week",
+	])
+		assert.equal(goalLine(weekly(words)), "Save 15 000 Ft every week", words);
+});
+
+test("a change to a saving goal shows the words it keeps (#227)", () => {
+	const carFund = {
+		...save("15000", "2026-12-13", "Car maintenance fund"),
+		every: "week",
+		id: "66666666-6666-4666-8666-666666666666",
+	} as Goal;
+	const draft = {
+		...save("20000", "2026-12-13", "Save more"),
+		every: "week",
+	} as CreateGoal;
+	const out = goalCards([draft], [delivery, carFund]);
+	assert.ok("cards" in out);
+	assert.equal(
+		out.cards[0]?.title,
+		"Car maintenance fund: save 20 000 Ft every week",
+	);
+	assert.equal(
+		out.cards[0]?.detail,
+		"replaces: Car maintenance fund: save 15 000 Ft every week",
+	);
+	assert.deepEqual(out.cards[0]?.action, {
+		type: "goal_update",
+		goalId: carFund.id,
+		goal: { ...draft, originalWords: "Car maintenance fund" },
+	});
 });
 
 test("a draft about something the user already has a goal for changes it; otherwise it is added", () => {
