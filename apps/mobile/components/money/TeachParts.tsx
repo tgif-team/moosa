@@ -1,8 +1,16 @@
-import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useId, useState } from "react";
+import {
+	InputAccessoryView,
+	Keyboard,
+	Platform,
+	Pressable,
+	StyleSheet,
+	TextInput,
+	View,
+} from "react-native";
 import { Chip } from "@/components/onboarding/Chip";
 import { Button, Icon, Text, useOnDark } from "@/components/ui";
-import { colors, radius, space, type } from "@/lib/theme";
+import { base, colors, radius, space, type } from "@/lib/theme";
 
 // The pieces every "what was this?" card is made of (#235): the answers
 // with Moosa's guess already chosen, the user's own words, and Done. A tap
@@ -65,9 +73,18 @@ export function Choices({
 	);
 }
 
+/** The card's Done, repeated on a bar over the keyboard while typing. */
+export type KeyboardDone = {
+	label: string;
+	onPress: () => void;
+	enabled: boolean;
+	saving: boolean;
+};
+
 /**
  * The user's own words: one field, growing with what is typed, up to the
- * limit. Return closes the keyboard; Done saves.
+ * limit. Return closes the keyboard. While typing, a bar over the keyboard
+ * carries Done (and what is left of the limit), so Done is never hidden.
  */
 export function Words({
 	label,
@@ -76,6 +93,7 @@ export function Words({
 	onChange,
 	max,
 	countLine,
+	done,
 }: {
 	label: string;
 	placeholder: string;
@@ -83,12 +101,18 @@ export function Words({
 	onChange: (text: string) => void;
 	max: number;
 	countLine: (left: number) => string;
+	done?: KeyboardDone;
 }) {
 	const dark = useOnDark();
 	const left = max - value.length;
+	const barId = useId();
+	const withBar = done !== undefined && Platform.OS === "ios";
 	return (
 		<View style={styles.words}>
 			<TextInput
+				inputAccessoryViewID={withBar ? barId : undefined}
+				keyboardAppearance={dark ? "dark" : undefined}
+				selectionColor={dark ? colors.onDark : undefined}
 				accessibilityLabel={label}
 				placeholder={placeholder}
 				placeholderTextColor={dark ? colors.onDarkFaint : colors.textFaint}
@@ -104,6 +128,40 @@ export function Words({
 				<Text variant="label" tone="muted" style={styles.count}>
 					{countLine(left)}
 				</Text>
+			) : null}
+			{withBar && done ? (
+				<InputAccessoryView nativeID={barId}>
+					<View style={[styles.bar, dark && styles.barDark]}>
+						<Text variant="label" tone="muted" style={styles.barCount}>
+							{left <= COUNT_FROM ? countLine(left) : ""}
+						</Text>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel={done.label}
+							accessibilityState={{
+								disabled: !done.enabled || done.saving,
+								busy: done.saving,
+							}}
+							disabled={!done.enabled || done.saving}
+							hitSlop={8}
+							onPress={() => {
+								Keyboard.dismiss();
+								done.onPress();
+							}}
+							style={({ pressed }) => [
+								base.pill,
+								styles.barDone,
+								dark && styles.barDoneDark,
+								(!done.enabled || done.saving) && styles.barDoneOff,
+								pressed && styles.pressed,
+							]}
+						>
+							<Text variant="amount" tone={dark ? "default" : "onDark"}>
+								{done.label}
+							</Text>
+						</Pressable>
+					</View>
+				</InputAccessoryView>
 			) : null}
 		</View>
 	);
@@ -204,7 +262,11 @@ export function Receipt({
 				onPress={onUndo}
 				style={({ pressed }) => [styles.undo, pressed && styles.pressed]}
 			>
-				<Text variant="amount" tone={undoing ? "muted" : "default"}>
+				<Text
+					variant="amount"
+					tone={undoing ? "muted" : undefined}
+					style={styles.undoText}
+				>
 					{undo}
 				</Text>
 			</Pressable>
@@ -218,7 +280,7 @@ const styles = StyleSheet.create({
 	// The card is white, so the field sits on the page colour to be seen.
 	input: {
 		minHeight: 48,
-		maxHeight: 132,
+		maxHeight: 180,
 		paddingHorizontal: 14,
 		paddingTop: 13,
 		paddingBottom: 13,
@@ -256,4 +318,26 @@ const styles = StyleSheet.create({
 	tickDark: { backgroundColor: colors.onDark },
 	receiptText: { flex: 1, gap: 2 },
 	undo: { minHeight: 44, justifyContent: "center", paddingLeft: space.sm },
+	undoText: { textDecorationLine: "underline" },
+	bar: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: space.md,
+		paddingHorizontal: space.lg,
+		paddingVertical: space.sm,
+		backgroundColor: colors.surface,
+		borderTopWidth: StyleSheet.hairlineWidth,
+		borderTopColor: colors.line,
+	},
+	barDark: { backgroundColor: colors.ink, borderTopColor: colors.onDarkLine },
+	barCount: { flex: 1 },
+	barDone: {
+		minHeight: 36,
+		paddingHorizontal: space.lg,
+		justifyContent: "center",
+		backgroundColor: colors.text,
+	},
+	barDoneDark: { backgroundColor: colors.onDark },
+	barDoneOff: { opacity: 0.4 },
 });

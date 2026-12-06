@@ -1,7 +1,7 @@
 import { NOTE_MAX, type TeachAsk } from "@moosa/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
-import { BigNumber, Card, Text } from "@/components/ui";
+import { BigNumber, Card, Text, useOnDark } from "@/components/ui";
 import { splitMoney } from "@/lib/display";
 import { tap } from "@/lib/haptics";
 import { teachCopy, useAnswer, useForget, useSnooze } from "@/lib/money";
@@ -28,6 +28,7 @@ type Props = {
  * was filed as, with Undo, and after a few seconds ends.
  */
 export function TeachForm({ ask, step, onEnd, canLater = true }: Props) {
+	const dark = useOnDark();
 	const answer = useAnswer();
 	const forget = useForget();
 	const snooze = useSnooze();
@@ -119,7 +120,12 @@ export function TeachForm({ ask, step, onEnd, canLater = true }: Props) {
 					<Text variant="title" numberOfLines={2} style={styles.shrink}>
 						{ask.name}
 					</Text>
-					<BigNumber value={money.value} unit={money.unit} size="figure" />
+					<BigNumber
+						value={money.value}
+						unit={money.unit}
+						size="figure"
+						onDark={dark}
+					/>
 				</View>
 				<Text variant="label" tone="muted">
 					{teachCopy.payments(ask.count, ask.direction)}
@@ -159,6 +165,12 @@ export function TeachForm({ ask, step, onEnd, canLater = true }: Props) {
 						onChange={setNote}
 						max={NOTE_MAX}
 						countLine={teachCopy.charsLeft}
+						done={{
+							label: teachCopy.done,
+							onPress: done,
+							enabled: canDone,
+							saving: answer.isPending,
+						}}
 					/>
 					{wordsKept ? (
 						<Text variant="label" tone="muted">

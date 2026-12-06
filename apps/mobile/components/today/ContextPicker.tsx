@@ -80,6 +80,17 @@ export function ContextPicker({
 				onChange={setDraft}
 				max={NOTE_MAX}
 				countLine={teachCopy.charsLeft}
+				done={{
+					label: teachCopy.done,
+					onPress: () =>
+						save.mutate({
+							id: transactionId,
+							source,
+							...contextBody(draft, kind),
+						}),
+					enabled: canDone,
+					saving: save.isPending,
+				}}
 			/>
 			{save.isError ? (
 				<Text variant="label" tone="danger">

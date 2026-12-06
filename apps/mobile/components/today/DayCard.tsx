@@ -411,6 +411,12 @@ function Question({
 				onChange={onNote}
 				max={NOTE_MAX}
 				countLine={teachCopy.charsLeft}
+				done={{
+					label: teachCopy.done,
+					onPress: () => onDone(picked),
+					enabled: picked !== null || words.trim().length > 0,
+					saving,
+				}}
 			/>
 			{failed ? (
 				<Text variant="label" tone="danger">
@@ -549,10 +555,11 @@ const styles = StyleSheet.create({
 		color: colors.text,
 		backgroundColor: colors.bg,
 	},
+	// The receipt sits where the question's head was, not lost mid-card.
 	answered: {
 		gap: space.md,
-		alignItems: "flex-start",
-		justifyContent: "center",
+		justifyContent: "flex-start",
+		paddingTop: space.xs,
 	},
 	given: { flexDirection: "row", alignItems: "center", gap: space.sm },
 	settled: { gap: space.md, justifyContent: "center" },

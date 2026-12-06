@@ -15,9 +15,9 @@ import { answerLine, type DayWord, dayScoreLine } from "./today-copy";
 
 /**
  * How long the answer side stays before the next purchase comes in, in ms:
- * long enough to read it and tap Undo (#235). A tap on the card moves on.
+ * as long as the other cards' receipts (#235). A tap on the card moves on.
  */
-export const ANSWER_HOLD_MS = 3500;
+export const ANSWER_HOLD_MS = 6000;
 
 /** How long the end of the run stays before the card leaves, in ms. */
 export const END_HOLD_MS = 4000;
