@@ -9,6 +9,7 @@ import {
 	ASK_MODEL,
 	CONTEXT_LEAD,
 	claimsChange,
+	REPEATED,
 	runAgent,
 } from "../../src/lib/moosa/agent";
 import type { AnyTool, ToolCtx } from "../../src/lib/moosa/tools/types";
@@ -168,8 +169,27 @@ test("write tool cards are collected once", async () => {
 	assert.deepEqual(out.by === "model" ? out.cards : null, [card]);
 	assert.deepEqual(
 		toolMessages(calls[1]).map((m) => JSON.parse(m.content)),
-		[{ shown: "Groceries" }, { shown: "Groceries" }],
+		[{ shown: "Groceries" }, { shown: "Groceries", repeated: REPEATED }],
 	);
+});
+
+test("a repeated identical read is answered without running the tool again", async () => {
+	let runs = 0;
+	const counted: AnyTool = {
+		...spending,
+		run: async () => ({ total: "61200", runs: ++runs }),
+	};
+	const { calls, chat } = script([
+		read(),
+		read(),
+		reply("You spent 61200 in November."),
+	]);
+	const out = await run(chat, [counted]);
+	assert.equal(out.by, "model");
+	assert.equal(runs, 1);
+	assert.deepEqual(JSON.parse(toolMessages(calls[2])[1]?.content ?? ""), {
+		repeated: REPEATED,
+	});
 });
 
 test("a later round's card from the same tool replaces the earlier one", async () => {
