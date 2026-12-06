@@ -69,3 +69,12 @@ export function brandOf(...texts: (string | null | undefined)[]) {
 	}
 	return null;
 }
+
+export function brandAtWordStart(raw: string) {
+	return BRANDS.some(([pattern]) => {
+		const at = pattern.exec(raw)?.index;
+		return (
+			at !== undefined && (at === 0 || !/[\p{L}\p{N}]/u.test(raw[at - 1] ?? ""))
+		);
+	});
+}

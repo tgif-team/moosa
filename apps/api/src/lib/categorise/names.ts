@@ -1,5 +1,5 @@
 import { merchantKey } from "../import/normalise";
-import { brandOf } from "./brands";
+import { brandAtWordStart } from "./brands";
 
 type Named = { merchantName: string | null; merchantRaw: string };
 
@@ -22,14 +22,7 @@ export function looksLikePerson(name: string): boolean {
 }
 
 export function isBusiness(row: Named, answered = false): boolean {
-	const brand = brandOf(row.merchantRaw, row.merchantName);
-	const raw = fold(row.merchantRaw);
-	if (brand) {
-		const word = new RegExp(
-			`\\b${fold(brand.merchantName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
-		);
-		if (word.test(raw)) return true;
-	}
+	if (brandAtWordStart(row.merchantRaw)) return true;
 	return (answered ? LEGAL : BUSINESS).test(
 		fold(row.merchantName ?? row.merchantRaw),
 	);

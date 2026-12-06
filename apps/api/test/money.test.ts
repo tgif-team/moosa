@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EbTransaction } from "../src/lib/bank/client";
 import { toIncomes, toPurchases } from "../src/lib/bank/map";
+import { cleanMerchant } from "../src/lib/categorise/brands";
 import { savingDestination } from "../src/lib/categorise/savings";
 import {
 	keyOf,
@@ -287,15 +288,26 @@ test("a brand inside a person's name does not unmask them", () => {
 		merchantName: "Spar",
 		merchantRaw: "GASPAR ANNA",
 	};
-	const costa = person("bank", "friends", "Costa Maria");
-	for (const [r, label] of [
-		[gaspar, true],
-		[costa, true],
-	] as const) {
-		const out = maskPeople(
-			[r],
-			label ? new Map([[keyOf(r), null]]) : new Map(),
-		)[0];
+	const kaldi = person("bank", "friends", "KALDI PETER");
+	for (const r of [gaspar, kaldi]) {
+		const out = maskPeople([r], new Map([[keyOf(r), null]]))[0];
 		assert.notEqual(out?.merchantRaw, r.merchantRaw);
+	}
+});
+
+test("an answered brand keeps its name whatever its raw text", () => {
+	for (const merchantRaw of [
+		"MCDONALDS 1234 BUDAPEST",
+		"IBKR LTD",
+		"BIOTECHUSA WEBSHOP",
+		"UBER *EATS PENDING",
+	]) {
+		const merchantName = cleanMerchant(merchantRaw).merchantName;
+		const r = { source: "bank", category: "x", merchantName, merchantRaw };
+		assert.equal(
+			maskPeople([r], new Map([[keyOf(r), null]]))[0]?.merchantName,
+			merchantName,
+			merchantRaw,
+		);
 	}
 });
