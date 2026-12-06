@@ -49,6 +49,9 @@ const inc = (
 	currency: "HUF",
 	payer: "Payer",
 	key: "payer",
+	nameKey: String(over.payer ?? "Payer")
+		.toLowerCase()
+		.replace(/[^a-z0-9]/g, ""),
 	category,
 	occurredAt: at(date, over.time ?? "10:00"),
 	date,
@@ -332,8 +335,12 @@ test("money in leaves out the user's own account", () => {
 		s.moneyIn.bySource.map((x) => [x.label, x.money.amount]),
 		[
 			["Salary or wages", "100000.00"],
-			["Not sorted yet", "2000.00"],
+			["Shop Kft", "2000.00"],
 		],
+	);
+	assert.deepEqual(
+		s.moneyIn.bySource.map((x) => x.payer),
+		[false, true],
 	);
 	// The list still shows every row, newest first.
 	assert.deepEqual(
@@ -347,13 +354,13 @@ test("money in leaves out the user's own account", () => {
 	assert.equal(s.moneyIn.rows[2]?.detail, "Salary or wages");
 	assert.equal(
 		s.why.moneyIn,
-		"Most came as salary or wages: 100 000 Ft of 102 000 Ft.",
+		"The most came as salary or wages: 100 000 Ft of 102 000 Ft.",
 	);
 });
 
 test("money in from one source is 'all of it'", () => {
 	const s = run({ ins: [inc("2026-12-01", 5000, "allowance")] });
-	assert.equal(s.why.moneyIn, "All of it was from family.");
+	assert.equal(s.why.moneyIn, "All of it came from family.");
 	assert.equal(run({}).why.moneyIn, null);
 });
 
@@ -399,9 +406,9 @@ test("friends: sent, paid back, and who is who", () => {
 		],
 	});
 	assert.equal(s.friends.sent.amount, "4000.00");
-	assert.equal(s.friends.back.amount, "2500.00");
+	assert.equal(s.friends.back.amount, "2000.00");
 	assert.deepEqual(s.friends.net, {
-		amount: "1500.00",
+		amount: "2000.00",
 		currency: "HUF",
 		sign: "down",
 	});
@@ -410,12 +417,11 @@ test("friends: sent, paid back, and who is who", () => {
 		[
 			["Anna", "3000.00", "2000.00"],
 			["Bela", "1000.00", "0.00"],
-			["Cili", "0.00", "500.00"],
 		],
 	);
 	assert.equal(
 		s.why.friends,
-		"You covered 1 500 Ft more for friends than came back.",
+		"You covered 2 000 Ft more for friends than came back.",
 	);
 });
 
@@ -627,15 +633,11 @@ test("why: impulse lines", () => {
 	const none = run({
 		txs: [tx("2026-12-01", 100), tx("2026-12-02", 100)],
 	});
-	assert.equal(
-		none.why.impulse,
-		"Nothing marked as impulse. 2 purchases still have no answer.",
-	);
+	const NOTHING =
+		"Nothing you marked as impulse, and nothing that fits one of your patterns.";
+	assert.equal(none.why.impulse, NOTHING);
 	const one = run({ txs: [tx("2026-12-01", 100)] });
-	assert.equal(
-		one.why.impulse,
-		"Nothing marked as impulse. 1 purchase still has no answer.",
-	);
+	assert.equal(one.why.impulse, NOTHING);
 
 	const a = tx("2026-12-01", 2000);
 	const b = tx("2026-12-02", 3000);
@@ -682,4 +684,150 @@ test("another currency is kept apart from the main one", () => {
 	});
 	assert.equal(s.currency, "HUF");
 	assert.equal(s.spent.amount, "3000.00");
+});
+
+test("friends: a parent's allowance is not a friend paying back", () => {
+	const s = run({
+		txs: [
+			tx("2026-12-01", 3000, {
+				category: null,
+				person: true,
+				title: "Anna",
+				key: "anna",
+			}),
+		],
+		ins: [
+			inc("2026-12-02", 50000, null, {
+				payer: "Kovacs Maria",
+				key: "kovacsmaria",
+				person: true,
+			}),
+		],
+	});
+	assert.equal(s.friends.back.amount, "0.00");
+	assert.deepEqual(
+		s.friends.people.map((p) => p.name),
+		["Anna"],
+	);
+	assert.equal(s.in.amount, "50000.00");
+});
+
+test("friends: an unsorted split paid back by someone you paid is counted", () => {
+	const s = run({
+		txs: [
+			tx("2026-12-01", 6000, {
+				category: null,
+				person: true,
+				title: "Nagy Anna",
+				key: "nagyanna",
+			}),
+		],
+		ins: [
+			inc("2026-12-02", 3000, null, {
+				payer: "Nagy Anna",
+				key: "paymentfromnagyanna",
+				nameKey: "nagyanna",
+				person: true,
+			}),
+		],
+	});
+	assert.equal(s.friends.back.amount, "3000.00");
+	assert.deepEqual(
+		s.friends.people.map((p) => [p.name, p.sent.amount, p.back.amount]),
+		[["Nagy Anna", "6000.00", "3000.00"]],
+	);
+});
+
+test("money in: unsorted money is grouped by payer, with the why line", () => {
+	const s = run({
+		ins: [
+			inc("2026-12-01", 1000, null, { payer: "Brightside" }),
+			inc("2026-12-02", 2000, null, { payer: "Brightside" }),
+			inc("2026-12-03", 500, "salary", { payer: "ACME" }),
+		],
+	});
+	assert.deepEqual(
+		s.moneyIn.bySource.map((x) => [x.label, x.money.amount, x.payer]),
+		[
+			["Brightside", "3000.00", true],
+			["Salary or wages", "500.00", false],
+		],
+	);
+	assert.equal(
+		s.why.moneyIn,
+		"The most came from Brightside: 3 000 Ft of 3 500 Ft.",
+	);
+	assert.equal(
+		run({ ins: [inc("2026-12-01", 900, "salary")] }).why.moneyIn,
+		"All of it came as salary or wages.",
+	);
+	assert.equal(
+		run({ ins: [inc("2026-12-01", 900, null, { payer: "Kovács" })] }).why
+			.moneyIn,
+		"All of it came from Kovács.",
+	);
+});
+
+test("why: a category above its usual names the one purchase behind it", () => {
+	const ikea = tx("2026-12-02", 12000, {
+		category: "shopping",
+		title: "IKEA",
+	});
+	const small = tx("2026-12-03", 3000, { category: "shopping", title: "Zara" });
+	const base2 = [...history({ shopping: 2000 }), small];
+	const withSaid = run({
+		txs: [...base2, ikea],
+		said: new Map<string, PurchaseContextKind | null>([[ikea.id, "planned"]]),
+	});
+	assert.equal(
+		withSaid.why.categories,
+		"Shopping ran 13 000 Ft past your usual, mostly IKEA (12 000 Ft, planned).",
+	);
+	const noSaid = run({ txs: [...base2, ikea] });
+	assert.match(noSaid.why.categories ?? "", /, mostly IKEA \(12 000 Ft\)\.$/);
+	// A person is never named, and a purchase under 40 % is not "mostly".
+	const person = tx("2026-12-02", 12000, {
+		category: "shopping",
+		title: "Nagy Anna",
+		person: true,
+	});
+	assert.doesNotMatch(
+		run({ txs: [...base2, person] }).why.categories ?? "",
+		/mostly/,
+	);
+	const parts = [1, 2, 3, 4, 5].map((d) =>
+		tx(`2026-12-0${d}`, 3000, { category: "shopping" }),
+	);
+	assert.doesNotMatch(
+		run({ txs: [...history({ shopping: 2000 }), ...parts] }).why.categories ??
+			"",
+		/mostly/,
+	);
+});
+
+test("why: while the period runs, today is left out of the long-day comparison", () => {
+	const t = [
+		tx("2026-11-30", 1000),
+		tx("2026-12-01", 3000),
+		tx("2026-12-02", 3000),
+		tx("2026-12-03", 1000),
+		tx("2026-12-04", 1000),
+		tx("2026-12-05", 90000),
+	];
+	const days = new Map([
+		["2026-11-30", light("2026-11-30")],
+		["2026-12-01", heavy("2026-12-01")],
+		["2026-12-02", heavy("2026-12-02")],
+		["2026-12-03", light("2026-12-03")],
+		["2026-12-04", light("2026-12-04")],
+		["2026-12-05", light("2026-12-05")],
+	]);
+	const running = run({ txs: t, days, through: "2026-12-05" });
+	assert.equal(
+		running.why.days,
+		"On your 2 long or deadline days you spent 3 000 Ft a day, 3.0× your other days.",
+	);
+	// Finished period: the 5th counts as a light day.
+	const done = run({ txs: t, days, through: TO });
+	assert.match(done.why.days ?? "", /^Busy days didn't push|^Your biggest/);
 });
