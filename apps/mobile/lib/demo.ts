@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseResponse } from "hono/client";
 import { api } from "./api";
 import { authClient } from "./auth-client";
+import { clearDailyStart } from "./daily-start-store";
 import { demoNudgeBody } from "./demo-nudge-body";
 import { currentPosition } from "./location";
 import { clearRevealed } from "./reveal-store";
@@ -38,6 +39,8 @@ export function useResetToSeed() {
 				await weekStore.clear(userId);
 				// The presenter gets the score's count-up again (#105).
 				await clearRevealed(userId);
+				// #315: and the morning flow, so the demo opens on it again.
+				await clearDailyStart(userId);
 			}
 			return queryClient.invalidateQueries();
 		},
