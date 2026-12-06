@@ -81,7 +81,10 @@ export default function Knows() {
 						<Section key={section.title} title={section.title}>
 							<Group>
 								{section.lines.flatMap((line) => {
-									const link = line.link ? KNOWS_LINKS[line.link] : null;
+									const link =
+										line.link && line.link !== "group"
+											? KNOWS_LINKS[line.link]
+											: null;
 									return [
 										<KnowsLineRow
 											key={line.id}

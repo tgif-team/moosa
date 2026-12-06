@@ -26,6 +26,7 @@ import { getUserGoals } from "../pause/goals";
 import { REVIEW_TIME_ZONE } from "../review/load";
 import { localParts } from "../score/util";
 import { aiUsesPurchaseDetails } from "../settings";
+import { splitHint, splitOffers } from "./payment-reads";
 import {
 	asksFor,
 	bankPurchases,
@@ -476,6 +477,7 @@ export async function teachAsk(
 		goals: readonly Goal[];
 		usual: readonly string[];
 		saved: CounterpartyLabel | null;
+		hint?: string | null;
 	},
 	deps: TeachDeps = {},
 ): Promise<TeachAsk> {
@@ -509,7 +511,7 @@ export async function teachAsk(
 			saved: ctx.saved,
 		}),
 		saved: ctx.saved,
-		hint: null,
+		hint: ctx.hint ?? null,
 	};
 }
 
@@ -540,6 +542,7 @@ const labelOf = (
 type Ctx = {
 	purchases: Awaited<ReturnType<typeof bankPurchases>>;
 	incoming: {
+		id: string;
 		payerKey: string;
 		payerName: string | null;
 		amount: string;
@@ -581,10 +584,28 @@ function paymentsOf(ctx: Ctx, key: string, direction: Direction): Payment[] {
 		.sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
 }
 
+async function hintsOf(
+	userId: string,
+	ctx: Ctx,
+	now: Date,
+): Promise<Map<string, string>> {
+	const payerOf = new Map(ctx.incoming.map((r) => [r.id, r.payerKey]));
+	const hints = new Map<string, string>();
+	const offers = await splitOffers(userId, now).catch(() => []);
+	for (const o of offers.sort((a, b) =>
+		a.back.occurredAt.localeCompare(b.back.occurredAt),
+	)) {
+		const key = payerOf.get(o.moneyInId);
+		if (key) hints.set(key, splitHint(o));
+	}
+	return hints;
+}
+
 const enrich = (
 	userId: string,
 	ctx: Ctx,
 	ask: CounterpartyAsk,
+	hints: ReadonlyMap<string, string>,
 	deps: TeachDeps,
 ) =>
 	teachAsk(
@@ -597,6 +618,7 @@ const enrich = (
 			goals: ctx.goals,
 			usual: ctx.usual,
 			saved: labelOf(ctx.labels.get(`${ask.direction}|${ask.key}`)),
+			hint: ask.direction === "in" ? hints.get(ask.key) : null,
 		},
 		deps,
 	);
@@ -610,7 +632,10 @@ export async function teachAsksFor(
 	const asks = await asksFor(userId, now);
 	if (!asks.length) return [];
 	const ctx = await loadCtx(userId);
-	return Promise.all(asks.map((a) => enrich(userId, ctx, a, deps)));
+	const hints = asks.some((a) => a.direction === "in")
+		? await hintsOf(userId, ctx, now)
+		: new Map<string, string>();
+	return Promise.all(asks.map((a) => enrich(userId, ctx, a, hints, deps)));
 }
 
 /**
@@ -653,6 +678,9 @@ export async function teachOne(
 					? await guessOfKey(userId, key, name)
 					: null,
 		},
+		direction === "in"
+			? await hintsOf(userId, ctx, new Date())
+			: new Map<string, string>(),
 		deps,
 	);
 }
