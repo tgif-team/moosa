@@ -374,3 +374,33 @@ test("forecast against actual, and the one line Moosa learns", () => {
 		"Food came in 15 000 Ft under. Moosa plans for it next trip.",
 	);
 });
+
+test("trip days are planned exceptions for the score, calendar ones first", async () => {
+	const { tripExceptionDays, withTripDays } = await import(
+		"../../src/lib/trips/score-days"
+	);
+	const days = tripExceptionDays([
+		{ from: "2027-02-12", to: "2027-02-14", forecast: 86_000 },
+	]);
+	assert.deepEqual(
+		days.map((d) => [d.date, d.label, d.expectedExtra]),
+		[
+			["2027-02-12", "trip", 28_667],
+			["2027-02-13", "trip", 28_667],
+			["2027-02-14", "trip", 28_667],
+		],
+	);
+	const merged = withTripDays(
+		[{ date: "2027-02-13", label: "birthday" }],
+		days,
+	);
+	assert.deepEqual(
+		merged.map((d) => [d.date, d.label]),
+		[
+			["2027-02-12", "trip"],
+			["2027-02-13", "birthday"],
+			["2027-02-14", "trip"],
+		],
+	);
+	assert.deepEqual(withTripDays([], undefined), []);
+});
