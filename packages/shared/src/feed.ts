@@ -33,7 +33,7 @@ export const feedItemSchema = z.object({
 	/** Local "HH:MM"; null when the bank gave only the date. */
 	time: z.string().nullable(),
 	occurredAt: dateTimeSchema,
-	/** A known shop's logo (GET /api/logo/:slug); null: initials. */
+	/** A known shop's website, the key into the response's `logos` (#308); null: initials. */
 	logo: z.string().nullable(),
 	/** "WO", "NA": shown when there is no logo. */
 	initials: z.string(),
