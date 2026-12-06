@@ -376,6 +376,7 @@ export function pickAsks(
 			count: g.count,
 			total: { amount: (g.cents / 100).toFixed(2), currency: g.currency },
 			lastAt: g.lastAt.toISOString(),
+			guess: null,
 		}));
 }
 
@@ -471,8 +472,15 @@ export async function counterpartyOf(
 			direction: "out",
 			label: { direction: "out", category: label.category, note: label.note },
 			unknown: false,
+			guess: null,
 		};
-	return { key, direction: "out", label: null, unknown: row.category === null };
+	return {
+		key,
+		direction: "out",
+		label: null,
+		unknown: row.category === null,
+		guess: null,
+	};
 }
 
 /** Answers with a name to show, for "What Moosa knows about you". */

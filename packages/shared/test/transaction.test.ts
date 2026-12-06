@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 import {
+	CATEGORY_LABELS,
 	CATEGORY_PRESETS,
 	categoryLabel,
 	categorySchema,
@@ -49,7 +50,11 @@ test("categorySchema normalizes free text", () => {
 
 test("CATEGORY_PRESETS lists the presets", () => {
 	assert.equal(CATEGORY_PRESETS.includes("fast_food"), true);
-	assert.equal(CATEGORY_PRESETS.length, 11);
+	assert.equal(CATEGORY_PRESETS.includes("health"), true);
+	assert.equal(CATEGORY_PRESETS.length, 12);
+	assert.equal(CATEGORY_PRESETS.includes("saved" as never), false);
+	assert.equal(CATEGORY_LABELS.saved, "Saved / invested");
+	assert.equal(CATEGORY_LABELS.dont_remember, "Don't remember");
 });
 
 test("createTransactionSchema drops id", () => {
