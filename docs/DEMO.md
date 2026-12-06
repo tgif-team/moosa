@@ -152,6 +152,21 @@ Numbers are from the v2 seed on Sun 6 Dec (local API, rules only): usual Burger 
 | Buzz but no buttons | Long-press the notification (buttons only show expanded). Tapping it opens the same card |
 | "Also nearby" empty | Fine: the two named places carry the beat. It is filled from a saved OpenStreetMap snapshot when the live servers are busy |
 
+## The trip beat (#269, 20 s)
+
+Moosa sees a ski weekend coming and what it does to her month. One phone (Expo Go), the v2 persona after a reset. No AI key needed: the forecast, the month effect and the matching are rules.
+
+| Time | Screen | Do | Say |
+| --- | --- | --- | --- |
+| 0:00 | Your days | Top card under "Coming up": "Skiing in Jasná", Fri–Sun in mid-February, "≈ 86 000 Ft", "12 000 Ft put aside · on track". Tap it | "She's going skiing in February. Moosa already knows what that costs her." |
+| 0:05 | Trip | "What it could cost": travel, stay, food, lift pass. Then "Safe to spend 2 776 → 1 511 Ft a day until payday", "Japan trip next summer · still on track" | "From her own history first: food is raised because her last trip ran over. And what it does to this month, not a budget category." |
+| 0:12 | Trip, bucket | The bucket: about 1 100 Ft a day until then. "Moosa keeps count. Your money stays where it is." | "A bucket, not a bank account. Moosa never moves money." |
+| 0:16 | Back, "Last trip" | Tap "Balaton weekend": forecast against actual, "Food ran 6 300 Ft over. Moosa plans for it next trip." | "And afterwards it learns." |
+
+Numbers are from the v2 seed on Sun 6 Dec with the demo balance (96 450 Ft) and payday on the 28th. They follow the demo date; read them off the screen.
+
+**Backup beat (live add, about 30 s):** **+**, **A trip or a few days away**, "Síelés Ausztriában", three days in March, **Save**. The forecast shows at once, and its food line says "raised from your last trips".
+
 ## Fallback path
 
 | If this fails | Do this |
