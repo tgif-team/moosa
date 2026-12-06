@@ -5,7 +5,7 @@ import type { MoosaViewing } from "./moosa-viewing";
 // the user's own data (#224): a day's score, a limit's room, a lookup of
 // purchases at a shop, pauses, patterns, or what was behind a purchase.
 
-export const STARTERS_MAX = 3;
+export const STARTERS_MAX = 4;
 
 export function startersFor(
 	viewing: MoosaViewing | null,

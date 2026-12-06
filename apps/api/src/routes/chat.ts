@@ -5,7 +5,15 @@ import { Hono } from "hono";
 import { auth } from "../auth";
 import { dotwire, goalRoomId, inboxRoomId, memberToken } from "../dotwire";
 import { clearRoom } from "../lib/chat-clear";
+import {
+	deleteConversations,
+	listConversations,
+	pruneConversations,
+	startConversation,
+} from "../lib/conversations/store";
 import { noticeOnOpen } from "../lib/habits/renotice";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const chat = new Hono()
 	.get("/token", async (c) => {
@@ -87,6 +95,49 @@ export const chat = new Hono()
 				sql`${moosaMessages.userId} = ${me} and ${moosaMessages.createdAt} <= ${startedAt.toISOString()}`,
 			);
 		return c.json({ cleared: result.cleared, failed: result.failed });
+	})
+	// #263: Moosa conversations. Each is its own room; old ones expire
+	// (10 newest or 14 days, whichever keeps more) before the list is read.
+	.get("/conversations", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const me = session.user.id;
+		await pruneConversations(me).catch(() =>
+			console.warn("[chat] prune postponed"),
+		);
+		return c.json({
+			conversations: await listConversations(me),
+			notes: inboxRoomId(me),
+		});
+	})
+	.post("/conversations", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		try {
+			return c.json({ id: await startConversation(session.user.id) }, 201);
+		} catch (e) {
+			console.warn(
+				"[chat] conversation not started",
+				e instanceof Error ? e.name : "error",
+			);
+			return c.json({ error: "Chat service unavailable" }, 502);
+		}
+	})
+	.delete("/conversations/:id", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const id = c.req.param("id");
+		if (!UUID.test(id)) return c.json({ error: "Not found" }, 404);
+		const r = await deleteConversations(session.user.id, [id]);
+		if (r.deleted === 0) return c.json({ error: "Not found" }, 404);
+		return c.json(r);
+	})
+	.delete("/conversations", async (c) => {
+		const session = await auth.api.getSession({ headers: c.req.raw.headers });
+		if (!session) return c.json({ error: "Unauthorized" }, 401);
+		const me = session.user.id;
+		const ids = (await listConversations(me)).map((x) => x.id);
+		return c.json(await deleteConversations(me, ids));
 	})
 	.delete("/goals", async (c) => {
 		const session = await auth.api.getSession({ headers: c.req.raw.headers });
