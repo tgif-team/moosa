@@ -81,10 +81,10 @@ test("the sentence names the shop, the time and the amount", () => {
 	};
 	assert.equal(
 		helpSentence(t, 78, 6),
-		"Letting KFC (22:40, 2 490 Ft) wait would have made the day 78, 6 points higher.",
+		`Letting KFC (22:40, ${formatMoney(2490, "HUF")}) wait would have made the day 78, 6 points higher.`,
 	);
 	assert.equal(
 		helpSentence({ ...t, occurredAt: "2026-12-05T11:00:00.000Z" }, 61, 1),
-		"Letting KFC (2 490 Ft) wait would have made the day 61, 1 point higher.",
+		`Letting KFC (${formatMoney(2490, "HUF")}) wait would have made the day 61, 1 point higher.`,
 	);
 });
