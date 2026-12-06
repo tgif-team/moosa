@@ -94,13 +94,24 @@ type Anchor = {
 	currency: string;
 	at: Date;
 	source: "you" | "bank";
-	accounts: { label: string; cents: Cents; currency: string }[];
+	accounts: { id: string; label: string; cents: Cents; currency: string }[];
 };
 
-/** Bank balances of live connections, newest read per account. */
+/**
+ * Account types whose money isn't for spending (#307): savings, a loan, a
+ * credit card's limit. They are left out of the live balance. Current
+ * accounts and accounts whose bank didn't say count.
+ */
+const NOT_SPENDING = new Set(["SVGS", "LOAN", "CARD"]);
+export const countsForBalance = (kind: string | null) =>
+	!NOT_SPENDING.has((kind ?? "").toUpperCase());
+
+/** Bank balances of live connections' spending accounts, newest read per account. */
 async function bankAnchors(userId: string, now: Date) {
-	return db
+	const rows = await db
 		.select({
+			accountId: bankAccounts.id,
+			kind: bankAccounts.kind,
 			amount: balanceAnchors.amount,
 			currency: balanceAnchors.currency,
 			at: balanceAnchors.at,
@@ -121,6 +132,7 @@ async function bankAnchors(userId: string, now: Date) {
 				sql`${bankConnections.validUntil} > ${now}`,
 			),
 		);
+	return rows.filter((r) => countsForBalance(r.kind));
 }
 
 const yourAnchor = (userId: string) =>
@@ -134,8 +146,14 @@ async function anchorOf(
 	userId: string,
 	now: Date,
 ): Promise<{ anchor: Anchor; rate: Rates; partial: boolean } | null> {
-	const banks = await bankAnchors(userId, now);
-	if (banks.length > 0) {
+	const [banks, yours] = await Promise.all([
+		bankAnchors(userId, now),
+		yourAnchor(userId),
+	]);
+	// The newer one wins: the bank's read, or a number the user typed after
+	// it (until the bank is read again).
+	const bankAt = Math.max(...banks.map((b) => b.at.getTime()));
+	if (banks.length > 0 && !(yours && yours.at.getTime() > bankAt)) {
 		const home =
 			banks.find((b) => b.currency === "HUF")?.currency ??
 			(banks[0]?.currency as string);
@@ -158,6 +176,7 @@ async function anchorOf(
 				at,
 				source: "bank",
 				accounts: banks.map((b) => ({
+					id: b.accountId,
 					label: `${b.bank}${b.last4 ? ` ••${b.last4}` : ""}${b.currency !== home ? ` ${b.currency}` : ""}`,
 					cents: toCents(b.amount),
 					currency: b.currency,
@@ -167,7 +186,6 @@ async function anchorOf(
 			partial,
 		};
 	}
-	const yours = await yourAnchor(userId);
 	if (!yours) return null;
 	return {
 		anchor: {
@@ -187,6 +205,8 @@ export type Live = {
 	currency: string;
 	rate: Rates;
 	balance: Balance;
+	/** The bank accounts summed into it (#307); empty for the user's number. */
+	accountIds: string[];
 };
 
 /** The balance now, with what the screen needs to show it. Null: not known. */
@@ -223,6 +243,7 @@ export async function liveBalance(
 		cents: live.cents,
 		currency: anchor.currency,
 		rate,
+		accountIds: anchor.accounts.map((a) => a.id),
 		balance: {
 			money: signed(live.cents, anchor.currency),
 			source: anchor.source,
@@ -323,27 +344,54 @@ export async function refreshBankBalances(
 		const accounts = await db.query.bankAccounts.findMany({
 			where: (a, { eq }) => eq(a.connectionId, row.id),
 		});
-		for (const account of accounts) {
-			const list = await client.balances(account.uid, psu).catch(() => null);
-			const pick = list ? pickBalance(list) : null;
-			if (!pick) continue;
-			const values = {
-				userId,
-				source: "bank" as const,
-				accountId: account.id,
-				amount: fromCents(toCents(pick.balance_amount.amount)),
-				currency: pick.balance_amount.currency,
-				// Movements after this moment are added on top of it.
-				at: now,
-			};
-			await db
-				.insert(balanceAnchors)
-				.values(values)
-				.onConflictDoUpdate({
-					target: balanceAnchors.accountId,
-					set: { amount: values.amount, currency: values.currency, at: now },
-				});
-		}
+		for (const account of accounts)
+			await readAccountBalance(client, userId, account.id, account.uid, {
+				psu,
+				now,
+			});
+	}
+}
+
+/**
+ * Ask the bank for one account's balance and keep it as that account's
+ * anchor (#307: on every sync too). Never throws: a bank that gives no
+ * balance, or fails, keeps the last one, or the user's own number.
+ */
+export async function readAccountBalance(
+	client: BankClient,
+	userId: string,
+	accountId: string,
+	accountUid: string,
+	{ psu = null, now = new Date() }: { psu?: Psu | null; now?: Date } = {},
+): Promise<boolean> {
+	try {
+		if (typeof client.balances !== "function") return false;
+		const list = await client.balances(accountUid, psu);
+		const pick = pickBalance(list ?? []);
+		const cents = pick ? toCents(pick.balance_amount.amount) : Number.NaN;
+		if (!pick || !Number.isFinite(cents)) return false;
+		const values = {
+			userId,
+			source: "bank" as const,
+			accountId,
+			amount: fromCents(cents),
+			currency: pick.balance_amount.currency,
+			// Movements after this moment are added on top of it.
+			at: now,
+		};
+		await db
+			.insert(balanceAnchors)
+			.values(values)
+			.onConflictDoUpdate({
+				target: balanceAnchors.accountId,
+				set: { amount: values.amount, currency: values.currency, at: now },
+			});
+		// A sync just read it: the screen opening next needn't ask again.
+		if (psu) lastRead.set(userId, now.getTime());
+		return true;
+	} catch {
+		console.warn("[balance] bank balance not read");
+		return false;
 	}
 }
 
