@@ -25,6 +25,8 @@ type NudgeData = {
 	kind: PlannedNotification["kind"];
 	url: string;
 	patternId: string | null;
+	/** The demo's one-shot "Play Tuesday": a re-plan never cancels it. */
+	demo?: true;
 };
 
 const isNudge = (data: unknown): data is NudgeData =>
@@ -91,15 +93,23 @@ export async function enableNudges(): Promise<boolean> {
 	}
 }
 
-async function schedule(n: PlannedNotification, fireAt = new Date(n.fireAt)) {
+/** iOS ids stay plain: "nudge:<uuid>:<date>" → "nudge_<uuid>_<date>". */
+const localId = (id: string) => id.replace(/[^A-Za-z0-9_]/g, "_");
+
+async function schedule(
+	n: PlannedNotification,
+	fireAt = new Date(n.fireAt),
+	demo = false,
+) {
 	const data: NudgeData = {
 		source: NUDGE_SOURCE,
 		kind: n.kind,
 		url: n.url,
 		patternId: n.patternId,
+		...(demo ? { demo: true as const } : {}),
 	};
 	await Notifications.scheduleNotificationAsync({
-		identifier: n.id,
+		identifier: localId(n.id),
 		content: {
 			title: n.title,
 			body: n.body,
@@ -119,7 +129,9 @@ async function cancelOurs() {
 	const all = await Notifications.getAllScheduledNotificationsAsync();
 	await Promise.all(
 		all
-			.filter((n) => isNudge(n.content.data))
+			// The app coming back from the permission alert re-plans at once;
+			// the demo's notification must survive that.
+			.filter((n) => isNudge(n.content.data) && !n.content.data.demo)
 			.map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
 	);
 }
@@ -161,10 +173,10 @@ export async function playDemoNudge(
 		api.api.demo["nudge-now"].$post({ json: { inSeconds } }),
 	);
 	if (!notification) return { ok: false, reason: "none" };
-	await Notifications.cancelScheduledNotificationAsync(notification.id).catch(
-		() => {},
-	);
-	await schedule(notification, new Date(Date.now() + inSeconds * 1000));
+	await Notifications.cancelScheduledNotificationAsync(
+		localId(notification.id),
+	).catch(() => {});
+	await schedule(notification, new Date(Date.now() + inSeconds * 1000), true);
 	return { ok: true, title: notification.title };
 }
 

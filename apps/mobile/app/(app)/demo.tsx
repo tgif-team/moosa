@@ -58,7 +58,8 @@ export default function DemoControls() {
 						? "Notifications are off for Expo Go. Turn them on in Settings, then try again."
 						: "Nothing to nudge about: reset to the seed first.",
 			);
-		} catch {
+		} catch (e) {
+			console.warn("[demo] Play Tuesday failed", e);
 			setPlayed("That didn't go through. Check your connection and try again.");
 		} finally {
 			setTimeout(() => setPlaying(false), 10_000);

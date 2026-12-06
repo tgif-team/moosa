@@ -157,7 +157,9 @@ const money = (amount: number, currency: string): Money => ({
 	currency,
 });
 
-const ft = (m: Money) => formatMoney(Number(m.amount), m.currency);
+// Non-breaking spaces: the lock screen never wraps "1 199 Ft" mid-number.
+const ft = (m: Money) =>
+	formatMoney(Number(m.amount), m.currency).replace(/ /g, "\u00a0");
 
 export type NudgeWindow = {
 	pattern: Pattern;

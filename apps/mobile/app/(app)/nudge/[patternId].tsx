@@ -244,12 +244,12 @@ function Chooser({
 
 				<View
 					accessible
-					accessibilityLabel={`${kept.value} ${kept.unit} kept${card.goal ? `, toward ${card.goal.short}` : ""}`}
+					accessibilityLabel={`${kept.value} ${kept.unit} stays with you${card.goal ? `, toward ${card.goal.short}` : ""}`}
 				>
 					<BigNumber value={kept.value} unit={kept.unit} onDark />
 					<Text variant="body">
 						{card.goal
-							? `Kept today, toward ${card.goal.short}`
+							? `Stays with ${card.goal.short} if you go here`
 							: `Less than your usual ${card.usual.name}`}
 					</Text>
 				</View>

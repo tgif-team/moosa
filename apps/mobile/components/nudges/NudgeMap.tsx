@@ -8,7 +8,7 @@ type Point = { lat: number | null; lng: number | null; name: string };
 type LatLng = { latitude: number; longitude: number };
 
 const HEIGHT = 176;
-const FIT = { top: 48, right: 56, bottom: 36, left: 56 };
+const FIT = { top: 56, right: 64, bottom: 72, left: 64 };
 
 const at = (p: Point): LatLng | null =>
 	p.lat !== null && p.lng !== null

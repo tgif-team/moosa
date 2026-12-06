@@ -60,6 +60,12 @@ export function useNudgeEcho() {
 		queryFn: () => parseResponse(api.api.nudges.echo.$get()),
 		enabled: userId !== undefined,
 		retry: 1,
+		// "Going" turns into "picked" when the payment arrives: look again
+		// every few seconds until then, and on every return to the screen.
+		staleTime: 0,
+		refetchOnMount: "always",
+		refetchInterval: (q) =>
+			q.state.data?.echo?.status === "going" ? 5000 : false,
 	});
 }
 
