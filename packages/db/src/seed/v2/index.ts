@@ -152,6 +152,10 @@ export async function seedUserV2(userId: string, now = new Date()) {
 			},
 			createdAt: new Date(now.getTime() - t.ski.goalBack * 86_400_000),
 		});
+		// The ski weekend's payment group (#234), so payments can be put in it.
+		await tx
+			.insert(paymentGroups)
+			.values({ id: id("v2-group-ski"), userId, name: t.ski.title });
 		await tx.insert(trips).values([
 			{
 				id: id(t.ski.id),
@@ -162,6 +166,7 @@ export async function seedUserV2(userId: string, now = new Date()) {
 				to: t.ski.to,
 				lines: t.ski.lines,
 				goalId: id(t.ski.goalId),
+				groupId: id("v2-group-ski"),
 				asides: t.ski.asides,
 				createdAt: new Date(now.getTime() - t.ski.goalBack * 86_400_000),
 			},
